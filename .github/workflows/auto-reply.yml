@@ -1,7 +1,9 @@
 name: store-chat-auto-reply
 on:
-  schedule:
-    - cron: "*/10 * * * *"
+  # schedule paused until GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT exist;
+  # restore these two lines after one successful manual run.
+  # schedule:
+  #   - cron: "*/10 * * * *"
   workflow_dispatch: {}
 permissions:
   contents: write
