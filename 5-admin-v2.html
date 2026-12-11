@@ -5076,6 +5076,7 @@ function renderOrders(){
                         <i class="fa-solid fa-comments"></i>
 
                     </button>
+                    ${order.paymentMethod === "vodafone_cash" && order.paymentStatus !== "paid" ? `<button class="btn btn-sm" style="margin-top:6px" onclick="noorConfirmTransfer('${order.id}')"><i class="fa-solid fa-check"></i> وصل التحويل</button>` : ""}
 
                 </td>
 
@@ -8305,6 +8306,18 @@ const auth = getAuth(app);
   setTimeout(function(){ clearInterval(t); }, 90000);
   run();
 })();
+
+/* ===== تأكيد تحويل فودافون كاش (نفس حقول اللوحة القديمة) ===== */
+window.noorConfirmTransfer = async function(orderId){
+  try{
+    await updateDoc(doc(db,'orders',orderId), {
+      paymentStatus:'paid',
+      paymentConfirmedAt: serverTimestamp(),
+      paymentConfirmedBy: (auth.currentUser && auth.currentUser.uid) || null
+    });
+    if(window.toast) window.toast('تم تأكيد التحويل');
+  }catch(e){ if(window.toast) window.toast('تعذر تأكيد التحويل: '+e.message,'error'); }
+};
 </script>
 
 </body>
