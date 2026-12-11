@@ -8173,6 +8173,64 @@ const auth = getAuth(app);
   setTimeout(function(){clearInterval(t);},90000);
   inject();
 })();
+
+/* ===== لوحة "محتاج ردك": طلبات الرد من العملاء (chatHolds) ===== */
+(function noorHoldsPanel(){
+  const esc = window.escapeHTML || (s=>String(s==null?'':s));
+  const when = ts => { try{ const d = ts && ts.toDate ? ts.toDate() : null; return d ? d.toLocaleString('ar-EG',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}) : ''; }catch(e){ return ''; } };
+  function render(items){
+    const host = document.getElementById('noorHoldsList');
+    const count = document.getElementById('noorHoldsCount');
+    if(count) count.textContent = items.length;
+    if(!host) return;
+    if(!items.length){ host.innerHTML = '<div class="empty" style="padding:14px"><i class="fa-regular fa-circle-check"></i><p>مفيش حاجة مستنية رد.</p></div>'; return; }
+    host.innerHTML = items.map(h=>{
+      const q = esc(h.question || h.text || 'رسالة من العميل');
+      const who = esc(h.customerName || 'عميل');
+      const note = esc(h.note || 'محتاج رد منك');
+      return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px">'
+        + '<div style="font-size:12.5px;line-height:1.8">'+q+'</div>'
+        + '<div style="font-size:10.5px;color:var(--muted);margin-top:6px">'+who+' · '+note+' · '+when(h.createdAt)+'</div>'
+        + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">'
+        + (h.customerId ? '<button class="btn btn-secondary btn-sm" type="button" onclick="window.noorHoldOpen(\''+h.customerId+'\')"><i class="fa-solid fa-comments"></i> افتح المحادثة</button>' : '')
+        + '<button class="btn btn-sm" type="button" onclick="window.noorHoldDone(\''+h.id+'\')"><i class="fa-solid fa-check"></i> تم الرد</button>'
+        + '</div></div>';
+    }).join('');
+  }
+  function mount(){
+    if(document.getElementById('noorHoldsPanel')) return;
+    const layout = document.querySelector('.chat-layout');
+    if(!layout || !layout.parentElement) return;
+    const panel = document.createElement('div');
+    panel.id = 'noorHoldsPanel';
+    panel.className = 'panel';
+    panel.style.margin = '0 0 14px';
+    panel.innerHTML = '<div class="panel-header"><div><div class="panel-title">محتاج ردك <span id="noorHoldsCount" class="status gray">0</span></div>'
+      + '<div class="panel-subtitle">رسائل عملاء مستنية رد منك، الأحدث الأول.</div></div></div>'
+      + '<div class="panel-body"><div id="noorHoldsList"><small style="color:var(--muted)">جاري التحميل...</small></div></div>';
+    layout.parentElement.insertBefore(panel, layout);
+    if(window.__noorHoldsCache) render(window.__noorHoldsCache);
+  }
+  window.noorHoldOpen = function(cid){ if(!cid) return; window.showPage('chat'); setTimeout(function(){ window.openCustomerChat(cid); }, 350); };
+  window.noorHoldDone = async function(id){
+    try{ await updateDoc(doc(db,'chatHolds',id), {status:'answered', answeredAt:serverTimestamp()}); if(window.toast) window.toast('تم تعليمها كمجابة'); }
+    catch(e){ if(window.toast) window.toast('تعذر التحديث: '+e.message, 'error'); }
+  };
+  const tick = setInterval(mount, 700);
+  setTimeout(function(){ clearInterval(tick); }, 180000);
+  mount();
+  try{
+    onSnapshot(query(collection(db,'chatHolds'), where('status','==','open'), limit(50)), snap=>{
+      const items = snap.docs.map(d=>Object.assign({id:d.id}, d.data()))
+        .sort((a,b)=>((b.createdAt&&b.createdAt.seconds)||0)-((a.createdAt&&a.createdAt.seconds)||0));
+      window.__noorHoldsCache = items;
+      render(items);
+    }, err=>{
+      const host = document.getElementById('noorHoldsList');
+      if(host) host.textContent = 'تعذر تحميل القائمة: ' + err.message;
+    });
+  }catch(e){ console.warn('holds listener', e); }
+})();
 </script>
 
 </body>
