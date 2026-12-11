@@ -1,0 +1,151 @@
+/* متجر النور — service worker (v2)
+   الهدف: فتح سريع من الموبايل، والموقع يفتح ويعرض آخر كتالوج لو النت قطع أو بقى بطيء.
+   طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
+   (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
+
+const VERSION = "noor-v2";
+const SHELL_CACHE = VERSION + "-shell";
+const ASSET_CACHE = VERSION + "-assets";
+
+/* أقصى وقت نستنى فيه الشبكة قبل ما نعرض النسخة المحفوظة.
+   على نت ضعيف الصفحة بتبقى محفوظة عند المستخدم، فمش منطقي نستنى تحميل كامل. */
+const NAV_TIMEOUT_MS = 3000;
+
+const SHELL = [
+    "./",
+    "./index.html",
+    "./index.html?store=main",
+    "./manifest.json",
+    "./icon-180.png",
+    "./icon-192.png",
+    "./icon-512.png",
+    "./icon-maskable-512.png"
+];
+
+/* مكتبات Firebase بتيجي من www.gstatic.com على مسار ثابت فيه رقم النسخة،
+   فبنخزنها بكاش أول مرة وبنقدمها من الكاش بعد كده — كده التطبيق بيفتح أوفلاين
+   حتى لو كاش المتصفح نفسه اتمسح. */
+const CACHE_FIRST_HOSTS = ["www.gstatic.com"];
+const ASSET_HOSTS = [
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+    "cdnjs.cloudflare.com"
+];
+
+self.addEventListener("install", event => {
+    event.waitUntil(
+        caches.open(SHELL_CACHE)
+            .then(cache => Promise.all(SHELL.map(url =>
+                cache.add(new Request(url, { cache: "reload" })).catch(() => undefined)
+            )))
+            .then(() => self.skipWaiting())
+    );
+});
+
+self.addEventListener("activate", event => {
+    event.waitUntil(
+        caches.keys()
+            .then(keys => Promise.all(keys.filter(key => key.indexOf(VERSION) !== 0).map(key => caches.delete(key))))
+            .then(() => self.clients.claim())
+    );
+});
+
+function isFirebase(url) {
+    return url.hostname.endsWith("firebaseio.com")
+        || (url.hostname.endsWith("googleapis.com") && url.pathname.indexOf("firestore") >= 0)
+        || url.hostname.indexOf("firestore") >= 0
+        || url.hostname.indexOf("identitytoolkit") >= 0
+        || url.hostname.indexOf("securetoken") >= 0
+        || url.hostname.indexOf("firebaseapp.com") >= 0
+        || url.hostname === "apis.google.com"
+        || url.hostname === "accounts.google.com";
+}
+
+function offlinePage() {
+    const html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">'
+        + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        + '<meta name="theme-color" content="#f97316"><title>متجر النور</title>'
+        + '<style>html,body{margin:0;height:100%;background:#080b12;color:#f8fafc;'
+        + 'font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}'
+        + 'main{display:flex;min-height:100%;flex-direction:column;align-items:center;justify-content:center;'
+        + 'gap:14px;padding:28px;text-align:center}'
+        + 'span{font-size:44px}strong{font-size:17px;font-weight:800}'
+        + 'p{margin:0;color:#94a3b8;font-size:13.5px;line-height:1.8}'
+        + 'button{margin-top:6px;border:0;border-radius:14px;padding:12px 22px;font:inherit;font-weight:800;'
+        + 'color:#0b0f16;background:linear-gradient(135deg,#f97316,#f59e0b);cursor:pointer}</style></head>'
+        + '<body><main><span>📶</span><strong>مفيش اتصال بالإنترنت دلوقتي</strong>'
+        + '<p>افتح المتجر تاني أول ما النت يرجع،<br>وهتلاقي آخر منتجات زي ما هي.</p>'
+        + '<button onclick="location.reload()">جرّب تاني</button></main></body></html>';
+    return new Response(html, {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+    });
+}
+
+async function networkFirstNavigation(request) {
+    const cache = await caches.open(SHELL_CACHE);
+    const cached = (await cache.match(request, { ignoreSearch: true }))
+        || (await cache.match("./index.html"));
+
+    const network = fetch(request).then(response => {
+        if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
+        return response;
+    }).catch(() => undefined);
+
+    if (!cached) {
+        const response = await network;
+        return response || offlinePage();
+    }
+
+    const timeout = new Promise(resolve => setTimeout(() => resolve(undefined), NAV_TIMEOUT_MS));
+    const winner = await Promise.race([network, timeout]);
+    return winner || cached;
+}
+
+async function cacheFirst(request) {
+    const cache = await caches.open(ASSET_CACHE);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
+    return response;
+}
+
+async function staleWhileRevalidate(request) {
+    const cache = await caches.open(ASSET_CACHE);
+    const cached = await cache.match(request);
+    const network = fetch(request)
+        .then(response => {
+            if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
+            return response;
+        })
+        .catch(() => undefined);
+    return cached || network || Response.error();
+}
+
+self.addEventListener("fetch", event => {
+    const request = event.request;
+    if (request.method !== "GET") return;
+
+    let url;
+    try { url = new URL(request.url); } catch (_) { return; }
+
+    if (isFirebase(url)) return;
+    if (url.protocol !== "https:" && url.origin !== location.origin) return;
+
+    if (request.mode === "navigate") {
+        event.respondWith(networkFirstNavigation(request));
+        return;
+    }
+    if (url.origin === location.origin) {
+        event.respondWith(cacheFirst(request));
+        return;
+    }
+    if (CACHE_FIRST_HOSTS.indexOf(url.hostname) >= 0) {
+        event.respondWith(cacheFirst(request));
+        return;
+    }
+    if (ASSET_HOSTS.indexOf(url.hostname) >= 0) {
+        event.respondWith(staleWhileRevalidate(request));
+    }
+});
