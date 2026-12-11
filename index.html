@@ -4777,22 +4777,19 @@ function renderTrackedOrder(order){
 }
 
 window.trackMyOrders=async function(){
-    const phone=document.getElementById("trackPhone")?.value.trim()||"";
-    const orderId=document.getElementById("trackOrderId")?.value.trim()||"";
+    const orderId=(document.getElementById("trackOrderId")?.value||"").trim();
     const target=document.getElementById("trackOrderResults");
     if(!target) return;
-    if(phone.replace(/\D/g,"").length<7){target.innerHTML='<div class="shop-note" style="color:#fca5a5">اكتب رقم هاتف صحيحًا.</div>';return;}
-    target.innerHTML='<div class="shop-note">جاري البحث عن طلباتك...</div>';
+    if(orderId.length<6){target.innerHTML='<div class="shop-note" style="color:#fca5a5">اكتب رقم الطلب اللي وصلك بعد إتمام الشراء.</div>';return;}
+    target.innerHTML='<div class="shop-note">جاري البحث عن طلبك...</div>';
     try{
-        const digits=phone.replace(/\D/g,"");
-        const queries=[query(collection(db,"orders"),where("customerPhone","==",phone)),query(collection(db,"orders"),where("customerPhoneNormalized","==",digits))];
-        const found=new Map();
-        for(const q of queries){const snap=await getDocs(q);snap.forEach(d=>found.set(d.id,{id:d.id,...d.data()}));}
-        let list=[...found.values()];
-        if(orderId) list=list.filter(o=>o.id.toLowerCase()===orderId.toLowerCase()||o.id.toLowerCase().includes(orderId.toLowerCase()));
-        list.sort((a,b)=>{const t=x=>x?.toDate?x.toDate().getTime():Date.parse(x||"")||0;return t(b.createdAt)-t(a.createdAt);});
-        target.innerHTML=list.length?list.map(renderTrackedOrder).join(""):'<div class="shop-note">لم نعثر على طلب بهذا الرقم. راجع الرقم أو تأكد من إدخاله بنفس الصيغة المستخدمة وقت الشراء.</div>';
-    }catch(error){console.error("Order tracking:",error);target.innerHTML='<div class="shop-note" style="color:#fca5a5">تعذر تحميل الطلبات. تأكد من اتصال المتجر وصلاحيات قراءة الطلبات في Firebase.</div>';}
+        const snap=await getDoc(doc(db,"orderStatus",orderId));
+        if(!snap.exists()){target.innerHTML='<div class="shop-note">لم نعثر على طلب بهذا الرقم. راجع الرقم أو تواصل مع خدمة العملاء.</div>';return;}
+        const d=snap.data()||{};
+        const label=orderStatusLabel(d.status);
+        const when=d.updatedAt?.toDate?d.updatedAt.toDate().toLocaleString("ar-EG"):"-";
+        target.innerHTML=`<article class="track-order-card"><div class="track-order-top"><div><strong>طلب رقم: ${escapeHTML(orderId)}</strong><div class="shop-note">الحالة: ${escapeHTML(label)}</div><div class="shop-note">آخر تحديث: ${escapeHTML(when)}</div></div><div style="text-align:left"><strong>${money(Number(d.total)||0)}</strong><div class="shop-note">${Number(d.itemsCount)||0} منتج</div></div></div></article>`;
+    }catch(error){console.error("Order tracking:",error);target.innerHTML='<div class="shop-note" style="color:#fca5a5">تعذر تحميل الطلب الآن. حاول مرة أخرى بعد لحظات.</div>';}
 };
 
 window.shareCurrentProduct=async function(){
@@ -6290,12 +6287,16 @@ window.checkout = async function(){
                 transaction.update(installmentRequestRef,{status:"converted",orderId:orderRef.id,convertedAt:serverTimestamp(),updatedAt:serverTimestamp()});
             }
         });
+        try{
+            const statusItemsCount=items.reduce((sum,it)=>sum+Math.max(1,Math.round(Number(it.quantity||it.qty||1))),0);
+            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),updatedAt:serverTimestamp()});
+        }catch(statusError){console.warn("orderStatus write failed",statusError);}
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
         const noorNeedsTransferInstructions = paymentMethod === "vodafone_cash";
         const successMessage=installmentMonths
             ? `تم تأكيد طلبك بالتقسيط بعد موافقة الإدارة. القسط ${money(Math.round((total/installmentMonths)*100)/100)} لمدة ${installmentMonths===1?"شهر":"شهرين"}.`
-            : "تم إرسال طلبك بنجاح وسيتم مراجعته من متجر النور.";
+            : "تم إرسال طلبك بنجاح. رقم طلبك: "+orderRef.id+" — احتفظ بالرقم لمتابعة حالة الطلب.";
         await addDoc(collection(db,"notifications"),{targetId:customer.id,target:"customer",title:installmentMonths?"تم تأكيد طلب التقسيط":"تم استلام طلبك",message:successMessage,type:"order",orderId:orderRef.id,createdAt:serverTimestamp()});
         toast(installmentMonths?"تم إتمام الطلب بعد الموافقة على التقسيط ✅":(earnedPoints>0?`تم إرسال طلبك بنجاح ✅ لديك ${earnedPoints} نقطة بانتظار موافقة الإدارة`:`تم إرسال طلبك بنجاح ✅`));
         const trackPhoneEl=document.getElementById("trackPhone");
