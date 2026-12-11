@@ -5129,6 +5129,9 @@ async function(id,status){
                     serverTimestamp()
             }
         );
+        try{
+            await setDoc(doc(db,'orderStatus',id), { status: status, updatedAt: serverTimestamp() }, { merge: true });
+        }catch(statusSyncError){ console.warn('orderStatus sync', statusSyncError); }
 
         if(order?.customerId){
 
