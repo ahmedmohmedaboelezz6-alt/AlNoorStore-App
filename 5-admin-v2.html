@@ -8129,11 +8129,6 @@ const auth = getAuth(app);
     new MutationObserver(()=>{ if(t) return; t=setTimeout(()=>{ t=null; scan(); },400); })
         .observe(document.body,{childList:true,subtree:true});
 })();
-</script>
-
-</body>
-                                                                             </html>
-
 /* ===== دخول بالبريد وكلمة المرور (يعمل من file:// كذلك) ===== */
 (function noorEmailGate(){
   function inject(){
@@ -8169,3 +8164,8 @@ const auth = getAuth(app);
   setTimeout(function(){clearInterval(t);},90000);
   inject();
 })();
+</script>
+
+</body>
+                                                                             </html>
+
