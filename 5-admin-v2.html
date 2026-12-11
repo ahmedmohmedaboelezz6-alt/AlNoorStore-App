@@ -8093,8 +8093,17 @@ const auth = getAuth(app);
     }
     onAuthStateChanged(auth, async user=>{
         if(!user){ showSignIn(); return; }
+        const readAdminDoc=()=>getDoc(firestoreDoc(db,'admins',user.uid));
         try{
-            const snap=await getDoc(firestoreDoc(db,'admins',user.uid));
+            try{ await user.getIdToken(); }catch(tokenError){}
+            let snap;
+            try{
+                snap=await readAdminDoc();
+            }catch(firstError){
+                if(((firstError&&firstError.code)||'')!=='permission-denied') throw firstError;
+                await new Promise(res=>setTimeout(res,600));
+                snap=await readAdminDoc();
+            }
             if(snap.exists()){
                 ov.remove();
                 if(!sessionStorage.getItem('noorGateReady')){
