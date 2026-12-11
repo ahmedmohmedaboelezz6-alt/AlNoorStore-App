@@ -7020,7 +7020,7 @@ function updateStats(){
     document.getElementById(
         "statProducts"
     ).textContent =
-        productsLoaded ? products.length : "—";
+        productsLoaded ? products.length : ((window.__noorOverviewCounts && typeof window.__noorOverviewCounts.products === 'number') ? window.__noorOverviewCounts.products : "—");
 
     document.getElementById(
         "statOrders"
@@ -7030,7 +7030,7 @@ function updateStats(){
     document.getElementById(
         "statCustomers"
     ).textContent =
-        customersLoaded ? customers.length : "—";
+        customersLoaded ? customers.length : ((window.__noorOverviewCounts && typeof window.__noorOverviewCounts.customers === 'number') ? window.__noorOverviewCounts.customers : "—");
 
     const sales =
         orders
@@ -8315,6 +8315,7 @@ const auth = getAuth(app);
       if(pe && (pe.textContent.trim()==='—' || pe.textContent.trim()==='')) pe.textContent=pn;
       if(ce && (ce.textContent.trim()==='—' || ce.textContent.trim()==='')) ce.textContent=cn;
       window.__noorOverviewCounts={products:pn, customers:cn};
+      try{ if(typeof updateStats === 'function') updateStats(); }catch(e){}
       done=true;
     }catch(e){ console.warn('overview counters', e); }
     finally{ running=false; }
