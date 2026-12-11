@@ -8265,11 +8265,11 @@ const auth = getAuth(app);
     card.className='panel';
     card.style.margin='0 0 14px';
     card.innerHTML='<div class="panel-header"><div><div class="panel-title">الرد الآلي</div>'
-      +'<div class="panel-subtitle">لما يكون مقفول، مفيش أي رد بيتبعت لوحده. الرد الآلي بيرد بس من بيانات المتجر (السعر والمخزون والشحن)، وأي سؤال تاني بيتحول هنا في «محتاج ردك». كل رد آلي بيتم تسجيله إنه آلي.</div></div></div>'
+      +'<div class="panel-subtitle">لما يكون مقفول، مفيش أي رد بيتبعت لوحده. المشغّل بيبعت رسالة واحدة بس للعميل إن رسالتك وصلت، بعد دقيقة من غير رد منك. مش بيرد على الأسعار ولا على المخزون، ومش بيوعد العميل بوقت. أي رسالة تانية بتستنى ردك في «محتاج ردك».</div></div></div>'
       +'<div class="panel-body"><label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer">'
       +'<input type="checkbox" id="noorAutoReplyToggle" style="width:auto"> تشغيل الرد الآلي</label>'
       +'<div id="noorAutoReplyState" style="margin-top:8px;font-size:11.5px;color:var(--muted)">بيتأكد...</div>'
-      +'<div style="margin-top:8px;font-size:11.5px;color:#fbbf24">المشغّل مش شغال حاليًا: حتى لو المفتاح مفتوح، مفيش ردود بتتبعت تلقائيًا دلوقتي.</div>'
+      +'<div id="noorAutoReplyRunnerState" style="margin-top:8px;font-size:11.5px;color:#fbbf24">بيتأكد من حالة المشغّل...</div>'
       +'</div>';
     anchor.parentElement.insertBefore(card, anchor);
     bind();
@@ -8299,6 +8299,53 @@ const auth = getAuth(app);
   setTimeout(function(){ clearInterval(tick); }, 180000);
   mount();
 })();
+
+/* ===== مشغّل الرد الآلي ===== */
+(function noorAutoReplyRunner(){
+  const NOOR_AUTO_DELAY_MS=60000;
+  const NOOR_AUTO_TEXT='أهلاً بيك في متجر النور 👋\nرسالتك وصلتنا، وصاحب المتجر هيراجعها ويرد عليك هنا في نفس المحادثة.\nالرسالة دي آلية، ومش بديل عن رد صاحب المتجر.';
+  let busy=false;
+  function setRunnerState(on){
+    const el=document.getElementById('noorAutoReplyRunnerState');
+    if(!el) return;
+    el.textContent = on
+      ? 'المشغّل شغال: بيرد تلقائيًا بعد دقيقة من رسالة العميل لو مفيش رد منك، مرة واحدة بس على كل رسالة، ومش بيرد على رسايلك إنت.'
+      : 'المشغّل متوقف: مفيش أي رد بيتبعت لوحده دلوقتي.';
+    el.style.color = on ? '#34d399' : '#fbbf24';
+  }
+  async function tick(){
+    if(busy) return; busy=true;
+    try{
+      const s=await getDoc(doc(db,'settings','store'));
+      const on=s.exists() && s.data().autoReplyEnabled===true;
+      setRunnerState(on);
+      if(!on) return;
+      const snap=await getDocs(query(collection(db,'publicChatMessages'),orderBy('createdAt','desc'),limit(80)));
+      const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>getTime(a.createdAt)-getTime(b.createdAt));
+      for(const m of rows){
+        if(m.sender==='admin') continue;
+        if(m.customerId==='admin_store') continue;
+        if(!(Date.now()-getTime(m.createdAt)>=NOOR_AUTO_DELAY_MS)) continue;
+        if(rows.some(x=>x.sender==='admin'&&getTime(x.createdAt)>getTime(m.createdAt))) continue;
+        const markerRef=doc(db,'publicChatAutoReplies',String(m.id));
+        const sent=await runTransaction(db,async tx=>{
+          const mk=await tx.get(markerRef);
+          if(mk.exists()) return false;
+          const newRef=doc(collection(db,'publicChatMessages'));
+          tx.set(markerRef,{messageId:String(m.id),customerId:String(m.customerId||''),sentAt:serverTimestamp()});
+          tx.set(newRef,{sender:'admin',senderRole:'admin',adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:'إدارة متجر النور',text:NOOR_AUTO_TEXT,auto:true,autoReplyTo:String(m.id),replyTo:{messageId:String(m.id),customerId:String(m.customerId||''),customerName:String(m.customerName||'')},createdAt:serverTimestamp()});
+          return true;
+        });
+        if(sent) break;
+      }
+    }catch(e){ console.warn('auto-reply runner',e&&e.code?e.code:e); }
+    finally{ busy=false; }
+  }
+  const noorAutoTimer=setInterval(tick,20000);
+  setTimeout(tick,4000);
+  window.__noorAutoReplyRunner={tick:tick,stop:function(){clearInterval(noorAutoTimer);}};
+})();
+
 
 /* ===== عدّادات المنتجات والعملاء في النظرة السريعة ===== */
 (function noorOverviewCounters(){
