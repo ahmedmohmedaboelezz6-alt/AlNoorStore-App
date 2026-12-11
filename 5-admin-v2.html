@@ -8231,6 +8231,52 @@ const auth = getAuth(app);
     });
   }catch(e){ console.warn('holds listener', e); }
 })();
+
+/* ===== بطاقة الرد الآلي ===== */
+(function noorAutoReplyCard(){
+  function mount(){
+    if(document.getElementById('noorAutoReplyCard')) return;
+    const anchor=document.getElementById('noorHoldsPanel') || document.querySelector('.chat-layout');
+    if(!anchor || !anchor.parentElement) return;
+    const card=document.createElement('div');
+    card.id='noorAutoReplyCard';
+    card.className='panel';
+    card.style.margin='0 0 14px';
+    card.innerHTML='<div class="panel-header"><div><div class="panel-title">الرد الآلي</div>'
+      +'<div class="panel-subtitle">لما يكون مقفول، مفيش أي رد بيتبعت لوحده. الرد الآلي بيرد بس من بيانات المتجر (السعر والمخزون والشحن)، وأي سؤال تاني بيتحول هنا في «محتاج ردك». كل رد آلي بيتم تسجيله إنه آلي.</div></div></div>'
+      +'<div class="panel-body"><label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer">'
+      +'<input type="checkbox" id="noorAutoReplyToggle" style="width:auto"> تشغيل الرد الآلي</label>'
+      +'<div id="noorAutoReplyState" style="margin-top:8px;font-size:11.5px;color:var(--muted)">بيتأكد...</div>'
+      +'<div style="margin-top:8px;font-size:11.5px;color:#fbbf24">المشغّل مش شغال حاليًا: حتى لو المفتاح مفتوح، مفيش ردود بتتبعت تلقائيًا دلوقتي.</div>'
+      +'</div>';
+    anchor.parentElement.insertBefore(card, anchor);
+    bind();
+  }
+  let unsub=null;
+  function bind(){
+    const box=document.getElementById('noorAutoReplyToggle');
+    const state=document.getElementById('noorAutoReplyState');
+    if(!box || !state || box.dataset.bound==='1') return;
+    box.dataset.bound='1';
+    box.addEventListener('change', async function(){
+      const on=box.checked;
+      try{
+        await updateDoc(doc(db,'settings','store'),{autoReplyEnabled:on});
+        if(window.toast) window.toast(on?'الرد الآلي اتفتح':'الرد الآلي اتقفل');
+      }catch(e){ if(window.toast) window.toast('تعذر الحفظ: '+e.message,'error'); box.checked=!on; }
+    });
+    try{
+      unsub=onSnapshot(doc(db,'settings','store'), snap=>{
+        const on=snap.exists() && snap.data().autoReplyEnabled===true;
+        box.checked=on;
+        state.textContent=on?'الرد الآلي مفتوح في الإعدادات. أي رد بيتبعت بيتسجل إنه آلي.':'الرد الآلي مقفول. مفيش أي رد بيتبعت لوحده.';
+      }, ()=>{ state.textContent='تعذر قراءة الإعدادات.'; });
+    }catch(e){}
+  }
+  const tick=setInterval(mount,700);
+  setTimeout(function(){ clearInterval(tick); }, 180000);
+  mount();
+})();
 </script>
 
 </body>
