@@ -8340,7 +8340,7 @@ window.noorConfirmTransfer = async function(orderId){
 window.noorToggleProductHidden = async function(id, isHiddenNow){
   const next = !isHiddenNow;
   try{
-    await updateDoc(doc(db,'products',id), { active: next, hidden: next, updatedAt: serverTimestamp() });
+    await updateDoc(doc(db,'products',id), { active: !next, hidden: next, updatedAt: serverTimestamp() });
     if(window.toast) window.toast(next ? 'المنتج اتخبى من المتجر' : 'المنتج ظهر في المتجر');
   }catch(e){ if(window.toast) window.toast('تعذر التعديل: '+e.message,'error'); }
 };
