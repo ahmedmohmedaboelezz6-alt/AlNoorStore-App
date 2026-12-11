@@ -3845,6 +3845,7 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChang
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 
 import {
+    getCountFromServer,
     getFirestore,
     initializeFirestore,
     persistentLocalCache,
@@ -8276,6 +8277,33 @@ const auth = getAuth(app);
   const tick=setInterval(mount,700);
   setTimeout(function(){ clearInterval(tick); }, 180000);
   mount();
+})();
+
+/* ===== عدّادات المنتجات والعملاء في النظرة السريعة ===== */
+(function noorOverviewCounters(){
+  let running=false, done=false;
+  async function run(){
+    if(done || running) return;
+    const p=document.getElementById('statProducts');
+    if(!p) return;
+    running=true;
+    try{
+      const [pc,cc]=await Promise.all([
+        getCountFromServer(collection(db,'products')),
+        getCountFromServer(collection(db,'customers'))
+      ]);
+      const pn=pc.data().count, cn=cc.data().count;
+      const pe=document.getElementById('statProducts'), ce=document.getElementById('statCustomers');
+      if(pe && (pe.textContent.trim()==='—' || pe.textContent.trim()==='')) pe.textContent=pn;
+      if(ce && (ce.textContent.trim()==='—' || ce.textContent.trim()==='')) ce.textContent=cn;
+      window.__noorOverviewCounts={products:pn, customers:cn};
+      done=true;
+    }catch(e){ console.warn('overview counters', e); }
+    finally{ running=false; }
+  }
+  const t=setInterval(run,1500);
+  setTimeout(function(){ clearInterval(t); }, 90000);
+  run();
 })();
 </script>
 
