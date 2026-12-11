@@ -4825,18 +4825,33 @@ function renderProductsTable(){
 
                         <button
                             class="btn btn-blue btn-sm"
+                            aria-label="تعديل المنتج"
+                            title="تعديل المنتج"
                             onclick="editProduct('${p.id}')">
 
-                            <i class="fa-solid fa-pen"></i>
+                            <i class="fa-solid fa-pen" aria-hidden="true"></i>
+
+                        </button>
+
+
+                        <button
+                            class="btn btn-secondary btn-sm"
+                            aria-label="${p.active === false || p.hidden === true ? 'إظهار المنتج في المتجر' : 'إخفاء المنتج من المتجر'}"
+                            title="${p.active === false || p.hidden === true ? 'إظهار المنتج في المتجر' : 'إخفاء المنتج من المتجر'}"
+                            onclick="noorToggleProductHidden('${p.id}', ${p.active === false || p.hidden === true})">
+
+                            <i class="fa-solid ${p.active === false || p.hidden === true ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i>
 
                         </button>
 
 
                         <button
                             class="btn btn-danger btn-sm"
+                            aria-label="حذف المنتج"
+                            title="حذف المنتج"
                             onclick="deleteProduct('${p.id}')">
 
-                            <i class="fa-solid fa-trash"></i>
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
 
                         </button>
 
@@ -5108,6 +5123,8 @@ async function(id,status){
             doc(db,"orders",id),
             {
                 status,
+                statusUpdatedAt:
+                    serverTimestamp(),
                 updatedAt:
                     serverTimestamp()
             }
@@ -8317,6 +8334,15 @@ window.noorConfirmTransfer = async function(orderId){
     });
     if(window.toast) window.toast('تم تأكيد التحويل');
   }catch(e){ if(window.toast) window.toast('تعذر تأكيد التحويل: '+e.message,'error'); }
+};
+
+/* ===== إخفاء/إظهار منتج (نفس حقول اللوحة القديمة: active, hidden, updatedAt) ===== */
+window.noorToggleProductHidden = async function(id, isHiddenNow){
+  const next = !isHiddenNow;
+  try{
+    await updateDoc(doc(db,'products',id), { active: next, hidden: next, updatedAt: serverTimestamp() });
+    if(window.toast) window.toast(next ? 'المنتج اتخبى من المتجر' : 'المنتج ظهر في المتجر');
+  }catch(e){ if(window.toast) window.toast('تعذر التعديل: '+e.message,'error'); }
 };
 </script>
 
