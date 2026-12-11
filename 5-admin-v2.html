@@ -1754,6 +1754,18 @@ textarea.form-control{
 @media(max-width:700px){.sidebar,.panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
 
 </style>
+<style id="noor-mobile-tables">
+@media(max-width:700px){
+    table.noor-cards,.table-wrapper table.noor-cards{display:block!important;border:0!important;min-width:0!important;width:100%!important;max-width:100%!important}
+    table.noor-cards thead{display:none!important}
+    table.noor-cards tbody{display:block!important}
+    table.noor-cards tr{display:block!important;border:1px solid #1f2b3d!important;border-radius:14px;margin:0 0 10px!important;padding:10px 12px;background:#111c2e}
+    table.noor-cards td,.table-wrapper table.noor-cards td{display:flex!important;align-items:center;justify-content:space-between;gap:12px;border:0!important;padding:6px 0;text-align:right;min-width:0!important;white-space:normal!important;width:auto!important}
+    table.noor-cards td::before{content:attr(data-label);color:#9fb0c7;font-size:12px;font-weight:800;flex:0 0 auto}
+    table.noor-cards td[data-label=""]::before{content:""}
+    table.noor-cards td.noor-cell-actions{justify-content:flex-start;flex-wrap:wrap;gap:8px}
+}
+</style>
 </head>
 
 <body>
@@ -7838,7 +7850,8 @@ window.noorUpdateReturn=async function(id){
 };
 window.noorRenderFulfillment=function(){const el=document.getElementById('noorFulfillmentBoard');if(!el)return;const stages=[['new','طلبات جديدة'],['processing','قيد التجهيز'],['shipping','تم الشحن'],['completed','تم التسليم']];el.innerHTML=stages.map(([status,label])=>`<div class="noor-kanban-col"><h3>${label}</h3>${(orders||[]).filter(o=>(o.status||'new')===status&&!(o.paymentMethod==='vodafone_cash'&&o.paymentStatus!=='paid')).map(o=>`<div class="noor-kanban-item"><b>${escapeHTML(o.customerName||'عميل')}</b><div>طلب #${escapeHTML(o.id)}</div><div>${money(o.total||0)}</div><div class="noor-admin-muted">${(o.items||[]).map(i=>`${escapeHTML(i.name)} × ${Number(i.quantity||1)}`).join('، ')}</div><select onchange="noorSetOrderStage('${o.id}',this.value)"><option value="new" ${status==='new'?'selected':''}>جديد</option><option value="processing" ${status==='processing'?'selected':''}>قيد التجهيز</option><option value="shipping" ${status==='shipping'?'selected':''}>تم الشحن</option><option value="completed" ${status==='completed'?'selected':''}>تم التسليم</option></select><button onclick="noorPrintInvoice('${o.id}')">فاتورة PDF / طباعة</button></div>`).join('')||'<div class="noor-admin-muted">لا توجد طلبات</div>'}</div>`).join('');};
 window.noorSetOrderStage=async function(id,status){try{await updateDoc(doc(db,'orders',id),{status,fulfillmentUpdatedAt:serverTimestamp()});toast('تم تحديث مرحلة الطلب');}catch(e){toast('تعذر تحديث الطلب','error');}};
-window.noorPrintInvoice=function(id){const o=(orders||[]).find(x=>x.id===id);if(!o)return;const rows=(o.items||[]).map(i=>`<tr><td>${escapeHTML(i.name)}</td><td>${Number(i.quantity||1)}</td><td>${money(i.price||0)}</td><td>${money(Number(i.price||0)*Number(i.quantity||1))}</td></tr>`).join('');const w=window.open('','_blank','width=800,height=900');if(!w){toast('اسمح بالنوافذ المنبثقة لطباعة الفاتورة','error');return;}w.document.write(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>فاتورة متجر النور</title><style>body{font-family:Arial;padding:30px;color:#172033}h1{color:#c2410c}table{width:100%;border-collapse:collapse;margin-top:25px}td,th{padding:12px;border:1px solid #ddd;text-align:right}.total{font-size:20px;font-weight:bold;margin-top:20px}@media print{button{display:none}}</style><h1>متجر النور</h1><h2>فاتورة طلب رقم ${escapeHTML(o.id)}</h2><p>العميل: ${escapeHTML(o.customerName||'')}</p><p>الهاتف: ${escapeHTML(o.customerPhone||'')}</p><p>العنوان: ${escapeHTML(o.customerAddress||'')}</p><table><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table><p>الإجمالي الفرعي: ${money(o.subtotal||0)}</p><p>الشحن: ${money(o.shippingFee||0)}</p><p>الخصم: ${money(o.discount||0)}</p><div class="total">الإجمالي النهائي: ${money(o.total||0)}</div><button onclick="window.print()">طباعة / حفظ PDF</button></html>`);w.document.close();};
+window.noorPrintInvoice=function(id){const o=(orders||[]).find(x=>x.id===id);if(!o)return;const rows=(o.items||[]).map(i=>`<tr><td>${escapeHTML(i.name)}</td><td>${Number(i.quantity||1)}</td><td>${money(i.price||0)}</td><td>${money(Number(i.price||0)*Number(i.quantity||1))}</td></tr>`).join('');const w=window.open('','_blank','width=800,height=900');if(!w){toast('اسمح بالنوافذ المنبثقة لطباعة الفاتورة','error');return;}w.document.write(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>فاتورة متجر النور</title><style>body{font-family:Arial;padding:30px;color:#172033}h1{color:#c2410c}table{width:100%;border-collapse:collapse;margin-top:25px}td,th{padding:12px;border:1px solid #ddd;text-align:right}.total{font-size:20px;font-weight:bold;margin-top:20px}@media print{button{display:none}}
+</style><h1>متجر النور</h1><h2>فاتورة طلب رقم ${escapeHTML(o.id)}</h2><p>العميل: ${escapeHTML(o.customerName||'')}</p><p>الهاتف: ${escapeHTML(o.customerPhone||'')}</p><p>العنوان: ${escapeHTML(o.customerAddress||'')}</p><table><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table><p>الإجمالي الفرعي: ${money(o.subtotal||0)}</p><p>الشحن: ${money(o.shippingFee||0)}</p><p>الخصم: ${money(o.discount||0)}</p><div class="total">الإجمالي النهائي: ${money(o.total||0)}</div><button onclick="window.print()">طباعة / حفظ PDF</button></html>`);w.document.close();};
 // Refresh kanban whenever live order data changes.
 const noorOldSubscribeOrders=subscribeOrders;
 
@@ -8093,7 +8106,30 @@ const auth = getAuth(app);
     });
 })();
 
+
+/* ===== توسيم خلايا الجداول لعرضها ككروت على الموبايل ===== */
+(function noorTableCards(){
+    function label(t){
+        if(!t||t.classList.contains('noor-cards')) { if(t) labelRows(t); return; }
+        t.classList.add('noor-cards'); labelRows(t);
+    }
+    function labelRows(t){
+        const heads=[...t.querySelectorAll('thead th')].map(th=>(th.textContent||'').trim());
+        if(!heads.length) return;
+        t.querySelectorAll('tbody tr').forEach(tr=>{
+            [...tr.children].forEach((td,i)=>{
+                if(!td.hasAttribute('data-label')) td.setAttribute('data-label',heads[i]||'');
+                if(i===tr.children.length-1) td.classList.add('noor-cell-actions');
+            });
+        });
+    }
+    function scan(){ document.querySelectorAll('table').forEach(label); }
+    scan();
+    let t=null;
+    new MutationObserver(()=>{ if(t) return; t=setTimeout(()=>{ t=null; scan(); },400); })
+        .observe(document.body,{childList:true,subtree:true});
+})();
 </script>
 
 </body>
-                      </html>
+                                                                             </html>
