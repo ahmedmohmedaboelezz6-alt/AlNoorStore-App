@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut }
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
          onSnapshot, query, orderBy, limit, where, serverTimestamp }
@@ -791,4 +791,41 @@ window.mergeCustomerProfiles = async function () {
       toast('اتبعت في المحادثة العامة', 'ok');
     } catch (err) { toast('تعذر الإرسال: ' + err.message, 'err'); }
   });
+})();
+
+/* ===== دخول بالبريد وكلمة المرور (يعمل من file:// كذلك) ===== */
+(function noorEmailSignIn(){
+  function build(){
+    const sp=document.getElementById('splash');
+    if(!sp || document.getElementById('noorEmailBox')) return;
+    const box=document.createElement('div');
+    box.id='noorEmailBox';
+    box.style.cssText='margin-top:16px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:8px';
+    const inp='width:100%;padding:12px;border-radius:10px;border:1px solid #2a3a52;background:#0f1b2d;color:#e5edf7;font-family:inherit;direction:ltr;text-align:left';
+    box.innerHTML='<input id="noorEmailInput" type="email" placeholder="البريد الإلكتروني" autocomplete="username" style="'+inp+'">'
+      +'<input id="noorPassInput" type="password" placeholder="كلمة المرور" autocomplete="current-password" style="'+inp+'">'
+      +'<button id="noorEmailLogin" class="btn">دخول بالبريد وكلمة المرور</button>'
+      +'<button id="noorEmailReset" style="background:transparent;border:0;color:#9fb0c7;cursor:pointer;font-family:inherit;padding:4px">نسيت كلمة المرور؟</button>'
+      +'<div id="noorEmailMsg" style="font-size:13px;min-height:18px;color:#fca5a5"></div>';
+    const anchor=document.getElementById('googleBtn');
+    (anchor && anchor.parentElement ? anchor.parentElement : sp).appendChild(box);
+    const msg=box.querySelector('#noorEmailMsg');
+    box.querySelector('#noorEmailLogin').onclick=async function(){
+      msg.textContent='';
+      const email=box.querySelector('#noorEmailInput').value.trim();
+      const pass=box.querySelector('#noorPassInput').value;
+      if(!email||!pass){ msg.textContent='اكتب البريد وكلمة المرور'; return; }
+      try{ await signInWithEmailAndPassword(auth,email,pass); }
+      catch(e){ msg.textContent='تعذر الدخول: '+((e&&e.code)||(e&&e.message)||''); }
+    };
+    box.querySelector('#noorEmailReset').onclick=async function(){
+      const email=box.querySelector('#noorEmailInput').value.trim();
+      if(!email){ msg.textContent='اكتب البريد أولاً لإرسال رابط الاستعادة'; return; }
+      try{ await sendPasswordResetEmail(auth,email); msg.textContent='تم إرسال رابط الاستعادة إلى البريد'; }
+      catch(e){ msg.textContent='تعذر الإرسال: '+((e&&e.code)||(e&&e.message)||''); }
+    };
+  }
+  const t=setInterval(build,800);
+  setTimeout(function(){clearInterval(t);},90000);
+  build();
 })();
