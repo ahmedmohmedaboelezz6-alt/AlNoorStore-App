@@ -4403,6 +4403,7 @@ function subscribeProducts(){
 
 /* المنتجات بتيجي على صفحات: أول صفحة بس هي اللي بتأخّر أول رسم، والباقي بزرار "عرض المزيد" أو أول ما تبحث */
 const NOOR_PRODUCTS_PAGE = 24;
+const NOOR_PRODUCTS_PAGE_FIRST = 8;
 let noorProductsLastDoc = null;
 let noorProductsDone = false;
 let noorProductsLoading = false;
@@ -4422,9 +4423,10 @@ async function noorLoadProductsPage(){
     noorProductsLoading = true;
     try{
         const base = collection(db,"products");
+        const pageSize = noorProductsLastDoc ? NOOR_PRODUCTS_PAGE : NOOR_PRODUCTS_PAGE_FIRST;
         const q = noorProductsLastDoc
-            ? query(base, startAfter(noorProductsLastDoc), limit(NOOR_PRODUCTS_PAGE))
-            : query(base, limit(NOOR_PRODUCTS_PAGE));
+            ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
+            : query(base, limit(pageSize));
         const snap = await getDocs(q);
         snap.forEach(item=>{
             const data=item.data()||{};
@@ -4432,7 +4434,15 @@ async function noorLoadProductsPage(){
             products.push({ id:item.id, ...data });
         });
         if(snap.docs.length) noorProductsLastDoc = snap.docs[snap.docs.length-1];
-        if(snap.docs.length < NOOR_PRODUCTS_PAGE) noorProductsDone = true;
+        if(snap.docs.length < pageSize) noorProductsDone = true;
+        try{
+            const slim=products.map(p=>({id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,
+                category:p.category,stock:p.stock,rating:p.rating,badge:p.badge,soldCount:p.soldCount,
+                featured:p.featured,createdAt:(p.createdAt&&p.createdAt.toMillis)?p.createdAt.toMillis():p.createdAt,
+                imageThumb:p.imageThumb||null}));
+            const cacheStr=JSON.stringify({v:1,at:Date.now(),list:slim});
+            if(cacheStr.length<3800000) localStorage.setItem("noor_products_cache_v1",cacheStr);
+        }catch(_){}
         noorProductsApply();
     }catch(error){
         console.error(error);
@@ -4611,9 +4621,18 @@ window.filterProducts = function(){
 };
 
 
+let productsRenderSig="";
+function productsSignature(list){
+    return list.map(p=>[p.id,p.name,p.price,p.oldPrice,p.stock,p.rating,p.badge,p.category,
+        p.imageThumb?p.imageThumb.length:0].join("|")).join(";");
+}
+
 function renderProducts(){
     const grid=document.getElementById("productsGrid");
     if(!grid)return;
+    const sig=productsSignature(filteredProducts);
+    if(sig===productsRenderSig&&productsRenderedCount>0){return;}
+    productsRenderSig=sig;
     const token=++productsRenderVersion;
     productsRenderedCount=0;
     if(productsLoadObserver){productsLoadObserver.disconnect();productsLoadObserver=null;}
@@ -7301,6 +7320,22 @@ function init(){
     }
 
     if(customer) watchCustomerBlockState();
+
+(function hydrateProductsFromCache(){
+    try{
+        const raw=localStorage.getItem("noor_products_cache_v1");
+        if(!raw) return;
+        const cached=JSON.parse(raw);
+        if(!cached||!Array.isArray(cached.list)||!cached.list.length) return;
+        if(Date.now()-(cached.at||0)>86400000) return;
+        products=cached.list.map(p=>Object.assign({},p,{
+            createdAt:p.createdAt?new Date(p.createdAt):null,
+            image:p.imageThumb||""
+        }));
+        filteredProducts=[...products];
+        noorProductsApply();
+    }catch(_){}
+})();
 
 subscribeProducts();
 
