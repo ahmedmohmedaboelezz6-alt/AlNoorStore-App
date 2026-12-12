@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v51";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v52";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2487,6 +2487,39 @@ try{
 .noor-video-badge{position:absolute;top:10px;inset-inline-start:10px;z-index:5;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.55);background:rgba(10,14,22,.72);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .noor-video-badge:active{transform:scale(.94)}
 </style>
+<style>
+/* ===== NOOR PRODUCT VARIANTS (fashion store only) ===== */
+.nv-card-block{display:flex;flex-direction:column;gap:7px;padding:8px 2px 4px;border-top:1px dashed rgba(148,163,184,.28);margin:4px 0 2px}
+.nv-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.nv-swatch{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:var(--nv-color,#d4d4d8);box-shadow:0 0 0 1px rgba(15,23,42,.4) inset;cursor:pointer;padding:0;transition:transform .15s,box-shadow .15s}
+.nv-swatch.active{box-shadow:0 0 0 2px #22c55e,0 0 0 4px rgba(34,197,94,.25);transform:scale(1.08)}
+.nv-size{min-width:34px;height:26px;padding:0 8px;border-radius:8px;border:1px solid rgba(148,163,184,.45);background:rgba(15,23,42,.55);color:#e2e8f0;font-size:11px;font-family:Cairo,sans-serif;cursor:pointer;transition:.15s}
+.nv-size.active{background:#22c55e;border-color:#22c55e;color:#06210f;font-weight:700}
+.nv-size.out{opacity:.4;text-decoration:line-through;cursor:not-allowed}
+.nv-label{font-size:10px;color:#94a3b8;font-weight:700}
+.nv-fabric{font-size:11px;color:#94a3b8;margin-top:2px;line-height:1.7}
+.nv-filters{display:flex;flex-direction:column;gap:8px;margin:10px 0 6px}
+.nv-chip{border:1px solid rgba(148,163,184,.45);background:rgba(15,23,42,.6);color:#e2e8f0;border-radius:999px;padding:6px 12px;font-size:11px;font-family:Cairo,sans-serif;cursor:pointer}
+.nv-chip.active{background:#f59e0b;border-color:#f59e0b;color:#1c1917;font-weight:700}
+.nv-filter-group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.nv-sheet{position:fixed;inset:0;z-index:9999;display:none;align-items:flex-end;justify-content:center;background:rgba(2,6,23,.66)}
+.nv-sheet.open{display:flex}
+.nv-sheet-box{width:100%;max-width:520px;background:#0f172a;border-radius:18px 18px 0 0;padding:16px 16px 22px;color:#e2e8f0;font-family:Cairo,sans-serif;max-height:82vh;overflow:auto;box-shadow:0 -8px 30px rgba(0,0,0,.45)}
+.nv-sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px}
+.nv-sheet-head strong{font-size:15px;line-height:1.5}
+.nv-sheet-close{background:transparent;border:0;color:#94a3b8;font-size:18px;cursor:pointer;line-height:1}
+.nv-sheet-body{display:flex;flex-direction:column;gap:12px}
+.nv-sheet-body .nv-swatch{width:30px;height:30px}
+.nv-sheet-body .nv-size{height:34px;font-size:13px;min-width:46px}
+.nv-sheet-add{width:100%;margin-top:16px;background:#b91c1c;color:#fff;border:0;border-radius:12px;padding:13px;font-family:Cairo,sans-serif;font-weight:700;font-size:14px;cursor:pointer}
+.nv-sheet-add:disabled{opacity:.5;cursor:not-allowed}
+.nv-guide-link{background:transparent;border:0;color:#38bdf8;font-size:11px;cursor:pointer;text-decoration:underline;padding:0;font-family:Cairo,sans-serif}
+.nv-guide-body{white-space:pre-wrap;line-height:1.9;font-size:13px}
+.nv-detail-block{display:flex;flex-direction:column;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid rgba(148,163,184,.3);border-radius:12px;background:rgba(15,23,42,.35)}
+.nv-detail-block .nv-size{height:32px;font-size:13px;min-width:44px}
+.nv-detail-block .nv-swatch{width:28px;height:28px}
+.cart-item-variant{font-size:11px;color:#94a3b8;margin-top:3px;line-height:1.7}
+</style>
 </head>
 
 
@@ -2890,6 +2923,8 @@ try{
         <input id="maxPriceFilter" class="input" type="number" min="0" placeholder="أعلى سعر" oninput="debouncedFilterProducts()" aria-label="أعلى سعر">
     </div>
 
+    <div class="nv-filters" id="nvFilters" hidden></div>
+
     <div class="products-grid" id="productsGrid" aria-live="polite" aria-busy="true">
         <div class="empty"><i class="fa-solid fa-box-open"></i><p>جاري تحميل المنتجات بسرعة...</p></div>
     </div>
@@ -3241,10 +3276,12 @@ try{
                 </div>
 
                 <h2 id="detailName"></h2>
+                <div id="detailFabric"></div>
 
                 <div class="rating" id="detailRating"></div>
 
                 <div id="detailPrice"></div>
+                <div id="detailVariants"></div>
                 <div class="installment-banner"><i class="fa-solid fa-calendar-check"></i><div style="flex:1;min-width:0"><strong class="installment-title">التقسيط متاح بطلب موافقة الإدارة</strong><small>اختار من السلة التقسيط على شهر واحد أو شهرين. الإدارة تراجع الطلب أولًا، ولا يتم اعتماد الشراء قبل الموافقة.</small></div></div>
 
                 <p
@@ -4985,11 +5022,219 @@ function normalizeProduct(product){
         gallery:Array.isArray(product.gallery)?product.gallery:(Array.isArray(product.media)?product.media:[]),
         videoUrl:product.videoUrl || product.video || "",
 
+        colors:Array.isArray(product.colors)?product.colors.map(c=>({name:String((c&&c.name)||""),hex:String((c&&c.hex)||"")})).filter(c=>c.name):[],
+        sizes:Array.isArray(product.sizes)?product.sizes.map(s=>String(s||"").trim()).filter(Boolean):[],
+        sizeStock:(product.sizeStock&&typeof product.sizeStock==="object")?Object.assign({},product.sizeStock):{},
+        fabric:String(product.fabric||""),
+        care:String(product.care||""),
+
         active:product.active !== false && product.hidden !== true
 
     };
 
 }
+
+/* ================= NOOR PRODUCT VARIANTS (fashion store only) ================= */
+const NOOR_VARIANTS_STORE_ID="JJpsrQgV58AiQN8gWQXe";
+function noorVariantsOn(){ return activeStoreId===NOOR_VARIANTS_STORE_ID; }
+function noorAttr(v){ return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+function noorNormColor(c){ const hex=String((c&&c.hex)||""); return {name:String((c&&c.name)||"").trim(),hex:/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)?hex:"#d4d4d8"}; }
+function noorProductColors(p){ if(!noorVariantsOn()) return []; const list=Array.isArray(p&&p.colors)?p.colors:[]; return list.map(noorNormColor).filter(c=>c.name); }
+function noorProductSizes(p){ if(!noorVariantsOn()) return []; const list=Array.isArray(p&&p.sizes)?p.sizes:[]; return list.map(s=>String(s||"").trim()).filter(Boolean); }
+function noorSizeStock(p,size){ const m=(p&&p.sizeStock&&typeof p.sizeStock==="object")?p.sizeStock:{}; if(!size||!(size in m)) return null; const v=Number(m[size]); return Number.isFinite(v)?v:null; }
+function noorHasVariants(p){ return noorVariantsOn()&&(noorProductColors(p).length>0||noorProductSizes(p).length>0); }
+const noorSelections={};
+function noorSelectionFor(id){ const s=noorSelections[id]; return {color:(s&&s.color)||"",size:(s&&s.size)||""}; }
+function noorSetSelection(id,patch){ const cur=noorSelectionFor(id); noorSelections[id]=Object.assign({},cur,patch||{}); }
+function noorLineKey(line){ return String((line&&(line.key||line.id))||""); }
+function noorFindLine(key){ return cart.find(x=>noorLineKey(x)===String(key)); }
+function noorCartCap(product,size){ if(!product) return 999; const total=Number(product.stock??999); const st=size?noorSizeStock(product,size):null; return st===null?total:Math.min(total,st); }
+function noorCartQtyFor(productId){ return cart.filter(row=>String(row.id)===String(productId)).reduce((sum,row)=>sum+(Number(row.qty)||0),0); }
+function noorCardDataAttrs(product){
+  if(!noorVariantsOn()) return "";
+  const colors=noorProductColors(product).map(c=>c.name).join("|");
+  const sizes=noorProductSizes(product).join("|");
+  return ` data-nv-product="${noorAttr(product.id)}" data-nv-colors="${noorAttr(colors)}" data-nv-sizes="${noorAttr(sizes)}"`;
+}
+function noorSwatchRow(product,scope){
+  const colors=noorProductColors(product);
+  if(!colors.length) return "";
+  const sel=noorSelectionFor(product.id);
+  return `<div class="nv-row"><span class="nv-label">اللون</span>${colors.map(c=>`<button type="button" class="nv-swatch${sel.color===c.name?" active":""}" data-nv-color="${noorAttr(c.name)}" data-nv-scope="${noorAttr(scope)}" aria-label="اللون ${noorAttr(c.name)}" aria-pressed="${sel.color===c.name?"true":"false"}" title="${noorAttr(c.name)}" style="--nv-color:${noorAttr(c.hex)}"></button>`).join("")}</div>`;
+}
+function noorSizeRow(product,scope){
+  const sizes=noorProductSizes(product);
+  if(!sizes.length) return "";
+  const sel=noorSelectionFor(product.id);
+  return `<div class="nv-row"><span class="nv-label">المقاس</span>${sizes.map(s=>{const st=noorSizeStock(product,s);const out=st!==null&&st<=0;return `<button type="button" class="nv-size${sel.size===s?" active":""}${out?" out":""}" data-nv-size="${noorAttr(s)}" data-nv-scope="${noorAttr(scope)}" ${out?'disabled aria-disabled="true"':""} aria-pressed="${sel.size===s?"true":"false"}" title="${out?"غير متوفر":"متوفر"}">${escapeHTML(s)}</button>`;}).join("")}</div>`;
+}
+function noorCardVariantsHTML(product){
+  if(!noorHasVariants(product)) return "";
+  const colors=noorSwatchRow(product,"card"), sizes=noorSizeRow(product,"card");
+  if(!colors&&!sizes) return "";
+  return `<div class="nv-card-block">${colors}${sizes}</div>`;
+}
+function noorCardFabricHTML(product){
+  if(!noorVariantsOn()) return "";
+  const fabric=String(product.fabric||"").trim();
+  return fabric?`<div class="nv-fabric">${escapeHTML(fabric)}</div>`:"";
+}
+function noorRenderDetailVariants(product){
+  const fabricHost=document.getElementById("detailFabric");
+  if(fabricHost){
+    const bits=[];
+    if(noorVariantsOn()&&String(product.fabric||"").trim()) bits.push(`<div class="nv-fabric"><strong>الخامة:</strong> ${escapeHTML(product.fabric)}</div>`);
+    if(noorVariantsOn()&&String(product.care||"").trim()) bits.push(`<div class="nv-fabric"><strong>العناية بالغسيل:</strong> ${escapeHTML(product.care)}</div>`);
+    fabricHost.innerHTML=bits.join("");
+  }
+  const host=document.getElementById("detailVariants");
+  if(!host) return;
+  if(!noorHasVariants(product)){ host.innerHTML=""; return; }
+  const guide=noorSizeGuideText?`<div class="nv-row"><button type="button" class="nv-guide-link" data-nv-guide="1">دليل المقاسات</button></div>`:"";
+  host.innerHTML=`<div class="nv-detail-block">${noorSwatchRow(product,"detail")}${noorSizeRow(product,"detail")}${guide}</div>`;
+}
+let noorSheetProductId="";
+function noorOpenVariantSheet(id){
+  const product=products.map(normalizeProduct).find(p=>p.id===id);
+  const sheet=document.getElementById("nvSheet");
+  if(!product||!sheet) return;
+  noorSheetProductId=id;
+  const title=sheet.querySelector(".nv-sheet-title");
+  if(title) title.textContent=product.name;
+  const body=sheet.querySelector(".nv-sheet-body");
+  if(body) body.innerHTML=`${noorSwatchRow(product,"sheet")}${noorSizeRow(product,"sheet")}`;
+  sheet.classList.add("open");
+  noorSyncSheetButton();
+}
+function noorCloseVariantSheet(){ const s=document.getElementById("nvSheet"); if(s) s.classList.remove("open"); noorSheetProductId=""; }
+function noorSyncSheetButton(){
+  const btn=document.getElementById("nvSheetAdd");
+  if(!btn) return;
+  const product=products.map(normalizeProduct).find(p=>p.id===noorSheetProductId);
+  if(!product){ btn.disabled=true; btn.textContent="اختار المنتج"; return; }
+  const sel=noorSelectionFor(noorSheetProductId);
+  const needColor=noorProductColors(product).length>0, needSize=noorProductSizes(product).length>0;
+  const ok=(!needColor||!!sel.color)&&(!needSize||!!sel.size);
+  btn.disabled=!ok;
+  btn.textContent=ok?"أضف للسلة":("اختار "+(needColor&&!sel.color?"اللون":"المقاس")+" الأول");
+}
+function noorRefreshSelections(id){
+  const product=products.map(normalizeProduct).find(p=>p.id===id);
+  if(!product) return;
+  document.querySelectorAll("[data-nv-product]").forEach(card=>{
+    if(String(card.getAttribute("data-nv-product"))!==String(id)) return;
+    const block=card.querySelector(".nv-card-block");
+    if(block) block.outerHTML=noorCardVariantsHTML(product);
+  });
+  if(String(currentReviewProductId||"")===String(id)) noorRenderDetailVariants(product);
+  if(noorSheetProductId===id){
+    const sheet=document.getElementById("nvSheet");
+    if(sheet&&sheet.classList.contains("open")){
+      const body=sheet.querySelector(".nv-sheet-body");
+      if(body) body.innerHTML=`${noorSwatchRow(product,"sheet")}${noorSizeRow(product,"sheet")}`;
+      noorSyncSheetButton();
+    }
+  }
+}
+function noorPickColor(id,name){
+  noorSetSelection(id,{color:name});
+  noorRefreshSelections(id);
+}
+function noorPickSize(id,size){
+  const product=products.map(normalizeProduct).find(p=>p.id===id);
+  const st=noorSizeStock(product,size);
+  if(st!==null&&st<=0){ toast("المقاس ده غير متوفر حاليًا","error"); return; }
+  noorSetSelection(id,{size:size});
+  noorRefreshSelections(id);
+}
+function noorScopeProductId(el){
+  const scope=el.getAttribute("data-nv-scope")||"card";
+  if(scope==="card"){ const card=el.closest("[data-nv-product]"); return card?card.getAttribute("data-nv-product"):""; }
+  if(scope==="detail") return String(currentReviewProductId||"");
+  return noorSheetProductId;
+}
+let noorSizeGuideText="";
+async function noorLoadSizeGuide(){
+  if(!noorVariantsOn()) return;
+  try{
+    const snap=await getDoc(firestoreDoc(db,"settings","store"));
+    noorSizeGuideText=snap.exists()?String(snap.data().sizeGuide||""):"";
+  }catch(error){ console.warn("Size guide:",error); }
+}
+function noorOpenSizeGuide(){
+  const sheet=document.getElementById("nvGuideSheet");
+  if(!sheet) return;
+  const body=sheet.querySelector(".nv-guide-body");
+  if(body) body.textContent=noorSizeGuideText||"لم تتم إضافة دليل مقاسات لهذا المتجر بعد.";
+  sheet.classList.add("open");
+}
+let noorVariantFilter={color:"",size:""};
+function noorRenderFilterChips(){
+  const host=document.getElementById("nvFilters");
+  if(!host) return;
+  if(!noorVariantsOn()){ host.hidden=true; return; }
+  const colorSet=new Set(), sizeSet=new Set();
+  products.map(normalizeProduct).forEach(p=>{ noorProductColors(p).forEach(c=>colorSet.add(c.name)); noorProductSizes(p).forEach(s=>sizeSet.add(s)); });
+  const colors=[...colorSet], sizes=[...sizeSet];
+  if(!colors.length&&!sizes.length){ host.hidden=true; host.innerHTML=""; return; }
+  host.hidden=false;
+  const colorChips=colors.map(name=>`<button type="button" class="nv-chip${noorVariantFilter.color===name?" active":""}" data-nv-filter-color="${noorAttr(name)}">${escapeHTML(name)}</button>`).join("");
+  const sizeChips=sizes.map(name=>`<button type="button" class="nv-chip${noorVariantFilter.size===name?" active":""}" data-nv-filter-size="${noorAttr(name)}">${escapeHTML(name)}</button>`).join("");
+  host.innerHTML=`${colors.length?`<div class="nv-filter-group"><span class="nv-label">اللون</span>${colorChips}</div>`:""}${sizes.length?`<div class="nv-filter-group"><span class="nv-label">المقاس</span>${sizeChips}</div>`:""}`;
+}
+function noorApplyVariantFilters(){
+  if(!noorVariantsOn()) return;
+  const grid=document.getElementById("productsGrid");
+  if(!grid) return;
+  const f=noorVariantFilter;
+  grid.querySelectorAll(".product-card").forEach(card=>{
+    const colors=String(card.getAttribute("data-nv-colors")||"").split("|").filter(Boolean);
+    const sizes=String(card.getAttribute("data-nv-sizes")||"").split("|").filter(Boolean);
+    let show=true;
+    if(f.color) show=show&&colors.indexOf(f.color)>=0;
+    if(f.size) show=show&&sizes.indexOf(f.size)>=0;
+    card.style.display=show?"":"none";
+  });
+}
+document.addEventListener("click",event=>{
+  const target=event.target;
+  if(!target||typeof target.closest!=="function") return;
+  const swatch=target.closest("[data-nv-color]");
+  if(swatch){ const id=noorScopeProductId(swatch); if(id){ event.preventDefault(); event.stopPropagation(); noorPickColor(id,swatch.getAttribute("data-nv-color")); } return; }
+  const sizeBtn=target.closest("[data-nv-size]");
+  if(sizeBtn){ const id=noorScopeProductId(sizeBtn); if(id){ event.preventDefault(); event.stopPropagation(); noorPickSize(id,sizeBtn.getAttribute("data-nv-size")); } return; }
+  const guideBtn=target.closest("[data-nv-guide]");
+  if(guideBtn){ event.preventDefault(); event.stopPropagation(); noorOpenSizeGuide(); return; }
+  const sheetClose=target.closest("[data-nv-sheet-close]");
+  if(sheetClose){ event.preventDefault(); event.stopPropagation(); noorCloseVariantSheet(); return; }
+  const guideClose=target.closest("[data-nv-guide-close]");
+  if(guideClose){ event.preventDefault(); event.stopPropagation(); const s=document.getElementById("nvGuideSheet"); if(s) s.classList.remove("open"); return; }
+  const colorChip=target.closest("[data-nv-filter-color]");
+  if(colorChip){ event.preventDefault(); const name=colorChip.getAttribute("data-nv-filter-color"); noorVariantFilter.color=noorVariantFilter.color===name?"":name; noorRenderFilterChips(); noorApplyVariantFilters(); return; }
+  const sizeChip=target.closest("[data-nv-filter-size]");
+  if(sizeChip){ event.preventDefault(); const name=sizeChip.getAttribute("data-nv-filter-size"); noorVariantFilter.size=noorVariantFilter.size===name?"":name; noorRenderFilterChips(); noorApplyVariantFilters(); return; }
+},true);
+(function noorInitVariants(){
+  if(!noorVariantsOn()) return;
+  noorLoadSizeGuide();
+  const grid=document.getElementById("productsGrid");
+  if(grid){
+    let timer=null;
+    new MutationObserver(()=>{
+      if(timer) clearTimeout(timer);
+      timer=setTimeout(()=>{ noorRenderFilterChips(); noorApplyVariantFilters(); },150);
+    }).observe(grid,{childList:true,subtree:true});
+  }
+  const sheet=document.getElementById("nvSheet");
+  if(sheet){
+    sheet.addEventListener("click",e=>{ if(e.target===sheet) noorCloseVariantSheet(); });
+    const addBtn=document.getElementById("nvSheetAdd");
+    if(addBtn) addBtn.addEventListener("click",()=>{ const id=noorSheetProductId; if(!id) return; if(addToCart(id)) noorCloseVariantSheet(); });
+  }
+  const guideSheet=document.getElementById("nvGuideSheet");
+  if(guideSheet) guideSheet.addEventListener("click",e=>{ if(e.target===guideSheet) guideSheet.classList.remove("open"); });
+})();
+
 
 
 function createCategories(){
@@ -5159,8 +5404,7 @@ window.changeProductBatch=function(direction){
 function updateProductCardControls(){
     document.querySelectorAll("[data-qty-product]").forEach(el=>{
         const id=el.getAttribute("data-qty-product");
-        const item=cart.find(row=>String(row.id)===String(id));
-        el.textContent=String(item?.qty||0);
+        el.textContent=String(noorCartQtyFor(id));
     });
     document.querySelectorAll("[data-fav-product]").forEach(button=>{
         const id=button.getAttribute("data-fav-product");
@@ -5278,7 +5522,7 @@ function productCard(product){
 
     return `
 
-        <article class="product-card">
+        <article class="product-card"${noorCardDataAttrs(product)}>
 
             <div class="product-image">
 
@@ -5322,7 +5566,7 @@ function productCard(product){
 
                 <div class="product-quick-qty" onclick="event.stopPropagation()">
                     <button onclick="quickQty('${product.id}',-1)">−</button>
-                    <span id="qty-${product.id}" data-qty-product="${escapeHTML(product.id)}">${(cart.find(x=>x.id===product.id)||{}).qty||0}</span>
+                    <span id="qty-${product.id}" data-qty-product="${escapeHTML(product.id)}">${noorCartQtyFor(product.id)}</span>
                     <button onclick="quickQty('${product.id}',1)">+</button>
                 </div>
 
@@ -5355,6 +5599,7 @@ function productCard(product){
                 class="product-info"
                 onclick="openProduct('${product.id}')"
                 style="cursor:pointer">
+                ${noorCardVariantsHTML(product)}
 
                 <div class="product-category">
                     ${escapeHTML(product.category)}
@@ -5363,6 +5608,7 @@ function productCard(product){
                 <div class="product-name">
                     ${escapeHTML(product.name)}
                 </div>
+                ${noorCardFabricHTML(product)}
 
                 <div class="product-desc">
                     ${escapeHTML(product.description)}
@@ -5670,7 +5916,8 @@ window.openProduct = function(id){
     detailDownload.download=(product.name||"noor-product").replace(/[^\w\u0600-\u06FF-]+/g,"-")+".jpg";
     document.getElementById("detailAddButton").disabled=product.stock<=0;
     document.getElementById("detailAddButton").innerHTML=product.stock<=0?'<i class="fa-solid fa-ban"></i> نفد المخزون':'<i class="fa-solid fa-cart-plus"></i> إضافة للسلة';
-    document.getElementById("detailAddButton").onclick=()=>{if(product.stock>0){addToCart(product.id);closeProductModal();}};
+    document.getElementById("detailAddButton").onclick=()=>{if(product.stock>0){if(addToCart(product.id)!==false)closeProductModal();}};
+    noorRenderDetailVariants(product);
     document.getElementById("reviewComment").value="";
     setReviewRating(5);
     subscribeProductReviews(product.id);
@@ -5782,7 +6029,7 @@ window.closeFavoritesView=function(){const section=document.getElementById("favo
 /* ================= CART ================= */
 
 window.addToCart = function(id){
-    if(!storeIsOpen){toast("المتجر مغلق حاليًا","error");return;}
+    if(!storeIsOpen){toast("المتجر مغلق حاليًا","error");return false;}
 
     const product =
         products
@@ -5796,16 +6043,54 @@ window.addToCart = function(id){
             "error"
         );
 
-        return;
+        return false;
+    }
+
+    if(noorHasVariants(product)){
+
+        const colors=noorProductColors(product), sizes=noorProductSizes(product);
+        const sel=noorSelectionFor(id);
+
+        if(colors.length&&!sel.color){ noorOpenVariantSheet(id); toast("اختار اللون الأول","error"); return false; }
+        if(sizes.length&&!sel.size){ noorOpenVariantSheet(id); toast("اختار المقاس الأول","error"); return false; }
+
+        const cap=noorCartCap(product,sel.size);
+        if(cap<=0){ toast("المقاس ده غير متوفر حاليًا","error"); return false; }
+
+        const colorIdx=sel.color?colors.findIndex(c=>c.name===sel.color):-1;
+        const sizeIdx=sel.size?sizes.findIndex(s=>s===sel.size):-1;
+        const key=`${id}|${colorIdx}|${sizeIdx}`;
+        const variantLine=cart.find(item=>noorLineKey(item)===key);
+
+        if(variantLine){
+            if(variantLine.qty>=cap){ toast("لا توجد كمية أكبر من المتاح في المخزون","error"); return false; }
+            variantLine.qty++;
+        }else{
+            cart.push({id,qty:1,key:key,color:sel.color||"",size:sel.size||""});
+        }
+
+        saveCart();
+        renderCart();
+        updateProductCardControls();
+
+        toast(
+            "تمت إضافة " +
+            escapeHTML(product.name) +
+            (sel.color?" · "+escapeHTML(sel.color):"") +
+            (sel.size?" · مقاس "+escapeHTML(sel.size):"") +
+            " إلى السلة 🛒"
+        );
+
+        return true;
     }
 
     const existing =
-        cart.find(item=>item.id===id);
+        cart.find(item=>noorLineKey(item)===String(id));
 
     const stock = Number(product.stock ?? 999);
-    if(stock <= 0){ toast("هذا المنتج غير متوفر حاليًا","error"); return; }
+    if(stock <= 0){ toast("هذا المنتج غير متوفر حاليًا","error"); return false; }
     if(existing){
-        if(existing.qty >= stock){ toast("لا توجد كمية أكبر من المتاح في المخزون","error"); return; }
+        if(existing.qty >= stock){ toast("لا توجد كمية أكبر من المتاح في المخزون","error"); return false; }
         existing.qty++;
     }else{
         cart.push({id,qty:1});
@@ -5822,6 +6107,7 @@ window.addToCart = function(id){
         " إلى السلة 🛒"
     );
 
+    return true;
 };
 
 
@@ -5829,7 +6115,7 @@ window.quickQty=function(id,change){
     const item=cart.find(x=>x.id===id);
     if(change>0){addToCart(id);return;}
     if(!item) return;
-    item.qty--; if(item.qty<=0) cart=cart.filter(x=>x.id!==id);
+    const quickKey=noorLineKey(item); item.qty--; if(item.qty<=0) cart=cart.filter(x=>noorLineKey(x)!==quickKey);
     saveCart(); renderCart(); updateProductCardControls();
 };
 
@@ -5857,7 +6143,10 @@ function getCartDetails(){
 
             return {
                 ...product,
-                qty:item.qty
+                qty:item.qty,
+                key:noorLineKey(item),
+                color:item.color||"",
+                size:item.size||""
             };
 
         })
@@ -5919,6 +6208,8 @@ function renderCart(){
                             ${escapeHTML(item.name)}
                         </div>
 
+                        ${(item.color||item.size)?`<div class="cart-item-variant">${item.color?"اللون: "+escapeHTML(item.color):""}${item.color&&item.size?" · ":""}${item.size?"المقاس: "+escapeHTML(item.size):""}</div>`:""}
+
                         <div class="cart-item-price">
                             سعر القطعة: ${money(item.price)}
                         </div>
@@ -5933,15 +6224,15 @@ function renderCart(){
                             <button class="qty-control qty-increase"
                                 aria-label="زيادة كمية ${escapeHTML(item.name)}"
                                 title="زيادة الكمية"
-                                onclick="changeQty('${item.id}',1)">+</button>
+                                onclick="changeQty('${escapeHTML(item.key||item.id)}',1)">+</button>
                             <strong class="qty-value">${item.qty}</strong>
                             <button class="qty-control qty-decrease"
                                 aria-label="تقليل كمية ${escapeHTML(item.name)}"
                                 title="تقليل الكمية"
-                                onclick="changeQty('${item.id}',-1)">−</button>
+                                onclick="changeQty('${escapeHTML(item.key||item.id)}',-1)">−</button>
                             <button class="remove-item"
                                 aria-label="حذف ${escapeHTML(item.name)} من السلة"
-                                onclick="removeFromCart('${item.id}')">
+                                onclick="removeFromCart('${escapeHTML(item.key||item.id)}')">
                                 <i class="fa-solid fa-trash"></i><span>حذف</span>
                             </button>
                         </div>
@@ -5976,18 +6267,20 @@ function renderCart(){
 window.changeQty = function(id,change){
 
     const item =
-        cart.find(x=>x.id===id);
+        noorFindLine(id);
 
     if(!item) return;
 
-    const product=products.map(normalizeProduct).find(p=>p.id===id);
+    const product=products.map(normalizeProduct).find(p=>p.id===item.id);
+    const cap=noorCartCap(product,item.size);
     item.qty += change;
-    if(product && item.qty > product.stock){item.qty=product.stock;toast("لا توجد كمية أكبر من المتاح","error");}
+    if(item.qty > cap){item.qty=cap;toast("لا توجد كمية أكبر من المتاح","error");}
 
     if(item.qty <= 0){
 
+        const dropKey=noorLineKey(item);
         cart =
-            cart.filter(x=>x.id!==id);
+            cart.filter(x=>noorLineKey(x)!==dropKey);
 
     }
 
@@ -6001,8 +6294,9 @@ window.changeQty = function(id,change){
 
 window.removeFromCart = function(id){
 
+    const dropKey=String(id);
     cart =
-        cart.filter(x=>x.id!==id);
+        cart.filter(x=>noorLineKey(x)!==dropKey);
 
     saveCart();
 
@@ -6336,7 +6630,7 @@ function installmentMonthsFromSelection(value){
 }
 
 function makeInstallmentSignature(items, total, months){
-    const normalizedItems = (items || []).map(item=>({id:String(item.id),qty:Number(item.qty)||0,price:Math.round((Number(item.price)||0)*100)/100}))
+    const normalizedItems = (items || []).map(item=>({id:String(item.id),qty:Number(item.qty)||0,price:Math.round((Number(item.price)||0)*100)/100,color:String(item.color||""),size:String(item.size||"")}))
         .sort((a,b)=>a.id.localeCompare(b.id));
     return JSON.stringify({items:normalizedItems,total:Math.round((Number(total)||0)*100)/100,months:Number(months)||0,coupon:appliedCoupon?.code||null});
 }
@@ -6713,12 +7007,14 @@ window.checkout = async function(){
                 const productData=snap.data();
                 const stock=Number(productData.stock??999);
                 if(stock<item.qty) throw new Error("OUT_OF_STOCK:"+item.name+":"+stock);
+                const variantStock=(item.size&&productData.sizeStock&&typeof productData.sizeStock==="object"&&(item.size in productData.sizeStock))?Number(productData.sizeStock[item.size]):null;
+                if(variantStock!==null&&variantStock<item.qty) throw new Error("OUT_OF_STOCK:"+item.name+":"+variantStock);
                 const soldCount=Number(productData.soldCount||0);
                 const basePrice=Number(productData.price)||0;
                 const markedPrice=noorMarkupPrice(basePrice);
                 const qty=Number(item.qty)||1;
                 const lineMarkup=Math.round((markedPrice-basePrice)*qty*100)/100;
-                verifiedItems.push({productId:item.id,name:item.name||productData.name||"",price:markedPrice,quantity:qty,basePrice,markup:Math.round((markedPrice-basePrice)*100)/100});
+                verifiedItems.push({productId:item.id,name:item.name||productData.name||"",price:markedPrice,quantity:qty,basePrice,markup:Math.round((markedPrice-basePrice)*100)/100,color:item.color||null,size:item.size||null});
                 verifiedSubtotal+=markedPrice*qty;
                 markupTotal+=lineMarkup;
                 fresh.push({ref,stock,soldCount,qty});
@@ -6733,7 +7029,7 @@ window.checkout = async function(){
                 inventoryHandled:false,
                 customerId:customer.id,
                 customerName:checkoutName,
-                items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty})),
+                items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),
                 subtotal,discount,shippingFee,total,
                 coupon:appliedCoupon?(appliedCoupon.code||null):null,
                 customerPhone:checkoutPhone,
@@ -9459,5 +9755,18 @@ window.noorOpenProductVideo=function(id){
   v.play().catch(function(){});
 };
 </script>
+<div class="nv-sheet" id="nvSheet" role="dialog" aria-modal="true" aria-label="اختار اللون والمقاس">
+  <div class="nv-sheet-box">
+    <div class="nv-sheet-head"><strong class="nv-sheet-title">اختار التفاصيل</strong><button type="button" class="nv-sheet-close" data-nv-sheet-close="1" aria-label="إغلاق">✕</button></div>
+    <div class="nv-sheet-body"></div>
+    <button type="button" class="nv-sheet-add" id="nvSheetAdd" disabled>اختار اللون الأول</button>
+  </div>
+</div>
+<div class="nv-sheet" id="nvGuideSheet" role="dialog" aria-modal="true" aria-label="دليل المقاسات">
+  <div class="nv-sheet-box">
+    <div class="nv-sheet-head"><strong>دليل المقاسات</strong><button type="button" class="nv-sheet-close" data-nv-guide-close="1" aria-label="إغلاق">✕</button></div>
+    <div class="nv-guide-body"></div>
+  </div>
+</div>
 </body>
 </html>
