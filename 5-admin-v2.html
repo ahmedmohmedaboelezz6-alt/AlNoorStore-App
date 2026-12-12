@@ -10590,7 +10590,7 @@ window.showPage=function(page){
   noorV67ShowPage(page);
   if(page==="reports") noorRenderDailyReport();
   if(page==="about") noorLoadAbout();
-  if(page==="productio") noorRefreshCategoryOptions();
+  if(page==="productio"){ if(!productsLoaded){ try{ subscribeProducts(); }catch(_){} } noorRefreshCategoryOptions(); }
   if(page==="staff") noorApplyStaffMode();
   if(page==="backup"){
     const last=document.getElementById("noorBackupLastRun");
@@ -10637,15 +10637,21 @@ window.noorSaveAbout=async function(){
 };
 
 /* ---------- 8) تصدير كامل للمنتجات ---------- */
-window.noorExportProductsFull=function(){
-  if(!productsLoaded){ try{ subscribeProducts(); }catch(_){} toast("جاري تحميل المنتجات، جرّب بعد لحظة"); return; }
+window.noorExportProductsFull=async function(){
+  let list=products||[];
+  if(!productsLoaded||!list.length){
+    try{
+      const snap=await getDocs(firestoreCollection(db,"products"));
+      list=snap.docs.map(d=>({id:d.id,...d.data()}));
+    }catch(error){ console.warn("Export products:",error); toast("تعذر تحميل المنتجات للتصدير","error"); return; }
+  }
   const rows=[["معرف المنتج","اسم المنتج","القسم","السعر","السعر السابق","المخزون","الحالة","الوصف","رابط الصورة"]];
-  (products||[]).forEach(p=>{
+  list.forEach(p=>{
     const stock=Number(p.stock||0);
     rows.push([p.id,p.name||"",p.category||"",Number(p.price||0),Number(p.oldPrice||0),stock,stock<=0?"نفد المخزون":stock<=5?"مخزون منخفض":"متاح",p.description||"",/^https?:\/\//i.test(String(p.image||""))?p.image:""]);
   });
   downloadCSV(rows,`noor-products-${new Date().toISOString().slice(0,10)}.csv`);
-  toast(`تم تصدير ${products.length} منتج`);
+  toast(`تم تصدير ${list.length} منتج`);
 };
 
 /* ---------- 9) أداة داخلية للصيانة (تُستخدم من تاب اللوحة المسجّل دخول) ---------- */
