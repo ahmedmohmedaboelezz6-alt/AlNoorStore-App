@@ -11568,7 +11568,11 @@ html[data-noor-gate] body{overflow:hidden!important}
     }
     document.body.style.setProperty('overflow','hidden','important');
     var m=document.getElementById('nameModal');
-    if(m){ m.classList.add('show'); m.style.setProperty('z-index','2147483600','important'); }
+    if(m){
+      m.classList.add('show');
+      m.style.setProperty('z-index','2147483600','important');
+      m.style.setProperty('display','flex','important');
+    }
   }
   window.noorGateUnlockDom=function(){
     try{ if(window.__noorGateObserver) window.__noorGateObserver.disconnect(); }catch(e){}
@@ -11583,7 +11587,15 @@ html[data-noor-gate] body{overflow:hidden!important}
     var m=document.getElementById('nameModal');
     if(m){ m.classList.remove('show'); m.style.removeProperty('z-index'); }
   };
-  lock();
+  try{ lock(); }catch(e){ window.__noorGateLocked=false; try{ document.documentElement.removeAttribute('data-noor-gate'); }catch(_){} }
+  // شبكة أمان: لو البوابة ما ظهرتش خلال ثانيتين، الصفحة تفتح نفسها بدل ما تفضل فاضية
+  setTimeout(function(){
+    try{
+      var mm=document.getElementById('nameModal');
+      var shown=!!(mm&&mm.classList.contains('show')&&getComputedStyle(mm).display!=='none');
+      if(!shown){ window.__noorGateLocked=false; if(window.noorGateUnlockDom) window.noorGateUnlockDom(); }
+    }catch(e){ try{ window.__noorGateLocked=false; if(window.noorGateUnlockDom) window.noorGateUnlockDom(); }catch(_){} }
+  }, 2000);
   var mo=new MutationObserver(function(){
     if(!window.__noorGateLocked) return;
     var kids=document.body.children;
