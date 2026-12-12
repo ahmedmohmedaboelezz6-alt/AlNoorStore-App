@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v50";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v51";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -3773,6 +3773,17 @@ let customer = JSON.parse(
     localStorage.getItem(storeLocalKey("noor_customer")) || "null"
 );
 
+/* البوابة تسأل مرة واحدة على الجهاز: لو دخل من أي رابط متجر، منسألوش تاني */
+if(!customer){
+    try{
+        const sharedIdentity=JSON.parse(localStorage.getItem("noor_gate_identity")||"null");
+        if(sharedIdentity && sharedIdentity.id){
+            customer=sharedIdentity;
+            localStorage.setItem(storeLocalKey("noor_customer"), JSON.stringify(sharedIdentity));
+        }
+    }catch(_){}
+}
+
 /* ================= IDENTITY (Google + guest profile linking) =================
    الهدف: العميل يتسوق من غير تسجيل، ولما يسجّل بجوجل يفضل معاه نفس الملف:
    طلباته القديمة على نفس رقم التليفون، ومفضلته على أي جهاز.
@@ -3787,8 +3798,13 @@ function readStoredCustomer(){
 function persistCustomer(next){
     customer = next || null;
     try{
-        if(next) localStorage.setItem(identityKey(), JSON.stringify(next));
-        else localStorage.removeItem(identityKey());
+        if(next){
+            localStorage.setItem(identityKey(), JSON.stringify(next));
+            localStorage.setItem("noor_gate_identity", JSON.stringify(next));
+        }else{
+            localStorage.removeItem(identityKey());
+            localStorage.removeItem("noor_gate_identity");
+        }
     }catch(_){}
 }
 
