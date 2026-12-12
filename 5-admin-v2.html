@@ -10231,6 +10231,54 @@ function startNoorIsland(){
    وضع الموظف، نسخة احتياطية، اختيار القسم من قائمة
    ========================================================= */
 
+
+/* ---------- 0) الألوان والمقاسات: إعداد لكل متجر ---------- */
+function noorVariantsCapabilityOn(){
+  try{
+    if(typeof storeSettings!=="undefined"&&storeSettings&&typeof storeSettings.variantsEnabled==="boolean") return storeSettings.variantsEnabled===true;
+  }catch(_){}
+  return activeAdminStoreId===NOOR_VARIANTS_STORE_ID;
+}
+function noorApplyVariantsCapability(){
+  const on=noorVariantsCapabilityOn();
+  const group=document.getElementById("noorVariantsGroup");
+  if(group) group.hidden=!on;
+  const guide=document.getElementById("noorSizeGuideBtn");
+  if(guide) guide.style.display=on?"":"none";
+  const toggle=document.getElementById("noorVariantsEnabled");
+  if(toggle) toggle.checked=on;
+  const note=document.getElementById("noorVariantsNote");
+  if(note) note.textContent=on?"مفعّل لهذا المتجر: محرر الألوان والمقاسات ودليل المقاسات ظاهرين.":"مقفول لهذا المتجر: محرر الألوان والمقاسات ودليل المقاسات مش ظاهرين.";
+}
+window.noorApplyVariantsCapability=noorApplyVariantsCapability;
+(function noorVariantsHooks(){
+  if(typeof window.openProductForm==="function"&&!window.__noorOpenProductFormWrapped){
+    const orig=window.openProductForm;
+    window.openProductForm=function(){ const out=orig.apply(this,arguments); setTimeout(function(){ try{ noorApplyVariantsCapability(); }catch(_){} },0); return out; };
+    window.__noorOpenProductFormWrapped=true;
+  }
+  const form=document.getElementById("storeSettingsForm");
+  if(form&&!document.getElementById("noorVariantsEnabled")){
+    const box=document.createElement("div");
+    box.className="form-group full";
+    box.innerHTML='<label class="check-row"><input type="checkbox" id="noorVariantsEnabled"> تفعيل الألوان والمقاسات لهذا المتجر (للملابس فقط)</label><small id="noorVariantsNote" style="color:var(--muted)"></small>';
+    const actions=form.querySelector(".form-actions");
+    if(actions) form.insertBefore(box,actions); else form.appendChild(box);
+  }
+  if(form&&!form.__noorVariantsBound){
+    form.__noorVariantsBound=true;
+    form.addEventListener("submit",async function(){
+      try{
+        const on=!!document.getElementById("noorVariantsEnabled")?.checked;
+        await setDoc(doc(db,"settings","store"),{variantsEnabled:on,updatedAt:serverTimestamp()},{merge:true});
+        storeSettings={...storeSettings,variantsEnabled:on};
+        noorApplyVariantsCapability();
+      }catch(error){ console.warn("variantsEnabled save:",error); }
+    });
+  }
+  setTimeout(function(){ try{ noorApplyVariantsCapability(); }catch(_){} },3000);
+})();
+
 /* ---------- 1) قسم المنتج: اختيار من الموجود أو اسم جديد ---------- */
 const NOOR_AR_DIACRITICS=/[\u064B-\u0652\u0670\u0640]/g;
 function noorCategoryKey(value){
@@ -10604,6 +10652,7 @@ window.showPage=function(page){
   if(page==="about") noorLoadAbout();
   if(page==="productio"){ if(!productsLoaded){ try{ subscribeProducts(); }catch(_){} } noorRefreshCategoryOptions(); }
   if(page==="staff") noorApplyStaffMode();
+  if(page==="settings"||page==="products"){ try{ noorApplyVariantsCapability(); }catch(_){} }
   if(page==="backup"){
     const last=document.getElementById("noorBackupLastRun");
     if(last) last.textContent="آخر نسخة: "+(localStorage.getItem("noorBackupLast")||"لسه ما اتعملتش");
