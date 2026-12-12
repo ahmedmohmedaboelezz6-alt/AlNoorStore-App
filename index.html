@@ -7606,6 +7606,8 @@ window.scrollAds = function(direction){
 };
 
 function renderAds(ads){
+    window.noorRememberStoreOffers?.(ads);
+    ads=ads.filter(a=>a.kind!=="offerCollection"||(a.active===true&&Array.isArray(a.productIds)&&a.productIds.length));
     const container = document.getElementById("adsContainer");
     if(!container) return;
     if(!ads.length){
@@ -7614,6 +7616,7 @@ function renderAds(ads){
     }
 
     container.innerHTML = ads.map(ad=>{
+        if(ad.kind==="offerCollection") return `<article class="ad-card ad-card--wide has-ad-copy noor-offer-ad" style="--ad-color-one:#8c2220;--ad-color-two:#bd6436"><a class="ad-poster-link" href="#noor-offer" data-noor-offer="${noorAttr(ad.id)}" aria-label="${noorAttr(ad.title||"مجموعة عروض")}"><div class="ad-image ad-image-fallback"></div><div class="ad-content"><small><i class="fa-solid fa-tags"></i> مجموعة عروض</small><h3>${escapeHTML(ad.title||"مجموعة عروض")}</h3><span class="ad-btn">عرض المنتجات <i class="fa-solid fa-arrow-left"></i></span></div></a></article>`;
         const layout = ["wide","square","portrait"].includes(ad.layout) ? ad.layout : "wide";
         const imageFit = ad.imageFit === "contain" ? "contain" : "cover";
         const showText = ad.showText !== false;
@@ -10105,6 +10108,75 @@ body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-are
 @media(min-width:900px){.noor-sp-layout{grid-template-columns:190px minmax(0,1fr);gap:20px}.noor-sp-filters{flex-direction:column}.noor-sp-results-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}}
 `;
   document.head.appendChild(style);
+})();
+
+(function noorStoreOffers(){
+  const visibleOffers=new Map();
+  let epoch=0;
+  function available(product){return product&&product.active!==false&&product.hidden!==true;}
+  const onlyIds=o=>Array.isArray(o?.productIds)?[...new Set(o.productIds.filter(id=>typeof id==='string'&&id.length>0&&id.length<=120&&!id.includes('/')))]:[];
+  window.noorRememberStoreOffers=function(ads){
+    visibleOffers.clear();
+    ads.filter(a=>a.kind==='offerCollection'&&a.active===true&&onlyIds(a).length).forEach(a=>visibleOffers.set(a.id,a));
+    const el=document.getElementById('noorOfferPage');
+    if(el?.classList.contains('open')&&!visibleOffers.has(el.dataset.offerId)){
+      ++epoch;noorNavClosePages();toast('العرض لم يعد متاحًا','error');
+    }
+  };
+  function page(){
+    let el=document.getElementById('noorOfferPage');if(el)return el;
+    el=document.createElement('section');el.className='noor-nav-page';el.id='noorOfferPage';
+    el.innerHTML='<div class="noor-nav-page-head"><strong id="noorOfferPageTitle"></strong><button type="button" class="noor-nav-close" data-noor-page-close="1" aria-label="رجوع"><i class="fa-solid fa-xmark"></i></button></div><div class="noor-nav-page-body" id="noorOfferPageBody"></div>';
+    document.body.append(el);return el;
+  }
+  async function open(id){
+    if(window.__noorGateLocked||!customer?.id||!storeIsOpen)return;
+    const offer=visibleOffers.get(id);if(!offer)return;
+    const el=page(), body=el.querySelector('#noorOfferPageBody'), current=++epoch;
+    el.dataset.offerId=id;el.querySelector('#noorOfferPageTitle').textContent=offer.title||'مجموعة عروض';
+    body.textContent='جاري تحميل منتجات المجموعة…';noorNavShowPage(el.id);
+    const picked=onlyIds(offer), output=[];let failed=false;
+    for(let i=0;i<picked.length;i+=12){
+      const items=await Promise.all(picked.slice(i,i+12).map(async key=>{
+        const found=products.find(p=>p.id===key);
+        if(found)return available(found)?normalizeProduct(found):null;
+        try{
+          const snap=await getDoc(doc(db,'products',key));
+          if(!snap.exists()||!available(snap.data()))return null;
+          const raw=snap.data(), basePrice=Number(raw.price||0);
+          const item=normalizeProduct({...raw,id:snap.id,basePrice,price:noorMarkupPrice(basePrice)});
+          noorCartExtraStore().set(key,item);return item;
+        }catch(_){failed=true;return null;}
+      }));
+      if(current!==epoch||!el.classList.contains('open')||!visibleOffers.has(id))return;
+      output.push(...items.filter(Boolean));
+    }
+    const live=visibleOffers.get(id);
+    if(JSON.stringify(onlyIds(live))!==JSON.stringify(picked)){open(id);return;}
+    el.querySelector('#noorOfferPageTitle').textContent=live.title||'مجموعة عروض';
+    body.replaceChildren();
+    if(output.length){
+      const grid=document.createElement('div');grid.className='noor-search-grid';
+      for(const item of output){
+        const tile=document.createElement('button');tile.type='button';tile.className='noor-search-tile';tile.dataset.noorProdtile=item.id;
+        const src=String(item.imageThumb||item.image||'');
+        if(/^(https?:\/\/|data:image\/|\.\.?\/|\/)/i.test(src)){const img=document.createElement('img');img.src=src;img.alt='';img.loading='lazy';tile.append(img);}
+        const name=document.createElement('b');name.textContent=item.name;
+        const amount=document.createElement('i');amount.textContent=noorNavMoney(item.price);
+        tile.append(name,amount);grid.append(tile);
+      }
+      body.append(grid);
+    }
+    if(failed||!output.length){
+      const note=document.createElement('p');note.textContent=failed?'تعذّر تحميل بعض المنتجات.':'مفيش منتجات متاحة في المجموعة دلوقتي.';body.append(note);
+      if(failed){const retry=document.createElement('button');retry.type='button';retry.className='primary-btn';retry.textContent='إعادة المحاولة';retry.onclick=()=>open(id);body.append(retry);}
+    }
+  }
+  document.addEventListener('click',e=>{
+    const ad=e.target.closest?.('[data-noor-offer]');if(!ad)return;
+    e.preventDefault();open(ad.dataset.noorOffer);
+  });
+  const styles=document.createElement('style');styles.textContent=`#noorOfferPage,#noorOfferPage .noor-nav-page-body{max-width:none;width:100%;box-sizing:border-box}#noorOfferPage .noor-search-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:760px){#noorOfferPage .noor-search-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}body:has(#noorOfferPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-area-inset-bottom))}.noor-offer-ad .ad-content h3{color:#fff!important;overflow-wrap:anywhere}.noor-offer-ad .ad-content small{color:#ffe2b7!important}.noor-offer-ad .ad-content .ad-btn{color:#fff!important}`;document.head.append(styles);
 })();
 
 // متابعة حالة الدفع من Firestore عند العودة من بوابة الدفع؛ لا نعتمد على redirect وحده.
