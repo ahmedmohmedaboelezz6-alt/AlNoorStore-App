@@ -5497,6 +5497,7 @@ function noorNavBadge(){
   el.hidden=count<=0;
 }
 function noorNavClosePages(){
+  try{ window.noorServiceChatDetach(); }catch(_){}
   document.querySelectorAll(".noor-nav-page.open").forEach(el=>{ el.classList.remove("open"); });
   const noorCartPanel=document.getElementById("cart");
   if(noorCartPanel&&noorCartPanel.classList.contains("open")){ try{ window.closeCart(); }catch(_){ noorCartPanel.classList.remove("open","noor-cart-fullpage"); } }
@@ -9237,19 +9238,15 @@ function noorRenderService(){
   if(st.aboutDelivery) info.push(["منطقة التوصيل","fa-truck-fast",escapeHTML(st.aboutDelivery)]);
   if(c.whatsapp) info.push(["واتساب المتجر","fa-whatsapp",'<span dir="ltr">'+escapeHTML(String(st.whatsapp||st.aboutWhatsapp||""))+'</span>']);
   const infoHTML=info.map(r=>'<div class="noor-service-info-row"><i class="fa-solid '+r[1]+'"></i><div><span>'+r[0]+'</span><strong>'+r[2]+'</strong></div></div>').join("");
-  const wa=c.whatsapp?'<a class="noor-service-card" href="'+c.whatsapp+'" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب '+escapeHTML(c.name)+'</strong><small>لو تحب تكمل على واتساب رقم المتجر</small></span></a>':'';
-  const phone=c.phone?'<a class="noor-service-card" href="'+c.phoneHref+'"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">'+escapeHTML(c.phone)+'</small></span></a>':'';
+  const wa=c.whatsapp?'<a class="noor-service-card noor-service-wa" href="'+c.whatsapp+'" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب '+escapeHTML(c.name)+'</strong><small>لو تحب تكمل على واتساب رقم المتجر</small></span></a>':'';
+  const phone=c.phone?'<a class="noor-service-card noor-service-wa" href="'+c.phoneHref+'"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">'+escapeHTML(c.phone)+'</small></span></a>':'';
   body.innerHTML=
     '<div class="noor-service-page">'+
-      '<div class="noor-service-hero">'+
-        '<div class="noor-service-hero-text"><strong>خدمة عملاء '+escapeHTML(c.name)+'</strong><span>ابعت رسالتك من جوه المتجر، والإدارة بترد عليك هنا. ولو حبيت، واتساب المتجر موجود كمان.</span></div>'+
-        '<button type="button" class="noor-service-cta" onclick="noorServiceOpenChat()"><i class="fa-solid fa-comments"></i> ابدأ محادثة</button>'+
-      '</div>'+
       '<div class="noor-service-grid">'+
-        '<div class="noor-service-col">'+
-          '<div class="noor-service-sub">كلّمنا</div>'+
-          '<button type="button" class="noor-service-card noor-service-chat-primary" onclick="noorServiceOpenChat()"><i class="fa-solid fa-comments"></i><span><strong>المحادثة مع '+escapeHTML(c.name)+'</strong><small>رسالتك بتوصل للإدارة وترد عليك من لوحة التحكم</small></span></button>'+
-          wa+phone+
+        '<div class="noor-service-chat-col">'+
+          '<div class="noor-service-sub">محادثة '+escapeHTML(c.name)+'</div>'+
+          '<div id="noorServiceChatHost" class="noor-service-chat-inline"></div>'+
+          '<div class="noor-service-alt">'+(wa+phone||'<div class="noor-service-card"><i class="fa-solid fa-circle-info"></i><span><strong>مفيش رقم تواصل متسجل</strong><small>الإدارة تضيف الرقم من لوحة التحكم</small></span></div>')+'</div>'+
         '</div>'+
         '<div class="noor-service-col">'+
           '<div class="noor-service-sub">بيانات المتجر</div>'+
@@ -9257,7 +9254,25 @@ function noorRenderService(){
         '</div>'+
       '</div>'+
     '</div>';
+  noorServiceChatAttach();
 }
+function noorServiceChatAttach(){
+  const host=document.getElementById("noorServiceChatHost");
+  const win=document.getElementById("chatWindow");
+  if(!host||!win) return;
+  if(win.parentElement!==host) host.appendChild(win);
+  win.classList.add("noor-inline-chat");
+  win.classList.add("open");
+  try{ window.openChat(); }catch(_){}
+  setTimeout(function(){ try{ const i=document.getElementById("chatInput"); if(i) i.focus({preventScroll:true}); }catch(_){ } },250);
+}
+window.noorServiceChatDetach=function(){
+  const win=document.getElementById("chatWindow");
+  if(!win||!win.classList.contains("noor-inline-chat")) return;
+  win.classList.remove("noor-inline-chat");
+  try{ window.closeChat(); }catch(_){ win.classList.remove("open"); }
+  if(win.parentElement!==document.body) document.body.appendChild(win);
+};
 function noorEnsureCatsStrip(){
   const navbarEl=document.querySelector(".navbar");
   const cats=document.getElementById("categories");
@@ -9485,6 +9500,16 @@ function noorTopSearchRun(){
 .noor-service-chat-primary strong{color:#fff}
 .noor-service-chat-primary small{color:rgba(255,255,255,.85)}
 .noor-service-card strong{font-size:14px}
+.chat-float,#noorSearchFab,#floatingCartWidget{display:none!important}
+.noor-service-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);gap:16px;align-items:start}
+.noor-service-chat-col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.noor-service-alt{display:flex;flex-direction:column;gap:10px}
+#chatWindow.noor-inline-chat{position:static!important;inset:auto!important;left:auto!important;right:auto!important;bottom:auto!important;top:auto!important;width:100%!important;max-width:100%!important;height:min(62vh,620px)!important;min-height:420px!important;margin:0!important;transform:none!important;opacity:1!important;visibility:visible!important;display:flex!important;border-radius:18px!important;box-shadow:0 10px 30px rgba(23,19,16,.10)!important;border:1px solid rgba(23,19,16,.12);overflow:hidden;z-index:1!important}
+#chatWindow.noor-inline-chat .close-btn{display:none!important}
+@media(max-width:900px){
+  .noor-service-grid{grid-template-columns:1fr}
+  #chatWindow.noor-inline-chat{height:min(60vh,520px)!important;min-height:340px!important}
+}
 .noor-service-page{width:100%;display:flex;flex-direction:column;gap:14px}
 .noor-service-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(135deg,var(--accent),var(--accent-deep));color:#fff;border-radius:18px;padding:20px 22px}
 .noor-service-hero-text{display:flex;flex-direction:column;gap:6px;max-width:620px}
