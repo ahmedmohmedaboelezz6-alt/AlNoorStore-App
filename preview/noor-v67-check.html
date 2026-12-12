@@ -8926,6 +8926,13 @@ window.noorCartSnapshot=noorCartSnapshot;
 function noorKnownProductTotal(){
   let cached=0;
   try{ cached=Number(localStorage.getItem(storeLocalKey("noor_products_total"))||0)||0; }catch(_){ cached=0; }
+  if(!cached){
+    try{
+      const raw=localStorage.getItem("noor_products_cache_v1");
+      const parsed=raw?JSON.parse(raw):null;
+      if(parsed&&Array.isArray(parsed.list)) cached=parsed.list.length;
+    }catch(_){}
+  }
   if(noorProductsDone) return {total:products.length,exact:true};
   return {total:Math.max(products.length,cached),exact:false};
 }
