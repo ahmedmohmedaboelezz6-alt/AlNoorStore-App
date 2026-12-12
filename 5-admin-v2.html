@@ -5600,8 +5600,8 @@ function renderAdminMessages(messages){
             let contentHTML = "";
             if(message.type === "sticker" && message.stickerUrl) {
                 contentHTML = `<img src="${escapeHTML(message.stickerUrl)}" style="max-width:120px; border-radius:8px;" alt="Sticker">`;
-            } else if(message.type === "voice" && message.audioUrl) {
-                contentHTML = `<audio controls src="${escapeHTML(message.audioUrl)}" style="max-width: 220px; height: 36px;"></audio>`;
+            } else if(message.type === "voice" && (message.audioUrl || message.mediaUrl)) {
+                contentHTML = `<audio controls src="${escapeHTML(message.audioUrl || message.mediaUrl)}" style="max-width: 220px; height: 36px;"></audio>`;
             } else if((message.type === "image" || message.mediaUrl) && (message.mediaUrl || message.imageUrl)) {
                 const src = message.mediaUrl || message.imageUrl;
                 contentHTML = `<img src="${escapeHTML(src)}" class="noor-chat-photo" alt="صورة من العميل" loading="lazy" onclick="noorOpenChatPhoto(this.src)">`;
@@ -5813,6 +5813,7 @@ window.toggleVoiceRecording = async function() {
                             collection(db, "customers", selectedCustomer.id, "messages"),
                             {
                                 audioUrl: base64Audio,
+                                mediaUrl: base64Audio,
                                 type: "voice",
                                 sender: "admin",
                                 customerId: selectedCustomer.id,
