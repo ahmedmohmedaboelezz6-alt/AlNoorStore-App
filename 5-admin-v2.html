@@ -3576,8 +3576,14 @@ textarea.form-control{
                     <input
                         class="form-control"
                         id="productCategory"
+                        list="noorCategoryOptions"
+                        autocomplete="off"
                         required
-                        placeholder="أدوات منزلية">
+                        placeholder="اختار قسم موجود أو اكتب قسم جديد"
+                        oninput="noorCategoryInput(this)"
+                        onfocus="if(window.noorRefreshCategoryOptions)window.noorRefreshCategoryOptions()">
+                    <datalist id="noorCategoryOptions"></datalist>
+                    <small id="noorCategoryHint" style="display:block;margin-top:6px;font-size:11px;color:#64748b">اختار قسم من القائمة أو اكتب اسم جديد.</small>
 
                 </div>
 
@@ -4682,6 +4688,7 @@ function subscribeProducts(){
             renderProductsTable();
             updateStats();
             renderLowStockAlerts();
+            try{ if(typeof window.noorRefreshCategoryOptions==="function") window.noorRefreshCategoryOptions(); }catch(_){}
 
         }
     );
@@ -4864,9 +4871,13 @@ document
                 .value.trim(),
 
             category:
-                document
-                .getElementById("productCategory")
-                .value.trim(),
+                (function(){
+                    const resolved=window.noorResolveCategory(document.getElementById("productCategory").value);
+                    const field=document.getElementById("productCategory");
+                    if(field&&resolved.name) field.value=resolved.name;
+                    if(resolved.warning&&typeof toast==="function") toast(resolved.warning);
+                    return resolved.name;
+                })(),
 
             price:
                 Number(
@@ -10215,6 +10226,440 @@ function startNoorIsland(){
     }catch(e){ console.error(e); }
     noorIslandRender();
 }
+/* =========================================================
+   NOOR ADMIN v67 — مين احنا، تقرير يومي، استيراد منتجات،
+   وضع الموظف، نسخة احتياطية، اختيار القسم من قائمة
+   ========================================================= */
+
+/* ---------- 1) قسم المنتج: اختيار من الموجود أو اسم جديد ---------- */
+const NOOR_AR_DIACRITICS=/[\u064B-\u0652\u0670\u0640]/g;
+function noorCategoryKey(value){
+  let text=String(value==null?"":value).replace(NOOR_AR_DIACRITICS,"").replace(/\s+/g," ").trim();
+  text=text.replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/[ؤئ]/g,"ء");
+  text=text.replace(/^ال(?=\S{2,})/,"");
+  return text.toLowerCase();
+}
+function noorCategoryList(){
+  const seen=new Map();
+  (products||[]).forEach(p=>{
+    const raw=String(p.category==null?"":p.category).replace(/\s+/g," ").trim();
+    if(!raw) return;
+    const key=noorCategoryKey(raw);
+    if(!seen.has(key)) seen.set(key,raw);
+  });
+  return [...seen.values()].sort((a,b)=>a.localeCompare(b,"ar"));
+}
+function noorCategoryMatch(value){
+  const key=noorCategoryKey(value);
+  if(!key) return null;
+  const list=noorCategoryList();
+  return list.find(name=>noorCategoryKey(name)===key)||null;
+}
+function noorEditDistance(a,b){
+  const s=String(a),t=String(b);
+  const rows=s.length+1,cols=t.length+1;
+  let prev=Array.from({length:cols},(_,j)=>j);
+  for(let i=1;i<rows;i++){
+    const cur=[i];
+    for(let j=1;j<cols;j++){
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(s[i-1]===t[j-1]?0:1));
+    }
+    prev=cur;
+  }
+  return prev[cols-1];
+}
+function noorCategoryClose(value){
+  const key=noorCategoryKey(value);
+  if(!key) return null;
+  return noorCategoryList().find(name=>{
+    const other=noorCategoryKey(name);
+    if(other===key) return false;
+    const limit=Math.max(1,Math.floor(Math.max(key.length,other.length)/5));
+    return noorEditDistance(key,other)<=limit;
+  })||null;
+}
+function noorRefreshCategoryOptions(){
+  const list=document.getElementById("noorCategoryOptions");
+  if(!list) return;
+  list.innerHTML=noorCategoryList().map(name=>`<option value="${escapeHTML(name)}"></option>`).join("");
+}
+window.noorCategoryInput=function(input){
+  const hint=document.getElementById("noorCategoryHint");
+  if(!hint||!input) return;
+  const raw=String(input.value||"").replace(/\s+/g," ").trim();
+  if(!raw){ hint.textContent="اختار قسم موجود من القائمة أو اكتب اسم قسم جديد."; hint.style.color="#64748b"; return; }
+  const exact=noorCategoryMatch(raw);
+  if(exact&&exact!==raw){ hint.textContent=`«${raw}» هو نفس قسم «${exact}» الموجود — هنحفظه على «${exact}».`; hint.style.color="#b45309"; return; }
+  if(exact){ hint.textContent=`قسم موجود بالفعل: «${exact}».`; hint.style.color="#15803d"; return; }
+  const close=noorCategoryClose(raw);
+  if(close){ hint.textContent=`«${raw}» قريب جدًا من قسم «${close}» الموجود. راجع قبل الحفظ.`; hint.style.color="#b91c1c"; return; }
+  hint.textContent="قسم جديد — هيتضاف لقائمة الأقسام بعد الحفظ."; hint.style.color="#0f766e";
+};
+function noorResolveCategory(rawValue){
+  const raw=String(rawValue==null?"":rawValue).replace(/\s+/g," ").trim();
+  if(!raw) return {name:"",warning:""};
+  const exact=noorCategoryMatch(raw);
+  if(exact) return {name:exact,warning:exact!==raw?`اتحفظ في قسم «${exact}» الموجود`:"",blocked:false};
+  const close=noorCategoryClose(raw);
+  if(close){
+    const useExisting=confirm(`الاسم «${raw}» قريب جدًا من قسم «${close}» الموجود.\n\nاضغط موافق تستخدم «${close}» الموجود، أو إلغاء تحفظ الاسم الجديد «${raw}» زي ما هو.`);
+    if(useExisting) return {name:close,warning:`اتحفظ في قسم «${close}» الموجود`,blocked:false};
+  }
+  return {name:raw,warning:"",blocked:false};
+}
+window.noorResolveCategory=noorResolveCategory;
+window.noorRefreshCategoryOptions=noorRefreshCategoryOptions;
+window.noorCategoryList=noorCategoryList;
+
+/* ---------- 2) وضع الموظف (عرض الطلبات فقط) ---------- */
+function noorStaffModeActive(){ return sessionStorage.getItem("noorStaffMode")==="1"; }
+function noorApplyStaffMode(){
+  const on=noorStaffModeActive();
+  const allowed=["orders","fulfillment"];
+  document.querySelectorAll(".menu-item[data-page]").forEach(item=>{
+    if(allowed.includes(item.dataset.page)) return;
+    item.style.display=on?"none":"";
+  });
+  let banner=document.getElementById("noorStaffBanner");
+  if(on&&!banner){
+    banner=document.createElement("div");
+    banner.id="noorStaffBanner";
+    banner.style.cssText="position:fixed;top:0;left:0;right:0;z-index:9999;background:#0f766e;color:#fff;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;font-weight:800";
+    banner.innerHTML='<span><i class="fa-solid fa-user-shield"></i> وضع الموظف: الطلبات فقط</span><button type="button" onclick="noorStaffModeOff()" style="border:0;border-radius:8px;padding:6px 10px;font-weight:800;background:#fff;color:#0f766e">خروج من وضع الموظف</button>';
+    document.body.appendChild(banner);
+  }
+  if(!on&&banner) banner.remove();
+}
+window.noorStaffModeOn=function(){
+  sessionStorage.setItem("noorStaffMode","1");
+  noorApplyStaffMode();
+  const nav=document.querySelector('.menu-item[data-page="orders"]');
+  if(nav) nav.click();
+  toast("وضع الموظف اتفعّل: الطلبات بس ظاهرة على الجهاز ده");
+};
+window.noorStaffModeOff=function(){
+  sessionStorage.removeItem("noorStaffMode");
+  noorApplyStaffMode();
+  toast("وضع الموظف اتقفل");
+};
+window.noorApplyStaffMode=noorApplyStaffMode;
+
+/* ---------- 3) النسخ الاحتياطي ---------- */
+async function noorCollectBackup(){
+  const data={store:activeAdminStoreId,createdAt:new Date().toISOString(),collections:{}};
+  const jobs=[["products",firestoreCollection(db,"products")],["orders",firestoreCollection(db,"orders")],["customers",firestoreCollection(db,"customers")],["shippingZones",firestoreCollection(db,"shippingZones")],["coupons",firestoreCollection(db,"coupons")]];
+  for(const [name,coll] of jobs){
+    try{
+      const snap=await getDocs(coll);
+      data.collections[name]=snap.docs.map(d=>({id:d.id,...d.data()}));
+    }catch(error){ data.collections[name]={error:String(error&&error.message||error)}; }
+  }
+  try{
+    const settingsSnap=await getDoc(doc(db,"settings","store"));
+    if(settingsSnap.exists()) data.collections.settings=settingsSnap.data();
+  }catch(error){ data.collections.settings={error:String(error&&error.message||error)}; }
+  return data;
+}
+function noorBackupSummary(data){
+  const counts=Object.entries(data.collections).map(([name,value])=>Array.isArray(value)?`${name}: ${value.length}`:`${name}: 1`);
+  return counts.join(" · ");
+}
+window.noorDownloadBackup=async function(){
+  const status=document.getElementById("noorBackupStatus");
+  if(status) status.textContent="جاري تجهيز النسخة...";
+  try{
+    const data=await noorCollectBackup();
+    const text=JSON.stringify(data);
+    const blob=new Blob([text],{type:"application/json;charset=utf-8"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download=`noor-backup-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    localStorage.setItem("noorBackupLast",new Date().toISOString().slice(0,10));
+    if(status) status.textContent=`اتنزلت نسخة فيها ${noorBackupSummary(data)} (${Math.round(text.length/1024)} كيلوبايت).`;
+    toast("تم تنزيل النسخة الاحتياطية");
+  }catch(error){
+    console.error(error);
+    if(status) status.textContent="تعذر تجهيز النسخة الاحتياطية: "+(error&&error.message||error);
+    toast("تعذر تجهيز النسخة الاحتياطية","error");
+  }
+};
+async function noorAutoDailyBackup(){
+  try{
+    const today=new Date().toISOString().slice(0,10);
+    if(localStorage.getItem("noorBackupLast")===today) return;
+    const data=await noorCollectBackup();
+    const text=JSON.stringify(data);
+    let stored="local";
+    try{
+      if(text.length<700000){
+        await setDoc(doc(db,"backups",today),{date:today,storeId:activeAdminStoreId,createdAt:serverTimestamp(),size:text.length,summary:noorBackupSummary(data),payload:text},{merge:true});
+        stored="firestore";
+      }
+    }catch(error){ console.warn("Daily backup to Firestore skipped:",error); }
+    if(text.length<3500000){ try{ localStorage.setItem("noorBackupLastPayload",text); }catch(_){} }
+    localStorage.setItem("noorBackupLast",today);
+    const status=document.getElementById("noorBackupStatus");
+    if(status) status.textContent=`نسخة اليوم اتحفظت (${stored==="firestore"?"في قاعدة البيانات":"على الجهاز"}) — ${noorBackupSummary(data)}.`;
+  }catch(error){ console.warn("Daily backup:",error); }
+}
+window.noorRunDailyBackupNow=function(){ localStorage.removeItem("noorBackupLast"); noorAutoDailyBackup(); };
+
+/* ---------- 4) التقرير اليومي ---------- */
+function noorDayStart(dateStr){ const d=new Date(dateStr+"T00:00:00"); return d.getTime(); }
+function noorReportRows(days){
+  const out=[];
+  const now=new Date();
+  for(let i=days-1;i>=0;i--){
+    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);
+    const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    out.push({key,label:d.toLocaleDateString("ar-EG",{weekday:"short",day:"2-digit",month:"2-digit"}),orders:0,sales:0,profit:0});
+  }
+  const map=new Map(out.map(row=>[row.key,row]));
+  (orders||[]).forEach(order=>{
+    const time=getTime(order.createdAt);
+    if(!time) return;
+    const d=new Date(time);
+    const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    const row=map.get(key);
+    if(!row) return;
+    if(["cancelled","canceled","refunded","returned"].includes(String(order.status||""))) return;
+    row.orders++;
+    row.sales+=Number(order.total||0);
+    row.profit+=noorOrderProfit(order);
+  });
+  return out;
+}
+function noorOrderProfit(order){
+  const items=Array.isArray(order.items)?order.items:[];
+  let profit=Number(order.shippingFee||0);
+  items.forEach(item=>{
+    const product=(products||[]).find(p=>p.id===item.productId);
+    const base=product?Number(product.price||0):Number(item.price||0);
+    profit+=(Number(item.price||0)-base)*Number(item.quantity||item.qty||1);
+  });
+  return Math.round(profit*100)/100;
+}
+async function noorRenderDailyReport(){
+  const host=document.getElementById("noorReportBody");
+  if(!host) return;
+  if(!productsLoaded){ try{ subscribeProducts(); }catch(_){} }
+  host.innerHTML='<div class="noor-admin-muted">جاري حساب التقرير...</div>';
+  const rows=noorReportRows(7);
+  const today=rows[rows.length-1]||{orders:0,sales:0,profit:0};
+  let visitsToday="غير متاح";
+  try{
+    const snap=await getDocs(query(collection(db,"visits"),where("date","==",today.key)));
+    visitsToday=snap.size;
+  }catch(error){ visitsToday="غير متاح"; }
+  const moneyFmt=v=>typeof money==="function"?money(v):Number(v||0).toLocaleString("ar-EG")+" ج.م";
+  host.innerHTML=`
+    <div class="noor-admin-grid">
+      <div class="noor-admin-card"><h3>زوار اليوم</h3><div style="font-size:26px;font-weight:900">${typeof visitsToday==="number"?visitsToday.toLocaleString("ar-EG"):visitsToday}</div><div class="noor-admin-muted">${today.key} · بيتحسب الزائر اللي داخل بحساب جوجل</div></div>
+      <div class="noor-admin-card"><h3>طلبات اليوم</h3><div style="font-size:26px;font-weight:900">${today.orders.toLocaleString("ar-EG")}</div><div class="noor-admin-muted">بدون الطلبات الملغية</div></div>
+      <div class="noor-admin-card"><h3>مبيعات اليوم</h3><div style="font-size:26px;font-weight:900">${moneyFmt(today.sales)}</div><div class="noor-admin-muted">إجمالي الطلبات شامل الشحن</div></div>
+      <div class="noor-admin-card"><h3>ربح اليوم (تقديري)</h3><div style="font-size:26px;font-weight:900">${moneyFmt(today.profit)}</div><div class="noor-admin-muted">فرق سعر البيع عن سعر المنتج + الشحن المحصّل</div></div>
+    </div>
+    <div class="noor-admin-card"><h3>آخر ٧ أيام</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr style="text-align:right;color:#64748b"><th style="padding:6px">اليوم</th><th>طلبات</th><th>مبيعات</th><th>ربح تقديري</th></tr></thead>
+        <tbody>${rows.map(row=>`<tr style="border-top:1px solid #e2e8f0"><td style="padding:7px">${row.label}</td><td>${row.orders}</td><td>${moneyFmt(row.sales)}</td><td>${moneyFmt(row.profit)}</td></tr>`).join("")}</tbody>
+      </table>
+      <p class="noor-admin-muted" style="margin-top:10px">الربح التقديري = (سعر البيع − سعر المنتج الأساسي) × الكمية + الشحن المحصّل. لو المنتج اتحذف أو اتغيّر سعره الأساسي، الرقم بيبقى تقديري.</p>
+    </div>`;
+}
+
+/* ---------- 5) استيراد المنتجات ---------- */
+function noorParseCSV(text){
+  const rows=[]; let row=[]; let field=""; let quoted=false;
+  const src=String(text||"").replace(/^\uFEFF/,"");
+  for(let i=0;i<src.length;i++){
+    const ch=src[i];
+    if(quoted){
+      if(ch==='"'){
+        if(src[i+1]==='"'){ field+='"'; i++; }
+        else quoted=false;
+      }else field+=ch;
+      continue;
+    }
+    if(ch==='"'){ quoted=true; continue; }
+    if(ch===","){ row.push(field); field=""; continue; }
+    if(ch==="\r") continue;
+    if(ch==="\n"){ row.push(field); rows.push(row); row=[]; field=""; continue; }
+    field+=ch;
+  }
+  if(field.length||row.length){ row.push(field); rows.push(row); }
+  return rows.filter(r=>r.some(cell=>String(cell||"").trim()!==""));
+}
+window.noorImportProducts=async function(){
+  const input=document.getElementById("noorImportFile");
+  const status=document.getElementById("noorImportStatus");
+  if(!input||!input.files||!input.files[0]){ toast("اختار ملف CSV الأول","error"); return; }
+  const file=input.files[0];
+  const text=await file.text();
+  const rows=noorParseCSV(text);
+  if(rows.length<2){ toast("الملف فاضي أو مش CSV","error"); return; }
+  const header=rows[0].map(cell=>String(cell||"").trim());
+  const idx=name=>header.findIndex(cell=>cell===name);
+  const iId=idx("معرف المنتج"), iName=idx("اسم المنتج"), iCat=idx("القسم"), iPrice=idx("السعر"), iOld=idx("السعر السابق"), iStock=idx("المخزون"), iDesc=idx("الوصف"), iImg=idx("رابط الصورة");
+  if(iName<0||iPrice<0){ toast("الملف لازم يكون فيه عمودين على الأقل: اسم المنتج والسعر","error"); return; }
+  if(!confirm(`هيتم استيراد ${rows.length-1} صف. المنتجات اللي فيها «معرف المنتج» موجود هتتحدّث، والباقي هيتضاف جديد. تكمل؟`)) return;
+  let updated=0,created=0,skipped=0,categoryNotes=new Set();
+  const batch=[];
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r];
+    const name=String(row[iName]||"").replace(/\s+/g," ").trim();
+    if(name.length<2){ skipped++; continue; }
+    const price=Number(String(row[iPrice]||"").replace(/[^\d.\-]/g,""));
+    if(!Number.isFinite(price)||price<0){ skipped++; continue; }
+    const payload={name,price,updatedAt:serverTimestamp()};
+    if(iCat>=0){
+      const resolved=noorResolveCategory(row[iCat]);
+      if(resolved.name) payload.category=resolved.name;
+      if(resolved.warning) categoryNotes.add(resolved.warning);
+    }
+    if(iOld>=0){ const old=Number(String(row[iOld]||"").replace(/[^\d.\-]/g,"")); if(Number.isFinite(old)&&old>0) payload.oldPrice=old; }
+    if(iStock>=0){ const stock=Number(String(row[iStock]||"").replace(/[^\d.\-]/g,"")); if(Number.isFinite(stock)) payload.stock=Math.max(0,Math.round(stock)); }
+    if(iDesc>=0){ const desc=String(row[iDesc]||"").trim(); if(desc) payload.description=desc; }
+    if(iImg>=0){ const img=String(row[iImg]||"").trim(); if(/^https?:\/\//i.test(img)||img.startsWith("data:image/")) payload.image=img; }
+    const id=iId>=0?String(row[iId]||"").trim():"";
+    if(id&&(products||[]).some(p=>p.id===id)){
+      batch.push(updateDoc(firestoreDoc(db,"products",id),payload));
+      updated++;
+    }else{
+      batch.push(addDoc(firestoreCollection(db,"products"),{...payload,active:true,createdAt:serverTimestamp()}));
+      created++;
+    }
+  }
+  try{
+    await Promise.all(batch);
+    if(status) status.textContent=`تم: ${updated} منتج اتحدّث، ${created} منتج اتضاف، ${skipped} صف اتخطى.${categoryNotes.size?" "+[...categoryNotes].join(" · "):""}`;
+    toast("خلص الاستيراد");
+    noorRefreshCategoryOptions();
+  }catch(error){
+    console.error(error);
+    if(status) status.textContent="حصل خطأ في الاستيراد: "+(error&&error.message||error);
+    toast("تعذر إكمال الاستيراد","error");
+  }
+};
+
+/* ---------- 6) الصفحات والقائمة ---------- */
+const noorV67Pages=`
+<section class="page" id="page-about"><div class="panel"><div class="panel-header"><div><div class="panel-title">مين احنا</div><div class="panel-subtitle">بيانات صفحة المتجر التعريفية: العنوان، المواعيد، الواتساب، ومنطقة التوصيل</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-grid">
+<div class="noor-admin-card"><h3>العنوان</h3><input id="noorAboutAddress" placeholder="كفر الثعبانية، بجانب مكتبة الشحات"><label>مواعيد العمل</label><input id="noorAboutHours" placeholder="من ٩ صباحا الي 11 مساء"><label>رقم واتساب الصفحة</label><input id="noorAboutWhatsapp" type="tel" placeholder="01273248029"><label>منطقة التوصيل</label><input id="noorAboutDelivery" placeholder="الغربية"><label>نبذة عن المتجر (اختياري)</label><textarea id="noorAboutStory" rows="4" placeholder="اكتب نبذة قصيرة لو حابب تظهر في الصفحة"></textarea><button onclick="noorSaveAbout()">حفظ بيانات الصفحة</button><div class="noor-admin-muted" id="noorAboutStatus" style="margin-top:8px"></div></div>
+<div class="noor-admin-card"><h3>معاينة</h3><div class="noor-admin-muted">دي البيانات اللي هتظهر للعميل في صفحة «مين احنا» في المتجر. اللي تسيبه فاضي مش هيظهر.</div></div>
+</div></div></div></section>
+<section class="page" id="page-reports"><div class="panel"><div class="panel-header"><div><div class="panel-title">التقرير اليومي</div><div class="panel-subtitle">الزوار والطلبات والمبيعات والربح التقديري</div></div><button class="btn btn-secondary btn-sm" onclick="noorRenderDailyReport()"><i class="fa-solid fa-rotate"></i> تحديث</button></div><div class="panel-body noor-admin-extra" id="noorReportBody"></div></div></section>
+<section class="page" id="page-productio"><div class="panel"><div class="panel-header"><div><div class="panel-title">استيراد وتصدير المنتجات</div><div class="panel-subtitle">شيت واحد تقدر تفتحه في إكسل أو جوجل شيت</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-grid">
+<div class="noor-admin-card"><h3>تصدير</h3><p class="noor-admin-muted">بينزّل كل المنتجات بكل الأعمدة (الاسم، القسم، السعر، المخزون، الوصف، الصورة).</p><button onclick="noorExportProductsFull()">تنزيل ملف المنتجات (CSV)</button></div>
+<div class="noor-admin-card"><h3>استيراد</h3><p class="noor-admin-muted">ارفع نفس الملف بعد التعديل. الصفوف اللي فيها «معرف المنتج» هتتحدّث، والجديدة هتتضاف. القسم بيتطابق مع الأقسام الموجودة تلقائيًا.</p><input type="file" id="noorImportFile" accept=".csv,text/csv" style="padding:8px"><button onclick="noorImportProducts()">استيراد من الملف</button><div class="noor-admin-muted" id="noorImportStatus" style="margin-top:8px"></div></div>
+</div></div></div></section>
+<section class="page" id="page-staff"><div class="panel"><div class="panel-header"><div><div class="panel-title">الموظفون</div><div class="panel-subtitle">تسليم الجهاز لموظف يشوف الطلبات بس</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-grid">
+<div class="noor-admin-card"><h3>وضع الموظف على الجهاز ده</h3><p class="noor-admin-muted">بيخفي كل الأقسام ما عدا الطلبات وتجهيز الطلبات، ويقفل بمجرد الخروج منه. مفيد لما تسلّم الموبايل لموظف يجهّز الطلبات.</p><button onclick="noorStaffModeOn()">تفعيل وضع الموظف</button></div>
+<div class="noor-admin-card"><h3>حساب موظف بحساب جوجل</h3><p class="noor-admin-muted">صلاحية الحساب بتتحدد بمستند الموظف جوه المتجر ومحتاجة رقم حساب جوجل (UID) بتاع الموظف، وده محتاج صلاحيات Firebase تمنع باقي الأقسام من السيرفر. وضع الموظف هنا بيقيّد الشاشة بس، مش بديل عن صلاحيات السيرفر.</p></div>
+</div></div></div></section>
+<section class="page" id="page-backup"><div class="panel"><div class="panel-header"><div><div class="panel-title">النسخ الاحتياطي</div><div class="panel-subtitle">نسخة من المنتجات والطلبات والعملاء والإعدادات</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-grid">
+<div class="noor-admin-card"><h3>نسخة احتياطية الآن</h3><p class="noor-admin-muted">بينزّل ملف JSON فيه كل بيانات المتجر. احتفظ بيه على جهازك أو جوجل درايف.</p><button onclick="noorDownloadBackup()">تنزيل نسخة احتياطية</button><button onclick="noorRunDailyBackupNow()" style="background:#0f766e;margin-top:8px">تشغيل نسخة اليوم دلوقتي</button><div class="noor-admin-muted" id="noorBackupStatus" style="margin-top:8px"></div></div>
+<div class="noor-admin-card"><h3>النسخة اليومية التلقائية</h3><p class="noor-admin-muted">أول ما تفتح اللوحة في اليوم، بتتعمل نسخة تلقائيًا وتتحفظ (في قاعدة البيانات لو الحجم صغير، وإلا على الجهاز). النسخة مش هتتعمل في يوم مش فاتح فيه اللوحة.</p><div class="noor-admin-muted" id="noorBackupLastRun"></div></div>
+</div></div></div></section>`;
+document.querySelector("main")?.insertAdjacentHTML("beforeend",noorV67Pages);
+
+const noorV67Menu=[["reports","التقرير اليومي","fa-chart-line"],["productio","استيراد وتصدير","fa-file-import"],["about","مين احنا","fa-circle-info"],["staff","الموظفون","fa-user-shield"],["backup","النسخ الاحتياطي","fa-database"]];
+const noorV67Anchor=document.querySelector('.menu-item[data-page="settings"]')||document.querySelector('.menu-item[data-page="orders"]');
+if(noorV67Anchor){
+  let after=noorV67Anchor;
+  for(const [page,label,icon] of noorV67Menu){
+    const btn=noorV67Anchor.cloneNode(true);
+    btn.dataset.page=page;
+    btn.innerHTML=`<i class="fa-solid ${icon}"></i><span>${label}</span>`;
+    btn.addEventListener("click",()=>{
+      document.querySelectorAll(".menu-item").forEach(x=>x.classList.remove("active"));
+      btn.classList.add("active");
+      window.showPage(page);
+      document.getElementById("sidebar")?.classList.remove("open");
+    });
+    after.parentElement.insertBefore(btn,after.nextSibling);
+    after=btn;
+  }
+}
+
+const noorV67ShowPage=window.showPage;
+window.showPage=function(page){
+  noorV67ShowPage(page);
+  if(page==="reports") noorRenderDailyReport();
+  if(page==="about") noorLoadAbout();
+  if(page==="productio") noorRefreshCategoryOptions();
+  if(page==="staff") noorApplyStaffMode();
+  if(page==="backup"){
+    const last=document.getElementById("noorBackupLastRun");
+    if(last) last.textContent="آخر نسخة: "+(localStorage.getItem("noorBackupLast")||"لسه ما اتعملتش");
+  }
+};
+
+/* ---------- 7) مين احنا: تحميل وحفظ ---------- */
+async function noorLoadAbout(){
+  try{
+    const snap=await getDoc(doc(db,"settings","store"));
+    const data=snap.exists()?snap.data():{};
+    const fill=(id,value)=>{ const el=document.getElementById(id); if(el) el.value=value||""; };
+    fill("noorAboutAddress",data.aboutAddress);
+    fill("noorAboutHours",data.aboutHours);
+    fill("noorAboutWhatsapp",data.aboutWhatsapp);
+    fill("noorAboutDelivery",data.aboutDelivery);
+    fill("noorAboutStory",data.aboutStory);
+    const status=document.getElementById("noorAboutStatus");
+    if(status) status.textContent="البيانات الحالية اتحمّلت من إعدادات المتجر.";
+  }catch(error){
+    console.warn("About load:",error);
+  }
+}
+window.noorSaveAbout=async function(){
+  const status=document.getElementById("noorAboutStatus");
+  const payload={
+    aboutAddress:String(document.getElementById("noorAboutAddress")?.value||"").trim(),
+    aboutHours:String(document.getElementById("noorAboutHours")?.value||"").trim(),
+    aboutWhatsapp:String(document.getElementById("noorAboutWhatsapp")?.value||"").trim(),
+    aboutDelivery:String(document.getElementById("noorAboutDelivery")?.value||"").trim(),
+    aboutStory:String(document.getElementById("noorAboutStory")?.value||"").trim(),
+    updatedAt:serverTimestamp()
+  };
+  try{
+    await setDoc(doc(db,"settings","store"),payload,{merge:true});
+    if(status) status.textContent="اتحفظت بيانات صفحة «مين احنا» ✅";
+    toast("اتحفظت بيانات صفحة مين احنا");
+  }catch(error){
+    console.error(error);
+    if(status) status.textContent="تعذر الحفظ: "+(error&&error.message||error);
+    toast("تعذر حفظ بيانات الصفحة","error");
+  }
+};
+
+/* ---------- 8) تصدير كامل للمنتجات ---------- */
+window.noorExportProductsFull=function(){
+  if(!productsLoaded){ try{ subscribeProducts(); }catch(_){} toast("جاري تحميل المنتجات، جرّب بعد لحظة"); return; }
+  const rows=[["معرف المنتج","اسم المنتج","القسم","السعر","السعر السابق","المخزون","الحالة","الوصف","رابط الصورة"]];
+  (products||[]).forEach(p=>{
+    const stock=Number(p.stock||0);
+    rows.push([p.id,p.name||"",p.category||"",Number(p.price||0),Number(p.oldPrice||0),stock,stock<=0?"نفد المخزون":stock<=5?"مخزون منخفض":"متاح",p.description||"",/^https?:\/\//i.test(String(p.image||""))?p.image:""]);
+  });
+  downloadCSV(rows,`noor-products-${new Date().toISOString().slice(0,10)}.csv`);
+  toast(`تم تصدير ${products.length} منتج`);
+};
+
+/* ---------- 9) أداة داخلية للصيانة (تُستخدم من تاب اللوحة المسجّل دخول) ---------- */
+window.noorAdminTools={db,doc,firestoreDoc,collection,firestoreCollection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,query,where,limit,serverTimestamp,auth};
+
+/* ---------- 10) تهيئة ---------- */
+setTimeout(()=>{
+  try{
+    noorRefreshCategoryOptions();
+    noorApplyStaffMode();
+    noorAutoDailyBackup();
+  }catch(error){ console.warn("v67 init",error); }
+},4000);
+
 onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
 
 </script>
