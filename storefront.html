@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v40";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v41";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -9357,10 +9357,32 @@ window.noorOpenProductVideo=function(id){
     m.addEventListener("click",function(e){ if(e.target===m) close(); });
     m.querySelector("#noorPVClose").addEventListener("click",close);
   }
+  var holder=m.querySelector("div");
   var v=document.getElementById("noorPVVideo");
+  var yt=String(p.videoUrl||"").match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/i);
+  document.getElementById("noorPVTitle").textContent=p.name||"";
+  if(yt){
+    if(v){ v.pause(); v.remove(); }
+    var old=document.getElementById("noorPVFrame"); if(old) old.remove();
+    var f=document.createElement("iframe");
+    f.id="noorPVFrame";
+    f.width="100%"; f.height="380";
+    f.style.cssText="border:0;border-radius:14px;background:#000;display:block";
+    f.allow="autoplay; encrypted-media; picture-in-picture";
+    f.allowFullscreen=true;
+    f.src="https://www.youtube.com/embed/"+yt[1]+"?autoplay=1&rel=0&playsinline=1";
+    holder.appendChild(f);
+    return;
+  }
+  var oldFrame=document.getElementById("noorPVFrame"); if(oldFrame) oldFrame.remove();
+  if(!v){
+    v=document.createElement("video");
+    v.id="noorPVVideo"; v.controls=true; v.preload="none"; v.playsInline=true;
+    v.style.cssText="width:100%;border-radius:14px;background:#000";
+    holder.appendChild(v);
+  }
   v.poster=p.videoPoster||p.imageThumb||p.image||"";
   v.src=p.videoUrl;
-  document.getElementById("noorPVTitle").textContent=p.name||"";
   v.play().catch(function(){});
 };
 </script>
