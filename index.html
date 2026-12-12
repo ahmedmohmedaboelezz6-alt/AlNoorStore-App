@@ -2808,7 +2808,7 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
             <i class="fa-solid fa-shop"></i><span>كل المتاجر</span>
         </button>
 
-        <button class="icon-btn" onclick="scrollToProducts()">
+        <button class="icon-btn" type="button" aria-label="بحث عن المنتجات" onclick="document.getElementById('noorTopSearch')?.focus()">
             <i class="fa-solid fa-magnifying-glass"></i>
         </button>
 
@@ -5027,6 +5027,7 @@ function noorProductsApply(){
     renderFavoritesSection();
     renderCart();
     noorProductsUpdateMore();
+    window.noorSearchCatalogChanged?.();
 }
 
 async function noorLoadProductsPage(){
@@ -6317,7 +6318,7 @@ window.updateInstallmentSummary=function(){
 };
 
 window.openProduct = function(id){
-    const product=products.map(normalizeProduct).find(p=>p.id===id);
+    const product=products.map(normalizeProduct).find(p=>p.id===id)||noorCartExtraStore().get(String(id));
     if(!product) return;
     currentReviewProductId=product.id;
     window.currentReviewRating=5;
@@ -9264,7 +9265,7 @@ async function noorCatCacheSet(list){
 }
 let noorCatalogCache=[], noorCatalogCacheAt=0;
 function noorCatalog(){
-  return (noorCatalogCache.length>products.length)?noorCatalogCache:products;
+  return (!noorProductsDone&&noorCatalogCache.length>products.length)?noorCatalogCache:products;
 }
 function noorCatalogSlim(list){
   return list.map(function(p){
@@ -9285,9 +9286,7 @@ async function noorCatalogHydrate(){
   if(document.getElementById("noorNavCatsPage")&&document.getElementById("noorNavCatsPage").classList.contains("open")){
     try{ noorNavRenderCategories(); }catch(_){}
   }
-  if(document.getElementById("noorSearchPage")&&document.getElementById("noorSearchPage").classList.contains("open")){
-    try{ noorSearchRender(document.getElementById("noorSearchInput").value); }catch(_){}
-  }
+  window.noorSearchCatalogChanged?.();
   return true;
 }
 window.noorCatalogHydrate=noorCatalogHydrate;
@@ -9677,78 +9676,12 @@ function noorSearchIndex(){
   noorSearchCache={size:noorCatalog().length,items};
   return items;
 }
-function noorSearchRender(q){
-  const body=document.getElementById("noorSearchResults");
-  if(!body) return;
-  const query=noorNormAr(q);
-  const all=noorSearchIndex();
-  if(!query){
-    body.innerHTML='<div class="noor-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>دوّر على أي منتج</strong><span>بندور في كل منتجات المتجر، ومش لازم تكتب الاسم مظبوط.</span></div>';
-    return;
-  }
-  const tokens=query.split(" ").filter(Boolean);
-  const hits=all.filter(item=>tokens.every(tok=>item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0));
-  if(!hits.length){
-    const more=noorProductsDone?"":` · لسه بندور في باقي المنتجات (${all.length} من ${noorKnownProductTotal().total})`;
-    body.innerHTML=`<div class="noor-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>مفيش منتج بالاسم ده</strong><span>جرّب كلمة تانية أو جزء من الاسم${more}</span></div>`;
-    return;
-  }
-  body.innerHTML=`<div class="noor-search-count">${hits.length} نتيجة${noorProductsDone?"":" · لسه بندور في الباقي"}</div><div class="noor-search-grid">${hits.map(item=>`<button type="button" class="noor-search-tile" data-noor-prodtile="${noorAttr(item.id)}">${item.image?`<img src="${item.image}" alt="${escapeHTML(item.name)}" loading="lazy">`:'<span class="noor-cats-noimg"></span>'}<b>${escapeHTML(item.name)}</b><i>${noorNavMoney(item.price)}</i></button>`).join("")}</div>`;
-}
-function noorSearchEnsureAll(){
-  if(noorProductsDone) return;
-  noorCatsEnsureAll().then(()=>{
-    const page=document.getElementById("noorSearchPage");
-    if(page&&page.classList.contains("open")){ try{ noorSearchRender(document.getElementById("noorSearchInput").value); }catch(_){} }
-  });
-}
-window.noorOpenSearch=function(){
-  let page=document.getElementById("noorSearchPage");
-  if(!page){
-    page=document.createElement("section");
-    page.id="noorSearchPage";
-    page.className="noor-nav-page";
-    page.innerHTML='<div class="noor-nav-page-head"><strong>ابحث في المتجر</strong><button type="button" class="noor-nav-close" data-noor-page-close="1" aria-label="رجوع"><i class="fa-solid fa-xmark"></i></button></div><div class="noor-nav-page-body"><div class="noor-search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="noorSearchInput" type="search" placeholder="اسم المنتج أو جزء منه..." autocomplete="off" enterkeyhint="search"></div><div id="noorSearchResults"></div></div>';
-    document.body.appendChild(page);
-    const input=page.querySelector("#noorSearchInput");
-    let timer=null;
-    input.addEventListener("input",function(){ clearTimeout(timer); timer=setTimeout(function(){ noorSearchRender(input.value); },120); });
-    input.addEventListener("keydown",function(e){ if(e.key==="Enter"){ clearTimeout(timer); noorSearchRender(input.value); } });
-  }
-  try{ noorNavClosePages(); }catch(_){}
-  noorSearchRender(document.getElementById("noorSearchInput").value);
-  page.classList.add("open");
-  document.body.classList.add("noor-nav-page-open");
-  noorSearchEnsureAll();
-  setTimeout(function(){ try{ document.getElementById("noorSearchInput").focus(); }catch(_){} },150);
-};
-
-
-
-/* --- شريط البحث وخدمة العملاء في الشريط العلوي --- */
-function noorTopSearchRun(){
-  const input=document.getElementById("noorTopSearch");
-  const box=document.getElementById("noorTopResults");
-  if(!input||!box) return;
-  const q=input.value;
-  const query=noorNormAr(q);
-  if(!query){ box.hidden=true; box.innerHTML=""; return; }
-  const all=noorSearchIndex();
-  const tokens=query.split(" ").filter(Boolean);
-  const hits=all.filter(item=>tokens.every(tok=>item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0)).slice(0,12);
-  box.hidden=false;
-  if(!hits.length){
-    box.innerHTML=`<div class="noor-top-empty">مفيش منتج بالاسم ده${noorProductsDone?"":" · لسه بندور في باقي المنتجات"}</div>`;
-    return;
-  }
-  box.innerHTML=hits.map(item=>`<button type="button" class="noor-top-hit" data-noor-prodtile="${noorAttr(item.id)}">${item.image?`<img src="${item.image}" alt="" loading="lazy">`:'<span class="noor-top-noimg"></span>'}<b>${escapeHTML(item.name)}</b><i>${noorNavMoney(item.price)}</i></button>`).join("");
-}
 (function noorTopBar(){
   const actions=document.querySelector(".nav-actions");
   if(!actions||document.getElementById("noorTopSearch")) return;
   const wrap=document.createElement("div");
   wrap.className="noor-top-search";
-  wrap.innerHTML='<i class="fa-solid fa-magnifying-glass"></i><input id="noorTopSearch" type="search" placeholder="بحث عن المنتجات" autocomplete="off" enterkeyhint="search" aria-label="بحث عن المنتجات"><div id="noorTopResults" class="noor-top-results" hidden></div>';
+  wrap.innerHTML='<i class="fa-solid fa-magnifying-glass"></i><input id="noorTopSearch" type="search" placeholder="بحث عن المنتجات" autocomplete="off" enterkeyhint="search" aria-label="بحث عن المنتجات">';
   const navbar=document.querySelector(".navbar");
   if(navbar&&actions&&actions.parentElement===navbar) navbar.insertBefore(wrap,actions);
   else if(actions) actions.insertBefore(wrap,actions.firstChild);
@@ -9768,16 +9701,6 @@ function noorTopSearchRun(){
     const search=document.getElementById("noorTopSearch");
     if(search) search.placeholder="بحث عن المنتجات";
   })();
-  const input=document.getElementById("noorTopSearch");
-  let timer=null;
-  input.addEventListener("input",function(){ clearTimeout(timer); timer=setTimeout(noorTopSearchRun,120); });
-  input.addEventListener("focus",function(){ if(input.value.trim()) noorTopSearchRun(); noorSearchEnsureAll(); });
-  input.addEventListener("keydown",function(e){ if(e.key==="Escape"){ document.getElementById("noorTopResults").hidden=true; input.blur(); } });
-  document.addEventListener("click",function(e){
-    const t=e.target;
-    if(t&&t.closest&&(t.closest(".noor-top-search")||t.closest("#noorServiceBtn")||t.closest("#noorServicePop"))) return;
-    const box=document.getElementById("noorTopResults"); if(box) box.hidden=true;
-  },true);
 })();
 
 /* --- ستايل العناصر الجديدة --- */
@@ -10007,95 +9930,6 @@ section.noor-products-section{scroll-margin-top:130px}
 })();
 
 
-/* --- البحث بيفلتر الصفحه نفسها من غير أي نافذة منفصلة --- */
-let noorInlineSearchActive=false;
-let noorInlineHiddenSections=[];
-function noorInlineHeadEl(){
-  let head=document.getElementById("noorInlineHead");
-  if(head) return head;
-  const grid=document.getElementById("productsGrid");
-  if(!grid) return null;
-  head=document.createElement("div");
-  head.id="noorInlineHead";
-  head.className="noor-inline-head";
-  head.hidden=true;
-  grid.parentElement.insertBefore(head,grid);
-  return head;
-}
-function noorInlineSectionsHide(){
-  const grid=document.getElementById("productsGrid");
-  if(!grid) return;
-  const sec=grid.closest("section");
-  if(!sec) return;
-  sec.classList.add("noor-products-section");
-  const parent=sec.parentElement;
-  if(!parent) return;
-  noorInlineHiddenSections=[];
-  [...parent.children].forEach(el=>{
-    if(el===sec) return;
-    if(el.tagName!=="SECTION") return;
-    if(el.style.display==="none") return;
-    noorInlineHiddenSections.push([el,el.style.display]);
-    el.style.display="none";
-  });
-}
-function noorInlineSectionsRestore(){
-  noorInlineHiddenSections.forEach(([el,prev])=>{ el.style.display=prev||""; });
-  noorInlineHiddenSections=[];
-}
-window.noorInlineSearchClear=function(){
-  const input=document.getElementById("noorTopSearch");
-  if(input) input.value="";
-  noorTopSearchRun();
-};
-noorTopSearchRun=function(){
-  const input=document.getElementById("noorTopSearch");
-  if(!input) return;
-  const box=document.getElementById("noorTopResults");
-  if(box){ box.hidden=true; box.innerHTML=""; }
-  const q=String(input.value||"").trim();
-  const query=noorNormAr(q);
-  if(!query){
-    if(noorInlineSearchActive){
-      noorInlineSearchActive=false;
-      noorInlineSectionsRestore();
-      const head=document.getElementById("noorInlineHead");
-      if(head) head.hidden=true;
-      productsRenderSig="";
-      try{ window.filterProducts(); }catch(_){}
-    }
-    return;
-  }
-  try{ noorNavClosePages(); }catch(_){}
-  noorSearchEnsureAll();
-  const all=noorSearchIndex();
-  const tokens=query.split(" ").filter(Boolean);
-  const ids=new Set(all.filter(item=>tokens.every(tok=>item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0)).map(item=>item.id));
-  const list=products.map(normalizeProduct).filter(p=>ids.has(p.id));
-  filteredProducts=list;
-  productsRenderSig="";
-  if(!noorInlineSearchActive){
-    noorInlineSearchActive=true;
-    noorInlineSectionsHide();
-    const sec=document.getElementById("productsGrid")?.closest("section");
-    if(sec){ try{ sec.scrollIntoView({behavior:"smooth",block:"start"}); }catch(_){ sec.scrollIntoView(); } }
-  }
-  try{ renderProducts(); }catch(_){}
-  const head=noorInlineHeadEl();
-  if(head){
-    head.hidden=false;
-    head.innerHTML=`<i class="fa-solid fa-magnifying-glass"></i><strong>نتائج البحث عن «${escapeHTML(q)}»</strong><span class="noor-inline-count">${list.length} منتج</span><button type="button" class="noor-inline-clear" onclick="noorInlineSearchClear()">مسح البحث</button>`;
-  }
-};
-(function noorInlineSearchWire(){
-  const input=document.getElementById("noorTopSearch");
-  if(!input) return;
-  input.addEventListener("keydown",function(e){
-    if(e.key==="Escape"){ e.preventDefault(); window.noorInlineSearchClear(); }
-    if(e.key==="Enter"){ e.preventDefault(); noorTopSearchRun(); }
-  });
-})();
-
 setInterval(function(){
   const page=document.getElementById("noorServicePage");
   if(page&&page.classList.contains("open")){ try{ window.noorInlineChatRefresh(); }catch(_){} }
@@ -10116,264 +9950,159 @@ setInterval(function(){
   }catch(_){}
 })();
 
-/* ===== noon-style search panel: recent searches + live suggestions + results ===== */
 (function noorSearchPanel(){
-  const wrap=document.querySelector(".noor-top-search");
-  const input=document.getElementById("noorTopSearch");
+  const wrap=document.querySelector('.noor-top-search'), input=document.getElementById('noorTopSearch');
   if(!wrap||!input) return;
-  if(wrap.getAttribute("data-sp-ready")==="1") return;
-  wrap.setAttribute("data-sp-ready","1");
+  const panel=document.createElement('div');
+  panel.id='noorSearchPanel'; panel.className='noor-sp'; panel.hidden=true;
+  wrap.appendChild(panel);
+  const clear=document.createElement('button');
+  clear.type='button'; clear.className='noor-sp-clear'; clear.textContent='×'; clear.hidden=true;
+  clear.setAttribute('aria-label','مسح البحث'); wrap.insertBefore(clear,panel);
+  input.setAttribute('aria-controls',panel.id);
 
-  function recKey(){ return storeLocalKey("noor_recent_searches"); }
+  const recKey=()=>storeLocalKey('noor_recent_searches');
   function recLoad(){
-    try{ const a=JSON.parse(localStorage.getItem(recKey())||"[]"); return Array.isArray(a)?a.filter(x=>x&&x.q):[]; }catch(_){ return []; }
+    try{ const list=JSON.parse(localStorage.getItem(recKey())||'[]'); return Array.isArray(list)?list.filter(x=>typeof x?.q==='string'&&x.q):[]; }
+    catch(_){ return []; }
   }
-  function recSave(list){ try{ localStorage.setItem(recKey(), JSON.stringify(list.slice(0,9))); }catch(_){} }
+  function recSave(list){
+    try{ localStorage.setItem(recKey(),JSON.stringify(list.map(({q,pid})=>({q,pid:pid||''})))); }catch(_){}
+  }
   function recAdd(q,item){
-    const norm=noorNormAr(q); if(!norm) return;
-    const list=recLoad().filter(x=>noorNormAr(x.q)!==norm);
-    // بنخزّن معرّف المنتج بس، والصورة بتتجاب من الكتالوج وقت العرض (مش بنحفظ صور base64)
-    list.unshift({q:String(q).trim().slice(0,60), pid:item&&item.id?String(item.id):"", t:Date.now()});
-    recSave(list);
+    const text=q.trim().slice(0,120), norm=noorNormAr(text);
+    if(!norm) return;
+    recSave([{q:text,pid:item?.id||''},...recLoad().filter(r=>noorNormAr(r.q)!==norm)]);
   }
-  function recImage(rec){
-    try{
-      const all=noorSearchIndex();
-      if(rec.pid){
-        const byId=all.find(function(x){ return x.id===rec.pid; });
-        if(byId&&byId.image) return byId.image;
-      }
-      const norm=noorNormAr(rec.q);
-      const byName=all.find(function(x){ return x.norm===norm; });
-      if(byName&&byName.image) return byName.image;
-    }catch(_){}
-    return "";
-  }
-  function recRemove(q){ recSave(recLoad().filter(x=>noorNormAr(x.q)!==noorNormAr(q))); }
-
-  let panel=document.getElementById("noorSearchPanel");
-  if(!panel){
-    panel=document.createElement("div");
-    panel.id="noorSearchPanel";
-    panel.className="noor-sp";
-    panel.hidden=true;
-    wrap.appendChild(panel);
-  }
-
-  function imgTag(src,cls){
-    return src
-      ? '<img class="'+cls+'" src="'+noorAttr(src)+'" alt="" loading="lazy">'
-      : '<span class="'+cls+' noor-sp-noimg"></span>';
-  }
-
-  function showPanel(){ panel.hidden=false; }
-  function hidePanel(){ panel.hidden=true; }
-
-  function renderRecents(){
-    const list=recLoad();
-    if(!list.length){
-      panel.innerHTML='<div class="noor-sp-empty">ابحث عن أي منتج، وهتلاقي آخر بحث ليك هنا في المرة الجاية.</div>';
-      return;
-    }
-    panel.innerHTML='<div class="noor-sp-head">آخر حاجات دورت عليها</div><div class="noor-sp-chips">'+
-      list.map(function(r){
-        return '<span class="noor-sp-chip" data-sp-recent="'+noorAttr(r.q)+'">'+
-          imgTag(recImage(r),"noor-sp-thumb")+
-          '<b>'+escapeHTML(r.q)+'</b>'+
-          '<i class="noor-sp-del" data-sp-del="'+noorAttr(r.q)+'" role="button" aria-label="مسح البحث">&times;</i>'+
-        '</span>';
-      }).join("")+'</div>';
-  }
-
   function matches(q){
     const query=noorNormAr(q);
     if(!query) return [];
-    const tokens=query.split(" ").filter(Boolean);
-    return noorSearchIndex().filter(function(item){
-      return tokens.every(function(tok){ return item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0; });
-    });
-  }
-
-  function renderSuggestions(q){
-    const query=noorNormAr(q);
-    if(!query){ renderRecents(); return; }
-    const hits=matches(q);
-    let html='<button type="button" class="noor-sp-row noor-sp-row-all" data-sp-run="'+noorAttr(q)+'">'+
-      '<span class="noor-sp-ic"><i class="fa-solid fa-magnifying-glass"></i></span>'+
-      '<b>دوّر على «'+escapeHTML(q)+'»</b></button>';
-    if(hits.length){
-      html+=hits.map(function(item){
-        return '<button type="button" class="noor-sp-row" data-sp-run="'+noorAttr(item.name)+'">'+
-          imgTag(item.image,"noor-sp-thumb")+'<b>'+escapeHTML(item.name)+'</b></button>';
-      }).join("");
-    }else if(noorProductsDone){
-      html+='<div class="noor-sp-empty">مفيش منتج بالاسم ده، جرّب كلمة تانية.</div>';
+    const tokens=query.split(' ');
+    function score(item){
+      if(item.norm===query) return 10000;
+      if(item.norm.startsWith(query+' ')) return 9000-Math.min(100,item.norm.length-query.length);
+      if(item.norm.startsWith(query)) return 8500;
+      if(item.norm.includes(query)) return 8000;
+      return tokens.reduce((n,t)=>n+(item.norm.includes(t)?100:0),0)+(item.normCat===query?1:0);
     }
-    panel.innerHTML=html;
+    return noorSearchIndex().filter(p=>tokens.every(t=>p.norm.includes(t)||p.normCat.includes(t))).sort((a,b)=>score(b)-score(a)||a.norm.localeCompare(b.norm,'ar'));
   }
-
-  function openSearchPage(q){
-    try{
-      const page=document.getElementById("noorSearchInput");
-      if(page) page.value=q;
-      if(typeof window.noorOpenSearch==="function") window.noorOpenSearch();
-      const inp=document.getElementById("noorSearchInput");
-      if(inp) inp.value=q;
-    }catch(_){}
+  function image(src,cls){
+    return /^(https?:\/\/|data:image\/|\.\.?\/|\/)/i.test(String(src||'')) ? `<img class="${cls}" src="${noorAttr(src)}" alt="" loading="lazy">` : `<span class="${cls} noor-sp-noimg" aria-hidden="true"></span>`;
   }
-
-  let lastQuery="";
-  function renderResults(q){
-    const body=document.getElementById("noorSearchResults");
-    if(!body) return;
-    const hits=matches(q);
-    if(!hits.length){
-      body.innerHTML='<div class="noor-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>مفيش منتج بالاسم ده</strong><span>جرّب كلمة تانية أو جزء من الاسم</span></div>';
+  function hidePanel(){ panel.hidden=true; }
+  function renderPanel(){
+    if(panel.hidden) return;
+    const q=input.value.trim(); clear.hidden=!q;
+    if(!noorNormAr(q)){
+      const recent=recLoad();
+      panel.innerHTML=recent.length?`<div class="noor-sp-head">آخر حاجات دورت عليها</div><div class="noor-sp-chips">${recent.map(r=>{
+        const item=noorSearchIndex().find(x=>x.id===r.pid)||matches(r.q)[0];
+        return `<div class="noor-sp-chip"><button type="button" data-sp-recent="${noorAttr(r.q)}">${image(item?.image,'noor-sp-thumb')}<b>${escapeHTML(r.q)}</b></button><button type="button" class="noor-sp-del" data-sp-del="${noorAttr(r.q)}" aria-label="مسح البحث عن ${noorAttr(r.q)}">×</button></div>`;
+      }).join('')}</div>`:'<div class="noor-sp-empty">آخر عمليات البحث هتظهر هنا.</div>';
       return;
     }
-    const best=hits[0];
-    const near=hits.slice(1);
-    body.innerHTML=
-      '<div class="noor-sp-best">'+
-        '<div class="noor-sp-best-tag">أفضل نتيجة</div>'+
-        '<button type="button" class="noor-sp-best-card" data-noor-prodtile="'+noorAttr(best.id)+'">'+
-          imgTag(best.image,"noor-sp-best-img")+
-          '<div class="noor-sp-best-txt"><b>'+escapeHTML(best.name)+'</b><i>'+noorNavMoney(best.price)+'</i><span>افتح صفحة المنتج</span></div>'+
-        '</button>'+
-      '</div>'+
-      (near.length
-        ? '<div class="noor-sp-near-head">منتجات قريبة</div><div class="noor-search-grid">'+near.map(function(item){
-            return '<button type="button" class="noor-search-tile" data-noor-prodtile="'+noorAttr(item.id)+'">'+
-              (item.image?'<img src="'+noorAttr(item.image)+'" alt="'+escapeHTML(item.name)+'" loading="lazy">':'<span class="noor-cats-noimg"></span>')+
-              '<b>'+escapeHTML(item.name)+'</b><i>'+noorNavMoney(item.price)+'</i></button>';
-          }).join("")+'</div>'
-        : '<div class="noor-sp-near-head">مفيش منتجات قريبة تانية</div>');
-    body.setAttribute("data-sp-q",String(q));
+    const hits=matches(q);
+    panel.innerHTML=`<button type="button" class="noor-sp-row noor-sp-row-all" data-sp-run="${noorAttr(q)}"><span class="noor-sp-ic"><i class="fa-solid fa-magnifying-glass"></i></span><b>دوّر على «${escapeHTML(q)}»</b></button>`+hits.map(item=>`<button type="button" class="noor-sp-row" data-sp-product="${noorAttr(item.id)}">${image(item.image,'noor-sp-thumb')}<b>${escapeHTML(item.name)}</b></button>`).join('')+(!noorProductsDone?'<div class="noor-sp-empty">بنحمّل باقي المنتجات…</div>':!hits.length?'<div class="noor-sp-empty">مفيش منتج بالاسم ده.</div>':'');
   }
-
-  function runSearch(q){
-    const text=String(q||"").trim();
-    if(!text) return;
-    const hits=matches(text);
-    recAdd(text, hits.length?hits[0]:null);
-    hidePanel();
-    const box=document.getElementById("noorTopResults");
-    if(box){ box.hidden=true; box.innerHTML=""; }
-    lastQuery=text;
-    openSearchPage(text);
-    renderResults(text);
+  function showPanel(){ panel.hidden=false; renderPanel(); noorCatsEnsureAll(); }
+  const state={query:'',category:'',sort:''};
+  function page(){
+    let el=document.getElementById('noorSearchPage'); if(el) return el;
+    el=document.createElement('section'); el.className='noor-nav-page'; el.id='noorSearchPage';
+    el.innerHTML=`<div class="noor-nav-page-head"><strong>نتائج البحث</strong><button type="button" class="noor-nav-close" data-noor-page-close="1" aria-label="رجوع"><i class="fa-solid fa-xmark"></i></button></div><div class="noor-nav-page-body"><form class="noor-search-box"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="noorSearchInput" type="search" aria-label="بحث عن المنتجات" placeholder="بحث عن المنتجات" maxlength="120" autocomplete="off" enterkeyhint="search"><button type="submit" class="noor-sp-submit">بحث</button></form><div class="noor-sp-layout"><aside class="noor-sp-filters" aria-label="تصفية النتائج"><label>القسم<select id="noorSearchCategory"></select></label><label>الترتيب<select id="noorSearchSort"><option value="">أفضل تطابق</option><option value="asc">الأقل سعراً</option><option value="desc">الأعلى سعراً</option></select></label></aside><div id="noorSearchResults" aria-live="polite"></div></div></div>`;
+    document.body.appendChild(el);
+    el.querySelector('form').addEventListener('submit',e=>{ e.preventDefault(); runSearch(el.querySelector('input').value); });
+    el.querySelector('#noorSearchCategory').addEventListener('change',e=>{ state.category=e.target.value; renderResults(); });
+    el.querySelector('#noorSearchSort').addEventListener('change',e=>{ state.sort=e.target.value; renderResults(); });
+    el.addEventListener('click',e=>{ const result=e.target.closest('[data-sp-product]'); if(result) openMatch(result.dataset.spProduct,state.query,false); });
+    return el;
   }
-
-  // صفحة البحث بترسم من جديد لما تحمّل باقي المنتجات، فبنرجّع ترتيبنا بعد كل رسم
-  try{
-    const obs=new MutationObserver(function(){
-      if(!lastQuery) return;
-      const body=document.getElementById("noorSearchResults");
-      if(!body) return;
-      const page=document.getElementById("noorSearchPage");
-      if(!page||!page.classList.contains("open")) return;
-      if(body.getAttribute("data-sp-q")===lastQuery) return;
-      renderResults(lastQuery);
-    });
-    const start=function(){
-      const body=document.getElementById("noorSearchResults");
-      if(body) obs.observe(body,{childList:true});
-      else setTimeout(start,400);
-    };
-    start();
-  }catch(_){}
-  window.noorSearchRunQuery=runSearch;
-
-  input.addEventListener("focus",function(){
-    const box=document.getElementById("noorTopResults");
-    if(box) box.hidden=true;
-    if(input.value.trim()) renderSuggestions(input.value);
-    else renderRecents();
-    showPanel();
-    try{ if(typeof noorSearchEnsureAll==="function") noorSearchEnsureAll(); }catch(_){}
+  function renderResults(){
+    const el=document.getElementById('noorSearchPage'); if(!el?.classList.contains('open')) return;
+    const all=matches(state.query), body=el.querySelector('#noorSearchResults'), select=el.querySelector('#noorSearchCategory');
+    const categories=[...new Set(all.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+    select.innerHTML='<option value="">كل الأقسام</option>'+categories.map(x=>`<option value="${noorAttr(x)}">${escapeHTML(x)}</option>`).join('');
+    if(state.category&&!categories.includes(state.category)) state.category='';
+    select.value=state.category; el.querySelector('#noorSearchSort').value=state.sort;
+    const hits=all.filter(x=>!state.category||x.category===state.category);
+    if(state.sort) hits.sort((a,b)=>state.sort==='asc'?a.price-b.price:b.price-a.price);
+    const card=(item,best)=>`<button type="button" class="noor-search-tile${best?' noor-sp-best-card':''}" data-sp-product="${noorAttr(item.id)}">${image(item.image,'noor-sp-result-img')}<b>${escapeHTML(item.name)}</b><i>${noorNavMoney(item.price)}</i>${best&&!state.sort?'<small class="noor-sp-best-tag">أفضل نتيجة</small>':''}</button>`;
+    const count=`<div class="noor-search-count">${hits.length.toLocaleString('ar-EG')} نتيجة عن «${escapeHTML(state.query)}»${noorProductsDone?'':' · جاري تحميل باقي المنتجات'}</div>`;
+    if(!hits.length){ body.innerHTML=count+`<div class="noor-search-empty"><strong>${noorProductsDone?'مفيش منتج بالاسم ده':'بندور في المنتجات…'}</strong></div>`; return; }
+    body.innerHTML=count+`<div class="noor-search-grid noor-sp-results-grid"><div class="noor-sp-result-first">${card(hits[0],true)}</div>${hits.length>1?'<h3 class="noor-sp-near-head">منتجات قريبة</h3>'+hits.slice(1).map(item=>card(item,false)).join(''):''}</div>`;
+  }
+  function runSearch(value){
+    const q=String(value||'').trim().slice(0,120); if(!noorNormAr(q)) return;
+    recAdd(q,matches(q)[0]); state.query=q; state.category=''; state.sort='';
+    hidePanel(); input.value=''; clear.hidden=true; document.activeElement?.blur();
+    const el=page(); el.querySelector('input').value=q; noorNavShowPage(el.id);
+    el.querySelector('.noor-nav-page-body').scrollTop=0; renderResults(); noorCatsEnsureAll();
+  }
+  async function openMatch(id,q,remember){
+    const item=noorSearchIndex().find(x=>String(x.id)===id);
+    if(remember) recAdd(q,item);
+    if(!products.some(p=>String(p.id)===id)) await noorFetchCartProduct(id);
+    if(!noorCartProductById(id)){ toast('المنتج مش متاح دلوقتي','error'); return; }
+    hidePanel(); input.value=''; clear.hidden=true; document.activeElement?.blur();
+    noorNavClosePages(); noorNavSetActive('home'); window.openProduct(id);
+  }
+  window.noorSearchCatalogChanged=function(){ noorSearchCache={size:-1,items:[]}; renderPanel(); renderResults(); };
+  input.maxLength=120;
+  input.addEventListener('focus',showPanel);
+  input.addEventListener('click',()=>{ if(panel.hidden) showPanel(); });
+  input.addEventListener('input',showPanel);
+  input.addEventListener('keydown',e=>{
+    if(e.isComposing) return;
+    if(e.key==='Enter'){ e.preventDefault(); runSearch(input.value); }
+    if(e.key==='Escape'){ hidePanel(); input.blur(); }
   });
-
-  let timer=null;
-  input.addEventListener("input",function(){
-    clearTimeout(timer);
-    const box=document.getElementById("noorTopResults");
-    if(box) box.hidden=true;
-    timer=setTimeout(function(){
-      if(input.value.trim()) renderSuggestions(input.value);
-      else renderRecents();
-      showPanel();
-    },120);
+  clear.addEventListener('click',()=>{ input.value=''; input.focus(); showPanel(); });
+  panel.addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.spDel!==undefined){ recSave(recLoad().filter(r=>r.q!==b.dataset.spDel)); renderPanel(); }
+    else if(b.dataset.spProduct) openMatch(b.dataset.spProduct,input.value,true);
+    else if(b.dataset.spRecent||b.dataset.spRun) runSearch(b.dataset.spRecent||b.dataset.spRun);
   });
-
-  input.addEventListener("keydown",function(e){
-    if(e.key==="Enter"){ e.preventDefault(); runSearch(input.value); }
-    if(e.key==="Escape"){ hidePanel(); input.blur(); }
-  });
-
-  panel.addEventListener("click",function(e){
-    const del=e.target.closest("[data-sp-del]");
-    if(del){
-      e.preventDefault(); e.stopPropagation();
-      recRemove(del.getAttribute("data-sp-del"));
-      renderRecents();
-      return;
-    }
-    const chip=e.target.closest("[data-sp-recent]");
-    if(chip){ e.preventDefault(); runSearch(chip.getAttribute("data-sp-recent")); return; }
-    const row=e.target.closest("[data-sp-run]");
-    if(row){ e.preventDefault(); runSearch(row.getAttribute("data-sp-run")); return; }
-  });
-
-  document.addEventListener("click",function(e){
-    const t=e.target;
-    if(t&&t.closest&&t.closest(".noor-top-search")) return;
-    hidePanel();
-  },true);
-
-  // أي بحث بيتنفذ من صفحة البحث نفسها بيتسجل كمان
-  document.addEventListener("keydown",function(e){
-    const t=e.target;
-    if(t&&t.id==="noorSearchInput"&&e.key==="Enter"){
-      const q=String(t.value||"").trim();
-      if(q){ const hits=matches(q); recAdd(q, hits.length?hits[0]:null); }
-    }
-  },true);
-
-  const style=document.createElement("style");
-  style.id="noor-sp-styles";
+  document.addEventListener('pointerdown',e=>{ if(!wrap.contains(e.target)) hidePanel(); },true);
+  const style=document.createElement('style'); style.id='noor-sp-styles';
   style.textContent=`
-.noor-sp{position:absolute;top:calc(100% + 8px);inset-inline-end:0;inset-inline-start:0;background:#fff;border:1px solid rgba(23,19,16,.10);border-radius:16px;box-shadow:0 18px 48px rgba(23,19,16,.16);padding:12px;z-index:1200;max-height:min(70vh,520px);overflow:auto;text-align:start}
-.noor-sp-head{font-size:13px;font-weight:900;color:var(--ink);margin:2px 2px 10px}
+.noor-top-search:focus-within{z-index:3}
+.noor-sp[hidden],.noor-sp-clear[hidden]{display:none!important}
+.noor-sp-clear{border:0;background:transparent;font:22px/1 system-ui;color:#766a60;cursor:pointer;padding:0 4px}
+.noor-sp{position:absolute;top:calc(100% + 5px);inset-inline:0;background:#fff;border:1px solid #e7e0da;border-radius:14px;box-shadow:0 18px 42px #261b193d;padding:12px;z-index:1200;max-height:min(62vh,520px);overflow:auto;text-align:start;overscroll-behavior:contain}
+.noor-sp-head{font-size:14px;font-weight:900;color:var(--ink);margin:2px 2px 10px}
 .noor-sp-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-@media(max-width:900px){.noor-sp-chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){.noor-sp-chips{grid-template-columns:1fr}}
-.noor-sp-chip{display:flex;align-items:center;gap:8px;background:#f6f2ed;border:1px solid rgba(23,19,16,.07);border-radius:12px;padding:7px 8px;cursor:pointer;min-width:0}
-.noor-sp-chip b{flex:1;font-size:12.5px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.noor-sp-thumb{width:34px;height:34px;border-radius:9px;object-fit:cover;background:#fff;flex:0 0 auto;display:block}
-.noor-sp-del{font-style:normal;font-size:15px;color:#8a7f74;padding:0 3px;line-height:1}
-.noor-sp-del:hover{color:var(--accent)}
-.noor-sp-row{display:flex;align-items:center;gap:10px;width:100%;background:transparent;border:0;border-radius:12px;padding:8px;cursor:pointer;font-family:inherit;text-align:start}
-.noor-sp-row:hover{background:#f6f2ed}
-.noor-sp-row b{font-size:13.5px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.noor-sp-row-all{border-bottom:1px solid rgba(23,19,16,.07);border-radius:0;margin-bottom:4px}
-.noor-sp-ic{width:34px;height:34px;border-radius:9px;background:#f6f2ed;display:flex;align-items:center;justify-content:center;color:var(--accent);flex:0 0 auto}
-.noor-sp-empty{padding:14px 8px;font-size:12.5px;color:var(--muted);text-align:center}
-.noor-sp-best{background:#f9f5f0;border:1px solid rgba(23,19,16,.08);border-radius:16px;padding:10px;margin-bottom:14px}
-.noor-sp-best-tag{font-size:11px;font-weight:900;color:var(--accent);margin:0 4px 8px}
-.noor-sp-best-card{display:flex;gap:12px;align-items:center;width:100%;background:#fff;border:0;border-radius:12px;padding:10px;cursor:pointer;font-family:inherit;text-align:start}
-.noor-sp-best-img{width:96px;height:96px;border-radius:12px;object-fit:cover;flex:0 0 auto;background:#fff}
-.noor-sp-best-txt{display:flex;flex-direction:column;gap:6px;min-width:0}
-.noor-sp-best-txt b{font-size:14.5px;font-weight:900;color:var(--ink);line-height:1.5}
-.noor-sp-best-txt i{font-style:normal;font-size:15px;font-weight:900;color:var(--accent)}
-.noor-sp-best-txt span{font-size:11.5px;color:var(--muted)}
-.noor-sp-near-head{font-size:13px;font-weight:900;margin:4px 2px 10px;color:var(--ink)}
-
-@media (min-width:900px){
-  #noorSearchPage{max-width:none!important;width:100%!important}
-  #noorSearchPage .noor-nav-page-body{max-width:none!important;width:100%!important;padding:18px clamp(16px,3vw,56px) 40px}
-  #noorSearchPage .noor-search-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}
-  #noorSearchPage .noor-sp-best{max-width:760px}
-}
+@media(max-width:850px){.noor-sp-chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:500px){.noor-sp-chips{grid-template-columns:minmax(0,1fr)}}
+.noor-sp-chip{display:flex;align-items:center;background:#f6f2ed;border:1px solid #eee6dc;border-radius:10px;min-width:0}
+.noor-sp-chip button{display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:5px 8px;font-family:inherit;cursor:pointer;min-width:0}
+.noor-sp-chip button:first-child{flex:1;text-align:start}
+.noor-sp-chip b,.noor-sp-row b{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.noor-sp-thumb,.noor-sp-ic{width:36px;height:36px;border-radius:7px;object-fit:contain;background:#f6f2ed;flex:0 0 auto;display:block}
+.noor-sp-ic{display:grid;place-items:center}
+.noor-sp-chip .noor-sp-del{font:20px/1 system-ui;color:#786e63;min-width:40px;min-height:42px;justify-content:center}
+.noor-sp-row{display:flex;align-items:center;gap:10px;width:100%;background:transparent;border:0;padding:7px 6px;cursor:pointer;font-family:inherit;text-align:start}
+.noor-sp-row:hover,.noor-sp-chip button:hover{background:#ece6df}
+.noor-sp-row-all{border-bottom:1px solid #eee6dc;margin-bottom:4px}
+.noor-sp-empty{padding:12px 8px;font-size:13px;color:#655950;text-align:center}
+body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-area-inset-bottom))}
+#noorSearchPage,#noorSearchPage .noor-nav-page-body{max-width:none;width:100%;box-sizing:border-box}
+#noorSearchPage .noor-nav-page-body{padding:14px clamp(12px,2.8vw,44px) 32px}
+#noorSearchPage .noor-search-box input{flex:1;min-width:0}
+.noor-sp-submit{border:0;border-radius:8px;padding:6px 15px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+.noor-sp-layout{display:grid;grid-template-columns:1fr;gap:15px;align-items:start}
+.noor-sp-filters{display:flex;gap:10px;padding:10px;border-radius:12px;background:#fff}
+.noor-sp-filters label{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:800;color:var(--ink)}
+.noor-sp-filters select{font:inherit;padding:7px;border:1px solid #e7dfd7;background:white;border-radius:8px;color:var(--ink);width:100%}
+.noor-sp-results-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.noor-sp-result-first{grid-column:1/-1}
+.noor-sp-result-first .noor-sp-best-card{position:relative;display:grid;grid-template-columns:92px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;text-align:start;width:100%;padding:12px;background:#fff}
+.noor-sp-best-card .noor-sp-result-img{grid-row:1/4;max-width:92px}
+.noor-sp-best-tag{font-size:11px;color:var(--accent);font-weight:900}
+.noor-sp-near-head{grid-column:1/-1;font-size:15px;margin:8px 0 0;color:var(--ink)}
+.noor-search-tile .noor-sp-result-img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#f8f4ef;border-radius:10px}
+@media(min-width:900px){.noor-sp-layout{grid-template-columns:190px minmax(0,1fr);gap:20px}.noor-sp-filters{flex-direction:column}.noor-sp-results-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}}
 `;
   document.head.appendChild(style);
 })();
