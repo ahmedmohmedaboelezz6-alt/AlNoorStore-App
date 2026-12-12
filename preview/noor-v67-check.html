@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v66";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v67";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -5469,17 +5469,8 @@ function noorNavRenderCatPanel(cat){
 }
 let noorCatsAll=null, noorCatsLoading=false;
 async function noorCatsLoadAll(){
-  if(noorCatsAll) return noorCatsAll;
-  if(noorCatsLoading) return noorCatsAll;
-  noorCatsLoading=true;
-  try{
-    // نفس تحميل باقي صفحات المنتجات اللي الرئيسية بتستخدمه، عشان الأقسام تشوف الكتالوج كله
-    // وتفضل بنفس الأسعار والمخزون المعروض في باقي الصفحة.
-    await noorLoadAllProducts();
-    noorCatsAll=products.slice();
-  }catch(error){ console.warn("Cats products:",error); noorCatsAll=null; }
-  noorCatsLoading=false;
-  return noorCatsAll;
+  await noorCatsEnsureAll();
+  return products;
 }
 function noorNavRenderCategories(){
   const host=document.getElementById("noorNavCatsBody");
@@ -5487,15 +5478,10 @@ function noorNavRenderCategories(){
   const map=noorCatsMap();
   const names=Object.keys(map);
   const rail=names.map(n=>`<button type="button" data-noor-catpick="${noorAttr(n)}">${escapeHTML(n)}<small>${map[n].length} منتج</small></button>`).join("");
-  const noorCatsTotal=Object.keys(map).reduce((sum,key)=>sum+map[key].length,0);
-  host.innerHTML=`<div class="noor-cats-summary"><strong>${noorCatsTotal.toLocaleString("ar-EG")} منتج</strong><span>${names.length.toLocaleString("ar-EG")} قسم · كل المنتجات</span></div><div class="noor-cats-split"><div class="noor-cats-rail" role="tablist" aria-label="أقسام المتجر">${rail||'<div class="noor-nav-note">لا توجد أقسام بعد.</div>'}</div><div class="noor-cats-panel" id="noorNavCatsPanel"></div></div>`;
+  const noorTotal=noorKnownProductTotal();
+  host.innerHTML=`<div class="noor-cats-summary"><strong>${noorTotal.total.toLocaleString("ar-EG")} منتج</strong><span>${names.length.toLocaleString("ar-EG")} قسم${noorTotal.exact?"":" · بتحمّل الباقي"}</span></div><div class="noor-cats-split"><div class="noor-cats-rail" role="tablist" aria-label="أقسام المتجر">${rail||'<div class="noor-nav-note">لا توجد أقسام بعد.</div>'}</div><div class="noor-cats-panel" id="noorNavCatsPanel"></div></div>`;
   noorNavRenderCatPanel(noorCatsSelected||names[0]||"");
-  if(!noorCatsAll&&!noorCatsLoading){
-    noorCatsLoadAll().then(list=>{
-      const page=document.getElementById("noorNavCatsPage");
-      if(list&&page&&page.classList.contains("open")) noorNavRenderCategories();
-    });
-  }
+  noorCatsEnsureAll();
 }
 function noorNavBadge(){
   const el=document.getElementById("noorNavCartBadge");
@@ -8936,14 +8922,63 @@ function noorCartLineFor(item){
 }
 window.noorCartSnapshot=noorCartSnapshot;
 
+/* --- الأقسام: العدد المعروف فورًا والكتالوج يكمل في الخلفية --- */
+function noorKnownProductTotal(){
+  let cached=0;
+  try{ cached=Number(localStorage.getItem(storeLocalKey("noor_products_total"))||0)||0; }catch(_){ cached=0; }
+  if(noorProductsDone) return {total:products.length,exact:true};
+  return {total:Math.max(products.length,cached),exact:false};
+}
+let noorCatsEnsuring=false;
+async function noorCatsEnsureAll(){
+  if(noorProductsDone||noorCatsEnsuring) return;
+  noorCatsEnsuring=true;
+  let guard=0;
+  try{
+    while(!noorProductsDone&&guard<80){
+      guard++;
+      const before=products.length;
+      await noorLoadProductsPage();
+      if(products.length!==before){
+        if(document.getElementById("noorNavCatsPage")?.classList.contains("open")){ try{ noorNavRenderCategories(); }catch(_){} }
+      }else{
+        await new Promise(r=>setTimeout(r,200));
+      }
+    }
+    if(noorProductsDone){
+      try{ localStorage.setItem(storeLocalKey("noor_products_total"),String(products.length)); }catch(_){}
+      if(document.getElementById("noorNavCatsPage")?.classList.contains("open")){ try{ noorNavRenderCategories(); }catch(_){} }
+    }
+  }catch(error){ console.warn("Cats load:",error); }
+  noorCatsEnsuring=false;
+}
+window.noorCatsEnsureAll=noorCatsEnsureAll;
+
 /* --- التبويبات: التبويب المعروض فقط هو النشط --- */
 (function noorTabsState(){
   const openCart=window.openCart, closeCart=window.closeCart;
   if(typeof openCart==="function"){
-    window.openCart=function(){ try{ noorNavSetActive("cart"); }catch(_){} return openCart.apply(this,arguments); };
+    window.openCart=function(){
+      try{ noorNavSetActive("cart"); }catch(_){}
+      const out=openCart.apply(this,arguments);
+      try{
+        const panel=document.getElementById("cart");
+        if(panel){ panel.classList.add("noor-cart-fullpage"); document.body.classList.add("noor-nav-page-open"); }
+      }catch(_){}
+      return out;
+    };
   }
   if(typeof closeCart==="function"){
-    window.closeCart=function(){ const out=closeCart.apply(this,arguments); try{ if(noorNavActive==="cart") noorNavSetActive("home"); }catch(_){} return out; };
+    window.closeCart=function(){
+      const out=closeCart.apply(this,arguments);
+      try{
+        const panel=document.getElementById("cart");
+        if(panel) panel.classList.remove("noor-cart-fullpage");
+        document.body.classList.remove("noor-nav-page-open");
+        if(noorNavActive==="cart") noorNavSetActive("home");
+      }catch(_){}
+      return out;
+    };
   }
 })();
 
@@ -9088,6 +9123,9 @@ try{
 .noor-nav-profile label{display:block;font-size:12px;font-weight:800;margin:8px 0 4px;color:var(--ink-soft)}
 .noor-nav-profile input,.noor-nav-profile textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
+#floatingCartWidget{display:none !important}
+#cart.noor-cart-fullpage{position:fixed;inset:0;width:100vw;max-width:100vw;height:100vh;height:100dvh;border-radius:0;z-index:10060;margin:0;padding-bottom:70px;box-sizing:border-box;overflow-y:auto}
+#cart.noor-cart-fullpage .cart-header{position:sticky;top:0;z-index:2}
 .cart-item-line-total{color:var(--ink-soft)}
 .cart-item-line-total strong{color:var(--accent)}
 .qty-label{color:var(--muted)}
