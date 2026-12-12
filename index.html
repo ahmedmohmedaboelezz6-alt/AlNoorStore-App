@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v48";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v49";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -3328,8 +3328,7 @@ try{
             <h2 id="nameModalTitle">أهلاً بك في متجر النور</h2>
 
             <p>
-                اتفرّج واشتري عادي من غير حساب. سجّل بجوجل لو عايز طلباتك
-                ومفضلتك معاك على أي جهاز.
+                اتفرّج واشتري عادي من غير أي حساب ولا تسجيل.
             </p>
 
             <div class="account-signed" id="nameModalSignedIn" hidden>
@@ -3338,13 +3337,9 @@ try{
             </div>
 
             <div id="nameModalGuest">
-                <button type="button" class="google-login-btn" onclick="signInWithGoogle()">
-                    <i class="fa-brands fa-google"></i> تسجيل الدخول بحساب جوجل
-                </button>
-                <div class="login-divider"><span>أو</span></div>
                 <button type="button" class="primary-btn" style="width:100%" onclick="noorCloseAccount()">
                     <i class="fa-solid fa-bag-shopping"></i>
-                    كمّل تسوق من غير حساب
+                    متابعة التسوق
                 </button>
             </div>
 
@@ -3993,13 +3988,13 @@ window.noorOpenAccount=function(){
     const label=document.getElementById("nameModalTitle");
     if(label) label.textContent = customer?.name ? `أهلاً ${customer.name}` : "أهلاً بك في متجر النور";
     const box=document.getElementById("nameModalSignedIn");
-    if(box) box.hidden = !customer?.id;
+    if(box) box.hidden = true;
     const guest=document.getElementById("nameModalGuest");
-    if(guest) guest.hidden = !!customer?.id;
+    if(guest) guest.hidden = false;
     const nameEl=document.getElementById("accountName");
     if(nameEl) nameEl.textContent = customer?.name || "";
     const out=document.getElementById("nameModalSignOut");
-    if(out) out.hidden = !customer?.id;
+    if(out) out.hidden = true;
     modal?.classList.add("show");
 };
 
@@ -4250,12 +4245,11 @@ function ensureCustomer(){
     }
 
     if(!customer){
-
-        document
-            .getElementById("nameModal")
-            .classList.add("show");
-
-        return false;
+        /* متجر بدون تسجيل: هوية ضيف محلية، من غير أي نافذة دخول */
+        try{
+            customer={id:createCustomerId(), name:"", phone:"", authProvider:"guest", createdAt:Date.now()};
+            persistCustomer(customer);
+        }catch(_){}
     }
 
     return true;
