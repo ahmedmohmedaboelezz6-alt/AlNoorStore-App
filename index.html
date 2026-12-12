@@ -7009,12 +7009,15 @@ window.sendMessage = async function(){
 
     if(!text) return;
 
-    input.value = "";
-
-    await saveMessageToFirestore({
-        text,
-        type: "text"
-    });
+    try{
+        await saveMessageToFirestore({
+            text,
+            type: "text"
+        });
+        input.value = "";
+    }catch(error){
+        input.value = text;
+    }
 
 };
 
@@ -7213,7 +7216,9 @@ async function saveMessageToFirestore(messageData){
             "error"
         );
 
+        throw error;
     }
+    return true;
 }
 
 
