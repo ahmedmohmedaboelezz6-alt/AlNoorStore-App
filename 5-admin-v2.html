@@ -3269,6 +3269,35 @@ textarea.form-control{
 
         <div class="panel-body">
 
+            <div id="notificationScopeRow" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+
+                <div
+                    class="target-card active"
+                    id="scopeStore"
+                    onclick="selectNotificationScope('store')">
+
+                    <i class="fa-solid fa-store"></i>
+
+                    هذا المتجر فقط
+
+                </div>
+
+                <div
+                    class="target-card"
+                    id="scopeAll"
+                    onclick="selectNotificationScope('all')"
+                    style="display:none">
+
+                    <i class="fa-solid fa-layer-group"></i>
+
+                    كل المتاجر
+
+                </div>
+
+            </div>
+
+            <div id="notificationScopeHint" style="font-size:12px;color:var(--muted);margin-bottom:12px"></div>
+
             <div class="send-target">
 
                 <div
@@ -6479,6 +6508,73 @@ window.deleteCoupon = async function(id){
 
 /* ================= NOTIFICATIONS ================= */
 
+let notificationScope = "store";
+
+function notificationPayload(title,message,type,targetType,storeId){
+    return {
+        target:"all",
+        targetId:null,
+        customerId:null,
+        title:title || "إشعار جديد",
+        message:message || "",
+        type:type || "general",
+        targetType:targetType || "all",
+        scope:"all",
+        storeId:storeId || null,
+        read:false,
+        readByCustomer:false,
+        createdBy:"admin",
+        createdAt:serverTimestamp()
+    };
+}
+
+function activeManagedStoreRows(){
+    return (window.__managedStoreRows || [])
+        .filter(s => s && s.id && s.active !== false && s.status !== "inactive");
+}
+
+function updateNotificationScopeHint(){
+    const hint = document.getElementById("notificationScopeHint");
+    if(!hint) return;
+    const rows = activeManagedStoreRows();
+    if(notificationScope === "all"){
+        hint.textContent = "سيصل الإشعار إلى عملاء " + rows.length + " متجر إضافة إلى المتجر الرئيسي.";
+        return;
+    }
+    if(activeAdminStoreId === "main"){
+        hint.textContent = "سيصل إلى عملاء المتجر الرئيسي فقط. لإرسال إشعار لمتجر آخر افتح لوحة ذلك المتجر.";
+        return;
+    }
+    const mine = rows.find(s => String(s.id) === String(activeAdminStoreId));
+    hint.textContent = "سيصل إلى عملاء " + (mine && mine.name ? mine.name : "هذا المتجر") + " فقط.";
+}
+
+window.selectNotificationScope = function(scope){
+    notificationScope = scope === "all" ? "all" : "store";
+    document.getElementById("scopeStore")?.classList.toggle("active", notificationScope === "store");
+    document.getElementById("scopeAll")?.classList.toggle("active", notificationScope === "all");
+    updateNotificationScopeHint();
+};
+
+function initNotificationScope(){
+    const allCard = document.getElementById("scopeAll");
+    if(allCard) allCard.style.display = activeAdminStoreId === "main" ? "" : "none";
+    if(activeAdminStoreId !== "main" && notificationScope === "all") notificationScope = "store";
+    window.selectNotificationScope(notificationScope);
+}
+
+async function sendNotificationToEveryStore(title,message,type,targetType){
+    const rows = activeManagedStoreRows();
+    await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,"main"));
+    for(const row of rows){
+        await addDoc(
+            firestoreCollection(db,"stores",String(row.id),"notifications"),
+            notificationPayload(title,message,type,targetType,String(row.id))
+        );
+    }
+    return rows.length + 1;
+}
+
 window.selectNotificationTarget =
 function(target){
 
@@ -6600,6 +6696,11 @@ document
 
             if(notificationTarget==="customer"){
 
+                if(notificationScope==="all"){
+                    toast("لإرسال إشعار لعميل واحد اختر «هذا المتجر فقط» ثم افتح متجره","error");
+                    return;
+                }
+
                 const customerId =
                     document.getElementById("notificationCustomer").value;
 
@@ -6624,18 +6725,33 @@ document
                     ? "announcement"
                     : "all";
 
-                await sendNotificationToAll(
-                    title,
-                    message,
-                    type,
-                    targetType
-                );
+                if(notificationScope==="all" && activeAdminStoreId==="main"){
 
-                toast(
-                    targetType==="announcement"
-                    ? "تم نشر الإشعار العام في المتجر 🔔"
-                    : "تم إرسال الإشعار لجميع العملاء مباشرة 🔔"
-                );
+                    const sent = await sendNotificationToEveryStore(
+                        title,
+                        message,
+                        type,
+                        targetType
+                    );
+
+                    toast("تم إرسال الإشعار إلى " + sent + " متجر 🔔");
+
+                }else{
+
+                    await sendNotificationToAll(
+                        title,
+                        message,
+                        type,
+                        targetType
+                    );
+
+                    toast(
+                        targetType==="announcement"
+                        ? "تم نشر الإشعار العام في المتجر 🔔"
+                        : "تم إرسال الإشعار لجميع العملاء مباشرة 🔔"
+                    );
+
+                }
 
             }
 
@@ -6722,6 +6838,8 @@ async function sendNotificationToAll(
 
 
 function subscribeNotifications(){
+
+    initNotificationScope();
 
     onSnapshot(
         query(collection(db,"notifications"), orderBy("createdAt","desc"), limit(20)),
