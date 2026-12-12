@@ -9276,15 +9276,92 @@ window.noorOpenSearch=function(){
   noorSearchEnsureAll();
   setTimeout(function(){ try{ document.getElementById("noorSearchInput").focus(); }catch(_){} },150);
 };
-(function noorSearchFab(){
-  if(document.getElementById("noorSearchFab")) return;
-  const btn=document.createElement("button");
-  btn.id="noorSearchFab";
-  btn.type="button";
-  btn.setAttribute("aria-label","بحث في المنتجات");
-  btn.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>';
-  btn.addEventListener("click",function(){ window.noorOpenSearch(); });
-  document.body.appendChild(btn);
+
+
+
+/* --- شريط البحث وخدمة العملاء في الشريط العلوي --- */
+function noorServiceLinks(){
+  const s=storeSettings||{};
+  const name=String(s.name||"المتجر").trim();
+  const phone=String(s.phone||s.storePhone||s.ownerPhone||"").trim();
+  let wa=String(s.whatsapp||"").trim().replace(/\D/g,"");
+  if(wa.startsWith("0")) wa="20"+wa.slice(1);
+  else if(wa.startsWith("20")&&wa.length===12) wa=wa;
+  else if(wa.length===10&&wa.startsWith("1")) wa="20"+wa;
+  const text=encodeURIComponent(`السلام عليكم، عايز أستفسر عن منتج من ${name}`);
+  return {
+    name,
+    whatsapp:wa?`https://wa.me/${wa}?text=${text}`:"",
+    phone:phone?`tel:${phone.replace(/\s+/g,"")}`:"",
+    phoneLabel:phone
+  };
+}
+function noorRenderServicePop(){
+  const pop=document.getElementById("noorServicePop");
+  if(!pop) return;
+  const links=noorServiceLinks();
+  const rows=[];
+  if(links.whatsapp) rows.push(`<a class="noor-service-row" href="${links.whatsapp}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب ${escapeHTML(links.name)}</strong><small>ابعت رسالة جاهزة على رقم المتجر</small></span></a>`);
+  if(links.phone) rows.push(`<a class="noor-service-row" href="${links.phone}"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">${escapeHTML(links.phoneLabel)}</small></span></a>`);
+  if(!rows.length) rows.push('<div class="noor-service-row"><i class="fa-solid fa-circle-info"></i><span><strong>مفيش رقم تواصل متسجل</strong><small>الإدارة تقدر تضيف رقم واتساب المتجر من لوحة التحكم</small></span></div>');
+  pop.innerHTML=`<div class="noor-service-title">خدمة العملاء</div>${rows.join("")}`;
+}
+window.noorToggleService=function(ev){
+  if(ev) ev.stopPropagation();
+  const pop=document.getElementById("noorServicePop");
+  if(!pop) return;
+  const open=pop.classList.contains("open");
+  noorRenderServicePop();
+  pop.classList.toggle("open",!open);
+};
+function noorTopSearchRun(){
+  const input=document.getElementById("noorTopSearch");
+  const box=document.getElementById("noorTopResults");
+  if(!input||!box) return;
+  const q=input.value;
+  const query=noorNormAr(q);
+  if(!query){ box.hidden=true; box.innerHTML=""; return; }
+  const all=noorSearchIndex();
+  const tokens=query.split(" ").filter(Boolean);
+  const hits=all.filter(item=>tokens.every(tok=>item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0)).slice(0,12);
+  box.hidden=false;
+  if(!hits.length){
+    box.innerHTML=`<div class="noor-top-empty">مفيش منتج بالاسم ده${noorProductsDone?"":" · لسه بندور في باقي المنتجات"}</div>`;
+    return;
+  }
+  box.innerHTML=hits.map(item=>`<button type="button" class="noor-top-hit" data-noor-prodtile="${noorAttr(item.id)}">${item.image?`<img src="${item.image}" alt="" loading="lazy">`:'<span class="noor-top-noimg"></span>'}<b>${escapeHTML(item.name)}</b><i>${noorNavMoney(item.price)}</i></button>`).join("");
+}
+(function noorTopBar(){
+  const actions=document.querySelector(".nav-actions");
+  if(!actions||document.getElementById("noorTopSearch")) return;
+  const wrap=document.createElement("div");
+  wrap.className="noor-top-search";
+  wrap.innerHTML='<i class="fa-solid fa-magnifying-glass"></i><input id="noorTopSearch" type="search" placeholder="ابحث عن منتج..." autocomplete="off" enterkeyhint="search" aria-label="ابحث في المنتجات"><div id="noorTopResults" class="noor-top-results" hidden></div>';
+  actions.insertBefore(wrap,actions.firstChild);
+  const svc=document.createElement("button");
+  svc.type="button";
+  svc.id="noorServiceBtn";
+  svc.className="icon-btn noor-service-btn";
+  svc.title="خدمة العملاء";
+  svc.setAttribute("aria-label","خدمة العملاء");
+  svc.innerHTML='<i class="fa-brands fa-whatsapp"></i>';
+  svc.addEventListener("click",window.noorToggleService);
+  actions.insertBefore(svc,wrap.nextSibling);
+  const pop=document.createElement("div");
+  pop.id="noorServicePop";
+  pop.className="noor-service-pop";
+  document.body.appendChild(pop);
+  const input=document.getElementById("noorTopSearch");
+  let timer=null;
+  input.addEventListener("input",function(){ clearTimeout(timer); timer=setTimeout(noorTopSearchRun,120); });
+  input.addEventListener("focus",function(){ if(input.value.trim()) noorTopSearchRun(); noorSearchEnsureAll(); });
+  input.addEventListener("keydown",function(e){ if(e.key==="Escape"){ document.getElementById("noorTopResults").hidden=true; input.blur(); } });
+  document.addEventListener("click",function(e){
+    const t=e.target;
+    if(t&&t.closest&&(t.closest(".noor-top-search")||t.closest("#noorServiceBtn")||t.closest("#noorServicePop"))) return;
+    const box=document.getElementById("noorTopResults"); if(box) box.hidden=true;
+    const sp=document.getElementById("noorServicePop"); if(sp) sp.classList.remove("open");
+  },true);
 })();
 
 /* --- ستايل العناصر الجديدة --- */
@@ -9305,7 +9382,34 @@ window.noorOpenSearch=function(){
 .noor-nav-profile input,.noor-nav-profile textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
 #floatingCartWidget{display:none !important}
-#noorSearchFab{position:fixed;left:12px;bottom:86px;z-index:100001;width:46px;height:46px;border:0;border-radius:999px;background:var(--accent);color:#fff;font-size:17px;box-shadow:0 8px 20px rgba(0,0,0,.18);cursor:pointer}
+.noor-top-search{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:8px 12px;position:relative;min-width:220px;max-width:320px;flex:1 1 240px}
+.noor-top-search i{color:rgba(255,255,255,.75);font-size:13px}
+.noor-top-search input{border:0;outline:0;background:transparent;color:#fff;font-family:inherit;font-size:13px;width:100%}
+.noor-top-search input::placeholder{color:rgba(255,255,255,.65)}
+.noor-top-results{position:absolute;top:calc(100% + 8px);right:0;left:0;background:var(--paper);border:1px solid rgba(23,19,16,.12);border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.22);padding:8px;z-index:20000;max-height:60vh;overflow:auto;min-width:280px}
+.noor-top-hit{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;padding:7px 6px;border-radius:10px;cursor:pointer;font-family:inherit;text-align:right}
+.noor-top-hit:hover{background:var(--paper-2)}
+.noor-top-hit img,.noor-top-noimg{width:40px;height:40px;border-radius:9px;object-fit:cover;flex:0 0 40px;background:var(--paper-3)}
+.noor-top-hit b{flex:1;font-size:12px;font-weight:800;color:var(--ink);line-height:1.5}
+.noor-top-hit i{font-style:normal;font-size:12px;font-weight:900;color:var(--accent);white-space:nowrap}
+.noor-top-empty{padding:14px 10px;font-size:12px;color:var(--muted);text-align:center}
+.noor-service-btn{color:#25d366 !important}
+.noor-service-pop{position:fixed;top:74px;left:50%;transform:translateX(-50%);z-index:20001;background:var(--paper);border:1px solid rgba(23,19,16,.12);border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.24);padding:10px;min-width:270px;display:none}
+.noor-service-pop.open{display:block}
+.noor-service-title{font-size:11px;font-weight:900;color:var(--muted);padding:4px 8px 8px}
+.noor-service-row{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;text-decoration:none;color:var(--ink)}
+.noor-service-row:hover{background:var(--paper-2)}
+.noor-service-row i{font-size:18px;color:#25d366;width:22px;text-align:center}
+.noor-service-row span{display:flex;flex-direction:column;gap:2px}
+.noor-service-row strong{font-size:13px}
+.noor-service-row small{font-size:11px;color:var(--muted)}
+@media (max-width:900px){
+  .navbar{height:auto !important;flex-wrap:wrap;padding:8px 4% !important;row-gap:8px}
+  .noor-top-search{order:9;flex:1 1 100%;max-width:none;min-width:0}
+  .noor-top-results{min-width:0}
+  .noor-service-pop{left:8px;right:8px;transform:none;min-width:0}
+}
+
 .noor-search-box{display:flex;align-items:center;gap:9px;background:var(--paper);border:1px solid rgba(23,19,16,.14);border-radius:14px;padding:11px 14px;margin:0 0 14px}
 .noor-search-box i{color:var(--muted)}
 .noor-search-box input{border:0;outline:0;flex:1;font-family:inherit;font-size:15px;background:transparent;color:var(--ink)}
