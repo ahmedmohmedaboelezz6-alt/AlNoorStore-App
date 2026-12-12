@@ -10237,7 +10237,7 @@ function noorVariantsCapabilityOn(){
   try{
     if(typeof storeSettings!=="undefined"&&storeSettings&&typeof storeSettings.variantsEnabled==="boolean") return storeSettings.variantsEnabled===true;
   }catch(_){}
-  return activeAdminStoreId===NOOR_VARIANTS_STORE_ID;
+  return activeAdminStoreId==="main"||activeAdminStoreId===NOOR_VARIANTS_STORE_ID;
 }
 function noorApplyVariantsCapability(){
   const on=noorVariantsCapabilityOn();
