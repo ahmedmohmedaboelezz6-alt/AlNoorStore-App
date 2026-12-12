@@ -5070,6 +5070,10 @@ async function noorLoadProductsPage(){
             }
         }catch(_){}
         noorProductsApply();
+        if(!noorProductsDone && !window.__noorAutoAll){
+            window.__noorAutoAll = true;
+            setTimeout(function(){ try{ noorLoadAllProducts(); }catch(_){} }, 500);
+        }
     }catch(error){
         console.error(error);
         toast("تعذر تحميل المنتجات من Firebase","error");
@@ -5088,7 +5092,7 @@ function noorProductsUpdateMore(){
         wrap = document.createElement("div");
         wrap.id = "noorMoreProducts";
         wrap.style.cssText = "text-align:center;margin:18px 0 8px";
-        wrap.innerHTML = '<button type="button" class="primary-btn" style="padding:12px 22px" onclick="window.noorLoadMoreProducts()">عرض المزيد من المنتجات</button>';
+        wrap.innerHTML = '<div style="padding:10px 0;color:#64748b;font-size:14px">جاري تحميل باقي المنتجات…</div>';
         const grid = document.getElementById("productsGrid");
         if(grid && grid.parentNode) grid.parentNode.insertBefore(wrap, grid.nextSibling);
     }
