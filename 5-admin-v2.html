@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script>window.NOOR_BUILD="noor-v31";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -1129,6 +1130,12 @@ textarea.form-control{
 
     margin-bottom:10px;
 
+    position:relative;
+
+    overflow-wrap:anywhere;
+
+    word-break:break-word;
+
     font-size:12px;
 
     line-height:1.7;
@@ -1167,6 +1174,11 @@ textarea.form-control{
 
     margin-top:4px;
 }
+.chat-msg img,.chat-msg audio,.chat-msg video{max-width:100%;height:auto}
+#adminChatMessages{overflow-x:hidden}
+.chat-msg-del{position:absolute;top:-8px;inset-inline-end:0;width:24px;height:24px;border-radius:50%;border:1px solid rgba(148,163,184,.35);background:#0f172a;color:#ef4444;font-size:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.55;transition:opacity .18s;z-index:3}
+.chat-msg:hover .chat-msg-del,.chat-msg-del:focus{opacity:1}
+@media(max-width:600px){.chat-msg-del{opacity:.85}}
 
 .chat-admin-input{
 
@@ -2042,6 +2054,19 @@ textarea.form-control{
     </div>
 
 </header>
+
+<style>
+#noorIsland{display:flex;align-items:center;gap:8px;margin:10px auto 12px;padding:8px 14px;width:max-content;max-width:calc(100% - 20px);background:#0b0f14;color:#e5e7eb;border:1px solid rgba(148,163,184,.22);border-radius:999px;font-size:12px;font-weight:800;box-shadow:0 8px 22px rgba(0,0,0,.28);transition:max-width .35s ease,padding .35s ease,background .35s ease;cursor:pointer;position:relative;z-index:40;overflow:hidden}
+#noorIsland .noor-island-dot{width:7px;height:7px;border-radius:50%;background:#f97316;flex:0 0 auto;display:none}
+#noorIsland.has-items .noor-island-dot{display:block}
+#noorIsland .noor-island-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0;opacity:0;transition:max-width .35s ease,opacity .25s ease}
+#noorIsland.expanded .noor-island-label{max-width:calc(100vw - 150px);opacity:1}
+#noorIsland .noor-island-count{min-width:18px;text-align:center;color:#f97316}
+#noorIsland.empty{opacity:.55}
+@media(max-width:420px){#noorIsland{font-size:11px;padding:7px 12px}}
+</style>
+
+<div id="noorIsland" class="empty" onclick="noorIslandTap()" role="button" aria-label="ملخص غير المقروء"><span class="noor-island-dot"></span><span class="noor-island-label"></span><span class="noor-island-count"></span></div>
 
 
 <div class="content">
@@ -3137,6 +3162,12 @@ textarea.form-control{
                     </select>
                     <small style="color:var(--muted)">يتغير شكل وألوان المتجر مباشرة بعد الحفظ.</small>
                 </div>
+                <div class="form-group full">
+                    <label>الموسيقى</label>
+                    <input class="form-control" id="storeMusicUrl" type="url" inputmode="url" placeholder="رابط ملف صوتي مباشر MP3 أو M4A أو رابط يوتيوب" oninput="updateStoreMusicPreview(this.value)">
+                    <small style="color:var(--muted);display:block;margin-top:6px">الصوت يعمل في المتجر بلمسة من العميل، وزر الإيقاف ظاهر في الهيدر. رابط يوتيوب يظهر كمشغل صغير ظاهر لأن المتصفح لا يشغل الصوت المخفي. اتركه فارغًا لإيقاف الموسيقى.</small>
+                    <div id="storeMusicPreview" style="margin-top:10px"></div>
+                </div>
                 <div class="form-group">
                     <label>المحادثة العامة للعملاء</label>
                     <select class="form-control" id="storePublicChatEnabled">
@@ -3244,6 +3275,35 @@ textarea.form-control{
 
 
         <div class="panel-body">
+
+            <div id="notificationScopeRow" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+
+                <div
+                    class="target-card active"
+                    id="scopeStore"
+                    onclick="selectNotificationScope('store')">
+
+                    <i class="fa-solid fa-store"></i>
+
+                    هذا المتجر فقط
+
+                </div>
+
+                <div
+                    class="target-card"
+                    id="scopeAll"
+                    onclick="selectNotificationScope('all')"
+                    style="display:none">
+
+                    <i class="fa-solid fa-layer-group"></i>
+
+                    كل المتاجر
+
+                </div>
+
+            </div>
+
+            <div id="notificationScopeHint" style="font-size:12px;color:var(--muted);margin-bottom:12px"></div>
 
             <div class="send-target">
 
@@ -3607,6 +3667,36 @@ textarea.form-control{
                 <div class="form-group full">
 
                     <label>
+                        فيديو المنتج (اختياري) — رابط يوتيوب
+                    </label>
+
+                    <input
+                        class="form-control"
+                        id="productVideoLink"
+                        type="url"
+                        inputmode="url"
+                        placeholder="https://www.youtube.com/watch?v=..."
+                        oninput="applyProductVideoLink(this.value)">
+
+                    <small style="color:var(--muted);display:block;margin-top:6px">
+                        الصق رابط فيديو يوتيوب (عادي أو Shorts). يوتيوب لازم يكون الفيديو متاح للمشاهدة بالرابط. صورة المنتج نفسها هي الصورة الثابتة، والفيديو لا يبدأ عند العميل إلا بعد ما يضغط على علامة التشغيل.
+                    </small>
+
+                    <div id="productVideoPreview" style="margin-top:8px"></div>
+
+                    <input type="hidden" id="productVideoUrl">
+                    <input type="hidden" id="productVideoId">
+
+                    <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="clearProductVideo()">
+                        إزالة الفيديو
+                    </button>
+
+                </div>
+
+
+                <div class="form-group full">
+
+                    <label>
                         وصف المنتج
                     </label>
 
@@ -3875,7 +3965,8 @@ import {
     onSnapshot,
     query,
     orderBy,
-    serverTimestamp
+    serverTimestamp,
+    collectionGroup
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 
@@ -4512,6 +4603,11 @@ window.openProductForm = function(product=null){
         document.getElementById("productImageFile")
             .value = "";
 
+        const vLink=document.getElementById("productVideoLink"); if(vLink) vLink.value = product.videoUrl || "";
+        document.getElementById("productVideoUrl").value = product.videoUrl || "";
+        document.getElementById("productVideoId").value = product.videoId || noorYoutubeVideoId(product.videoUrl||"");
+        renderProductVideoPreview(product.videoUrl || "");
+
         document.getElementById("productDescription")
             .value =
             product.description || "";
@@ -4544,8 +4640,57 @@ function resetProductForm(){
     document.getElementById("productRating")
         .value = 5;
 
+    const vu=document.getElementById("productVideoUrl"); if(vu) vu.value="";
+    const vi=document.getElementById("productVideoId"); if(vi) vi.value="";
+    const vl=document.getElementById("productVideoLink"); if(vl) vl.value="";
+    renderProductVideoPreview("");
+
 }
 
+
+function noorYoutubeVideoId(url){
+    const v=String(url||"").trim();
+    if(!v) return "";
+    const m=v.match(/^(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/i);
+    return m?m[1]:"";
+}
+
+function renderProductVideoPreview(url){
+    const host=document.getElementById("productVideoPreview");
+    if(!host) return;
+    const id=noorYoutubeVideoId(url);
+    if(!id){ host.innerHTML=""; return; }
+    host.innerHTML='<iframe width="320" height="180" style="border:0;border-radius:12px;display:block" src="https://www.youtube.com/embed/'+id+'" title="معاينة فيديو المنتج" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+}
+
+window.applyProductVideoLink=function(value){
+    const raw=String(value||"").trim();
+    const urlField=document.getElementById("productVideoUrl");
+    const idField=document.getElementById("productVideoId");
+    if(!urlField||!idField) return;
+    if(!raw){
+        urlField.value=""; idField.value=""; renderProductVideoPreview(""); return;
+    }
+    const id=noorYoutubeVideoId(raw);
+    if(!id){
+        urlField.value=""; idField.value=""; renderProductVideoPreview("");
+        toast("الرابط لازم يكون رابط فيديو يوتيوب. انسخه من يوتيوب والصقه هنا","error");
+        return;
+    }
+    idField.value=id;
+    urlField.value="https://www.youtube.com/watch?v="+id;
+    renderProductVideoPreview(urlField.value);
+};
+
+window.clearProductVideo=function(){
+    const u=document.getElementById("productVideoUrl");
+    const i=document.getElementById("productVideoId");
+    const link=document.getElementById("productVideoLink");
+    if(u) u.value="";
+    if(i) i.value="";
+    if(link) link.value="";
+    renderProductVideoPreview("");
+};
 
 document
 .getElementById("productForm")
@@ -4627,6 +4772,14 @@ document
                 document
                 .getElementById("productFeatured")
                 .checked,
+
+            videoUrl:
+                (document.getElementById("productVideoUrl")?.value || "").trim(),
+
+            videoId:
+                (document.getElementById("productVideoId")?.value || "").trim(),
+
+            videoPoster: "",
 
             updatedAt:
                 serverTimestamp()
@@ -5600,41 +5753,16 @@ function renderAdminMessages(messages){
             let contentHTML = "";
             if(message.type === "sticker" && message.stickerUrl) {
                 contentHTML = `<img src="${escapeHTML(message.stickerUrl)}" style="max-width:120px; border-radius:8px;" alt="Sticker">`;
-            } else if(message.type === "voice" && message.audioUrl) {
-                contentHTML = `<audio controls src="${escapeHTML(message.audioUrl)}" style="max-width: 220px; height: 36px;"></audio>`;
+            } else if(message.type === "voice" && (message.audioUrl || message.mediaUrl)) {
+                contentHTML = `<audio controls src="${escapeHTML(message.audioUrl || message.mediaUrl)}" style="max-width:100%;width:100%;height:36px;display:block;"></audio>`;
+            } else if((message.type === "image" || message.mediaUrl) && (message.mediaUrl || message.imageUrl)) {
+                const src = message.mediaUrl || message.imageUrl;
+                contentHTML = `<img src="${escapeHTML(src)}" class="noor-chat-photo" alt="صورة من العميل" loading="lazy" onclick="noorOpenChatPhoto(this.src)">`;
             } else {
                 contentHTML = escapeHTML(message.text || "");
             }
 
-            return `
-
-                <div
-                    class="chat-msg
-                    ${admin?"admin":"customer"}">
-
-                    ${contentHTML}
-
-                    <small>
-                        ${
-                            message.createdAt?.toDate
-                            ?
-                            message.createdAt
-                            .toDate()
-                            .toLocaleTimeString(
-                                "ar-EG",
-                                {
-                                    hour:"2-digit",
-                                    minute:"2-digit"
-                                }
-                            )
-                            :
-                            ""
-                        }
-                    </small>
-
-                </div>
-
-            `;
+            return `<div class="chat-msg ${admin?"admin":"customer"}"><button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="noorDeleteChatMessage('${escapeHTML(String(message.id||""))}')"><i class="fa-solid fa-trash"></i></button>${contentHTML}<small>${message.createdAt?.toDate ? message.createdAt.toDate().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""}</small></div>`;
 
         })
         .join("");
@@ -5810,6 +5938,7 @@ window.toggleVoiceRecording = async function() {
                             collection(db, "customers", selectedCustomer.id, "messages"),
                             {
                                 audioUrl: base64Audio,
+                                mediaUrl: base64Audio,
                                 type: "voice",
                                 sender: "admin",
                                 customerId: selectedCustomer.id,
@@ -6478,6 +6607,93 @@ window.deleteCoupon = async function(id){
 
 /* ================= NOTIFICATIONS ================= */
 
+let notificationScope = "store";
+
+function notificationPayload(title,message,type,targetType,storeId){
+    return {
+        target:"all",
+        targetId:null,
+        customerId:null,
+        title:title || "إشعار جديد",
+        message:message || "",
+        type:type || "general",
+        targetType:targetType || "all",
+        scope:"all",
+        storeId:storeId || null,
+        read:false,
+        readByCustomer:false,
+        createdBy:"admin",
+        createdAt:serverTimestamp()
+    };
+}
+
+function activeManagedStoreRows(){
+    return (window.__managedStoreRows || [])
+        .filter(s => s && s.id && s.active !== false && s.status !== "inactive");
+}
+
+function updateNotificationScopeHint(){
+    const hint = document.getElementById("notificationScopeHint");
+    if(!hint) return;
+    const rows = activeManagedStoreRows();
+    if(notificationScope === "all"){
+        hint.textContent = "سيصل الإشعار إلى عملاء " + rows.length + " متجر إضافة إلى المتجر الرئيسي.";
+        return;
+    }
+    if(activeAdminStoreId === "main"){
+        hint.textContent = "سيصل إلى عملاء المتجر الرئيسي فقط. لإرسال إشعار لمتجر آخر افتح لوحة ذلك المتجر.";
+        return;
+    }
+    const mine = rows.find(s => String(s.id) === String(activeAdminStoreId));
+    hint.textContent = "سيصل إلى عملاء " + (mine && mine.name ? mine.name : "هذا المتجر") + " فقط.";
+}
+
+window.selectNotificationScope = function(scope){
+    notificationScope = scope === "all" ? "all" : "store";
+    document.getElementById("scopeStore")?.classList.toggle("active", notificationScope === "store");
+    document.getElementById("scopeAll")?.classList.toggle("active", notificationScope === "all");
+    updateNotificationScopeHint();
+};
+
+function initNotificationScope(){
+    const allCard = document.getElementById("scopeAll");
+    if(allCard) allCard.style.display = activeAdminStoreId === "main" ? "" : "none";
+    if(activeAdminStoreId !== "main" && notificationScope === "all") notificationScope = "store";
+    window.selectNotificationScope(notificationScope);
+}
+
+async function sendNotificationToEveryStore(title,message,type,targetType){
+    const rows = activeManagedStoreRows();
+    await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,"main"));
+    for(const row of rows){
+        await addDoc(
+            firestoreCollection(db,"stores",String(row.id),"notifications"),
+            notificationPayload(title,message,type,targetType,String(row.id))
+        );
+    }
+    return rows.length + 1;
+}
+
+function noorYoutubeId(url){
+    const v=String(url||"").trim();
+    const m=v.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/i);
+    return m?m[1]:"";
+}
+window.updateStoreMusicPreview=function(url){
+    const host=document.getElementById("storeMusicPreview");
+    if(!host) return;
+    const clean=String(url||"").trim();
+    if(!clean){ host.innerHTML=""; return; }
+    const yt=noorYoutubeId(clean);
+    if(yt){
+        host.innerHTML='<div style="font-size:12px;color:var(--muted);margin-bottom:6px">مشغل يوتيوب — يعيد التشغيل تلقائيًا</div>'+
+            '<iframe width="100%" height="180" style="border:0;border-radius:12px" src="https://www.youtube.com/embed/'+yt+'?loop=1&playlist='+yt+'&rel=0" title="معاينة الموسيقى" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+        return;
+    }
+    host.innerHTML='<div style="font-size:12px;color:var(--muted);margin-bottom:6px">معاينة الملف الصوتي — يعيد التشغيل تلقائيًا</div>'+
+        '<audio id="storeMusicPreviewAudio" controls loop preload="none" style="width:100%;height:40px" src="'+clean.replace(/"/g,"&quot;")+'"></audio>';
+};
+
 window.selectNotificationTarget =
 function(target){
 
@@ -6599,6 +6815,11 @@ document
 
             if(notificationTarget==="customer"){
 
+                if(notificationScope==="all"){
+                    toast("لإرسال إشعار لعميل واحد اختر «هذا المتجر فقط» ثم افتح متجره","error");
+                    return;
+                }
+
                 const customerId =
                     document.getElementById("notificationCustomer").value;
 
@@ -6623,18 +6844,33 @@ document
                     ? "announcement"
                     : "all";
 
-                await sendNotificationToAll(
-                    title,
-                    message,
-                    type,
-                    targetType
-                );
+                if(notificationScope==="all" && activeAdminStoreId==="main"){
 
-                toast(
-                    targetType==="announcement"
-                    ? "تم نشر الإشعار العام في المتجر 🔔"
-                    : "تم إرسال الإشعار لجميع العملاء مباشرة 🔔"
-                );
+                    const sent = await sendNotificationToEveryStore(
+                        title,
+                        message,
+                        type,
+                        targetType
+                    );
+
+                    toast("تم إرسال الإشعار إلى " + sent + " متجر 🔔");
+
+                }else{
+
+                    await sendNotificationToAll(
+                        title,
+                        message,
+                        type,
+                        targetType
+                    );
+
+                    toast(
+                        targetType==="announcement"
+                        ? "تم نشر الإشعار العام في المتجر 🔔"
+                        : "تم إرسال الإشعار لجميع العملاء مباشرة 🔔"
+                    );
+
+                }
 
             }
 
@@ -6722,6 +6958,8 @@ async function sendNotificationToAll(
 
 function subscribeNotifications(){
 
+    initNotificationScope();
+
     onSnapshot(
         query(collection(db,"notifications"), orderBy("createdAt","desc"), limit(20)),
         snapshot=>{
@@ -6808,7 +7046,7 @@ window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,
 
 /* ================= STORE SETTINGS ================= */
 
-let storeSettings = { open:true, logo:"", name:"متجر النور", subtitle:"أدوات منزلية فاخرة", showClosedMessage:true, closedMessage:"المتجر مغلق مؤقتًا حاليًا. سنعود إليكم قريبًا ❤️", whatsapp:"", facebook:"", shippingFee:null, freeShippingThreshold:1000, shippingPolicy:"", returnPolicy:"", faqText:"", seasonTheme:"normal", publicChatEnabled:true , wheelEnabled:false, wheelShowNames:true, wheelMaxEntries:0, wheelEndsAt:null, wheelPrizes:[{name:"هدية مجانية",weight:1}], wheelGiftImage:"", wheelEntriesCount:0, wheelWinner:null };
+let storeSettings = { open:true, logo:"", name:"متجر النور", subtitle:"أدوات منزلية فاخرة", showClosedMessage:true, closedMessage:"المتجر مغلق مؤقتًا حاليًا. سنعود إليكم قريبًا ❤️", whatsapp:"", facebook:"", shippingFee:null, freeShippingThreshold:1000, shippingPolicy:"", returnPolicy:"", faqText:"", seasonTheme:"normal", publicChatEnabled:true , wheelEnabled:false, musicUrl:"", wheelShowNames:true, wheelMaxEntries:0, wheelEndsAt:null, wheelPrizes:[{name:"هدية مجانية",weight:1}], wheelGiftImage:"", wheelEntriesCount:0, wheelWinner:null };
 
 async function loadStoreSettings(){
     document.getElementById("storeSeasonTheme").value = ["normal","ramadan","eid"].includes(storeSettings.seasonTheme)?storeSettings.seasonTheme:"normal";
@@ -6835,6 +7073,8 @@ async function loadStoreSettings(){
             document.getElementById("storeReturnPolicy").value = storeSettings.returnPolicy || "";
             document.getElementById("storeFaqText").value = storeSettings.faqText || "";
             document.getElementById("storeSeasonTheme").value = ["normal","ramadan","eid"].includes(storeSettings.seasonTheme)?storeSettings.seasonTheme:"normal";
+            document.getElementById("storeMusicUrl").value = storeSettings.musicUrl || "";
+            if(window.updateStoreMusicPreview) window.updateStoreMusicPreview(storeSettings.musicUrl || "");
             document.getElementById("storePublicChatEnabled").value = String(storeSettings.publicChatEnabled!==false);
             document.getElementById("wheelEnabled").value=String(storeSettings.wheelEnabled===true);
             document.getElementById("wheelShowNames").value=String(storeSettings.wheelShowNames!==false);
@@ -6938,6 +7178,7 @@ document.getElementById("storeSettingsForm")?.addEventListener("submit",async e=
             returnPolicy:document.getElementById("storeReturnPolicy").value.trim(),
             faqText:document.getElementById("storeFaqText").value.trim(),
             seasonTheme:["normal","ramadan","eid"].includes(document.getElementById("storeSeasonTheme").value)?document.getElementById("storeSeasonTheme").value:"normal",
+            musicUrl:document.getElementById("storeMusicUrl").value.trim(),
             publicChatEnabled:document.getElementById("storePublicChatEnabled").value==="true",
             wheelEnabled:document.getElementById("wheelEnabled").value==="true",
             wheelRegistrationOpen:document.getElementById("wheelEnabled").value==="true",
@@ -8744,6 +8985,1130 @@ window.noorSetStoreOwner=async function(storeId){
     return orig.apply(this,arguments);
   };
 })();
+
+
+/* ============================================================
+   تعديل الأسعار بالجملة + صندوق الشكاوى والطلبات
+   أُضيف في 12 ديسمبر 2026
+============================================================ */
+(function noorBulkAndInbox(){
+
+  const isStaff = ()=> !!window.__noorStoreStaffMode;
+  const isMainDash = ()=> (typeof activeAdminStoreId!=='undefined') && activeAdminStoreId==='main';
+  const val = id => { const el=document.getElementById(id); return el ? String(el.value||'') : ''; };
+  const fmt = n => (Number(n)||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
+  const moneyTxt = n => (typeof window.money==='function') ? window.money(n) : fmt(n)+' ج.م';
+  const nowMs = ts => { try{ return ts && ts.toMillis ? ts.toMillis() : (ts ? new Date(ts).getTime() : 0); }catch(e){ return 0; } };
+  const dateTxt = ts => { const ms=nowMs(ts); if(!ms) return ''; try{ return new Date(ms).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}); }catch(e){ return ''; } };
+
+  /* ---------------- الصفحات ---------------- */
+  const extraPages2 = `
+<section class="page" id="page-bulkprices">
+  <div class="panel">
+    <div class="panel-header"><div>
+      <div class="panel-title">تعديل الأسعار بالجملة</div>
+      <div class="panel-subtitle">ارفع أو خصم أسعار المنتجات بنسبة أو بمبلغ ثابت، مع معاينة كاملة قبل أي حفظ</div>
+    </div></div>
+    <div class="panel-body noor-admin-extra">
+      <div id="noorBulkStaffNote" class="noor-admin-card" style="display:none">
+        <h3>غير متاح لحساب صاحب المتجر</h3>
+        <p class="noor-admin-muted">تعديل الأسعار بالجملة متاح من لوحة إدارة المتجر الرئيسية فقط.</p>
+      </div>
+      <div id="noorBulkBody" class="noor-admin-grid">
+        <div class="noor-admin-card">
+          <h3>١. نطاق التعديل</h3>
+          <label>يطبق على</label>
+          <select id="noorBulkScope" onchange="noorBulkScopeChanged()">
+            <option value="all">كل المنتجات</option>
+            <option value="category">فئة محددة</option>
+            <option value="selected">منتجات مختارة</option>
+          </select>
+          <div id="noorBulkCategoryWrap" style="display:none;margin-top:10px">
+            <label>الفئة</label>
+            <select id="noorBulkCategory"></select>
+          </div>
+          <div id="noorBulkPickWrap" style="display:none;margin-top:10px">
+            <label>اختَر المنتجات</label>
+            <input id="noorBulkPickSearch" placeholder="ابحث بالاسم" oninput="noorBulkRenderPickers()">
+            <div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="noorBulkSelectAll(true)">تحديد الكل</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="noorBulkSelectAll(false)">إلغاء التحديد</button>
+              <span id="noorBulkSelCount" class="noor-admin-muted"></span>
+            </div>
+            <div id="noorBulkPickers" style="max-height:280px;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:8px"></div>
+          </div>
+        </div>
+        <div class="noor-admin-card">
+          <h3>٢. نوع التعديل</h3>
+          <label>الطريقة</label>
+          <select id="noorBulkMode" onchange="noorBulkModeChanged()">
+            <option value="percent">نسبة مئوية %</option>
+            <option value="amount">مبلغ ثابت بالجنيه</option>
+          </select>
+          <label>الاتجاه</label>
+          <select id="noorBulkDir">
+            <option value="up">زيادة في السعر</option>
+            <option value="down">خصم من السعر</option>
+          </select>
+          <label id="noorBulkValueLabel">النسبة %</label>
+          <input id="noorBulkValue" type="number" min="0" step="0.01" placeholder="مثال: 10">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            <button class="btn btn-primary" onclick="noorBulkDoPreview()"><i class="fa-solid fa-eye"></i> معاينة</button>
+            <button class="btn btn-secondary" onclick="noorBulkClearPreview()">إلغاء المعاينة</button>
+          </div>
+          <p class="noor-admin-muted">مفيش أي سعر بيتحفظ قبل ما تأكد المعاينة. التعديل بيغير سعر البيع فقط، ولا يلمس أي رقم تاني في المنتج.</p>
+        </div>
+      </div>
+      <div id="noorBulkPreviewBox" style="display:none">
+        <div class="noor-admin-card">
+          <h3>٣. معاينة قبل الحفظ</h3>
+          <div id="noorBulkSummary"></div>
+          <div class="table-wrapper" style="margin-top:12px">
+            <table id="noorBulkPreviewTable">
+              <thead><tr><th>المنتج</th><th>السعر الحالي</th><th>السعر الجديد</th><th>الفرق</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div id="noorBulkApplyRow" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+            <button id="noorBulkApplyBtn" class="btn btn-primary" onclick="noorBulkApply()"></button>
+            <button class="btn btn-secondary" onclick="noorBulkClearPreview()">رجوع بدون حفظ</button>
+          </div>
+        </div>
+      </div>
+      <div id="noorBulkLastCard" class="noor-admin-card">
+        <h3>آخر تعديل بالجملة</h3>
+        <div id="noorBulkLastChange">جاري التحميل...</div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="page" id="page-storeinbox">
+  <div class="panel">
+    <div class="panel-header"><div>
+      <div class="panel-title">الشكاوى والطلبات</div>
+      <div class="panel-subtitle" id="noorInboxSubtitle">شكاوى وطلبات أصحاب المتاجر</div>
+    </div></div>
+    <div class="panel-body noor-admin-extra">
+      <div class="noor-admin-card" id="noorInboxFormCard" style="display:none">
+        <h3>ابعت شكوى أو طلب ميزة</h3>
+        <label>النوع</label>
+        <select id="noorInboxType">
+          <option value="complaint">شكوى</option>
+          <option value="feature">طلب ميزة</option>
+        </select>
+        <label>التفاصيل</label>
+        <textarea id="noorInboxText" rows="4" placeholder="اكتب الشكوى أو الطلب بالتفصيل"></textarea>
+        <button class="btn btn-primary" onclick="noorInboxSubmit()"><i class="fa-solid fa-paper-plane"></i> إرسال</button>
+        <p class="noor-admin-muted" id="noorInboxMsg"></p>
+      </div>
+      <div class="noor-admin-card">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+          <h3 id="noorInboxListTitle" style="margin:0">الرسائل</h3>
+          <select id="noorInboxFilter" onchange="noorInboxRender()" style="max-width:220px">
+            <option value="open">المفتوحة</option>
+            <option value="done">المكتملة</option>
+            <option value="all">الكل</option>
+          </select>
+        </div>
+        <div id="noorInboxList" style="margin-top:12px">جاري التحميل...</div>
+      </div>
+    </div>
+  </div>
+</section>`;
+
+  document.querySelector('main')?.insertAdjacentHTML('beforeend', extraPages2);
+
+  /* ---------------- عناصر القائمة ---------------- */
+  (function addMenu(){
+    const anchor = document.querySelector('.menu-item[data-page="products"]') || document.querySelector('.menu-item[data-page="orders"]');
+    if(!anchor) return;
+    let after = anchor;
+    const items = [['bulkprices','تعديل الأسعار بالجملة','fa-tags'],['storeinbox','الشكاوى والطلبات','fa-inbox']];
+    for(const [page,label,ico] of items){
+      const b = anchor.cloneNode(true);
+      b.dataset.page = page;
+      b.innerHTML = `<i class="fa-solid ${ico}"></i><span>${label}</span>`;
+      b.addEventListener('click',()=>{
+        document.querySelectorAll('.menu-item').forEach(x=>x.classList.remove('active'));
+        b.classList.add('active');
+        window.showPage(page);
+        document.getElementById('sidebar')?.classList.remove('open');
+      });
+      after.parentElement.insertBefore(b, after.nextSibling);
+      after = b;
+    }
+  })();
+
+  const PAGE_NAMES = { bulkprices:'تعديل الأسعار بالجملة', storeinbox:'الشكاوى والطلبات' };
+  const prevShowPage = window.showPage;
+  window.showPage = function(page){
+    const r = prevShowPage.apply(this, arguments);
+    Promise.resolve(r).then(()=>{
+      const t = document.getElementById('pageTitle');
+      if(t && PAGE_NAMES[page]) t.textContent = PAGE_NAMES[page];
+      if(page==='bulkprices'){
+        if((!Array.isArray(products) || !products.length) && !lazySectionsLoaded.products){
+          lazySectionsLoaded.products = true;
+          try{ subscribeProducts(); }catch(e){ console.warn(e); }
+        }
+        noorBulkInit();
+        if(!Array.isArray(products) || !products.length) setTimeout(noorBulkInit, 1500);
+      }
+      if(page==='storeinbox') noorInboxInit();
+    });
+    return r;
+  };
+
+  /* ================= تعديل الأسعار بالجملة ================= */
+  let bulkSel = new Set();
+  let bulkPrev = null;
+
+  function bulkTargets(){
+    const scope = val('noorBulkScope') || 'all';
+    let list = (Array.isArray(products) ? products : []).filter(p=>p && p.id);
+    if(scope==='category'){
+      const cat = val('noorBulkCategory');
+      list = list.filter(p=>String(p.category||'')===cat);
+    } else if(scope==='selected'){
+      list = list.filter(p=>bulkSel.has(p.id));
+    }
+    return list;
+  }
+
+  function bulkSignature(){
+    return (Array.isArray(products)?products:[])
+      .filter(p=>p&&p.id)
+      .map(p=>p.id+':'+Number(p.price||0))
+      .sort()
+      .join('|');
+  }
+
+  function bulkNewPrice(oldPrice, mode, dir, value){
+    const old = Number(oldPrice)||0;
+    const v = Number(value);
+    if(!isFinite(v) || v<=0) return null;
+    const hasDecimals = Math.abs(old - Math.round(old)) > 1e-9;
+    let np = (mode==='percent')
+      ? old * (dir==='up' ? (1 + v/100) : (1 - v/100))
+      : old + (dir==='up' ? v : -v);
+    if(!isFinite(np)) return null;
+    if(np < 0) np = 0;
+    np = hasDecimals ? Math.round(np*100)/100 : Math.round(np);
+    if(np < 0) np = 0;
+    return np;
+  }
+
+  window.noorBulkScopeChanged = function(){
+    const scope = val('noorBulkScope');
+    const cw = document.getElementById('noorBulkCategoryWrap');
+    const pw = document.getElementById('noorBulkPickWrap');
+    if(cw) cw.style.display = scope==='category' ? 'block' : 'none';
+    if(pw) pw.style.display = scope==='selected' ? 'block' : 'none';
+    if(scope==='selected') noorBulkRenderPickers();
+    noorBulkClearPreview();
+  };
+
+  window.noorBulkModeChanged = function(){
+    const label = document.getElementById('noorBulkValueLabel');
+    const inp = document.getElementById('noorBulkValue');
+    if(label) label.textContent = val('noorBulkMode')==='percent' ? 'النسبة %' : 'المبلغ بالجنيه';
+    if(inp) inp.placeholder = val('noorBulkMode')==='percent' ? 'مثال: 10' : 'مثال: 15';
+    noorBulkClearPreview();
+  };
+
+  window.noorBulkSelectAll = function(on){
+    const q = (val('noorBulkPickSearch')||'').toLowerCase();
+    const list = (Array.isArray(products)?products:[]).filter(p=>p&&p.id)
+      .filter(p=>!q || `${p.name||''} ${p.category||''}`.toLowerCase().includes(q));
+    if(on) list.forEach(p=>bulkSel.add(p.id));
+    else list.forEach(p=>bulkSel.delete(p.id));
+    noorBulkRenderPickers();
+    noorBulkClearPreview();
+  };
+
+  window.noorBulkTogglePick = function(id, on){
+    if(on) bulkSel.add(id); else bulkSel.delete(id);
+    const c = document.getElementById('noorBulkSelCount');
+    if(c) c.textContent = 'مختار: '+fmt(bulkSel.size);
+    noorBulkClearPreview();
+  };
+
+  window.noorBulkRenderPickers = function(){
+    const box = document.getElementById('noorBulkPickers');
+    if(!box) return;
+    const q = (val('noorBulkPickSearch')||'').toLowerCase();
+    const list = (Array.isArray(products)?products:[]).filter(p=>p&&p.id)
+      .filter(p=>!q || `${p.name||''} ${p.category||''}`.toLowerCase().includes(q))
+      .slice(0,300);
+    const c = document.getElementById('noorBulkSelCount');
+    if(c) c.textContent = 'مختار: '+fmt(bulkSel.size);
+    if(!list.length){ box.innerHTML = '<small style="color:var(--muted)">لا توجد منتجات مطابقة.</small>'; return; }
+    box.innerHTML = list.map(p=>`
+      <label style="display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--border)">
+        <input type="checkbox" ${bulkSel.has(p.id)?'checked':''} onchange="noorBulkTogglePick('${p.id}', this.checked)">
+        <span style="flex:1">${escapeHTML(p.name||'بدون اسم')}</span>
+        <small style="color:var(--muted)">${moneyTxt(p.price)}</small>
+      </label>`).join('');
+  };
+
+  window.noorBulkInit = function(){
+    const staffNote = document.getElementById('noorBulkStaffNote');
+    const body = document.getElementById('noorBulkBody');
+    const lastCard = document.getElementById('noorBulkLastCard');
+    const staff = isStaff();
+    if(staffNote) staffNote.style.display = staff ? 'block' : 'none';
+    if(body) body.style.display = staff ? 'none' : 'grid';
+    if(lastCard) lastCard.style.display = staff ? 'none' : 'block';
+    if(staff) return;
+
+    const sel = document.getElementById('noorBulkCategory');
+    if(sel){
+      const cats = [...new Set((Array.isArray(products)?products:[]).map(p=>String(p.category||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+      const keep = sel.value;
+      sel.innerHTML = cats.map(c=>`<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+      if(cats.includes(keep)) sel.value = keep;
+    }
+    noorBulkRenderPickers();
+    noorBulkRenderLast();
+  };
+
+  window.noorBulkClearPreview = function(){
+    bulkPrev = null;
+    const box = document.getElementById('noorBulkPreviewBox');
+    if(box) box.style.display = 'none';
+    const btn = document.getElementById('noorBulkApplyBtn');
+    if(btn) btn.disabled = true;
+  };
+
+  window.noorBulkDoPreview = function(){
+    const list = bulkTargets();
+    const mode = val('noorBulkMode') || 'percent';
+    const dir = val('noorBulkDir') || 'up';
+    const value = Number(val('noorBulkValue'));
+    if(!list.length) return toast('مفيش منتجات في النطاق اللي اخترته','error');
+    if(!isFinite(value) || value<=0) return toast('اكتب نسبة أو مبلغ أكبر من صفر','error');
+    if(mode==='percent' && value>=100) return toast('نسبة الخصم لازم تكون أقل من 100%','error');
+
+    const items = [];
+    let unchanged = 0, totalBefore = 0, totalAfter = 0;
+    for(const p of list){
+      const before = Number(p.price)||0;
+      const after = bulkNewPrice(before, mode, dir, value);
+      if(after===null) continue;
+      if(after===before){ unchanged++; continue; }
+      items.push({id:p.id, name:String(p.name||'بدون اسم'), before, after});
+      totalBefore += before;
+      totalAfter += after;
+    }
+
+    if(!items.length){
+      noorBulkClearPreview();
+      return toast('التعديل ده مش بيغير أي سعر في المنتجات المختارة','error');
+    }
+
+    bulkPrev = {
+      items, mode, dir, value,
+      scope: val('noorBulkScope')||'all',
+      scopeLabel: (val('noorBulkScope')==='category' ? ('فئة: '+val('noorBulkCategory')) : val('noorBulkScope')==='selected' ? 'منتجات مختارة' : 'كل المنتجات'),
+      unchanged, totalBefore, totalAfter,
+      sig: bulkSignature()
+    };
+
+    const sum = document.getElementById('noorBulkSummary');
+    const delta = totalAfter - totalBefore;
+    if(sum){
+      sum.innerHTML = `
+        <div class="noor-admin-grid" style="margin-bottom:6px">
+          <div class="noor-admin-card" style="padding:12px"><small style="color:var(--muted)">عدد المنتجات المتأثرة</small><div style="font-size:22px;font-weight:800">${fmt(items.length)}</div></div>
+          <div class="noor-admin-card" style="padding:12px"><small style="color:var(--muted)">إجمالي الأسعار قبل</small><div style="font-size:18px;font-weight:800">${moneyTxt(totalBefore)}</div></div>
+          <div class="noor-admin-card" style="padding:12px"><small style="color:var(--muted)">إجمالي الأسعار بعد</small><div style="font-size:18px;font-weight:800">${moneyTxt(totalAfter)}</div></div>
+          <div class="noor-admin-card" style="padding:12px"><small style="color:var(--muted)">إجمالي التغيير</small><div style="font-size:18px;font-weight:800;color:${delta<0?'#15803d':'#b91c1c'}">${delta<0?'-':'+'}${moneyTxt(Math.abs(delta))}</div></div>
+        </div>
+        <div class="noor-admin-muted">النطاق: ${escapeHTML(bulkPrev.scopeLabel)} · ${mode==='percent'?'نسبة':'مبلغ'} ${dir==='up'?'زيادة':'خصم'} ${fmt(value)}${mode==='percent'?'%':''}${unchanged?` · ${fmt(unchanged)} منتج سعره مش هيتغير بعد التقريب`:''}</div>`;
+    }
+
+    const tbody = document.querySelector('#noorBulkPreviewTable tbody');
+    if(tbody){
+      tbody.innerHTML = items.map(it=>{
+        const d = it.after - it.before;
+        return `<tr>
+          <td data-label="المنتج">${escapeHTML(it.name)}</td>
+          <td data-label="السعر الحالي">${moneyTxt(it.before)}</td>
+          <td data-label="السعر الجديد"><strong>${moneyTxt(it.after)}</strong></td>
+          <td data-label="الفرق" style="color:${d<0?'#15803d':'#b91c1c'}">${d<0?'-':'+'}${moneyTxt(Math.abs(d))}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    const btn = document.getElementById('noorBulkApplyBtn');
+    if(btn){ btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-check"></i> تأكيد وتطبيق على ${fmt(items.length)} منتج`; }
+    const box = document.getElementById('noorBulkPreviewBox');
+    if(box){ box.style.display = 'block'; box.scrollIntoView({behavior:'smooth',block:'start'}); }
+  };
+
+  window.noorBulkApply = async function(){
+    if(!bulkPrev) return toast('اعمل معاينة الأول','error');
+    if(bulkPrev.sig !== bulkSignature()){
+      noorBulkClearPreview();
+      return toast('المنتجات أو أسعارها اتغيرت بعد المعاينة. اعمل معاينة جديدة قبل الحفظ','error');
+    }
+    const btn = document.getElementById('noorBulkApplyBtn');
+    if(btn){ btn.disabled = true; btn.textContent = 'جاري الحفظ...'; }
+    const items = bulkPrev.items.slice();
+    try{
+      for(let i=0;i<items.length;i+=400){
+        const b = writeBatch(db);
+        items.slice(i,i+400).forEach(it=>{
+          b.update(doc(db,'products',it.id), { price: it.after, updatedAt: serverTimestamp() });
+        });
+        await b.commit();
+      }
+      const user = (typeof auth!=='undefined' && auth.currentUser) ? auth.currentUser : null;
+      try{
+        await addDoc(firestoreCollection(db,'priceChanges'), {
+          storeId: (typeof activeAdminStoreId!=='undefined' ? activeAdminStoreId : 'main'),
+          scope: bulkPrev.scope,
+          scopeLabel: bulkPrev.scopeLabel,
+          mode: bulkPrev.mode,
+          direction: bulkPrev.dir,
+          value: bulkPrev.value,
+          count: items.length,
+          totalBefore: bulkPrev.totalBefore,
+          totalAfter: bulkPrev.totalAfter,
+          items,
+          undone: false,
+          createdAt: serverTimestamp(),
+          createdByUid: user ? user.uid : '',
+          createdByEmail: user ? String(user.email||'') : ''
+        });
+      }catch(recErr){ console.warn('price change record failed', recErr); toast('الأسعار اتحدثت لكن سجل التعديل مش اتسجل','error'); }
+      toast(`تم تحديث سعر ${fmt(items.length)} منتج`);
+      noorBulkClearPreview();
+      noorBulkRenderLast();
+    }catch(e){
+      console.error(e);
+      const code = (e&&e.code)||'';
+      toast(code==='permission-denied' ? 'مش مسموح بتعديل الأسعار من الحساب ده' : 'تعذر حفظ الأسعار، جرّب تاني','error');
+      if(btn){ btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-check"></i> تأكيد وتطبيق على ${fmt(items.length)} منتج`; }
+    }
+  };
+
+  async function bulkLastRecord(){
+    try{
+      const snap = await getDocs(firestoreCollection(db,'priceChanges'));
+      const rows = snap.docs.map(d=>({id:d.id, ...d.data()}))
+        .filter(r=>String(r.storeId||'main')===(typeof activeAdminStoreId!=='undefined'?activeAdminStoreId:'main'))
+        .sort((a,b)=>nowMs(b.createdAt)-nowMs(a.createdAt));
+      return rows[0] || null;
+    }catch(e){ console.warn('priceChanges read', e); return undefined; }
+  }
+
+  async function noorBulkRenderLast(){
+    const el = document.getElementById('noorBulkLastChange');
+    if(!el) return;
+    const rec = await bulkLastRecord();
+    if(rec===undefined){ el.innerHTML = '<p class="noor-admin-muted">تعذر قراءة سجل التعديلات.</p>'; return; }
+    if(!rec){ el.innerHTML = '<p class="noor-admin-muted">لسه مفيش تعديل بالجملة اتسجل.</p>'; return; }
+    const delta = Number(rec.totalAfter||0) - Number(rec.totalBefore||0);
+    el.innerHTML = `
+      <div style="line-height:2">
+        <div><strong>${escapeHTML(rec.scopeLabel||'')}</strong> · ${rec.mode==='percent'?'نسبة':'مبلغ'} ${rec.direction==='up'?'زيادة':'خصم'} ${fmt(rec.value)}${rec.mode==='percent'?'%':''}</div>
+        <div>عدد المنتجات: <strong>${fmt(rec.count)}</strong> · إجمالي التغيير: <strong style="color:${delta<0?'#15803d':'#b91c1c'}">${delta<0?'-':'+'}${moneyTxt(Math.abs(delta))}</strong></div>
+        <div class="noor-admin-muted">${escapeHTML(dateTxt(rec.createdAt))}${rec.undone?' · تم التراجع عنه':''}${rec.undone&&rec.restoredCount!==undefined?` (اتسترجع ${fmt(rec.restoredCount)} منتج)`:''}</div>
+      </div>
+      ${rec.undone?'':`<button class="btn btn-secondary" style="margin-top:10px" onclick="noorBulkUndoLast()"><i class="fa-solid fa-rotate-left"></i> تراجع عن آخر تعديل</button>`}`;
+  }
+  window.noorBulkRenderLast = noorBulkRenderLast;
+
+  window.noorBulkUndoLast = async function(){
+    if(!confirm('هل تريد إرجاع أسعار آخر تعديل بالجملة كما كانت؟')) return;
+    const rec = await bulkLastRecord();
+    if(!rec) return toast('مفيش تعديل بالجملة أقدر أرجع عنه','error');
+    if(rec.undone) return toast('آخر تعديل تم التراجع عنه بالفعل','error');
+    const items = Array.isArray(rec.items) ? rec.items : [];
+    if(!items.length) return toast('سجل التعديل مفيهوش تفاصيل','error');
+    const live = new Map((Array.isArray(products)?products:[]).map(p=>[p.id, p]));
+    const restore = [];
+    let skipped = 0;
+    for(const it of items){
+      const p = live.get(it.id);
+      if(!p){ skipped++; continue; }
+      if(Math.abs(Number(p.price||0) - Number(it.after)) > 0.005){ skipped++; continue; }
+      restore.push(it);
+    }
+    if(!restore.length){ toast('مفيش أي منتج ينفع يترجع: كل أسعاره اتغيرت أو المنتجات اتحذفت','error'); return; }
+    try{
+      for(let i=0;i<restore.length;i+=400){
+        const b = writeBatch(db);
+        restore.slice(i,i+400).forEach(it=>{
+          b.update(doc(db,'products',it.id), { price: Number(it.before), updatedAt: serverTimestamp() });
+        });
+        await b.commit();
+      }
+      try{
+        await updateDoc(firestoreDoc(db,'priceChanges',rec.id), {
+          undone: true, undoneAt: serverTimestamp(), restoredCount: restore.length, skippedCount: skipped
+        });
+      }catch(e){ console.warn('mark undone', e); }
+      toast(`تم إرجاع سعر ${fmt(restore.length)} منتج${skipped?` · ${fmt(skipped)} منتج اتخطى لأن سعره اتغير بعد كده`:''}`);
+      noorBulkRenderLast();
+    }catch(e){
+      console.error(e);
+      toast('تعذر التراجع، جرّب تاني','error');
+    }
+  };
+
+  /* ================= صندوق الشكاوى والطلبات ================= */
+  let inboxUnsub = null;
+  let inboxRows = [];
+
+  function inboxStoreId(){ return (typeof activeAdminStoreId!=='undefined' && activeAdminStoreId) ? activeAdminStoreId : 'main'; }
+  function inboxStoreName(){
+    const d = window.__activeManagedStoreData;
+    if(d && d.name) return String(d.name);
+    if(inboxStoreId()==='main') return (storeSettings && storeSettings.name) ? String(storeSettings.name) : 'متجر النور';
+    return inboxStoreId();
+  }
+
+  window.noorInboxInit = function(){
+    const staff = isStaff();
+    const formCard = document.getElementById('noorInboxFormCard');
+    const sub = document.getElementById('noorInboxSubtitle');
+    const title = document.getElementById('noorInboxListTitle');
+    if(formCard) formCard.style.display = staff ? 'block' : 'none';
+    if(sub) sub.textContent = staff ? ('شكاوى وطلبات متجر: '+inboxStoreName()) : 'شكاوى وطلبات كل المتاجر';
+    if(title) title.textContent = staff ? 'الرسائل اللي بعتها' : 'الرسائل الواردة';
+    if(inboxUnsub){ try{ inboxUnsub(); }catch(e){} inboxUnsub = null; }
+    const col = firestoreCollection(db,'storeRequests');
+    const user = (typeof auth!=='undefined' && auth.currentUser) ? auth.currentUser : null;
+    if(staff){
+      if(!user){ document.getElementById('noorInboxList').innerHTML = '<p class="noor-admin-muted">سجّل الدخول الأول.</p>'; return; }
+      inboxUnsub = onSnapshot(query(col, where('uid','==',user.uid)), snap=>{
+        inboxRows = snap.docs.map(d=>({id:d.id, ...d.data()}));
+        noorInboxRender();
+      }, e=>{
+        console.error(e);
+        const el=document.getElementById('noorInboxList');
+        if(el) el.innerHTML = '<p class="noor-admin-muted">تعذر تحميل الرسائل.</p>';
+      });
+    }else{
+      inboxUnsub = onSnapshot(col, snap=>{
+        inboxRows = snap.docs.map(d=>({id:d.id, ...d.data()}));
+        noorInboxRender();
+      }, e=>{
+        console.error(e);
+        const el=document.getElementById('noorInboxList');
+        if(el) el.innerHTML = '<p class="noor-admin-muted">تعذر تحميل الرسائل.</p>';
+      });
+    }
+  };
+
+  window.noorInboxRender = function(){
+    const el = document.getElementById('noorInboxList');
+    if(!el) return;
+    const f = val('noorInboxFilter') || 'open';
+    const staff = isStaff();
+    let rows = inboxRows.slice().sort((a,b)=>nowMs(b.createdAt)-nowMs(a.createdAt));
+    if(f!=='all') rows = rows.filter(r=>String(r.status||'open')===f);
+    if(!rows.length){
+      el.innerHTML = `<p class="noor-admin-muted">${f==='open'?'مفيش رسائل مفتوحة.':f==='done'?'مفيش رسائل مكتملة.':'مفيش رسائل.'}</p>`;
+      return;
+    }
+    el.innerHTML = rows.map(r=>{
+      const open = String(r.status||'open')!=='done';
+      const isComplaint = String(r.type||'complaint')==='complaint';
+      return `<div class="noor-admin-card" style="margin-bottom:10px;border-right:4px solid ${open?(isComplaint?'#dc2626':'#2563eb'):'#16a34a'}">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+          <strong>${isComplaint?'شكوى':'طلب ميزة'} · ${escapeHTML(r.storeName||r.storeId||'متجر')}</strong>
+          <span class="status ${open?'red':'green'}">${open?'مفتوحة':'تم'}</span>
+        </div>
+        <div class="noor-admin-muted" style="margin:4px 0">${escapeHTML(r.name||'')}${r.email?' · '+escapeHTML(r.email):''} · ${escapeHTML(dateTxt(r.createdAt))}</div>
+        <div style="white-space:pre-wrap;line-height:1.9;margin:6px 0">${escapeHTML(r.text||'')}</div>
+        ${(!staff && open) ? `<button class="btn btn-success btn-sm" onclick="noorInboxMarkDone('${r.id}')"><i class="fa-solid fa-check"></i> تم</button>` : ''}
+        ${(r.doneAt && !open) ? `<div class="noor-admin-muted">تم ${escapeHTML(dateTxt(r.doneAt))}</div>` : ''}
+      </div>`;
+    }).join('');
+  };
+
+  window.noorInboxSubmit = async function(){
+    const user = (typeof auth!=='undefined' && auth.currentUser) ? auth.currentUser : null;
+    const msg = document.getElementById('noorInboxMsg');
+    if(!user){ if(msg) msg.textContent='سجّل الدخول الأول.'; return; }
+    const type = val('noorInboxType')==='feature' ? 'feature' : 'complaint';
+    const text = (val('noorInboxText')||'').trim();
+    if(text.length < 5){ if(msg){ msg.textContent='اكتب تفاصيل أوضح (٥ حروف على الأقل).'; msg.style.color='#fca5a5'; } return; }
+    if(text.length > 2000){ if(msg){ msg.textContent='الرسالة طويلة جدًا (٢٠٠٠ حرف كحد أقصى).'; msg.style.color='#fca5a5'; } return; }
+    if(msg){ msg.textContent='جاري الإرسال...'; msg.style.color=''; }
+    try{
+      await addDoc(firestoreCollection(db,'storeRequests'), {
+        storeId: inboxStoreId(),
+        storeName: inboxStoreName(),
+        uid: user.uid,
+        name: String(user.displayName || ''),
+        email: String(user.email || ''),
+        type, text,
+        status: 'open',
+        createdAt: serverTimestamp()
+      });
+      const ta = document.getElementById('noorInboxText');
+      if(ta) ta.value='';
+      if(msg){ msg.textContent='تم إرسال الرسالة. هتوصل لصاحب المتجر.'; msg.style.color='#34d399'; }
+      toast('تم إرسال الرسالة');
+    }catch(e){
+      console.error(e);
+      const code=(e&&e.code)||'';
+      if(msg){ msg.textContent = code==='permission-denied' ? 'مش مسموح بالإرسال من الحساب ده. تأكد إنك مسجّل كصاحب المتجر.' : 'تعذر الإرسال، جرّب تاني.'; msg.style.color='#fca5a5'; }
+    }
+  };
+
+  window.noorInboxMarkDone = async function(id){
+    if(!id) return;
+    try{
+      const user = (typeof auth!=='undefined' && auth.currentUser) ? auth.currentUser : null;
+      await updateDoc(firestoreDoc(db,'storeRequests',id), {
+        status: 'done',
+        doneAt: serverTimestamp(),
+        doneByUid: user ? user.uid : ''
+      });
+      toast('تم تعليم الرسالة كمنتهية');
+    }catch(e){
+      console.error(e);
+      toast('تعذر تحديث الرسالة','error');
+    }
+  };
+
+})();
+
+/* ============================================================
+   رسائل المتاجر داخل صفحة إدارة المتاجر
+   أُضيف في 12 ديسمبر 2026 — تغيير مكان فقط، نفس البيانات ونفس القواعد
+============================================================ */
+(function noorStoreRowsInbox(){
+
+  const isMainDash = ()=> (typeof activeAdminStoreId!=='undefined') && activeAdminStoreId==='main';
+  let unsub=null, rows=[], openSet=new Set(), observer=null;
+  const fmtDate = ts => { try{ const ms=ts&&ts.toMillis?ts.toMillis():0; return ms? new Date(ms).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}):''; }catch(e){ return ''; } };
+  const msOf = ts => { try{ return ts&&ts.toMillis?ts.toMillis():0; }catch(e){ return 0; } };
+
+  function msgsFor(storeId){
+    return rows.filter(r=>String(r.storeId||'')===String(storeId))
+      .sort((a,b)=>msOf(b.createdAt)-msOf(a.createdAt));
+  }
+  function openCount(storeId){
+    return msgsFor(storeId).filter(r=>String(r.status||'open')!=='done').length;
+  }
+
+  function panelHTML(storeId){
+    const list=msgsFor(storeId);
+    if(!list.length) return '<div class="noor-admin-muted" style="padding:6px 2px">مفيش رسائل</div>';
+    return list.map(r=>{
+      const open = String(r.status||'open')!=='done';
+      const isComplaint = String(r.type||'complaint')!=='feature';
+      return `<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin:8px 0;border-right:4px solid ${open?(isComplaint?'#dc2626':'#2563eb'):'#16a34a'}">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+          <strong>${isComplaint?'شكوى':'طلب ميزة'}</strong>
+          <span class="status ${open?'red':'green'}">${open?'مفتوحة':'تم'}</span>
+        </div>
+        <div class="noor-admin-muted" style="margin:4px 0">${escapeHTML(r.name||'')}${r.email?' · '+escapeHTML(r.email):''} · ${escapeHTML(fmtDate(r.createdAt))}</div>
+        <div style="white-space:pre-wrap;line-height:1.9">${escapeHTML(r.text||'')}</div>
+        ${open?`<button class="btn btn-success btn-sm" style="margin-top:8px" onclick="noorStoreRowDone('${escapeHTML(String(r.id))}')"><i class="fa-solid fa-check"></i> تم</button>`:''}
+      </div>`;
+    }).join('');
+  }
+
+  window.noorStoreRowDone = async function(id){
+    if(!id) return;
+    try{
+      const user=(typeof auth!=='undefined'&&auth.currentUser)?auth.currentUser:null;
+      await updateDoc(firestoreDoc(db,'storeRequests',id),{status:'done',doneAt:serverTimestamp(),doneByUid:user?user.uid:''});
+      toast('تم تعليم الرسالة كمنتهية');
+    }catch(e){
+      console.error(e);
+      toast('تعذر تحديث الرسالة','error');
+    }
+  };
+
+  window.noorToggleStoreMsgs = function(storeId){
+    const id=String(storeId);
+    if(openSet.has(id)) openSet.delete(id); else openSet.add(id);
+    decorate();
+  };
+
+  function decorate(){
+    if(!isMainDash()) return;
+    const host=document.getElementById('managedStoresList');
+    if(!host) return;
+    const arts=[...host.querySelectorAll('article')];
+    const storeRows=(window.__managedStoreRows||[]);
+    arts.forEach((art,i)=>{
+      const store=storeRows[i];
+      if(!store) return;
+      const id=String(store.id);
+      let btn=art.querySelector('[data-noor-msgs-btn]');
+      if(!btn){
+        const group=art.children[1] || art.lastElementChild;
+        btn=document.createElement('button');
+        btn.type='button';
+        btn.className='btn btn-secondary btn-sm';
+        btn.setAttribute('data-noor-msgs-btn','1');
+        btn.addEventListener('click',()=>window.noorToggleStoreMsgs(id));
+        if(group && group.insertBefore) group.insertBefore(btn, group.firstChild);
+        else art.appendChild(btn);
+      }
+      const n=openCount(id);
+      const label=`<i class="fa-solid fa-inbox"></i> الرسائل${n?' ('+n+')':''}`;
+      if(btn.innerHTML!==label) btn.innerHTML=label;
+      const wantBorder = n? '#dc2626' : '';
+      if(btn.style.borderColor!==wantBorder) btn.style.borderColor=wantBorder;
+
+      let panel=art.nextElementSibling;
+      const isPanel = !!(panel && panel.hasAttribute && panel.hasAttribute('data-noor-msgs-panel'));
+      if(openSet.has(id)){
+        if(!isPanel){
+          panel=document.createElement('div');
+          panel.setAttribute('data-noor-msgs-panel',id);
+          art.after(panel);
+        }
+        panel.setAttribute('data-noor-msgs-panel',id);
+        const html=panelHTML(id);
+        if(panel.dataset.sig!==html){ panel.dataset.sig=html; panel.innerHTML=html; }
+      }else if(isPanel){
+        panel.remove();
+      }
+    });
+  }
+  window.__noorStoreRowsDecorate = decorate;
+
+  function start(){
+    if(!isMainDash()) return;
+    if(unsub) return;
+    unsub=onSnapshot(firestoreCollection(db,'storeRequests'),snap=>{
+      rows=snap.docs.map(d=>({id:d.id, ...d.data()}));
+      decorate();
+    },e=>{ console.warn('store rows inbox', e); });
+    const host=document.getElementById('managedStoresList');
+    if(host && !observer){
+      observer=new MutationObserver(()=>{ decorate(); });
+      observer.observe(host,{childList:true});
+    }
+  }
+  window.__noorStoreRowsInboxStart = start;
+
+  const prevShowPage = window.showPage;
+  window.showPage = function(page){
+    const r = prevShowPage.apply(this, arguments);
+    Promise.resolve(r).then(()=>{
+      if(page==='stores'){ start(); setTimeout(decorate, 400); setTimeout(decorate, 1500); }
+    });
+    return r;
+  };
+
+})();
+
+/* ============================================================
+   عمولة المتاجر: إعداد لكل متجر + مبيعاته وعمولته
+   أُضيف في 12 ديسمبر 2026
+============================================================ */
+(function noorStoreMarkupAdmin(){
+
+  const isMainDash = ()=> (typeof activeAdminStoreId!=='undefined') && activeAdminStoreId==='main';
+  const fmt = n => (Number(n)||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
+  let ordersByStore = null;
+
+  function ensureCard(){
+    const page=document.getElementById('page-stores');
+    if(!page) return null;
+    let card=document.getElementById('noorMarkupCard');
+    if(!card){
+      card=document.createElement('div');
+      card.id='noorMarkupCard';
+      card.className='panel';
+      card.style.margin='14px 0';
+      card.innerHTML=`<div class="panel-header"><div>
+          <div class="panel-title">عمولة المتاجر ومبيعاتها</div>
+          <div class="panel-subtitle">العمولة تُضاف على سعر العميل وتُسجَّل داخل كل طلب وقت البيع، فتغييرها لا يغيّر الطلبات القديمة</div>
+        </div></div>
+        <div class="panel-body"><div id="noorMarkupRows">جاري التحميل...</div></div>`;
+      const host=document.getElementById('managedStoresList');
+      if(host && host.parentNode) host.parentNode.insertBefore(card, host);
+      else page.appendChild(card);
+    }
+    return card;
+  }
+
+  function markupOf(store){
+    const m=(store&&store.markup)||null;
+    if(!m || (m.type!=='fixed' && m.type!=='percent') || !(Number(m.value)>0)) return {type:'none',value:0};
+    return {type:m.type,value:Number(m.value)};
+  }
+
+  function render(){
+    const box=document.getElementById('noorMarkupRows');
+    if(!box) return;
+    const stores=(window.__managedStoreRows||[]);
+    if(!stores.length){ box.innerHTML='<p class="noor-admin-muted">لا توجد متاجر بعد.</p>'; return; }
+    box.innerHTML=stores.map(s=>{
+      const id=String(s.id);
+      const m=markupOf(s);
+      const agg=(ordersByStore && ordersByStore[id]) || {count:0,sales:0,cut:0};
+      return `<div class="noor-admin-card" style="margin-bottom:10px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+          <strong>${escapeHTML(s.name||'متجر')}</strong>
+          <span class="noor-admin-muted">طلبات: ${fmt(agg.count)} · مبيعات: ${fmt(agg.sales)} ج.م · عمولتك: <strong style="color:#16a34a">${fmt(agg.cut)} ج.م</strong></span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+          <div><label style="display:block;font-size:12px;color:var(--muted)">نوع العمولة</label>
+            <select id="noorMarkupType-${escapeHTML(id)}" style="max-width:180px">
+              <option value="none" ${m.type==='none'?'selected':''}>بدون عمولة</option>
+              <option value="fixed" ${m.type==='fixed'?'selected':''}>مبلغ ثابت لكل منتج</option>
+              <option value="percent" ${m.type==='percent'?'selected':''}>نسبة %</option>
+            </select></div>
+          <div><label style="display:block;font-size:12px;color:var(--muted)">القيمة</label>
+            <input id="noorMarkupValue-${escapeHTML(id)}" type="number" min="0" step="0.01" value="${m.value||''}" placeholder="مثال: 2" style="max-width:140px"></div>
+          <div><label style="display:block;font-size:12px;color:var(--muted)">تليفون صاحب المتجر</label>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <input id="noorOwnerPhone-${escapeHTML(id)}" type="tel" value="${escapeHTML(String(s.ownerPhone||''))}" placeholder="01012345678" style="max-width:180px">
+              <button class="btn btn-secondary btn-sm" onclick="noorSaveStoreOwnerPhone('${escapeHTML(id)}')">حفظ الرقم</button>
+            </div></div>
+          <button class="btn btn-primary btn-sm" onclick="noorSaveStoreMarkup('${escapeHTML(id)}')"><i class="fa-solid fa-floppy-disk"></i> حفظ العمولة</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  window.noorSaveStoreMarkup = async function(storeId){
+    if(!isMainDash()) return toast('إعداد العمولة متاح من لوحة المتجر الرئيسي فقط','error');
+    const typeEl=document.getElementById('noorMarkupType-'+storeId);
+    const valEl=document.getElementById('noorMarkupValue-'+storeId);
+    const type=typeEl?typeEl.value:'none';
+    const value=Number(valEl?valEl.value:0)||0;
+    if(type!=='none' && !(value>0)) return toast('اكتب قيمة أكبر من صفر أو اختر بدون عمولة','error');
+    if(type==='percent' && value>=100) return toast('النسبة لازم تكون أقل من 100%','error');
+    try{
+      await setDoc(firestoreDoc(db,'stores',storeId),{
+        markup: type==='none' ? {type:'none',value:0} : {type,value},
+        markupUpdatedAt: serverTimestamp(),
+        markupUpdatedBy: (auth.currentUser&&auth.currentUser.uid)||null
+      },{merge:true});
+      toast(type==='none'?'تم إلغاء العمولة لهذا المتجر':'تم حفظ عمولة المتجر');
+    }catch(e){
+      console.error(e);
+      toast('تعذر حفظ العمولة','error');
+    }
+  };
+
+  async function loadOrders(){
+    try{
+      const snap=await getDocs(firestoreCollection(db,'orders'));
+      const agg={};
+      snap.forEach(d=>{
+        const o=d.data()||{};
+        const sid=String(o.storeId||'main');
+        if(!agg[sid]) agg[sid]={count:0,sales:0,cut:0};
+        agg[sid].count+=1;
+        agg[sid].sales+=Number(o.total)||0;
+        agg[sid].cut+=Number(o.markupTotal)||0;
+      });
+      ordersByStore=agg;
+    }catch(e){
+      console.warn('orders for markup report', e);
+      ordersByStore={};
+    }
+    render();
+  }
+
+  const prevShowPage=window.showPage;
+  window.showPage=function(page){
+    const r=prevShowPage.apply(this, arguments);
+    Promise.resolve(r).then(()=>{
+      if(page!=='stores' || !isMainDash()) return;
+      ensureCard();
+      render();
+      if(!ordersByStore) loadOrders();
+    });
+    return r;
+  };
+
+  window.__noorMarkupRender = render;
+  window.__noorMarkupReload = ()=>{ ordersByStore=null; ensureCard(); loadOrders(); };
+
+})();
+
+
+/* ============================================================
+   فاتورة واتساب لكل طلب + تليفون صاحب المتجر
+   أُضيف في 12 ديسمبر 2026
+============================================================ */
+(function noorWhatsAppInvoice(){
+
+  const fmt = n => (Number(n)||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
+  const moneyTxt = n => fmt(n)+' ج.م';
+
+  /* رقم مصري صالح: 010/011/012/015 + 8 أرقام، ويقبل 20 أو +20 في الأول */
+  function egyptMobile(raw){
+    let d=String(raw||'').replace(/[^\d+]/g,'');
+    d=d.replace(/^\+/,'');
+    if(d.startsWith('00')) d=d.slice(2);
+    if(d.startsWith('20')) d=d.slice(2);
+    if(d.startsWith('0')) d=d.slice(1);
+    if(!/^1[0125]\d{8}$/.test(d)) return null;
+    return '20'+d;
+  }
+
+  function storeName(){
+    const managed=window.__activeManagedStoreData;
+    if(managed && managed.name) return String(managed.name);
+    if(storeSettings && storeSettings.name) return String(storeSettings.name);
+    return 'المتجر';
+  }
+
+  function storeOwnerPhone(){
+    const managed=window.__activeManagedStoreData;
+    if(managed){
+      const p=String(managed.ownerPhone||'').trim();
+      if(p) return p;
+      return '';
+    }
+    return String((storeSettings&&storeSettings.whatsapp)||'').trim();
+  }
+
+  function invoiceText(order){
+    const lines=[];
+    lines.push('فاتورة من '+storeName());
+    lines.push('طلب رقم: '+String(order.id||''));
+    const ms=order.createdAt&&order.createdAt.toMillis?order.createdAt.toMillis():0;
+    if(ms){ try{ lines.push('التاريخ: '+new Date(ms).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'})); }catch(e){} }
+    if(order.customerName) lines.push('العميل: '+String(order.customerName));
+    lines.push('');
+    (Array.isArray(order.items)?order.items:[]).forEach(it=>{
+      const qty=Number(it.quantity||1)||1;
+      const price=Number(it.price||0)||0;
+      lines.push(`• ${String(it.name||'منتج')} × ${qty} = ${moneyTxt(price*qty)}`);
+    });
+    const itemsSum=(Array.isArray(order.items)?order.items:[]).reduce((sum,it)=>sum+(Number(it.price||0)||0)*(Number(it.quantity||1)||1),0);
+    const subtotal=Number(order.subtotal);
+    const discount=Number(order.discount)||0;
+    const shipping=Number(order.shippingFee)||0;
+    let total=Number(order.total);
+    if(!isFinite(total) || (total===0 && itemsSum>0 && discount<=0)){
+      total=isFinite(subtotal)&&subtotal>0 ? (subtotal-discount+shipping) : itemsSum;
+    }
+    lines.push('');
+    if(isFinite(subtotal) && subtotal>0) lines.push('الإجمالي الفرعي: '+moneyTxt(subtotal));
+    if(discount>0) lines.push('الخصم: -'+moneyTxt(discount));
+    if(shipping>0) lines.push('الشحن: '+moneyTxt(shipping));
+    lines.push('الإجمالي: '+moneyTxt(total));
+    lines.push('');
+    lines.push('المهندس أحمد أبو عزال');
+    const owner=storeOwnerPhone();
+    if(owner) lines.push('تليفون صاحب المتجر: '+owner);
+    return lines.join('\n');
+  }
+
+  window.noorWhatsAppInvoice = function(orderId){
+    const order=(Array.isArray(orders)?orders:[]).find(o=>String(o.id)===String(orderId));
+    if(!order) return toast('لم يتم العثور على الطلب','error');
+    const to=egyptMobile(order.customerPhone||order.customerPhoneNormalized||'');
+    if(!to) return toast('رقم العميل غير صالح لواتساب','error');
+    const url='https://wa.me/'+to+'?text='+encodeURIComponent(invoiceText(order));
+    window.open(url,'_blank','noopener,noreferrer');
+  };
+
+  /* زر لكل صف في جدول الطلبات */
+  function decorateOrders(){
+    const body=document.getElementById('ordersTable');
+    if(!body) return;
+    body.querySelectorAll('tr').forEach(tr=>{
+      if(tr.querySelector('.noor-wa-invoice-btn')) return;
+      const sel=tr.querySelector('select[onchange*="changeOrderStatus"]');
+      const match=sel?.getAttribute('onchange')?.match(/changeOrderStatus\('([^']+)'/);
+      const id=match?.[1];
+      if(!id) return;
+      const order=(Array.isArray(orders)?orders:[]).find(o=>String(o.id)===String(id));
+      const ok=!!(order && egyptMobile(order.customerPhone||order.customerPhoneNormalized||''));
+      const cell=tr.lastElementChild;
+      if(!cell) return;
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='noor-wa-invoice-btn btn btn-whatsapp btn-sm';
+      btn.style.cssText='padding:5px 8px;margin:3px';
+      btn.innerHTML='<i class="fa-brands fa-whatsapp"></i> ابعت الفاتورة على واتساب';
+      if(ok){
+        btn.onclick=()=>window.noorWhatsAppInvoice(id);
+      }else{
+        btn.disabled=true;
+        btn.style.opacity='.5';
+        btn.style.cursor='not-allowed';
+        btn.title='رقم العميل غير مسجل أو غير صالح كرقم مصري';
+      }
+      cell.appendChild(btn);
+    });
+  }
+  window.__noorWhatsAppInvoiceDecorate = decorateOrders;
+
+  try{
+    const prevRenderOrders = renderOrders;
+    renderOrders = function(){
+      const r = prevRenderOrders.apply(this, arguments);
+      try{ decorateOrders(); }catch(e){ console.warn('wa invoice decorate', e); }
+      return r;
+    };
+    if(typeof window!=='undefined') window.renderOrders = renderOrders;
+  }catch(e){ console.warn('wa invoice wrap', e); }
+  (function watchOrders(){
+    const host=document.getElementById('ordersTable');
+    if(!host) return;
+    new MutationObserver(()=>{ try{ decorateOrders(); }catch(e){} }).observe(host,{childList:true});
+  })();
+
+  const prevShowPage = window.showPage;
+  window.showPage = function(page){
+    const r = prevShowPage.apply(this, arguments);
+    Promise.resolve(r).then(()=>{ if(page==='orders'){ setTimeout(decorateOrders,120); setTimeout(decorateOrders,900); } });
+    return r;
+  };
+
+  /* تليفون صاحب المتجر: يُحفظ في مستند المتجر نفسه */
+  window.noorSaveStoreOwnerPhone = async function(storeId){
+    const el=document.getElementById('noorOwnerPhone-'+storeId);
+    const value=String(el?el.value:'').trim();
+    if(value && !egyptMobile(value)) return toast('اكتب رقم موبايل مصري صحيح (مثال: 01012345678)','error');
+    try{
+      await setDoc(firestoreDoc(db,'stores',storeId),{
+        ownerPhone:value,
+        ownerPhoneUpdatedAt:serverTimestamp()
+      },{merge:true});
+      toast(value?'تم حفظ رقم صاحب المتجر':'تم حذف رقم صاحب المتجر');
+    }catch(e){
+      console.error(e);
+      toast('تعذر حفظ الرقم','error');
+    }
+  };
+
+})();
+
+/* ===== عرض صور المحادثة بحجم كامل ===== */
+(function noorChatPhotoViewer(){
+  window.noorOpenChatPhoto = function(src){
+    if(!src) return;
+    let ov=document.getElementById('noorChatPhotoOverlay');
+    if(!ov){
+      ov=document.createElement('div');
+      ov.id='noorChatPhotoOverlay';
+      ov.style.cssText='position:fixed;inset:0;background:rgba(2,6,23,.92);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';
+      ov.innerHTML='<img alt="صورة" style="max-width:100%;max-height:100%;border-radius:12px">';
+      ov.addEventListener('click',()=>ov.remove());
+      document.body.appendChild(ov);
+    }
+    ov.querySelector('img').src=src;
+  };
+  const st=document.createElement('style');
+  st.textContent='.noor-chat-photo{max-width:min(240px,70vw);max-height:240px;border-radius:12px;display:block;cursor:zoom-in;border:1px solid var(--border)}';
+  document.head.appendChild(st);
+})();
+
+
+/* ===== حذف رسالة (الإدارة فقط) ===== */
+window.noorDeleteChatMessage = async function(messageId){
+    if(!messageId) return;
+    if(!selectedCustomer?.id){ toast("اختر عميلًا أولًا","error"); return; }
+    if(!confirm("حذف الرسالة نهائيًا؟ لا يمكن الرجوع بعد الحذف.")) return;
+    try{
+        await deleteDoc(doc(db,"customers",selectedCustomer.id,"messages",messageId));
+        toast("تم حذف الرسالة");
+    }catch(error){
+        console.error("Delete chat message:",error);
+        toast("تعذر حذف الرسالة","error");
+    }
+};
+
+/* ===== شريط الجزيرة (Dynamic Island) ===== */
+const noorIslandState={orders:0,requests:0,quotes:0,messages:0,latest:null,started:false,timer:null};
+
+function noorIslandTotal(){
+    return noorIslandState.orders+noorIslandState.requests+noorIslandState.quotes+noorIslandState.messages;
+}
+function noorIslandRender(){
+    const el=document.getElementById("noorIsland");
+    if(!el) return;
+    const total=noorIslandTotal();
+    el.classList.toggle("has-items", total>0);
+    el.classList.toggle("empty", total===0);
+    el.querySelector(".noor-island-count").textContent = total>0 ? String(total) : "";
+    if(!el.classList.contains("expanded")){
+        el.querySelector(".noor-island-label").textContent = "";
+    }
+}
+function noorIslandExpand(label,page){
+    const el=document.getElementById("noorIsland");
+    if(!el) return;
+    noorIslandState.latest={label,page};
+    el.querySelector(".noor-island-label").textContent=label;
+    el.classList.add("expanded");
+    noorIslandRender();
+    clearTimeout(noorIslandState.timer);
+    noorIslandState.timer=setTimeout(()=>{
+        el.classList.remove("expanded");
+        el.querySelector(".noor-island-label").textContent="";
+    },4200);
+}
+window.noorIslandTap=function(){
+    const target=noorIslandState.latest?.page;
+    if(!target){
+        if(noorIslandTotal()>0){ noorIslandExpand("افتح خدمة العملاء أو الطلبات","chat"); }
+        return;
+    }
+    showPage(target==="chat" ? "chat" : target);
+};
+function noorIslandBump(key,label,page,count){
+    const prev=noorIslandState[key];
+    noorIslandState[key]=count;
+    if(count>prev) noorIslandExpand(label,page);
+    noorIslandRender();
+}
+function startNoorIsland(){
+    if(noorIslandState.started) return;
+    noorIslandState.started=true;
+    try{
+        onSnapshot(query(firestoreCollection(db,"orders"), where("status","in",["new","pending"])), snap=>{
+            const d=snap.docs.map(x=>x.data()).sort((a,b)=>getTime(b.createdAt)-getTime(a.createdAt))[0];
+            noorIslandBump("orders", d? ("طلب جديد"+(d.customerName? " · "+d.customerName:"")) : "طلب جديد", "orders", snap.size);
+        }, err=>console.error("island orders", err));
+    }catch(e){ console.error(e); }
+    try{
+        onSnapshot(query(firestoreCollection(db,"storeRequests"), where("status","==","open")), snap=>{
+            const d=snap.docs.map(x=>x.data())[0];
+            noorIslandBump("requests", d? ("رسالة عميل"+(d.storeName? " · "+d.storeName:"")) : "رسالة عميل", "requests", snap.size);
+        }, err=>console.error("island requests", err));
+    }catch(e){ console.error(e); }
+    try{
+        onSnapshot(query(firestoreCollection(db,"quoteRequests"), where("status","==","new")), snap=>{
+            noorIslandBump("quotes", "طلب تسعير صورة", "quoteRequests", snap.size);
+        }, err=>console.error("island quotes", err));
+    }catch(e){ console.error(e); }
+    try{
+        const islandMsgUnsubs=new Map();
+        const islandMsgState=new Map();
+        const renderIslandMessages=()=>{
+            let total=0, latest=null;
+            islandMsgState.forEach(v=>{ total+=v.n; if(v.latest && (!latest || getTime(v.latest.createdAt)>getTime(latest.createdAt))) latest=v.latest; });
+            noorIslandBump("messages", latest? ("رسالة من "+(latest.customerName||"عميل")) : "رسالة جديدة", "chat", total);
+        };
+        onSnapshot(query(collection(db,"customers"), orderBy("lastMessageAt","desc"), limit(15)), snap=>{
+            snap.docs.forEach(cd=>{
+                if(islandMsgUnsubs.has(cd.id)) return;
+                const unsub=onSnapshot(query(collection(db,"customers",cd.id,"messages"), where("readByAdmin","==",false)), ms=>{
+                    const mine=ms.docs.filter(x=>(x.data().sender||"customer")==="customer").map(x=>x.data());
+                    islandMsgState.set(cd.id, mine.length? {n:mine.length, latest:mine.sort((a,b)=>getTime(b.createdAt)-getTime(a.createdAt))[0]} : {n:0, latest:null});
+                    renderIslandMessages();
+                }, err=>console.error("island messages", err));
+                islandMsgUnsubs.set(cd.id, unsub);
+            });
+        }, err=>console.error("island messages list", err));
+    }catch(e){ console.error(e); }
+    noorIslandRender();
+}
+onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
 
 </script>
 
