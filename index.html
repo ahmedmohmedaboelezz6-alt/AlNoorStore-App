@@ -5369,7 +5369,8 @@ const NOOR_NAV_TABS=[
   {id:"home",label:"الرئيسية",icon:"fa-house"},
   {id:"cats",label:"الأقسام",icon:"fa-table-cells-large"},
   {id:"cart",label:"السلة",icon:"fa-bag-shopping"},
-  {id:"account",label:"حسابي",icon:"fa-user"}
+  {id:"account",label:"حسابي",icon:"fa-user"},
+  {id:"service",label:"خدمة العملاء",icon:"fa-headset"}
 ];
 let noorNavActive="home";
 let noorNavOrders=[];
@@ -5515,6 +5516,7 @@ window.noorNavGo=function(tab){
   if(tab==="home"){ noorNavClosePages(); noorNavSetActive("home"); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(tab==="cats"){ noorNavSetActive("cats"); noorNavRenderCategories(); noorNavShowPage("noorNavCatsPage"); return; }
   if(tab==="account"){ noorNavSetActive("account"); noorNavShowPage("noorNavAccountPage"); noorNavLoadOrders(); return; }
+  if(tab==="service"){ noorNavSetActive("service"); window.noorOpenService(); return; }
 };
 document.addEventListener("click",event=>{
   const t=event.target;
@@ -9212,6 +9214,44 @@ window.noorCatalogHydrate=noorCatalogHydrate;
 window.noorCatalogInfo=function(){ return {cached:noorCatalogCache.length,at:noorCatalogCacheAt,live:products.length}; };
 setTimeout(function(){ try{ noorCatalogHydrate(); }catch(_){} },0);
 
+
+/* --- تبويب خدمة العملاء --- */
+function noorServiceContact(){
+  const st=storeSettings||{};
+  const name=String(st.name||"المتجر").trim();
+  const phone=String(st.phone||st.storePhone||st.ownerPhone||"").trim();
+  let wa=String(st.whatsapp||"").trim().replace(/\D/g,"");
+  if(wa.startsWith("0")) wa="20"+wa.slice(1);
+  else if(wa.length===10&&wa.startsWith("1")) wa="20"+wa;
+  const text=encodeURIComponent("السلام عليكم، عايز أستفسر عن منتج من "+name);
+  return {name,phone,whatsapp:wa?("https://wa.me/"+wa+"?text="+text):"",phoneHref:phone?("tel:"+phone.replace(/\s+/g,"")):""};
+}
+function noorRenderService(){
+  const body=document.getElementById("noorServiceBody");
+  if(!body) return;
+  const c=noorServiceContact();
+  const rows=[];
+  if(c.whatsapp) rows.push('<a class="noor-service-card" href="'+c.whatsapp+'" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب '+escapeHTML(c.name)+'</strong><small>ابعت رسالة جاهزة على رقم المتجر</small></span></a>');
+  if(c.phone) rows.push('<a class="noor-service-card" href="'+c.phoneHref+'"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">'+escapeHTML(c.phone)+'</small></span></a>');
+  if(!rows.length) rows.push('<div class="noor-service-card"><i class="fa-solid fa-circle-info"></i><span><strong>مفيش رقم تواصل متسجل</strong><small>الإدارة تضيف رقم واتساب المتجر من لوحة التحكم</small></span></div>');
+  body.innerHTML='<div class="noor-service-wrap"><div class="noor-service-head"><strong>خدمة عملاء '+escapeHTML(c.name)+'</strong><span>كل متجر ليه رقمه الخاص</span></div>'+rows.join("")+'</div>';
+}
+window.noorOpenService=function(){
+  let page=document.getElementById("noorServicePage");
+  if(!page){
+    page=document.createElement("section");
+    page.id="noorServicePage";
+    page.className="noor-nav-page";
+    page.innerHTML='<div class="noor-nav-page-head"><strong>خدمة العملاء</strong><button type="button" class="noor-nav-close" data-noor-page-close="1" aria-label="رجوع"><i class="fa-solid fa-xmark"></i></button></div><div class="noor-nav-page-body" id="noorServiceBody"></div>';
+    document.body.appendChild(page);
+  }
+  noorRenderService();
+  try{ noorNavClosePages(); }catch(_){}
+  page.classList.add("open");
+  document.body.classList.add("noor-nav-page-open");
+};
+try{ onSnapshot(doc(db,"settings","store"),function(){ try{ noorRenderService(); }catch(_){} }); }catch(_){}
+
 /* --- البحث في كل المنتجات مع تسامح في الإملاء العربي --- */
 function noorNormAr(value){
   let t=String(value==null?"":value).toLowerCase();
@@ -9280,40 +9320,6 @@ window.noorOpenSearch=function(){
 
 
 /* --- شريط البحث وخدمة العملاء في الشريط العلوي --- */
-function noorServiceLinks(){
-  const s=storeSettings||{};
-  const name=String(s.name||"المتجر").trim();
-  const phone=String(s.phone||s.storePhone||s.ownerPhone||"").trim();
-  let wa=String(s.whatsapp||"").trim().replace(/\D/g,"");
-  if(wa.startsWith("0")) wa="20"+wa.slice(1);
-  else if(wa.startsWith("20")&&wa.length===12) wa=wa;
-  else if(wa.length===10&&wa.startsWith("1")) wa="20"+wa;
-  const text=encodeURIComponent(`السلام عليكم، عايز أستفسر عن منتج من ${name}`);
-  return {
-    name,
-    whatsapp:wa?`https://wa.me/${wa}?text=${text}`:"",
-    phone:phone?`tel:${phone.replace(/\s+/g,"")}`:"",
-    phoneLabel:phone
-  };
-}
-function noorRenderServicePop(){
-  const pop=document.getElementById("noorServicePop");
-  if(!pop) return;
-  const links=noorServiceLinks();
-  const rows=[];
-  if(links.whatsapp) rows.push(`<a class="noor-service-row" href="${links.whatsapp}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب ${escapeHTML(links.name)}</strong><small>ابعت رسالة جاهزة على رقم المتجر</small></span></a>`);
-  if(links.phone) rows.push(`<a class="noor-service-row" href="${links.phone}"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">${escapeHTML(links.phoneLabel)}</small></span></a>`);
-  if(!rows.length) rows.push('<div class="noor-service-row"><i class="fa-solid fa-circle-info"></i><span><strong>مفيش رقم تواصل متسجل</strong><small>الإدارة تقدر تضيف رقم واتساب المتجر من لوحة التحكم</small></span></div>');
-  pop.innerHTML=`<div class="noor-service-title">خدمة العملاء</div>${rows.join("")}`;
-}
-window.noorToggleService=function(ev){
-  if(ev) ev.stopPropagation();
-  const pop=document.getElementById("noorServicePop");
-  if(!pop) return;
-  const open=pop.classList.contains("open");
-  noorRenderServicePop();
-  pop.classList.toggle("open",!open);
-};
 function noorTopSearchRun(){
   const input=document.getElementById("noorTopSearch");
   const box=document.getElementById("noorTopResults");
@@ -9338,19 +9344,6 @@ function noorTopSearchRun(){
   wrap.className="noor-top-search";
   wrap.innerHTML='<i class="fa-solid fa-magnifying-glass"></i><input id="noorTopSearch" type="search" placeholder="ابحث عن منتج..." autocomplete="off" enterkeyhint="search" aria-label="ابحث في المنتجات"><div id="noorTopResults" class="noor-top-results" hidden></div>';
   actions.insertBefore(wrap,actions.firstChild);
-  const svc=document.createElement("button");
-  svc.type="button";
-  svc.id="noorServiceBtn";
-  svc.className="icon-btn noor-service-btn";
-  svc.title="خدمة العملاء";
-  svc.setAttribute("aria-label","خدمة العملاء");
-  svc.innerHTML='<i class="fa-brands fa-whatsapp"></i>';
-  svc.addEventListener("click",window.noorToggleService);
-  actions.insertBefore(svc,wrap.nextSibling);
-  const pop=document.createElement("div");
-  pop.id="noorServicePop";
-  pop.className="noor-service-pop";
-  document.body.appendChild(pop);
   const input=document.getElementById("noorTopSearch");
   let timer=null;
   input.addEventListener("input",function(){ clearTimeout(timer); timer=setTimeout(noorTopSearchRun,120); });
@@ -9360,7 +9353,6 @@ function noorTopSearchRun(){
     const t=e.target;
     if(t&&t.closest&&(t.closest(".noor-top-search")||t.closest("#noorServiceBtn")||t.closest("#noorServicePop"))) return;
     const box=document.getElementById("noorTopResults"); if(box) box.hidden=true;
-    const sp=document.getElementById("noorServicePop"); if(sp) sp.classList.remove("open");
   },true);
 })();
 
@@ -9410,6 +9402,19 @@ function noorTopSearchRun(){
   .noor-service-pop{left:8px;right:8px;transform:none;min-width:0}
 }
 
+.noor-nav-bar{gap:2px}
+.noor-nav-tab{padding:6px 2px !important;min-width:0;flex:1 1 0}
+.noor-nav-tab span{font-size:9px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.noor-nav-tab i{font-size:15px !important}
+.noor-service-wrap{padding:6px 2px;display:flex;flex-direction:column;gap:10px}
+.noor-service-head{display:flex;flex-direction:column;gap:3px;margin-bottom:4px}
+.noor-service-head strong{font-size:16px}
+.noor-service-head span{font-size:11px;color:var(--muted)}
+.noor-service-card{display:flex;align-items:center;gap:12px;background:var(--paper);border:1px solid rgba(23,19,16,.10);border-radius:16px;padding:14px;text-decoration:none;color:var(--ink)}
+.noor-service-card i{font-size:22px;color:#25d366;width:26px;text-align:center}
+.noor-service-card span{display:flex;flex-direction:column;gap:3px}
+.noor-service-card strong{font-size:14px}
+.noor-service-card small{font-size:11px;color:var(--muted)}
 .noor-search-box{display:flex;align-items:center;gap:9px;background:var(--paper);border:1px solid rgba(23,19,16,.14);border-radius:14px;padding:11px 14px;margin:0 0 14px}
 .noor-search-box i{color:var(--muted)}
 .noor-search-box input{border:0;outline:0;flex:1;font-family:inherit;font-size:15px;background:transparent;color:var(--ink)}
