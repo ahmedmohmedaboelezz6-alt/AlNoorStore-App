@@ -2459,9 +2459,8 @@ try{
 @media (prefers-reduced-motion:reduce){#noorIntro .noor-intro-star,#noorIntro .noor-intro-mark,#noorIntro .noor-intro-glow{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}}
 </style>
 <style id="noor-music-style">
-#noorMusicBtn{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));inset-inline-start:14px;z-index:9000;display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;border:1px solid rgba(249,115,22,.55);background:rgba(15,20,30,.92);color:#fde68a;font-size:12px;font-weight:800;box-shadow:0 10px 26px rgba(0,0,0,.35);cursor:pointer;direction:rtl;font-family:inherit}
-#noorMusicBtn.noor-music--off{color:#e2e8f0;border-color:rgba(148,163,184,.45)}
-#noorMusicBtn:active{transform:scale(.97)}
+#noorMusicBtn[hidden]{display:none!important}
+#noorMusicBtn.noor-music-on{color:#fbbf24}
 </style>
 </head>
 
@@ -2616,6 +2615,10 @@ try{
         <a href="#applicationSection">تواصل معانا</a>
     </div>
     <div class="nav-actions">
+
+        <button class="icon-btn" id="noorMusicBtn" type="button" hidden onclick="noorMusicToggle()" title="موسيقى المتجر" aria-label="موسيقى المتجر">
+            <i class="fa-solid fa-music"></i>
+        </button>
 
         <span class="season-theme-badge" id="seasonThemeBadge" hidden></span>
 
@@ -4363,48 +4366,43 @@ function showNotificationBanner(title,message){
     toast(htmlContent,"notification");
 }
 
-/* ================= موسيقى المتجر ================= */
-let noorMusicAudio=null, noorMusicBtn=null, noorMusicArmed=false;
-function noorMusicRender(){
-    if(!noorMusicBtn||!noorMusicAudio) return;
-    const playing=!noorMusicAudio.paused;
-    noorMusicBtn.classList.toggle("noor-music--off",!playing);
-    noorMusicBtn.innerHTML=(playing?"⏸":"🎵")+" "+(playing?"إيقاف الموسيقى":"تشغيل الموسيقى");
-    noorMusicBtn.setAttribute("aria-label",playing?"إيقاف موسيقى المتجر":"تشغيل موسيقى المتجر");
+/* ================= موسيقى المتجر (في الهيدر، مطفية افتراضيًا) ================= */
+let noorMusicAudio=null, noorMusicBtn=null;
+function noorMusicIcon(playing){
+    const btn=noorMusicBtn||document.getElementById("noorMusicBtn");
+    if(!btn) return;
+    btn.innerHTML='<i class="fa-solid '+(playing?"fa-pause":"fa-music")+'"></i>';
+    btn.title=playing?"إيقاف موسيقى المتجر":"تشغيل موسيقى المتجر";
+    btn.setAttribute("aria-label",btn.title);
+    btn.classList.toggle("noor-music-on",!!playing);
 }
 function noorMusicToggle(){
     if(!noorMusicAudio) return;
-    if(noorMusicAudio.paused) noorMusicAudio.play().catch(function(){});
-    else noorMusicAudio.pause();
-    noorMusicRender();
+    if(noorMusicAudio.paused){
+        noorMusicAudio.play().then(function(){noorMusicIcon(true);}).catch(function(){noorMusicIcon(false);});
+    }else{
+        noorMusicAudio.pause();
+        noorMusicIcon(false);
+    }
 }
-function noorMusicButton(){
-    if(noorMusicBtn) return noorMusicBtn;
-    const b=document.createElement("button");
-    b.id="noorMusicBtn"; b.type="button"; b.className="noor-music--off";
-    b.addEventListener("click",function(e){ e.stopPropagation(); noorMusicToggle(); });
-    document.body.appendChild(b); noorMusicBtn=b;
-    return b;
-}
+window.noorMusicToggle=noorMusicToggle;
 function noorApplyStoreMusic(url){
     const clean=String(url||"").trim();
+    noorMusicBtn=document.getElementById("noorMusicBtn");
     if(!clean){
-        if(noorMusicBtn){ noorMusicBtn.remove(); noorMusicBtn=null; }
         if(noorMusicAudio){ noorMusicAudio.pause(); noorMusicAudio=null; }
+        if(noorMusicBtn){ noorMusicBtn.hidden=true; noorMusicIcon(false); }
         return;
     }
-    if(noorMusicAudio){ if(noorMusicAudio.getAttribute("src")!==clean) noorMusicAudio.src=clean; return; }
-    noorMusicAudio=document.createElement("audio");
-    noorMusicAudio.src=clean; noorMusicAudio.loop=true; noorMusicAudio.preload="none"; noorMusicAudio.volume=0.5;
-    noorMusicAudio.addEventListener("play",noorMusicRender);
-    noorMusicAudio.addEventListener("pause",noorMusicRender);
-    noorMusicButton(); noorMusicRender();
-    if(!noorMusicArmed){
-        noorMusicArmed=true;
-        const start=function(){ if(noorMusicAudio && noorMusicAudio.paused){ noorMusicAudio.play().then(noorMusicRender).catch(function(){}); } };
-        document.addEventListener("pointerdown",start,{once:true,passive:true});
-        document.addEventListener("keydown",start,{once:true});
+    if(!noorMusicAudio){
+        noorMusicAudio=document.createElement("audio");
+        noorMusicAudio.loop=true; noorMusicAudio.preload="none"; noorMusicAudio.volume=0.55;
+        noorMusicAudio.addEventListener("play",function(){noorMusicIcon(true);});
+        noorMusicAudio.addEventListener("pause",function(){noorMusicIcon(false);});
+        noorMusicAudio.addEventListener("ended",function(){noorMusicIcon(false);});
     }
+    if(noorMusicAudio.getAttribute("src")!==clean) noorMusicAudio.src=clean;
+    if(noorMusicBtn){ noorMusicBtn.hidden=false; noorMusicIcon(false); }
 }
 window.noorApplyStoreMusic=noorApplyStoreMusic;
 
