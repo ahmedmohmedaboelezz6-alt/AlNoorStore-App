@@ -9314,7 +9314,20 @@ function noorInlineChatStart(){
   noorIcTries=0;
   window.noorChatDiag.custId=cust.id; window.noorChatDiag.stage="subscribing";
   try{
-    noorInlineChatUnsub=onSnapshot(query(firestoreCollection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100)),function(snap){
+    const icQuery=query(firestoreCollection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100));
+    const icRender=function(snap){
+      const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
+      if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
+      noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
+    };
+    getDocs(icQuery).then(function(snap){
+      if(window.noorChatDiag) window.noorChatDiag.stage="getdocs";
+      icRender(snap);
+    }).catch(function(err){
+      if(window.noorChatDiag){ window.noorChatDiag.stage="getdocs-error"; window.noorChatDiag.err=(err&&err.code)+":"+(err&&err.message); }
+      console.error("noorInlineChat getDocs failed",err&&err.code,err&&err.message);
+    });
+    noorInlineChatUnsub=onSnapshot(icQuery,function(snap){
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
       if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
       noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
