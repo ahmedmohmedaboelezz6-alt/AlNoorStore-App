@@ -8922,6 +8922,29 @@ function noorCartLineFor(item){
 }
 window.noorCartSnapshot=noorCartSnapshot;
 
+
+/* --- شاشة كبيرة: السلة والأقسام وحسابي بعرض الصفحة --- */
+function noorWideCartLayout(){
+  const cart=document.getElementById("cart");
+  if(!cart) return;
+  const wide=window.innerWidth>=900;
+  const full=cart.classList.contains("noor-cart-fullpage");
+  const existing=document.getElementById("noorCartSideCol");
+  if(!wide||!full){
+    if(existing){ [...existing.children].forEach(el=>cart.appendChild(el)); existing.remove(); }
+    return;
+  }
+  if(existing) return;
+  const col=document.createElement("div");
+  col.id="noorCartSideCol";
+  col.className="noor-cart-side";
+  const keep=["cart-header","cart-benefits","cart-body-scroll"];
+  [...cart.children].filter(el=>!keep.some(c=>el.classList.contains(c))).forEach(el=>col.appendChild(el));
+  cart.appendChild(col);
+}
+window.noorWideCartLayout=noorWideCartLayout;
+window.addEventListener("resize",function(){ try{ noorWideCartLayout(); }catch(_){} });
+
 /* --- الأقسام: العدد المعروف فورًا والكتالوج يكمل في الخلفية --- */
 function noorKnownProductTotal(){
   let cached=0;
@@ -8971,6 +8994,7 @@ window.noorCatsEnsureAll=noorCatsEnsureAll;
       try{
         const panel=document.getElementById("cart");
         if(panel){ panel.classList.add("noor-cart-fullpage"); document.body.classList.add("noor-nav-page-open"); }
+        try{ noorWideCartLayout(); }catch(_){}
       }catch(_){}
       return out;
     };
@@ -8979,6 +9003,7 @@ window.noorCatsEnsureAll=noorCatsEnsureAll;
     window.closeCart=function(){
       const out=closeCart.apply(this,arguments);
       try{
+        try{ noorWideCartLayout(); }catch(_){}
         const panel=document.getElementById("cart");
         if(panel) panel.classList.remove("noor-cart-fullpage");
         document.body.classList.remove("noor-nav-page-open");
@@ -9131,6 +9156,20 @@ try{
 .noor-nav-profile input,.noor-nav-profile textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
 #floatingCartWidget{display:none !important}
+@media (min-width:900px){
+  .noor-nav-page{max-width:1200px;margin:0 auto;left:0;right:0;width:100%}
+  .noor-nav-page-body{max-width:1180px;margin:0 auto;width:100%}
+  #noorNavAccountBody{column-count:2;column-gap:26px}
+  #noorNavAccountBody>.noor-nav-account-head,#noorNavAccountBody>.noor-nav-points{break-inside:avoid}
+  #noorNavAccountBody>.noor-nav-order,#noorNavAccountBody>.noor-nav-profile,#noorNavAccountBody>.noor-nav-sub{break-inside:avoid}
+  .noor-cats-split{grid-template-columns:280px minmax(0,1fr)}
+  .noor-cats-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  #cart.noor-cart-fullpage{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:26px;align-items:start;padding-bottom:40px}
+  #cart.noor-cart-fullpage .cart-header,#cart.noor-cart-fullpage .cart-benefits{grid-column:1 / -1}
+  #cart.noor-cart-fullpage .cart-body-scroll{grid-column:1;max-height:none;overflow:visible}
+  #cart.noor-cart-fullpage #noorCartSideCol{grid-column:2;position:sticky;top:12px;display:flex;flex-direction:column;gap:12px}
+  #cart.noor-cart-fullpage .cart-item img{width:104px;height:104px;flex-basis:104px}
+}
 #cart.noor-cart-fullpage{position:fixed;inset:0;width:100vw;max-width:100vw;height:100vh;height:100dvh;border-radius:0;z-index:100000;margin:0;padding-bottom:70px;box-sizing:border-box;overflow-y:auto}
 #cart.noor-cart-fullpage .cart-header{position:sticky;top:0;z-index:2}
 .cart-item-line-total,.cart-item-line-total span{color:var(--ink-soft) !important}
