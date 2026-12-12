@@ -9290,8 +9290,10 @@ function noorChatBubbles(list,messages){
 let noorInlineChatUnsub=null;
 let noorIcTries=0;
 function noorInlineChatStart(){
+  window.noorChatDiag=window.noorChatDiag||{startCalls:0,stage:"init",custId:null,docs:null,err:null};
+  const D=window.noorChatDiag; D.startCalls++; D.stage="start";
   const list=document.getElementById("noorInlineChatList");
-  if(!list) return;
+  if(!list) { D.stage="no-list"; return; }
   noorChatAppearanceApply();
   if(noorInlineChatUnsub){ try{ noorInlineChatUnsub(); }catch(_){} noorInlineChatUnsub=null; }
   let cust=(typeof customer!=="undefined")?customer:null;
@@ -9310,11 +9312,14 @@ function noorInlineChatStart(){
     return;
   }
   noorIcTries=0;
+  window.noorChatDiag.custId=cust.id; window.noorChatDiag.stage="subscribing";
   try{
     noorInlineChatUnsub=onSnapshot(query(collection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100)),function(snap){
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
+      if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
       noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
     },function(err){
+      if(window.noorChatDiag){ window.noorChatDiag.stage="error"; window.noorChatDiag.err=(err&&err.code)+":"+(err&&err.message); }
       console.error("noorInlineChat snapshot failed",err&&err.code,err&&err.message,"customerId:",cust&&cust.id);
       const listEl=document.getElementById("noorInlineChatList");
       if(listEl){
