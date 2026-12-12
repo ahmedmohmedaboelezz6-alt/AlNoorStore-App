@@ -9140,6 +9140,82 @@ try{
   }catch(_){}
 })();
 
+
+/* --- البحث في كل المنتجات مع تسامح في الإملاء العربي --- */
+function noorNormAr(value){
+  let t=String(value==null?"":value).toLowerCase();
+  t=t.replace(/[\u064B-\u0652\u0670\u0640]/g,"");
+  t=t.replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/ة/g,"ه");
+  t=t.replace(/[^\p{L}\p{N} ]/gu," ");
+  t=t.replace(/\s+/g," ").trim();
+  return t;
+}
+let noorSearchCache={size:-1,items:[]};
+function noorSearchIndex(){
+  if(noorSearchCache.size===products.length) return noorSearchCache.items;
+  const items=products.map(normalizeProduct).filter(p=>p.active!==false).map(p=>({
+    id:p.id,name:p.name,price:p.price,image:p.imageThumb||p.image,category:p.category,
+    norm:noorNormAr(p.name),normCat:noorNormAr(p.category)
+  }));
+  noorSearchCache={size:products.length,items};
+  return items;
+}
+function noorSearchRender(q){
+  const body=document.getElementById("noorSearchResults");
+  if(!body) return;
+  const query=noorNormAr(q);
+  const all=noorSearchIndex();
+  if(!query){
+    body.innerHTML='<div class="noor-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>دوّر على أي منتج</strong><span>بندور في كل منتجات المتجر، ومش لازم تكتب الاسم مظبوط.</span></div>';
+    return;
+  }
+  const tokens=query.split(" ").filter(Boolean);
+  const hits=all.filter(item=>tokens.every(tok=>item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0));
+  if(!hits.length){
+    const more=noorProductsDone?"":` · لسه بندور في باقي المنتجات (${all.length} من ${noorKnownProductTotal().total})`;
+    body.innerHTML=`<div class="noor-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>مفيش منتج بالاسم ده</strong><span>جرّب كلمة تانية أو جزء من الاسم${more}</span></div>`;
+    return;
+  }
+  body.innerHTML=`<div class="noor-search-count">${hits.length} نتيجة${noorProductsDone?"":" · لسه بندور في الباقي"}</div><div class="noor-search-grid">${hits.map(item=>`<button type="button" class="noor-search-tile" data-noor-prodtile="${noorAttr(item.id)}">${item.image?`<img src="${item.image}" alt="${escapeHTML(item.name)}" loading="lazy">`:'<span class="noor-cats-noimg"></span>'}<b>${escapeHTML(item.name)}</b><i>${noorNavMoney(item.price)}</i></button>`).join("")}</div>`;
+}
+function noorSearchEnsureAll(){
+  if(noorProductsDone) return;
+  noorCatsEnsureAll().then(()=>{
+    const page=document.getElementById("noorSearchPage");
+    if(page&&page.classList.contains("open")){ try{ noorSearchRender(document.getElementById("noorSearchInput").value); }catch(_){} }
+  });
+}
+window.noorOpenSearch=function(){
+  let page=document.getElementById("noorSearchPage");
+  if(!page){
+    page=document.createElement("section");
+    page.id="noorSearchPage";
+    page.className="noor-nav-page";
+    page.innerHTML='<div class="noor-nav-page-head"><strong>ابحث في المتجر</strong><button type="button" class="noor-nav-close" data-noor-page-close="1" aria-label="رجوع"><i class="fa-solid fa-xmark"></i></button></div><div class="noor-nav-page-body"><div class="noor-search-box"><i class="fa-solid fa-magnifying-glass"></i><input id="noorSearchInput" type="search" placeholder="اسم المنتج أو جزء منه..." autocomplete="off" enterkeyhint="search"></div><div id="noorSearchResults"></div></div>';
+    document.body.appendChild(page);
+    const input=page.querySelector("#noorSearchInput");
+    let timer=null;
+    input.addEventListener("input",function(){ clearTimeout(timer); timer=setTimeout(function(){ noorSearchRender(input.value); },120); });
+    input.addEventListener("keydown",function(e){ if(e.key==="Enter"){ clearTimeout(timer); noorSearchRender(input.value); } });
+  }
+  try{ noorNavClosePages(); }catch(_){}
+  noorSearchRender(document.getElementById("noorSearchInput").value);
+  page.classList.add("open");
+  document.body.classList.add("noor-nav-page-open");
+  noorSearchEnsureAll();
+  setTimeout(function(){ try{ document.getElementById("noorSearchInput").focus(); }catch(_){} },150);
+};
+(function noorSearchFab(){
+  if(document.getElementById("noorSearchFab")) return;
+  const btn=document.createElement("button");
+  btn.id="noorSearchFab";
+  btn.type="button";
+  btn.setAttribute("aria-label","بحث في المنتجات");
+  btn.innerHTML='<i class="fa-solid fa-magnifying-glass"></i>';
+  btn.addEventListener("click",function(){ window.noorOpenSearch(); });
+  document.body.appendChild(btn);
+})();
+
 /* --- ستايل العناصر الجديدة --- */
 (function noorV67Styles(){
   const style=document.createElement("style");
@@ -9158,6 +9234,21 @@ try{
 .noor-nav-profile input,.noor-nav-profile textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
 #floatingCartWidget{display:none !important}
+#noorSearchFab{position:fixed;left:12px;bottom:86px;z-index:100001;width:46px;height:46px;border:0;border-radius:999px;background:var(--accent);color:#fff;font-size:17px;box-shadow:0 8px 20px rgba(0,0,0,.18);cursor:pointer}
+.noor-search-box{display:flex;align-items:center;gap:9px;background:var(--paper);border:1px solid rgba(23,19,16,.14);border-radius:14px;padding:11px 14px;margin:0 0 14px}
+.noor-search-box i{color:var(--muted)}
+.noor-search-box input{border:0;outline:0;flex:1;font-family:inherit;font-size:15px;background:transparent;color:var(--ink)}
+.noor-search-count{font-size:12px;color:var(--muted);font-weight:800;margin:0 0 10px}
+.noor-search-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.noor-search-tile{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:right;background:var(--paper);border:1px solid rgba(23,19,16,.10);border-radius:16px;padding:9px;cursor:pointer;font-family:inherit}
+.noor-search-tile img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:var(--paper-3)}
+.noor-search-tile b{font-size:12px;font-weight:800;line-height:1.5;color:var(--ink)}
+.noor-search-tile i{font-style:normal;font-size:13px;font-weight:900;color:var(--accent)}
+.noor-search-empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:40px 18px;color:var(--muted)}
+.noor-search-empty i{font-size:26px;color:var(--accent);opacity:.5}
+.noor-search-empty strong{font-size:15px;color:var(--ink)}
+.noor-search-empty span{font-size:12px;line-height:1.8}
+
 @media (min-width:900px){
   .noor-nav-page{max-width:1200px;margin:0 auto;left:0;right:0;width:100%}
   .noor-nav-page-body{max-width:1180px;margin:0 auto;width:100%}
