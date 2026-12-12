@@ -4057,6 +4057,7 @@ async function saveGoogleCustomer(user){
         createdAt:previous?.createdAt || Date.now()
     };
     persistCustomer(next);
+    try{ window.noorGateFinish(); }catch(_){}
     try{
         await setDoc(doc(db,"customers",id),{
             name:next.name,
@@ -4371,11 +4372,19 @@ function ensureCustomer(){
 
 }
 
+function noorGateStoreName(){
+    try{
+        const t=String(document.title||"").split("|")[0].trim();
+        if(t && t.indexOf("اختيار")<0) return t;
+    }catch(_){}
+    return "متجر النور";
+}
+
 function showEntryGate(){
     const modal=document.getElementById("nameModal");
     if(!modal) return;
     const label=document.getElementById("nameModalTitle");
-    if(label) label.textContent="أهلاً بك في متجر النور";
+    if(label) label.textContent="أهلاً بك في "+noorGateStoreName();
     const box=document.getElementById("nameModalSignedIn");
     if(box) box.hidden=true;
     const guest=document.getElementById("nameModalGuest");
@@ -4387,7 +4396,19 @@ function showEntryGate(){
 }
 
 /* افتح البوابة لو داخل جديد */
-setTimeout(function(){ try{ if(!customer) showEntryGate(); }catch(_){} }, 700);
+setTimeout(function(){ try{ if(!customer) showEntryGate(); }catch(_){} }, window.__noorGateLocked ? 0 : 700);
+
+window.noorGateFinish=function(){
+    window.__noorGateLocked=false;
+    try{ if(window.noorGateUnlockDom) window.noorGateUnlockDom(); }catch(_){}
+    try{ document.getElementById("nameModal")?.classList.remove("show"); }catch(_){}
+    try{ if(typeof applyCustomerToUI==="function") applyCustomerToUI(); }catch(_){}
+    try{ renderCart(); updateProductCardControls(); }catch(_){}
+    try{
+        const isSubStore=new URLSearchParams(location.search||"").get("store");
+        if(window.noorPlayIntro && !isSubStore) window.noorPlayIntro();
+    }catch(_){}
+};
 
 window.noorGateContinueWithName=function(){
     const input=document.getElementById("gateGuestName");
@@ -4396,6 +4417,7 @@ window.noorGateContinueWithName=function(){
     customer={id:createCustomerId(), name, phone:"", authProvider:"guest", createdAt:Date.now()};
     persistCustomer(customer);
     document.getElementById("nameModal")?.classList.remove("show");
+    try{ window.noorGateFinish(); }catch(_){}
     toast("أهلاً " + name + " ❤️");
     try{ renderCart(); updateProductCardControls(); }catch(_){}
 };
@@ -11258,5 +11280,42 @@ window.noorOpenProductVideo=function(id){
     <div class="nv-guide-body"></div>
   </div>
 </div>
+<style>
+html[data-noor-gate] #nameModalSignOut{display:none!important}
+html[data-noor-gate] body{overflow:hidden!important}
+</style>
+<script>
+(function(){
+  var KEY='noor_gate_identity';
+  var locked=false;
+  try{ var s=JSON.parse(localStorage.getItem(KEY)||'null'); locked=!(s&&s.id); }catch(e){ locked=true; }
+  window.__noorGateLocked=locked;
+  if(!locked) return;
+  document.documentElement.setAttribute('data-noor-gate','1');
+  var hidden=[];
+  function lock(){
+    if(window.__noorGateLockedDone) return;
+    window.__noorGateLockedDone=true;
+    var kids=document.body.children;
+    for(var i=0;i<kids.length;i++){
+      var el=kids[i];
+      if(el.id==='nameModal'||el.id==='toastContainer') continue;
+      try{ el.style.setProperty('display','none','important'); hidden.push(el); }catch(e){}
+    }
+    document.body.style.setProperty('overflow','hidden','important');
+    var m=document.getElementById('nameModal');
+    if(m){ m.classList.add('show'); m.style.setProperty('z-index','2147483600','important'); }
+  }
+  window.noorGateUnlockDom=function(){
+    document.documentElement.removeAttribute('data-noor-gate');
+    for(var i=0;i<hidden.length;i++){ try{ hidden[i].style.removeProperty('display'); }catch(e){} }
+    hidden=[];
+    document.body.style.removeProperty('overflow');
+    var m=document.getElementById('nameModal');
+    if(m){ m.classList.remove('show'); m.style.removeProperty('z-index'); }
+  };
+  lock();
+})();
+</script>
 </body>
 </html>
