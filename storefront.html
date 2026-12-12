@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v67";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v66";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -6468,34 +6468,14 @@ function saveCart(){
 }
 
 
-let noorExtraProducts={};
-let noorCartFetching=false;
-async function noorEnsureCartProducts(){
-  if(noorCartFetching) return;
-  const missing=cart.map(i=>i.id).filter(id=>!products.some(p=>String(p.id)===String(id))&&!noorExtraProducts[id]);
-  if(!missing.length) return;
-  noorCartFetching=true;
-  try{
-    for(const id of missing){
-      try{
-        const snap=await getDoc(doc(db,"products",id));
-        if(snap.exists()){
-          const data=snap.data()||{};
-          const basePrice=Number(data.price||0);
-          noorExtraProducts[id]={id,...data,basePrice,price:noorMarkupPrice(basePrice)};
-        }
-      }catch(_){}
-    }
-  }finally{ noorCartFetching=false; }
-  try{ renderCart(); }catch(_){}
-}
 function getCartDetails(){
 
     return cart
         .map(item=>{
 
             const product =
-                [...products.map(normalizeProduct), ...Object.values(noorExtraProducts||{})]
+                products
+                .map(normalizeProduct)
                 .find(p=>p.id===item.id);
 
             if(!product) return null;
@@ -6534,7 +6514,6 @@ function renderCart(){
     const cartPanel = document.getElementById("cart");
     const items = getCartDetails();
     if(cartPanel) cartPanel.dataset.empty = items.length ? "false" : "true";
-    if(cart.length>items.length) noorEnsureCartProducts();
 
     if(!items.length){
         const picks = products.map(normalizeProduct).filter(p=>p.stock>0)
