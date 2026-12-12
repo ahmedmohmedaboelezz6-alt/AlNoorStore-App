@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v65";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v66";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -5438,7 +5438,7 @@ async function noorNavLoadOrders(){
 let noorCatsSelected="";
 function noorCatsMap(){
   const map={};
-  products.map(normalizeProduct).forEach(p=>{
+  (noorCatsAll||products).map(normalizeProduct).forEach(p=>{
     const c=String(p.category||"").trim()||"منتجات متنوعة";
     (map[c]=map[c]||[]).push(p);
   });
@@ -5460,6 +5460,22 @@ function noorNavRenderCatPanel(cat){
   }).join("");
   panel.innerHTML=`<div class="noor-cats-head"><strong>${escapeHTML(active)}</strong><span>${list.length} منتج</span></div><div class="noor-cats-grid">${tiles}</div><button type="button" class="noor-cats-all" data-noor-cat="all">اعرض كل المنتجات في الرئيسية</button>`;
 }
+let noorCatsAll=null, noorCatsLoading=false;
+async function noorCatsLoadAll(){
+  if(noorCatsAll||noorCatsLoading) return noorCatsAll;
+  noorCatsLoading=true;
+  try{
+    const snap=await getDocs(collection(db,"products"));
+    noorCatsAll=snap.docs.map(d=>{
+      const data=d.data()||{};
+      if(data.active===false||data.hidden===true) return null;
+      const basePrice=Number(data.price||0);
+      return {id:d.id,...data,basePrice,price:noorMarkupPrice(basePrice)};
+    }).filter(Boolean);
+  }catch(error){ console.warn("Cats products:",error); noorCatsAll=null; }
+  noorCatsLoading=false;
+  return noorCatsAll;
+}
 function noorNavRenderCategories(){
   const host=document.getElementById("noorNavCatsBody");
   if(!host) return;
@@ -5468,6 +5484,12 @@ function noorNavRenderCategories(){
   const rail=names.map(n=>`<button type="button" data-noor-catpick="${noorAttr(n)}">${escapeHTML(n)}<small>${map[n].length} منتج</small></button>`).join("");
   host.innerHTML=`<div class="noor-cats-split"><div class="noor-cats-rail" role="tablist" aria-label="أقسام المتجر">${rail||'<div class="noor-nav-note">لا توجد أقسام بعد.</div>'}</div><div class="noor-cats-panel" id="noorNavCatsPanel"></div></div>`;
   noorNavRenderCatPanel(noorCatsSelected||names[0]||"");
+  if(!noorCatsAll&&!noorCatsLoading){
+    noorCatsLoadAll().then(list=>{
+      const page=document.getElementById("noorNavCatsPage");
+      if(list&&page&&page.classList.contains("open")) noorNavRenderCategories();
+    });
+  }
 }
 function noorNavBadge(){
   const el=document.getElementById("noorNavCartBadge");
