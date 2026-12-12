@@ -5035,10 +5035,11 @@ async function noorLoadOfferDiscounts(){
   if(noorOfferDiscsLoaded) return; noorOfferDiscsLoaded=true;
   try{
     const snap=await getDocs(collection(db,"ads"));
-    const m={};
-    snap.forEach(function(d){ const o=d.data()||{}; if(o.kind!=="offerCollection"||o.active===false) return; const t=String(o.discountType||""); const v=Number(o.discountValue||0); if(!(v>0)) return; if(t!=="percent"&&t!=="fixed") return; (Array.isArray(o.productIds)?o.productIds:[]).forEach(function(id){ m[String(id)]={type:t,value:v}; }); });
-    window.__noorOfferDiscounts=m;
-  }catch(_){ window.__noorOfferDiscounts=window.__noorOfferDiscounts||{}; }
+    const m={}; const wmap={};
+    snap.forEach(function(d){ const o=d.data()||{}; if(o.kind!=="offerCollection"||o.active===false) return;
+      if(o.sellByWeight===true){ const gkp=Number(o.kiloPrice||0); const ws=(o.weights&&typeof o.weights==='object')?o.weights:{}; (Array.isArray(o.productIds)?o.productIds:[]).forEach(function(id){ const e=ws[id]||{}; const g=Number(e.grams||0); const k=Number(e.kiloPrice||0)||gkp; if(g>0&&k>0) wmap[String(id)]={grams:g,kiloPrice:k}; }); } const t=String(o.discountType||""); const v=Number(o.discountValue||0); if(!(v>0)) return; if(t!=="percent"&&t!=="fixed") return; (Array.isArray(o.productIds)?o.productIds:[]).forEach(function(id){ m[String(id)]={type:t,value:v}; }); });
+    window.__noorOfferDiscounts=m; window.__noorWeights=wmap;
+  }catch(_){ window.__noorOfferDiscounts=window.__noorOfferDiscounts||{}; window.__noorWeights=window.__noorWeights||{}; }
 }
 
 async function noorLoadProductsPage(){
@@ -5133,6 +5134,10 @@ function noorPiecesLabel(n){
     return n + " قطعة";
 }
 
+function noorWeightFor(id){ try{ const w=window.__noorWeights||{}; return w[String(id)]||null; }catch(_){ return null; } }
+function noorWeightLabel(grams){ const g=Number(grams)||0; if(!(g>0)) return ''; return (g%1000===0)?((g/1000)+' كجم'):(g+' جم'); }
+function noorWeightPrice(id){ const w=noorWeightFor(id); if(!w) return null; const p=Math.round((Number(w.grams)/1000)*Number(w.kiloPrice)*100)/100; return p>0?p:null; }
+
 function noorDiscountedPrice(id,price){ try{ let m=window.__noorOfferDiscounts||null; if(!m){ const f=window.noorOfferDiscountMap; if(typeof f==='function'){ try{ m=f(); }catch(_){ m=null; } } } if(!m) return null; const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
 
 function normalizeProduct(product){
@@ -5159,10 +5164,13 @@ function normalizeProduct(product){
             product.imageThumb || product.thumb || "",
 
         price:
-            (noorDiscountedPrice(product.id, Number(product.price || 0)) || {price:Number(product.price || 0)}).price,
+            (noorWeightPrice(product.id) || (noorDiscountedPrice(product.id, Number(product.price || 0)) || {price:Number(product.price || 0)}).price),
 
         oldPrice:
-            (noorDiscountedPrice(product.id, Number(product.price || 0)) || {old:Number(product.oldPrice || 0)}).old,
+            (noorWeightFor(product.id) ? 0 : (noorDiscountedPrice(product.id, Number(product.price || 0)) || {old:Number(product.oldPrice || 0)}).old),
+
+        weightLabel:
+            noorWeightLabel((noorWeightFor(product.id)||{}).grams),
 
         rating:
             Number(product.rating || 5),
@@ -6042,6 +6050,7 @@ function productCard(product){
                 <div class="product-name">
                     ${escapeHTML(product.name)}
                 </div>
+                ${product.weightLabel?`<div class="noor-weight-line" style="font-size:11.5px;color:#8a6d3b;font-weight:700;margin:2px 0 0">${escapeHTML(product.weightLabel)}</div>`:""}
                 ${noorCardFabricHTML(product)}
 
                 <div class="product-desc">
@@ -8986,7 +8995,7 @@ shippingInfo=function(subtotal){
    NOOR v67 — سطور السلة من أي صفحة، التبويبات، حسابي، مين احنا، عدّاد الزوار
    ========================================================= */
 function noorCartSnapshot(product){
-  const fields=["id","name","description","price","image","imageThumb","category","stock","oldPrice","badge","rating","soldCount","featured","colors","sizes","sizeStock","fabric","care"];
+  const fields=["id","name","description","price","image","imageThumb","category","stock","oldPrice","badge","rating","soldCount","featured","colors","sizes","sizeStock","fabric","care","weightLabel"];
   const snap={};
   if(!product) return snap;
   fields.forEach(key=>{ if(product[key]!==undefined) snap[key]=product[key]; });
