@@ -3151,6 +3151,13 @@ textarea.form-control{
           <span id="noorOfferDiscountHint" style="font-size:12px;opacity:.85"></span>
         </div>
       </div>
+      <div class="form-group full"><label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" id="noorOfferByWeight" style="width:auto"> بيع بالوزن (السعر = الوزن × سعر الكيلو)</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <input class="form-control" id="noorOfferKiloPrice" type="number" min="0" step="0.01" placeholder="سعر الكيلو (جنيه)" style="max-width:200px">
+          <span id="noorOfferWeightHint" style="font-size:12px;opacity:.85"></span>
+        </div>
+        <div id="noorOfferWeightRows" style="margin-top:10px;display:flex;flex-direction:column;gap:6px"></div>
+      </div>
       <div class="form-group full"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="submit" id="noorOfferSave">حفظ كمسودة</button><button class="btn btn-primary" type="button" id="noorOfferPublish">حفظ ونشر الإعلان</button><button class="btn btn-secondary" type="button" id="noorOfferNew">مجموعة جديدة</button></div><p id="noorOfferStatus" role="status" style="margin:8px 0 0"></p></div>
     </form>
   </div>
@@ -10734,6 +10741,32 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   const form=$('noorOfferForm'), title=$('noorOfferTitle'), search=$('noorOfferProductSearch');
   const list=$('noorOfferList'), picker=$('noorOfferProducts'), selectedView=$('noorOfferSelected'), status=$('noorOfferStatus');
   const discType=$('noorOfferDiscountType'), discValue=$('noorOfferDiscountValue'), discHint=$('noorOfferDiscountHint');
+  const wChk=$('noorOfferByWeight'), wKilo=$('noorOfferKiloPrice'), wHint=$('noorOfferWeightHint'), wRows=$('noorOfferWeightRows');
+  let wData={};
+  function wCalc(id){ const e=wData[id]||{}; const grams=Number(e.grams||0)*(e.unit==='kg'?1000:1); const kilo=Number(e.kilo||0)||Number(wKilo.value||0); if(!(grams>0)||!(kilo>0)) return null; return Math.round((grams/1000)*kilo*100)/100; }
+  function wPaint(){ if(!wChk.checked){ wRows.replaceChildren(); wHint.textContent=''; return; } const kilo=Number(wKilo.value||0); wHint.textContent = kilo>0 ? ('سعر الكيلو '+kilo+' جنيه · مثال: 250 جم = '+Math.round((250/1000)*kilo*100)/100+' جنيه') : 'اكتب سعر الكيلو الأول'; wRows.querySelectorAll('[data-wrow]').forEach(row=>{ const id=row.getAttribute('data-wrow'); const out=row.querySelector('[data-wprice]'); const c=wCalc(id); if(out) out.textContent = c===null?'—':(c+' جنيه'); }); }
+  function renderWeightRows(){
+    if(!wChk.checked){ wRows.replaceChildren(); wPaint(); return; }
+    const keep={};
+    wRows.querySelectorAll('[data-wrow]').forEach(r=>{});
+    wRows.replaceChildren();
+    [...selected].forEach(id=>{
+      const p=catalog.find(x=>x.id===id); if(!p) return;
+      const row=document.createElement('div'); row.setAttribute('data-wrow',id);
+      row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;border:1px solid var(--border);border-radius:10px;padding:7px 9px';
+      const nm=document.createElement('span'); nm.style.cssText='min-width:150px;font-weight:700;font-size:13px'; nm.textContent=p.name||id;
+      const w=document.createElement('input'); w.type='number'; w.min='0'; w.step='0.01'; w.placeholder='الوزن'; w.className='form-control'; w.style.maxWidth='120px'; w.value=(wData[id]&&wData[id].grams)||'';
+      const u=document.createElement('select'); u.className='form-control'; u.style.maxWidth='110px'; u.innerHTML='<option value="g">جم</option><option value="kg">كيلو</option>'; u.value=(wData[id]&&wData[id].unit)||'g';
+      const k=document.createElement('input'); k.type='number'; k.min='0'; k.step='0.01'; k.placeholder='سعر كيلو خاص (اختياري)'; k.className='form-control'; k.style.maxWidth='180px'; k.value=(wData[id]&&wData[id].kilo)||'';
+      const out=document.createElement('b'); out.setAttribute('data-wprice','1'); out.style.cssText='font-size:13px;color:#15803d';
+      const sync=()=>{ wData[id]={grams:Number(w.value||0),unit:u.value,kilo:Number(k.value||0)}; wPaint(); };
+      w.addEventListener('input',sync); u.addEventListener('change',sync); k.addEventListener('input',sync);
+      row.append(nm,w,u,k,out); wRows.append(row);
+    });
+    wPaint();
+  }
+  wChk.addEventListener('change',()=>{ wKilo.disabled=busy||!wChk.checked; renderWeightRows(); });
+  wKilo.addEventListener('input',wPaint);
   function discPaint(){ const t=String(discType.value||''); const v=Number(discValue.value||0); discValue.disabled=busy||!t; if(!t){discHint.textContent='';return;} if(!(v>0)){discHint.textContent='اكتب قيمة الخصم';return;} discHint.textContent = t==='percent' ? ('هيتخصم '+v+'% من سعر كل منتج في المجموعة') : ('هيتخصم '+v+' جنيه من سعر كل منتج في المجموعة'); }
   discType.addEventListener('change',discPaint); discValue.addEventListener('input',discPaint);
   let selected=new Set(), editing='', editVersion=null, pendingId='', current=[], catalog=[], busy=false, loaded=false, readError=false, productsError=false;
@@ -10758,6 +10791,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     $('noorOfferNew').disabled=busy;
     title.disabled=busy; search.disabled=busy;
     if(discType) discType.disabled=busy; discPaint();
+    if(wChk) wChk.disabled=busy; if(wKilo) wKilo.disabled=busy||!wChk.checked;
+    if(wRows) wRows.querySelectorAll('input,select').forEach(el=>{el.disabled=busy;});
     picker.querySelectorAll('input').forEach(el=>{el.disabled=busy;});
     list.querySelectorAll('button').forEach(el=>{el.disabled=busy;});
     $('noorOfferSave').textContent=current.find(o=>o.id===editing)?.active?'إلغاء النشر والحفظ كمسودة':'حفظ كمسودة';
@@ -10789,7 +10824,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       const label=document.createElement('label'), check=document.createElement('input'), name=document.createElement('span');
       check.type='checkbox'; check.checked=selected.has(p.id); check.disabled=busy;
       name.textContent=(p.name||'منتج')+(productOK(p)?'':' (غير ظاهر للعميل)');
-      check.addEventListener('change',()=>{if(check.checked) selected.add(p.id);else selected.delete(p.id);selectedView.textContent=selected.size+' منتج مختار';});
+      check.addEventListener('change',()=>{if(check.checked) selected.add(p.id);else selected.delete(p.id);selectedView.textContent=selected.size+' منتج مختار';try{renderWeightRows();}catch(_){}});
       label.append(check);
       const src=String(p.imageThumb||'');
       if(/^(https?:\/\/|data:image\/|\.\.?\/)/i.test(src)){
@@ -10798,10 +10833,10 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       label.append(name);picker.append(label);
     });
   }
-  function formReset(){editing='';editVersion=null;pendingId='';selected=new Set();form.reset();discType.value='';discValue.value='';discPaint();message('');renderProducts();redrawButtons();}
+  function formReset(){editing='';editVersion=null;pendingId='';selected=new Set();form.reset();discType.value='';discValue.value='';discPaint();wChk.checked=false;wKilo.value='';wData={};renderWeightRows();message('');renderProducts();redrawButtons();}
   function edit(id){
     const offer=current.find(x=>x.id===id);if(!offer||busy)return;
-    editing=id; editVersion=offer.updatedAt||null; pendingId=''; title.value=offer.title||'';search.value='';selected=new Set(offer.productIds);discType.value=String(offer.discountType||'');discValue.value=Number(offer.discountValue||0)||'';discPaint();renderProducts();redrawButtons();message('');title.focus();
+    editing=id; editVersion=offer.updatedAt||null; pendingId=''; title.value=offer.title||'';search.value='';selected=new Set(offer.productIds);discType.value=String(offer.discountType||'');discValue.value=Number(offer.discountValue||0)||'';discPaint();wChk.checked=offer.sellByWeight===true;wKilo.value=Number(offer.kiloPrice||0)||'';wData={};const wsrc=(offer.weights&&typeof offer.weights==='object')?offer.weights:{};Object.keys(wsrc).forEach(k=>{const e=wsrc[k]||{};wData[k]={grams:Number(e.grams||0),unit:'g',kilo:Number(e.kiloPrice||0)};});renderWeightRows();renderProducts();redrawButtons();message('');title.focus();
   }
   async function load(){
     if(busy||activeAdminStoreId==='invalid') return;
@@ -10824,7 +10859,12 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if(!active&&existing?.active&&!await confirmOffer('تحفظ المجموعة كمسودة وتخفي الإعلان من المتجر؟'))return;
     const dt=String(discType.value||''); let dv=Number(discValue.value||0);
     if(dt){ if(!(dv>0)){message('اكتب قيمة الخصم الأول.',true);discValue.focus();return;} if(dt==='percent'&&dv>=100){message('النسبة لازم تكون أقل من 100%.',true);discValue.focus();return;} } else dv=0;
-    const payload={kind:'offerCollection',title:name,productIds:ids,active,discountType:dt,discountValue:dv,updatedAt:serverTimestamp()};
+    const byWeight=!!wChk.checked; let kiloNum=Number(wKilo.value||0); const weightsOut={};
+    if(byWeight){
+      if(!(kiloNum>0)){message('اكتب سعر الكيلو الأول.',true);wKilo.focus();return;}
+      for(const id of ids){ const e=wData[id]||{}; const grams=Number(e.grams||0)*(e.unit==='kg'?1000:1); if(!(grams>0)){message('اكتب وزن كل منتج مختار.',true);return;} const k=Number(e.kilo||0); weightsOut[id]=(k>0)?{grams:grams,kiloPrice:k}:{grams:grams}; }
+    } else { kiloNum=0; }
+    const payload={kind:'offerCollection',title:name,productIds:ids,active,discountType:dt,discountValue:dv,sellByWeight:byWeight,kiloPrice:kiloNum,weights:weightsOut,updatedAt:serverTimestamp()};
     lock(true);message('جاري الحفظ…');
     try{
       const ref=existing?doc(db,'ads',existing.id):(pendingId?doc(db,'ads',pendingId):doc(collection(db,'ads')));
@@ -10838,7 +10878,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         else tx.set(ref,{...payload,createdAt:serverTimestamp(),buttonText:'عرض المنتجات',layout:'wide',showText:true,effect:'none'});
       });
       const snap=await getDoc(ref), saved=snap.exists()?snap.data():null;
-      if(!saved||saved.active!==active||saved.title!==name||JSON.stringify(saved.productIds)!==JSON.stringify(ids)||String(saved.discountType||'')!==dt||Number(saved.discountValue||0)!==dv)throw Error('verify');
+      if(!saved||saved.active!==active||saved.title!==name||JSON.stringify(saved.productIds)!==JSON.stringify(ids)||String(saved.discountType||'')!==dt||Number(saved.discountValue||0)!==dv||(saved.sellByWeight===true)!==byWeight||Number(saved.kiloPrice||0)!==kiloNum)throw Error('verify');
       const previous=current.findIndex(x=>x.id===ref.id);const row={...saved,id:ref.id};
       if(previous>=0)current[previous]=row;else current.unshift(row);editing=ref.id;editVersion=saved.updatedAt||null;pendingId='';renderList();message(active?'اتنشر الإعلان.':'اتحفظت المجموعة كمسودة.');
     }catch(e){console.warn('Offer save',e);message('ماقدرناش نأكد الحفظ. افتح الإعدادات من جديد قبل ما تعيد المحاولة.',true);}
