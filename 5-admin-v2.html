@@ -3150,6 +3150,7 @@ textarea.form-control{
 </div>
 <style>
 .noor-offer-products{max-height:290px;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:5px 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:4px 10px}.noor-offer-products label{display:flex;align-items:center;gap:8px;min-height:46px;padding:5px 4px}.noor-offer-products img{width:36px;height:36px;object-fit:contain;border-radius:6px}.noor-offer-admin-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)}.noor-offer-admin-row span{font-size:12px}.noor-offer-actions{display:flex;flex-wrap:wrap;gap:6px}
+.noor-offer-confirm{width:min(430px,calc(100vw - 28px));border:1px solid #3a4454;border-radius:15px;padding:20px;background:#172031;color:#fff;text-align:start}.noor-offer-confirm::backdrop{background:#0009}.noor-offer-confirm p{margin:0 0 15px}
 </style>
 
 
@@ -10758,6 +10759,16 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   const norm=x=>String(x||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').trim();
   const message=(text,error=false)=>{status.textContent=text;status.style.color=error?'#991b1b':'';};
   const btn=(text,cls,action)=>{const b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=text;b.onclick=action;return b;};
+  function confirmOffer(text){
+    return new Promise(resolve=>{
+      const dlg=document.createElement('dialog');dlg.className='noor-offer-confirm';
+      const p=document.createElement('p');p.textContent=text;
+      const actions=document.createElement('div');actions.className='noor-offer-actions';
+      actions.append(btn('تأكيد','btn-primary',()=>dlg.close('yes')),btn('رجوع','btn-secondary',()=>dlg.close('no')));
+      dlg.append(p,actions);document.body.append(dlg);
+      dlg.addEventListener('close',()=>{const yes=dlg.returnValue==='yes';dlg.remove();resolve(yes);},{once:true});dlg.showModal();
+    });
+  }
   function lock(value){busy=value; redrawButtons();}
   function redrawButtons(){
     $('noorOfferSave').disabled=busy||!loaded||readError||productsError;
@@ -10826,8 +10837,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if(!name){message('اكتب اسم المجموعة الأول.',true);title.focus();return;}
     if(!ids.length){message('اختار منتج ظاهر واحد على الأقل.',true);return;}
     if(ids.length!==selected.size){message('شيل المنتجات اللي لم تعد ظاهرة قبل الحفظ، أو ابدأ مجموعة جديدة.',true);return;}
-    if(active&&!window.confirm('تنشر إعلان «'+name+'» للزوار؟ أسعار المنتجات هتفضل زي ما هي.'))return;
-    if(!active&&existing?.active&&!window.confirm('تحفظ المجموعة كمسودة وتخفي الإعلان من المتجر؟'))return;
+    if(active&&!await confirmOffer('تنشر إعلان «'+name+'» للزوار؟ أسعار المنتجات هتفضل زي ما هي.'))return;
+    if(!active&&existing?.active&&!await confirmOffer('تحفظ المجموعة كمسودة وتخفي الإعلان من المتجر؟'))return;
     const payload={kind:'offerCollection',title:name,productIds:ids,active,updatedAt:serverTimestamp()};
     lock(true);message('جاري الحفظ…');
     try{
@@ -10849,7 +10860,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     finally{lock(false);}
   }
   async function remove(id){
-    if(busy||!auth.currentUser||!current.some(o=>o.id===id)||!window.confirm('تحذف المجموعة وإعلانها؟ المنتجات نفسها مش هتتحذف.'))return;
+    if(busy||!auth.currentUser||!current.some(o=>o.id===id)||!await confirmOffer('تحذف المجموعة وإعلانها؟ المنتجات نفسها مش هتتحذف.'))return;
     lock(true);
     try{
       const ref=doc(db,'ads',id), before=await getDoc(ref);
