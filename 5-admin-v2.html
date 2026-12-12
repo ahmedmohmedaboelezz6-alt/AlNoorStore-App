@@ -4531,6 +4531,12 @@ function configureAdminStoreMode(){
         const name=String(snap.data().name||"متجر مستقل");
         document.title="لوحة تحكم "+name;
         const pageTitle=document.getElementById("pageTitle");if(pageTitle)pageTitle.textContent="إدارة "+name;
+        try{
+          const brand=document.querySelector("#sidebar .logo-text strong");
+          if(brand) brand.textContent=name;
+          const brandSub=document.querySelector("#sidebar .logo-text small");
+          if(brandSub) brandSub.textContent="لوحة الإدارة";
+        }catch(_){}
       },err=>{
         console.error("Store admin metadata",err);
         if(title)title.textContent="تعذر تحميل بيانات المتجر";
