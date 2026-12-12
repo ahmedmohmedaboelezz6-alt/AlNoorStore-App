@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
 <script>window.NOOR_BUILD="noor-v67";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
@@ -2402,7 +2402,7 @@ body.chat-page-mode #toastContainer{z-index:30000!important}
 
 <style id="noor-store-choice-landing-style">
 #storeChoiceLanding{display:none;min-height:100vh;width:100%;padding:clamp(22px,5vw,64px);align-items:center;justify-content:center;background:radial-gradient(circle at 12% 12%,rgba(249,115,22,.20),transparent 32%),radial-gradient(circle at 88% 80%,rgba(245,158,11,.13),transparent 34%),#080b12;color:#f8fafc;direction:rtl}
-html.store-choice-mode body>*:not(#storeChoiceLanding):not(#loader):not(#noorIntro){display:none!important}
+html.store-choice-mode:not([data-noor-gate]) body>*:not(#storeChoiceLanding):not(#loader):not(#noorIntro){display:none!important}
 html.store-choice-mode #storeChoiceLanding{display:flex!important}
 html.store-choice-mode #loader{display:none!important}
 .noor-choice-shell{width:min(1120px,100%);margin:auto}
@@ -2576,10 +2576,63 @@ body.noor-cart-open .noor-nav-bar{display:none}
 .noor-cats-all{margin-top:10px;width:100%;border:1px solid rgba(15,23,42,.12);background:#f7f2ea;border-radius:12px;padding:11px;font-family:inherit;font-size:12.5px;font-weight:800;color:#0f172a;cursor:pointer}
 @media(max-width:400px){.noor-cats-rail{flex-basis:92px}.noor-cats-rail button{font-size:12px;padding:10px 8px}.noor-cats-tile b,.noor-cats-tile i{font-size:11px}}
 </style>
+<style>
+#noorGateStatus{display:none}
+html[data-noor-gate] body{overflow:hidden!important}
+html[data-noor-gate] body > :not(#nameModal):not(#noorGateStatus):not(#toastContainer){display:none!important}
+html[data-noor-gate] body > #noorGateStatus{position:fixed;inset:0;z-index:2147483500;display:grid!important;place-items:center;padding:18px;background:#f5eee4;text-align:center;color:#211a16}
+#noorGateStatus > section{width:min(100%,380px);padding:24px;border-radius:18px;background:#fff;font:16px/1.7 system-ui,sans-serif}
+#noorGateStatus a{display:inline-block;padding:8px 14px;color:#8b1b18;font-weight:700}
+html[data-noor-gate] body > #nameModal{display:none!important}
+html[data-noor-gate="ready"] body > #nameModal{display:flex!important;z-index:2147483501!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important;overflow:auto;align-items:safe center}
+html[data-noor-gate] #nameModalSignOut{display:none!important}
+</style>
+<script>
+(function(){
+  const root=document.documentElement;
+  window.__noorGateLocked=true;
+  try{
+    const identity=JSON.parse(localStorage.getItem('noor_gate_identity')||'null');
+    if(identity&&typeof identity.id==='string'&&identity.id.trim()&&typeof identity.name==='string'&&identity.name.trim().length>=2){
+      window.__noorGateLocked=false;
+      root.removeAttribute('data-noor-gate');
+    }
+  }catch(_){ /* Keep the loading screen until the form is ready. */ }
+  if(!window.__noorGateLocked) return;
+  window.noorGateStartStatus=function(){
+    const fallback=document.getElementById('noorGateStatusText');
+    let ticks=0;
+    const check=function(){
+      if(!window.__noorGateLocked){ clearInterval(timer); return; }
+      const modal=document.getElementById('nameModal');
+      if(modal&&typeof window.noorGateContinueWithName==='function'&&typeof window.signInWithGoogle==='function'){
+        root.setAttribute('data-noor-gate','ready');
+        modal.classList.add('show');
+        const card=modal.querySelector('.modal-box');
+        const rect=card&&card.getBoundingClientRect();
+        const style=card&&getComputedStyle(card);
+        if(rect&&rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<innerHeight&&style.visibility==='visible'&&style.opacity!=='0'){
+          clearInterval(timer);
+          return;
+        }
+        root.setAttribute('data-noor-gate','loading');
+      }
+      if(++ticks===10){
+        if(fallback) fallback.textContent='تعذّر فتح شاشة الدخول. جرّب تاني.';
+      }
+    };
+    const timer=setInterval(check,200);
+    check();
+  };
+})();
+</script>
 </head>
 
 
 <body>
+<div id="noorGateStatus" role="status" aria-live="polite">
+  <section><strong>الدخول لمتاجر النور</strong><p id="noorGateStatusText">جاري فتح شاشة الدخول…</p><a href="" onclick="location.reload();return false;">إعادة المحاولة</a></section>
+</div><script>if(window.noorGateStartStatus) window.noorGateStartStatus();</script>
 <div id="noorIntro" aria-hidden="true">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="noorStarGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff6d5"/><stop offset="32%" stop-color="#efc257"/><stop offset="66%" stop-color="#b8860b"/><stop offset="100%" stop-color="#6b4a08"/></linearGradient></defs></svg>
   <div class="noor-intro-bloom"></div>
@@ -2651,7 +2704,7 @@ body.noor-cart-open .noor-nav-bar{display:none}
     try{ sessionStorage.setItem(KEY,'1'); }catch(e){}
     play();
   };
-  if(isSubStore){ el.style.display='none'; return; }
+  if(isSubStore||window.__noorGateLocked){ el.style.display='none'; return; }
   var seen=false; try{ seen=sessionStorage.getItem(KEY)==='1'; }catch(e){}
   if(seen){ el.style.display='none'; return; }
   try{ sessionStorage.setItem(KEY,'1'); }catch(e){}
@@ -4093,7 +4146,7 @@ function startIdentityWatcher(){
     try{
         onAuthStateChanged(auth, async user=>{
             if(!user) return;
-            if(customer?.id === googleCustomerId(user)){ applyCustomerToUI(); return; }
+            if(customer?.id === googleCustomerId(user) && !window.__noorGateLocked){ applyCustomerToUI(); return; }
             try{
                 await saveGoogleCustomer(user);
                 toast("تم تسجيل الدخول، وطلباتك ومفضلتك معاك على أي جهاز");
@@ -4401,13 +4454,16 @@ setTimeout(function(){ try{ if(!customer) showEntryGate(); }catch(_){} }, window
 window.noorGateStoreName=noorGateStoreName;
 
 window.noorGateFinish=function(){
+    if(!customer?.id || !customer?.name) return;
+    const wasLocked=window.__noorGateLocked;
     window.__noorGateLocked=false;
-    try{ if(window.noorGateUnlockDom) window.noorGateUnlockDom(); }catch(_){}
+    document.documentElement.removeAttribute("data-noor-gate");
     try{ document.getElementById("nameModal")?.classList.remove("show"); }catch(_){}
     try{ if(typeof applyCustomerToUI==="function") applyCustomerToUI(); }catch(_){}
     try{ renderCart(); updateProductCardControls(); }catch(_){}
     try{
-        if(window.noorPlayIntro && !window.__noorGateIsSubStore) window.noorPlayIntro();
+        const p=new URLSearchParams(location.search);
+        if(wasLocked && window.noorPlayIntro && !p.has("store") && !p.has("storeId") && !p.has("store_id")) window.noorPlayIntro();
     }catch(_){}
 };
 
@@ -11543,72 +11599,5 @@ window.noorOpenProductVideo=function(id){
     <div class="nv-guide-body"></div>
   </div>
 </div>
-<style>
-html[data-noor-gate] #nameModalSignOut{display:none!important}
-html[data-noor-gate] body{overflow:hidden!important}
-</style>
-<script>
-(function(){
-  var KEY='noor_gate_identity';
-  var locked=false;
-  try{ var s=JSON.parse(localStorage.getItem(KEY)||'null'); locked=!(s&&s.id); }catch(e){ locked=true; }
-  window.__noorGateLocked=locked;
-  try{ window.__noorGateIsSubStore=!!new URLSearchParams(location.search||'').get('store'); }catch(e){ window.__noorGateIsSubStore=false; }
-  if(!locked) return;
-  document.documentElement.setAttribute('data-noor-gate','1');
-  var hidden=[];
-  function lock(){
-    if(window.__noorGateLockedDone) return;
-    window.__noorGateLockedDone=true;
-    var kids=document.body.children;
-    for(var i=0;i<kids.length;i++){
-      var el=kids[i];
-      if(el.id==='nameModal'||el.id==='toastContainer') continue;
-      try{ el.style.setProperty('display','none','important'); hidden.push(el); }catch(e){}
-    }
-    document.body.style.setProperty('overflow','hidden','important');
-    var m=document.getElementById('nameModal');
-    if(m){
-      m.classList.add('show');
-      m.style.setProperty('z-index','2147483600','important');
-      m.style.setProperty('display','flex','important');
-    }
-  }
-  window.noorGateUnlockDom=function(){
-    try{ if(window.__noorGateObserver) window.__noorGateObserver.disconnect(); }catch(e){}
-    document.documentElement.removeAttribute('data-noor-gate');
-    for(var i=0;i<hidden.length;i++){ try{ hidden[i].style.removeProperty('display'); }catch(e){} }
-    hidden=[];
-    if(window.__noorGateIsSubStore){
-      var intro=document.getElementById('noorIntro');
-      if(intro) intro.style.setProperty('display','none','important');
-    }
-    document.body.style.removeProperty('overflow');
-    var m=document.getElementById('nameModal');
-    if(m){ m.classList.remove('show'); m.style.removeProperty('z-index'); }
-  };
-  try{ lock(); }catch(e){ window.__noorGateLocked=false; try{ document.documentElement.removeAttribute('data-noor-gate'); }catch(_){} }
-  // شبكة أمان: لو البوابة ما ظهرتش خلال ثانيتين، الصفحة تفتح نفسها بدل ما تفضل فاضية
-  setTimeout(function(){
-    try{
-      var mm=document.getElementById('nameModal');
-      var shown=!!(mm&&mm.classList.contains('show')&&getComputedStyle(mm).display!=='none');
-      if(!shown){ window.__noorGateLocked=false; if(window.noorGateUnlockDom) window.noorGateUnlockDom(); }
-    }catch(e){ try{ window.__noorGateLocked=false; if(window.noorGateUnlockDom) window.noorGateUnlockDom(); }catch(_){} }
-  }, 2000);
-  var mo=new MutationObserver(function(){
-    if(!window.__noorGateLocked) return;
-    var kids=document.body.children;
-    for(var i=0;i<kids.length;i++){
-      var el=kids[i];
-      if(el.id==='nameModal'||el.id==='toastContainer') continue;
-      if(el.style.getPropertyValue('display')==='none') continue;
-      try{ el.style.setProperty('display','none','important'); hidden.push(el); }catch(e){}
-    }
-  });
-  try{ mo.observe(document.body,{childList:true}); }catch(e){}
-  window.__noorGateObserver=mo;
-})();
-</script>
 </body>
 </html>
