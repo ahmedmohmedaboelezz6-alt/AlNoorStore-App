@@ -10166,6 +10166,7 @@ setInterval(function(){
     }catch(_){}
   }
 
+  let lastQuery="";
   function renderResults(q){
     const body=document.getElementById("noorSearchResults");
     if(!body) return;
@@ -10191,6 +10192,7 @@ setInterval(function(){
               '<b>'+escapeHTML(item.name)+'</b><i>'+noorNavMoney(item.price)+'</i></button>';
           }).join("")+'</div>'
         : '<div class="noor-sp-near-head">مفيش منتجات قريبة تانية</div>');
+    body.setAttribute("data-sp-q",String(q));
   }
 
   function runSearch(q){
@@ -10201,9 +10203,29 @@ setInterval(function(){
     hidePanel();
     const box=document.getElementById("noorTopResults");
     if(box){ box.hidden=true; box.innerHTML=""; }
+    lastQuery=text;
     openSearchPage(text);
     renderResults(text);
   }
+
+  // صفحة البحث بترسم من جديد لما تحمّل باقي المنتجات، فبنرجّع ترتيبنا بعد كل رسم
+  try{
+    const obs=new MutationObserver(function(){
+      if(!lastQuery) return;
+      const body=document.getElementById("noorSearchResults");
+      if(!body) return;
+      const page=document.getElementById("noorSearchPage");
+      if(!page||!page.classList.contains("open")) return;
+      if(body.getAttribute("data-sp-q")===lastQuery) return;
+      renderResults(lastQuery);
+    });
+    const start=function(){
+      const body=document.getElementById("noorSearchResults");
+      if(body) obs.observe(body,{childList:true});
+      else setTimeout(start,400);
+    };
+    start();
+  }catch(_){}
   window.noorSearchRunQuery=runSearch;
 
   input.addEventListener("focus",function(){
