@@ -5104,7 +5104,7 @@ function noorVariantsOn(){
     try{
         if(storeSettings&&typeof storeSettings.variantsEnabled==="boolean") return storeSettings.variantsEnabled===true;
     }catch(_){}
-    return activeStoreId===NOOR_VARIANTS_STORE_ID;
+    return activeStoreId==="main"||activeStoreId===NOOR_VARIANTS_STORE_ID;
 }
 function noorAttr(v){ return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
 function noorNormColor(c){ const hex=String((c&&c.hex)||""); return {name:String((c&&c.name)||"").trim(),hex:/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)?hex:"#d4d4d8"}; }
