@@ -5030,8 +5030,20 @@ function noorProductsApply(){
     window.noorSearchCatalogChanged?.();
 }
 
+let noorOfferDiscsLoaded=false;
+async function noorLoadOfferDiscounts(){
+  if(noorOfferDiscsLoaded) return; noorOfferDiscsLoaded=true;
+  try{
+    const snap=await getDocs(collection(db,"ads"));
+    const m={};
+    snap.forEach(function(d){ const o=d.data()||{}; if(o.kind!=="offerCollection"||o.active===false) return; const t=String(o.discountType||""); const v=Number(o.discountValue||0); if(!(v>0)) return; if(t!=="percent"&&t!=="fixed") return; (Array.isArray(o.productIds)?o.productIds:[]).forEach(function(id){ m[String(id)]={type:t,value:v}; }); });
+    window.__noorOfferDiscounts=m;
+  }catch(_){ window.__noorOfferDiscounts=window.__noorOfferDiscounts||{}; }
+}
+
 async function noorLoadProductsPage(){
     if(noorProductsLoading || noorProductsDone) return;
+    try{ await noorLoadOfferDiscounts(); }catch(_){ }
     noorProductsLoading = true;
     try{
         const base = collection(db,"products");
@@ -5121,7 +5133,7 @@ function noorPiecesLabel(n){
     return n + " قطعة";
 }
 
-function noorDiscountedPrice(id,price){ try{ const f=window.noorOfferDiscountMap; if(typeof f!=='function') return null; const m=f(); const d=m&&m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
+function noorDiscountedPrice(id,price){ try{ let m=window.__noorOfferDiscounts||null; if(!m){ const f=window.noorOfferDiscountMap; if(typeof f==='function'){ try{ m=f(); }catch(_){ m=null; } } } if(!m) return null; const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
 
 function normalizeProduct(product){
 
