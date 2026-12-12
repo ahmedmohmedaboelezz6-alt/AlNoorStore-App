@@ -9161,9 +9161,9 @@ try{
 @media (min-width:900px){
   .noor-nav-page{max-width:1200px;margin:0 auto;left:0;right:0;width:100%}
   .noor-nav-page-body{max-width:1180px;margin:0 auto;width:100%}
-  #noorNavAccountBody{column-count:2;column-gap:26px}
-  #noorNavAccountBody>.noor-nav-account-head,#noorNavAccountBody>.noor-nav-points{break-inside:avoid}
-  #noorNavAccountBody>.noor-nav-order,#noorNavAccountBody>.noor-nav-profile,#noorNavAccountBody>.noor-nav-sub{break-inside:avoid}
+  #noorNavAccountBody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  #noorNavAccountBody>.noor-nav-account-head{grid-column:1 / -1}
+  #noorNavAccountBody>.noor-nav-order,#noorNavAccountBody>.noor-nav-sub{grid-column:1 / -1}
   .noor-cats-split{grid-template-columns:280px minmax(0,1fr)}
   .noor-cats-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
   #cart.noor-cart-fullpage{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:26px;align-items:start;padding-bottom:40px}
