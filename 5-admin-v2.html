@@ -3161,6 +3161,11 @@ textarea.form-control{
                     </select>
                     <small style="color:var(--muted)">يتغير شكل وألوان المتجر مباشرة بعد الحفظ.</small>
                 </div>
+                <div class="form-group full">
+                    <label>الموسيقى</label>
+                    <input class="form-control" id="storeMusicUrl" type="url" inputmode="url" placeholder="رابط ملف صوتي MP3 أو M4A">
+                    <small style="color:var(--muted);display:block;margin-top:6px">يبدأ الصوت مع أول لمسة من العميل داخل المتجر، ويظهر له زر ظاهر لإيقافه. اتركه فارغًا لإيقاف الموسيقى.</small>
+                </div>
                 <div class="form-group">
                     <label>المحادثة العامة للعملاء</label>
                     <select class="form-control" id="storePublicChatEnabled">
@@ -6927,7 +6932,7 @@ window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,
 
 /* ================= STORE SETTINGS ================= */
 
-let storeSettings = { open:true, logo:"", name:"متجر النور", subtitle:"أدوات منزلية فاخرة", showClosedMessage:true, closedMessage:"المتجر مغلق مؤقتًا حاليًا. سنعود إليكم قريبًا ❤️", whatsapp:"", facebook:"", shippingFee:null, freeShippingThreshold:1000, shippingPolicy:"", returnPolicy:"", faqText:"", seasonTheme:"normal", publicChatEnabled:true , wheelEnabled:false, wheelShowNames:true, wheelMaxEntries:0, wheelEndsAt:null, wheelPrizes:[{name:"هدية مجانية",weight:1}], wheelGiftImage:"", wheelEntriesCount:0, wheelWinner:null };
+let storeSettings = { open:true, logo:"", name:"متجر النور", subtitle:"أدوات منزلية فاخرة", showClosedMessage:true, closedMessage:"المتجر مغلق مؤقتًا حاليًا. سنعود إليكم قريبًا ❤️", whatsapp:"", facebook:"", shippingFee:null, freeShippingThreshold:1000, shippingPolicy:"", returnPolicy:"", faqText:"", seasonTheme:"normal", publicChatEnabled:true , wheelEnabled:false, musicUrl:"", wheelShowNames:true, wheelMaxEntries:0, wheelEndsAt:null, wheelPrizes:[{name:"هدية مجانية",weight:1}], wheelGiftImage:"", wheelEntriesCount:0, wheelWinner:null };
 
 async function loadStoreSettings(){
     document.getElementById("storeSeasonTheme").value = ["normal","ramadan","eid"].includes(storeSettings.seasonTheme)?storeSettings.seasonTheme:"normal";
@@ -6954,6 +6959,7 @@ async function loadStoreSettings(){
             document.getElementById("storeReturnPolicy").value = storeSettings.returnPolicy || "";
             document.getElementById("storeFaqText").value = storeSettings.faqText || "";
             document.getElementById("storeSeasonTheme").value = ["normal","ramadan","eid"].includes(storeSettings.seasonTheme)?storeSettings.seasonTheme:"normal";
+            document.getElementById("storeMusicUrl").value = storeSettings.musicUrl || "";
             document.getElementById("storePublicChatEnabled").value = String(storeSettings.publicChatEnabled!==false);
             document.getElementById("wheelEnabled").value=String(storeSettings.wheelEnabled===true);
             document.getElementById("wheelShowNames").value=String(storeSettings.wheelShowNames!==false);
@@ -7057,6 +7063,7 @@ document.getElementById("storeSettingsForm")?.addEventListener("submit",async e=
             returnPolicy:document.getElementById("storeReturnPolicy").value.trim(),
             faqText:document.getElementById("storeFaqText").value.trim(),
             seasonTheme:["normal","ramadan","eid"].includes(document.getElementById("storeSeasonTheme").value)?document.getElementById("storeSeasonTheme").value:"normal",
+            musicUrl:document.getElementById("storeMusicUrl").value.trim(),
             publicChatEnabled:document.getElementById("storePublicChatEnabled").value==="true",
             wheelEnabled:document.getElementById("wheelEnabled").value==="true",
             wheelRegistrationOpen:document.getElementById("wheelEnabled").value==="true",
