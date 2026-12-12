@@ -10060,6 +10060,225 @@ setInterval(function(){
   }catch(_){}
 })();
 
+/* ===== noon-style search panel: recent searches + live suggestions + results ===== */
+(function noorSearchPanel(){
+  const wrap=document.querySelector(".noor-top-search");
+  const input=document.getElementById("noorTopSearch");
+  if(!wrap||!input) return;
+  if(wrap.getAttribute("data-sp-ready")==="1") return;
+  wrap.setAttribute("data-sp-ready","1");
+
+  function recKey(){ return storeLocalKey("noor_recent_searches"); }
+  function recLoad(){
+    try{ const a=JSON.parse(localStorage.getItem(recKey())||"[]"); return Array.isArray(a)?a.filter(x=>x&&x.q):[]; }catch(_){ return []; }
+  }
+  function recSave(list){ try{ localStorage.setItem(recKey(), JSON.stringify(list.slice(0,9))); }catch(_){} }
+  function recAdd(q,img){
+    const norm=noorNormAr(q); if(!norm) return;
+    const list=recLoad().filter(x=>noorNormAr(x.q)!==norm);
+    list.unshift({q:String(q).trim().slice(0,60), img:img||"", t:Date.now()});
+    recSave(list);
+  }
+  function recRemove(q){ recSave(recLoad().filter(x=>noorNormAr(x.q)!==noorNormAr(q))); }
+
+  let panel=document.getElementById("noorSearchPanel");
+  if(!panel){
+    panel=document.createElement("div");
+    panel.id="noorSearchPanel";
+    panel.className="noor-sp";
+    panel.hidden=true;
+    wrap.appendChild(panel);
+  }
+
+  function imgTag(src,cls){
+    return src
+      ? '<img class="'+cls+'" src="'+noorAttr(src)+'" alt="" loading="lazy">'
+      : '<span class="'+cls+' noor-sp-noimg"></span>';
+  }
+
+  function showPanel(){ panel.hidden=false; }
+  function hidePanel(){ panel.hidden=true; }
+
+  function renderRecents(){
+    const list=recLoad();
+    if(!list.length){
+      panel.innerHTML='<div class="noor-sp-empty">ابحث عن أي منتج، وهتلاقي آخر بحث ليك هنا في المرة الجاية.</div>';
+      return;
+    }
+    panel.innerHTML='<div class="noor-sp-head">آخر حاجات دورت عليها</div><div class="noor-sp-chips">'+
+      list.map(function(r){
+        return '<span class="noor-sp-chip" data-sp-recent="'+noorAttr(r.q)+'">'+
+          imgTag(r.img,"noor-sp-thumb")+
+          '<b>'+escapeHTML(r.q)+'</b>'+
+          '<i class="noor-sp-del" data-sp-del="'+noorAttr(r.q)+'" role="button" aria-label="مسح البحث">&times;</i>'+
+        '</span>';
+      }).join("")+'</div>';
+  }
+
+  function matches(q){
+    const query=noorNormAr(q);
+    if(!query) return [];
+    const tokens=query.split(" ").filter(Boolean);
+    return noorSearchIndex().filter(function(item){
+      return tokens.every(function(tok){ return item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0; });
+    });
+  }
+
+  function renderSuggestions(q){
+    const query=noorNormAr(q);
+    if(!query){ renderRecents(); return; }
+    const hits=matches(q).slice(0,8);
+    let html='<button type="button" class="noor-sp-row noor-sp-row-all" data-sp-run="'+noorAttr(q)+'">'+
+      '<span class="noor-sp-ic"><i class="fa-solid fa-magnifying-glass"></i></span>'+
+      '<b>دوّر على «'+escapeHTML(q)+'»</b></button>';
+    if(hits.length){
+      html+=hits.map(function(item){
+        return '<button type="button" class="noor-sp-row" data-sp-run="'+noorAttr(item.name)+'">'+
+          imgTag(item.image,"noor-sp-thumb")+'<b>'+escapeHTML(item.name)+'</b></button>';
+      }).join("");
+    }else if(noorProductsDone){
+      html+='<div class="noor-sp-empty">مفيش منتج بالاسم ده، جرّب كلمة تانية.</div>';
+    }
+    panel.innerHTML=html;
+  }
+
+  function openSearchPage(q){
+    try{
+      const page=document.getElementById("noorSearchInput");
+      if(page) page.value=q;
+      if(typeof window.noorOpenSearch==="function") window.noorOpenSearch();
+      const inp=document.getElementById("noorSearchInput");
+      if(inp) inp.value=q;
+    }catch(_){}
+  }
+
+  function renderResults(q){
+    const body=document.getElementById("noorSearchResults");
+    if(!body) return;
+    const hits=matches(q);
+    if(!hits.length){
+      body.innerHTML='<div class="noor-search-empty"><i class="fa-solid fa-magnifying-glass"></i><strong>مفيش منتج بالاسم ده</strong><span>جرّب كلمة تانية أو جزء من الاسم</span></div>';
+      return;
+    }
+    const best=hits[0];
+    const near=hits.slice(1,13);
+    body.innerHTML=
+      '<div class="noor-sp-best">'+
+        '<div class="noor-sp-best-tag">أفضل نتيجة</div>'+
+        '<button type="button" class="noor-sp-best-card" data-noor-prodtile="'+noorAttr(best.id)+'">'+
+          imgTag(best.image,"noor-sp-best-img")+
+          '<div class="noor-sp-best-txt"><b>'+escapeHTML(best.name)+'</b><i>'+noorNavMoney(best.price)+'</i><span>افتح صفحة المنتج</span></div>'+
+        '</button>'+
+      '</div>'+
+      (near.length
+        ? '<div class="noor-sp-near-head">منتجات قريبة</div><div class="noor-search-grid">'+near.map(function(item){
+            return '<button type="button" class="noor-search-tile" data-noor-prodtile="'+noorAttr(item.id)+'">'+
+              (item.image?'<img src="'+noorAttr(item.image)+'" alt="'+escapeHTML(item.name)+'" loading="lazy">':'<span class="noor-cats-noimg"></span>')+
+              '<b>'+escapeHTML(item.name)+'</b><i>'+noorNavMoney(item.price)+'</i></button>';
+          }).join("")+'</div>'
+        : '<div class="noor-sp-near-head">مفيش منتجات قريبة تانية</div>');
+  }
+
+  function runSearch(q){
+    const text=String(q||"").trim();
+    if(!text) return;
+    const hits=matches(text);
+    recAdd(text, hits.length?hits[0].image:"");
+    hidePanel();
+    const box=document.getElementById("noorTopResults");
+    if(box){ box.hidden=true; box.innerHTML=""; }
+    openSearchPage(text);
+    renderResults(text);
+  }
+  window.noorSearchRunQuery=runSearch;
+
+  input.addEventListener("focus",function(){
+    const box=document.getElementById("noorTopResults");
+    if(box) box.hidden=true;
+    if(input.value.trim()) renderSuggestions(input.value);
+    else renderRecents();
+    showPanel();
+    try{ if(typeof noorSearchEnsureAll==="function") noorSearchEnsureAll(); }catch(_){}
+  });
+
+  let timer=null;
+  input.addEventListener("input",function(){
+    clearTimeout(timer);
+    const box=document.getElementById("noorTopResults");
+    if(box) box.hidden=true;
+    timer=setTimeout(function(){
+      if(input.value.trim()) renderSuggestions(input.value);
+      else renderRecents();
+      showPanel();
+    },120);
+  });
+
+  input.addEventListener("keydown",function(e){
+    if(e.key==="Enter"){ e.preventDefault(); runSearch(input.value); }
+    if(e.key==="Escape"){ hidePanel(); input.blur(); }
+  });
+
+  panel.addEventListener("click",function(e){
+    const del=e.target.closest("[data-sp-del]");
+    if(del){
+      e.preventDefault(); e.stopPropagation();
+      recRemove(del.getAttribute("data-sp-del"));
+      renderRecents();
+      return;
+    }
+    const chip=e.target.closest("[data-sp-recent]");
+    if(chip){ e.preventDefault(); runSearch(chip.getAttribute("data-sp-recent")); return; }
+    const row=e.target.closest("[data-sp-run]");
+    if(row){ e.preventDefault(); runSearch(row.getAttribute("data-sp-run")); return; }
+  });
+
+  document.addEventListener("click",function(e){
+    const t=e.target;
+    if(t&&t.closest&&t.closest(".noor-top-search")) return;
+    hidePanel();
+  },true);
+
+  // أي بحث بيتنفذ من صفحة البحث نفسها بيتسجل كمان
+  document.addEventListener("keydown",function(e){
+    const t=e.target;
+    if(t&&t.id==="noorSearchInput"&&e.key==="Enter"){
+      const q=String(t.value||"").trim();
+      if(q){ const hits=matches(q); recAdd(q, hits.length?hits[0].image:""); }
+    }
+  },true);
+
+  const style=document.createElement("style");
+  style.id="noor-sp-styles";
+  style.textContent=`
+.noor-sp{position:absolute;top:calc(100% + 8px);inset-inline-end:0;inset-inline-start:0;background:#fff;border:1px solid rgba(23,19,16,.10);border-radius:16px;box-shadow:0 18px 48px rgba(23,19,16,.16);padding:12px;z-index:1200;max-height:min(70vh,520px);overflow:auto;text-align:start}
+.noor-sp-head{font-size:13px;font-weight:900;color:var(--ink);margin:2px 2px 10px}
+.noor-sp-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:900px){.noor-sp-chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.noor-sp-chips{grid-template-columns:1fr}}
+.noor-sp-chip{display:flex;align-items:center;gap:8px;background:#f6f2ed;border:1px solid rgba(23,19,16,.07);border-radius:12px;padding:7px 8px;cursor:pointer;min-width:0}
+.noor-sp-chip b{flex:1;font-size:12.5px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.noor-sp-thumb{width:34px;height:34px;border-radius:9px;object-fit:cover;background:#fff;flex:0 0 auto;display:block}
+.noor-sp-del{font-style:normal;font-size:15px;color:#8a7f74;padding:0 3px;line-height:1}
+.noor-sp-del:hover{color:var(--accent)}
+.noor-sp-row{display:flex;align-items:center;gap:10px;width:100%;background:transparent;border:0;border-radius:12px;padding:8px;cursor:pointer;font-family:inherit;text-align:start}
+.noor-sp-row:hover{background:#f6f2ed}
+.noor-sp-row b{font-size:13.5px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.noor-sp-row-all{border-bottom:1px solid rgba(23,19,16,.07);border-radius:0;margin-bottom:4px}
+.noor-sp-ic{width:34px;height:34px;border-radius:9px;background:#f6f2ed;display:flex;align-items:center;justify-content:center;color:var(--accent);flex:0 0 auto}
+.noor-sp-empty{padding:14px 8px;font-size:12.5px;color:var(--muted);text-align:center}
+.noor-sp-best{background:#f9f5f0;border:1px solid rgba(23,19,16,.08);border-radius:16px;padding:10px;margin-bottom:14px}
+.noor-sp-best-tag{font-size:11px;font-weight:900;color:var(--accent);margin:0 4px 8px}
+.noor-sp-best-card{display:flex;gap:12px;align-items:center;width:100%;background:#fff;border:0;border-radius:12px;padding:10px;cursor:pointer;font-family:inherit;text-align:start}
+.noor-sp-best-img{width:96px;height:96px;border-radius:12px;object-fit:cover;flex:0 0 auto;background:#fff}
+.noor-sp-best-txt{display:flex;flex-direction:column;gap:6px;min-width:0}
+.noor-sp-best-txt b{font-size:14.5px;font-weight:900;color:var(--ink);line-height:1.5}
+.noor-sp-best-txt i{font-style:normal;font-size:15px;font-weight:900;color:var(--accent)}
+.noor-sp-best-txt span{font-size:11.5px;color:var(--muted)}
+.noor-sp-near-head{font-size:13px;font-weight:900;margin:4px 2px 10px;color:var(--ink)}
+`;
+  document.head.appendChild(style);
+})();
+
 // متابعة حالة الدفع من Firestore عند العودة من بوابة الدفع؛ لا نعتمد على redirect وحده.
 try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handler:",e); }
 
