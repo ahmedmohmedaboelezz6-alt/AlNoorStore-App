@@ -5145,10 +5145,10 @@ function normalizeProduct(product){
             product.imageThumb || product.thumb || "",
 
         price:
-            (noorDiscountedPrice(product.id, Number(product.price || 0)) || {price:Number(product.price || 0)}).price,
+            Number(product.price || 0),
 
         oldPrice:
-            (noorDiscountedPrice(product.id, Number(product.price || 0)) || {old:Number(product.oldPrice || 0)}).old,
+            Number(product.oldPrice || 0),
 
         rating:
             Number(product.rating || 5),
@@ -6330,8 +6330,7 @@ window.openProduct = function(id){
     window.currentInstallmentProductPrice=Number(product.price)||0;
     window.updateInstallmentSummary();
     document.getElementById("detailRating").innerHTML=`${Array.from({length:5},(_,i)=>`<i class="fa-${i<Math.round(product.rating)?"solid":"regular"} fa-star"></i>`).join("")}<span>${product.rating}/5</span>`;
-    const noorDp=(window.noorDiscountedPrice?window.noorDiscountedPrice(product.id,Number(product.price)||0):null);
-    document.getElementById("detailPrice").innerHTML=`<div class="price">${money(noorDp?noorDp.price:product.price)}</div>${noorDp?`<span class="old-price">${money(noorDp.old)}</span>`:(product.oldPrice>product.price?`<span class="old-price">${money(product.oldPrice)}</span>`:"")}<div class="stock-line ${product.stock<=0?"out":""}"><i class="fa-solid fa-boxes-stacked"></i> ${noorStockLabel(product.stock)}</div>`;
+    document.getElementById("detailPrice").innerHTML=`<div class="price">${money(product.price)}</div>${product.oldPrice>product.price?`<span class="old-price">${money(product.oldPrice)}</span>`:""}<div class="stock-line ${product.stock<=0?"out":""}"><i class="fa-solid fa-boxes-stacked"></i> ${noorStockLabel(product.stock)}</div>`;
     const detailDownload=document.getElementById("detailDownloadButton");
     detailDownload.href=product.downloadUrl||product.image;
     detailDownload.download=(product.name||"noor-product").replace(/[^\w\u0600-\u06FF-]+/g,"-")+".jpg";
@@ -8976,7 +8975,6 @@ function noorCartSnapshot(product){
   const snap={};
   if(!product) return snap;
   fields.forEach(key=>{ if(product[key]!==undefined) snap[key]=product[key]; });
-  try{ const dp=window.noorDiscountedPrice?window.noorDiscountedPrice(snap.id,snap.price):null; if(dp){ snap.oldPrice=dp.old; snap.price=dp.price; } }catch(_){}
   return snap;
 }
 var noorCartExtraProducts=null, noorCartFetchPending=null;
@@ -10164,8 +10162,7 @@ body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-are
         const src=String(item.imageThumb||item.image||'');
         if(/^(https?:\/\/|data:image\/|\.\.?\/|\/)/i.test(src)){const img=document.createElement('img');img.src=src;img.alt='';img.loading='lazy';tile.append(img);}
         const name=document.createElement('b');name.textContent=item.name;
-        const amount=document.createElement('i');const dpT=noorDiscountedPrice(item.id,item.price);
-        if(dpT){amount.textContent=noorNavMoney(dpT.price);const oldT=document.createElement('s');oldT.style.cssText='opacity:.65;margin-inline-start:6px;font-size:.85em';oldT.textContent=noorNavMoney(dpT.old);amount.append(' ',oldT);}else{amount.textContent=noorNavMoney(item.price);}
+        const amount=document.createElement('i');amount.textContent=noorNavMoney(item.price);
         tile.append(name,amount);grid.append(tile);
       }
       body.append(grid);
@@ -10179,8 +10176,6 @@ body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-are
     const ad=e.target.closest?.('[data-noor-offer]');if(!ad)return;
     e.preventDefault();open(ad.dataset.noorOffer);
   });
-  window.noorOfferDiscountMap=function(){ const m={}; try{ visibleOffers.forEach(function(o){ const t=String(o.discountType||''); const v=Number(o.discountValue||0); if(!(v>0)) return; if(t!=='percent'&&t!=='fixed') return; onlyIds(o).forEach(function(id){ m[String(id)]={type:t,value:v}; }); }); }catch(_){ } return m; };
-  window.noorDiscountedPrice=function(id,price){ let m={}; try{ m=window.noorOfferDiscountMap?window.noorOfferDiscountMap():{}; }catch(_){ return null; } const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); if(!(out<base)) return null; return {price:out,old:base}; };
   const styles=document.createElement('style');styles.textContent=`#noorOfferPage,#noorOfferPage .noor-nav-page-body{max-width:none;width:100%;box-sizing:border-box}#noorOfferPage .noor-search-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:760px){#noorOfferPage .noor-search-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}body:has(#noorOfferPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-area-inset-bottom))}.noor-offer-ad .ad-content h3{color:#fff!important;overflow-wrap:anywhere}.noor-offer-ad .ad-content small{color:#ffe2b7!important}.noor-offer-ad .ad-content .ad-btn{color:#fff!important}`;document.head.append(styles);
 })();
 
