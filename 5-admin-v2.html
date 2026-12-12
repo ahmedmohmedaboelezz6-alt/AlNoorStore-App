@@ -4035,8 +4035,6 @@ import {
     setDoc,
     updateDoc,
     deleteDoc,
-    deleteField,
-    getDocFromServer,
     onSnapshot,
     query,
     orderBy,
@@ -10723,28 +10721,6 @@ setTimeout(()=>{
 },4000);
 
 onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
-(function(){
-    if(activeAdminStoreId!=="main")return;
-    const host=document.querySelector("#storeSettingsForm .form-actions");
-    if(!host)return;
-    const b=document.createElement("button"), result=document.createElement("span");
-    b.type="button";b.className="btn btn-secondary";b.textContent="إزالة إعداد رمز الدخول القديم";
-    result.id="noorLegacyCleanupStatus";result.setAttribute("role","status");
-    host.append(b,result);
-    b.onclick=async()=>{
-        if(!auth.currentUser?.providerData.some(x=>x.providerId==="google.com")||document.getElementById("noorAuthGate"))return;
-        b.disabled=true;result.textContent="جاري تحديث الإعدادات…";
-        try{
-            const ref=firestoreDoc(db,"settings","store");
-            await updateDoc(ref,{adminPageProtection:deleteField()});
-            const snap=await getDocFromServer(ref);
-            if(!snap.exists()||Object.prototype.hasOwnProperty.call(snap.data(),"adminPageProtection"))throw Error("cleanup not verified");
-            delete storeSettings.adminPageProtection;
-            result.textContent="تم التحقق: إعداد رمز الدخول القديم غير موجود.";
-        }catch(e){result.textContent="تعذر التحقق من إزالة الإعداد القديم.";b.disabled=false;}
-    };
-})();
-
 (function noorOfferAdmin(){
   const $=id=>document.getElementById(id);
   const host=$('noorOfferManager'); if(!host) return;
