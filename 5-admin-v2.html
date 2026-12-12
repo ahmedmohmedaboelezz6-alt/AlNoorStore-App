@@ -5609,35 +5609,7 @@ function renderAdminMessages(messages){
                 contentHTML = escapeHTML(message.text || "");
             }
 
-            return `
-
-                <div
-                    class="chat-msg
-                    ${admin?"admin":"customer"}">
-
-                    ${contentHTML}
-
-                    <small>
-                        ${
-                            message.createdAt?.toDate
-                            ?
-                            message.createdAt
-                            .toDate()
-                            .toLocaleTimeString(
-                                "ar-EG",
-                                {
-                                    hour:"2-digit",
-                                    minute:"2-digit"
-                                }
-                            )
-                            :
-                            ""
-                        }
-                    </small>
-
-                </div>
-
-            `;
+            return `<div class="chat-msg ${admin?"admin":"customer"}">${contentHTML}<small>${message.createdAt?.toDate ? message.createdAt.toDate().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""}</small></div>`;
 
         })
         .join("");
