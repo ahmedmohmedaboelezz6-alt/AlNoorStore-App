@@ -2489,7 +2489,7 @@ try{
 </style>
 <style>
 /* ===== NOOR PRODUCT VARIANTS (fashion store only) ===== */
-.nv-card-block{display:flex;flex-direction:column;gap:7px;padding:8px 2px 4px;border-top:1px dashed rgba(148,163,184,.28);margin:4px 0 2px}
+.nv-card-block{display:flex;flex-direction:column;gap:6px;padding:0;margin:0 0 6px}
 .nv-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .nv-swatch{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:var(--nv-color,#d4d4d8);box-shadow:0 0 0 1px rgba(15,23,42,.4) inset;cursor:pointer;padding:0;transition:transform .15s,box-shadow .15s}
 .nv-swatch.active{box-shadow:0 0 0 2px #22c55e,0 0 0 4px rgba(34,197,94,.25);transform:scale(1.08)}
@@ -5073,6 +5073,10 @@ function noorSizeRow(product,scope){
   const sel=noorSelectionFor(product.id);
   return `<div class="nv-row"><span class="nv-label">المقاس</span>${sizes.map(s=>{const st=noorSizeStock(product,s);const out=st!==null&&st<=0;return `<button type="button" class="nv-size${sel.size===s?" active":""}${out?" out":""}" data-nv-size="${noorAttr(s)}" data-nv-scope="${noorAttr(scope)}" ${out?'disabled aria-disabled="true"':""} aria-pressed="${sel.size===s?"true":"false"}" title="${out?"غير متوفر":"متوفر"}">${escapeHTML(s)}</button>`;}).join("")}</div>`;
 }
+function noorCardCategoryHTML(product){
+  if(noorVariantsOn()&&noorHasVariants(product)) return "";
+  return `<div class="product-category">${escapeHTML(product.category)}</div>`;
+}
 function noorCardVariantsHTML(product){
   if(!noorHasVariants(product)) return "";
   const colors=noorSwatchRow(product,"card"), sizes=noorSizeRow(product,"card");
@@ -5604,11 +5608,9 @@ function productCard(product){
                 class="product-info"
                 onclick="openProduct('${product.id}')"
                 style="cursor:pointer">
-                ${noorCardVariantsHTML(product)}
 
-                <div class="product-category">
-                    ${escapeHTML(product.category)}
-                </div>
+                ${noorCardCategoryHTML(product)}
+                ${noorCardVariantsHTML(product)}
 
                 <div class="product-name">
                     ${escapeHTML(product.name)}
