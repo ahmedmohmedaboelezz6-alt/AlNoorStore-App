@@ -4013,7 +4013,7 @@ import {
     initializeApp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 
@@ -4035,6 +4035,8 @@ import {
     setDoc,
     updateDoc,
     deleteDoc,
+    deleteField,
+    getDocFromServer,
     onSnapshot,
     query,
     orderBy,
@@ -4622,7 +4624,6 @@ document
 
 window.showPage = async function(page){
 
-    if(!(await verifyAdminPageAccess(page))) return;
 
     document
         .querySelectorAll(".page")
@@ -7237,9 +7238,6 @@ async function loadStoreSettings(){
             document.getElementById("storeName").value = storeSettings.name || "متجر النور";
             document.getElementById("storeSubtitle").value = storeSettings.subtitle || "أدوات منزلية فاخرة";
             document.getElementById("storeVerified").checked = storeSettings.verifiedBadge === true;
-            document.getElementById("adminPagePin").value = "";
-            if(document.getElementById("adminPagePinConfirm")) document.getElementById("adminPagePinConfirm").value = "";
-            if(document.getElementById("adminPagePinEnabled")) document.getElementById("adminPagePinEnabled").checked = false;
             document.getElementById("showClosedMessage").checked = storeSettings.showClosedMessage !== false;
             document.getElementById("closedMessage").value = storeSettings.closedMessage || "المتجر مغلق مؤقتًا حاليًا. سنعود إليكم قريبًا ❤️";
             document.getElementById("storeWhatsapp").value = storeSettings.whatsapp || "";
@@ -7275,29 +7273,6 @@ function subscribeWheelAdmin(){
 }
 subscribeWheelAdmin();
 
-const ADMIN_PROTECTABLE_PAGES=[...document.querySelectorAll(".menu-item[data-page]")]
-    .map(b=>({id:b.dataset.page,name:(b.textContent||"").replace(/\s+/g," ").trim()}))
-    .filter(p=>p.id && p.id!=="settings");
-function renderProtectedPageChoices(selected=[]){
-    const host=document.getElementById("protectedPagesList");if(!host)return;
-    const chosen=new Set(Array.isArray(selected)?selected:[]);
-    host.innerHTML=ADMIN_PROTECTABLE_PAGES.map(p=>`<label class="check-row"><input type="checkbox" class="protected-page-choice" value="${escapeHTML(p.id)}" ${chosen.has(p.id)?"checked":""}> ${escapeHTML(p.name||p.id)}</label>`).join("");
-}
-async function adminPinHash(pin){
-    const bytes=new TextEncoder().encode(String(pin));
-    const digest=await crypto.subtle.digest("SHA-256",bytes);
-    return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
-}
-async function buildAdminPageProtectionData(){
-    // رمز الحماية اتشال من اللوحة؛ نحافظ على أي إعداد قديم بدون تغييره.
-    const old=storeSettings.adminPageProtection||{};
-    return {enabled:false,pages:[],pinHash:old.pinHash||"",updatedAt:Date.now()};
-}
-async function verifyAdminPageAccess(page){
-    // رمز الحماية اتشال: الدخول للوحة بقى بحساب جوجل فقط.
-    return true;
-}
-
 function renderStoreLogoPreview(src){
     const el=document.getElementById("storeLogoPreview");
     el.innerHTML = src ? `<img src="${escapeHTML(src)}" style="max-height:90px;max-width:220px;object-fit:contain;border-radius:14px">` : "لا يوجد لوجو مرفوع";
@@ -7328,7 +7303,6 @@ document.getElementById("storeSettingsForm")?.addEventListener("submit",async e=
             subtitle:document.getElementById("storeSubtitle").value.trim() || "أدوات منزلية فاخرة",
             logo:storeSettings.logo || "",
             verifiedBadge:document.getElementById("storeVerified").checked,
-            adminPageProtection:await buildAdminPageProtectionData(),
             showClosedMessage:document.getElementById("showClosedMessage").checked,
             closedMessage:document.getElementById("closedMessage").value.trim(),
             whatsapp:document.getElementById("storeWhatsapp").value.trim(),
@@ -10749,6 +10723,28 @@ setTimeout(()=>{
 },4000);
 
 onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
+(function(){
+    if(activeAdminStoreId!=="main")return;
+    const host=document.querySelector("#storeSettingsForm .form-actions");
+    if(!host)return;
+    const b=document.createElement("button"), result=document.createElement("span");
+    b.type="button";b.className="btn btn-secondary";b.textContent="إزالة إعداد رمز الدخول القديم";
+    result.id="noorLegacyCleanupStatus";result.setAttribute("role","status");
+    host.append(b,result);
+    b.onclick=async()=>{
+        if(!auth.currentUser?.providerData.some(x=>x.providerId==="google.com")||document.getElementById("noorAuthGate"))return;
+        b.disabled=true;result.textContent="جاري تحديث الإعدادات…";
+        try{
+            const ref=firestoreDoc(db,"settings","store");
+            await updateDoc(ref,{adminPageProtection:deleteField()});
+            const snap=await getDocFromServer(ref);
+            if(!snap.exists()||Object.prototype.hasOwnProperty.call(snap.data(),"adminPageProtection"))throw Error("cleanup not verified");
+            delete storeSettings.adminPageProtection;
+            result.textContent="تم التحقق: إعداد رمز الدخول القديم غير موجود.";
+        }catch(e){result.textContent="تعذر التحقق من إزالة الإعداد القديم.";b.disabled=false;}
+    };
+})();
+
 (function noorOfferAdmin(){
   const $=id=>document.getElementById(id);
   const host=$('noorOfferManager'); if(!host) return;
