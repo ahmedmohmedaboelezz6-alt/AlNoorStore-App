@@ -5169,6 +5169,7 @@ function normalizeProduct(product){
         colors:Array.isArray(product.colors)?product.colors.map(c=>({name:String((c&&c.name)||""),hex:String((c&&c.hex)||"")})).filter(c=>c.name):[],
         sizes:Array.isArray(product.sizes)?product.sizes.map(s=>String(s||"").trim()).filter(Boolean):[],
         sizeStock:(product.sizeStock&&typeof product.sizeStock==="object")?Object.assign({},product.sizeStock):{},
+        sizePrices:(product.sizePrices&&typeof product.sizePrices==="object")?Object.assign({},product.sizePrices):{},
         fabric:String(product.fabric||""),
         care:String(product.care||""),
 
@@ -5191,6 +5192,9 @@ function noorNormColor(c){ const hex=String((c&&c.hex)||""); return {name:String
 function noorProductColors(p){ if(!noorVariantsOn()) return []; const list=Array.isArray(p&&p.colors)?p.colors:[]; return list.map(noorNormColor).filter(c=>c.name); }
 function noorProductSizes(p){ if(!noorVariantsOn()) return []; const list=Array.isArray(p&&p.sizes)?p.sizes:[]; return list.map(s=>String(s||"").trim()).filter(Boolean); }
 function noorSizeStock(p,size){ const m=(p&&p.sizeStock&&typeof p.sizeStock==="object")?p.sizeStock:{}; if(!size||!(size in m)) return null; const v=Number(m[size]); return Number.isFinite(v)?v:null; }
+function noorSizePrices(p){ const m=(p&&p.sizePrices&&typeof p.sizePrices==="object")?p.sizePrices:{}; return m; }
+function noorSizePrice(p,size){ const m=noorSizePrices(p); if(!size||!(size in m)) return null; const v=Number(m[size]); return (Number.isFinite(v)&&v>0)?v:null; }
+function noorVariantUnitPrice(p,size){ const sp=noorSizePrice(p,size); return sp===null?(Number((p&&p.price)||0)||0):noorMarkupPrice(sp); }
 function noorHasVariants(p){ return noorVariantsOn()&&(noorProductColors(p).length>0||noorProductSizes(p).length>0); }
 const noorSelections={};
 function noorSelectionFor(id){ const s=noorSelections[id]; return {color:(s&&s.color)||"",size:(s&&s.size)||""}; }
@@ -5246,6 +5250,10 @@ function noorRenderDetailVariants(product){
   const guide=noorSizeGuideText?`<div class="nv-row"><button type="button" class="nv-guide-link" data-nv-guide="1">دليل المقاسات</button></div>`:"";
   host.innerHTML=`<div class="nv-detail-block">${noorSwatchRow(product,"detail")}${noorSizeRow(product,"detail")}${guide}</div>`;
 }
+function noorSheetPriceHTML(product){
+  const sel=noorSelectionFor(product.id);
+  return `<div class="nv-row"><span class="nv-label">السعر</span><strong style="font-weight:900">${money(noorVariantUnitPrice(product,sel.size))}</strong></div>`;
+}
 let noorSheetProductId="";
 function noorOpenVariantSheet(id){
   const product=products.map(normalizeProduct).find(p=>p.id===id);
@@ -5255,7 +5263,7 @@ function noorOpenVariantSheet(id){
   const title=sheet.querySelector(".nv-sheet-title");
   if(title) title.textContent=product.name;
   const body=sheet.querySelector(".nv-sheet-body");
-  if(body) body.innerHTML=`${noorSwatchRow(product,"sheet")}${noorSizeRow(product,"sheet")}`;
+  if(body) body.innerHTML=`${noorSwatchRow(product,"sheet")}${noorSizeRow(product,"sheet")}${noorSheetPriceHTML(product)}`;
   sheet.classList.add("open");
   noorSyncSheetButton();
 }
@@ -5278,13 +5286,22 @@ function noorRefreshSelections(id){
     if(String(card.getAttribute("data-nv-product"))!==String(id)) return;
     const block=card.querySelector(".nv-card-block");
     if(block) block.outerHTML=noorCardVariantsHTML(product);
+    const priceEl=card.querySelector("[data-nv-price]");
+    if(priceEl) priceEl.innerHTML=money(noorVariantUnitPrice(product, noorSelectionFor(id).size));
   });
-  if(String(currentReviewProductId||"")===String(id)) noorRenderDetailVariants(product);
+  if(String(currentReviewProductId||"")===String(id)){
+    noorRenderDetailVariants(product);
+    const dPrice=noorVariantUnitPrice(product,noorSelectionFor(id).size);
+    const dEl=document.getElementById("detailPrice");
+    if(dEl){ const pc=dEl.querySelector(".price"); if(pc) pc.innerHTML=money(dPrice); }
+    window.currentInstallmentProductPrice=dPrice;
+    try{ window.updateInstallmentSummary(); }catch(_){}
+  }
   if(noorSheetProductId===id){
     const sheet=document.getElementById("nvSheet");
     if(sheet&&sheet.classList.contains("open")){
       const body=sheet.querySelector(".nv-sheet-body");
-      if(body) body.innerHTML=`${noorSwatchRow(product,"sheet")}${noorSizeRow(product,"sheet")}`;
+      if(body) body.innerHTML=`${noorSwatchRow(product,"sheet")}${noorSizeRow(product,"sheet")}${noorSheetPriceHTML(product)}`;
       noorSyncSheetButton();
     }
   }
@@ -6061,8 +6078,8 @@ function productCard(product){
 
                     <div>
 
-                        <div class="price">
-                            ${money(product.price)}
+                        <div class="price" data-nv-price="1">
+                            ${money(noorVariantUnitPrice(product, noorSelectionFor(product.id).size))}
                         </div>
 
                         ${
@@ -6327,10 +6344,10 @@ window.openProduct = function(id){
     document.getElementById("detailName").textContent=product.name;
     document.getElementById("detailCategory").textContent=product.category;
     document.getElementById("detailDescription").textContent=product.description;
-    window.currentInstallmentProductPrice=Number(product.price)||0;
+    window.currentInstallmentProductPrice=noorVariantUnitPrice(product,noorSelectionFor(product.id).size);
     window.updateInstallmentSummary();
     document.getElementById("detailRating").innerHTML=`${Array.from({length:5},(_,i)=>`<i class="fa-${i<Math.round(product.rating)?"solid":"regular"} fa-star"></i>`).join("")}<span>${product.rating}/5</span>`;
-    document.getElementById("detailPrice").innerHTML=`<div class="price">${money(product.price)}</div>${product.oldPrice>product.price?`<span class="old-price">${money(product.oldPrice)}</span>`:""}<div class="stock-line ${product.stock<=0?"out":""}"><i class="fa-solid fa-boxes-stacked"></i> ${noorStockLabel(product.stock)}</div>`;
+    document.getElementById("detailPrice").innerHTML=`<div class="price">${money(noorVariantUnitPrice(product,noorSelectionFor(product.id).size))}</div>${product.oldPrice>product.price?`<span class="old-price">${money(product.oldPrice)}</span>`:""}<div class="stock-line ${product.stock<=0?"out":""}"><i class="fa-solid fa-boxes-stacked"></i> ${noorStockLabel(product.stock)}</div>`;
     const detailDownload=document.getElementById("detailDownloadButton");
     detailDownload.href=product.downloadUrl||product.image;
     detailDownload.download=(product.name||"noor-product").replace(/[^\w\u0600-\u06FF-]+/g,"-")+".jpg";
@@ -7427,7 +7444,8 @@ window.checkout = async function(){
                 const variantStock=(item.size&&productData.sizeStock&&typeof productData.sizeStock==="object"&&(item.size in productData.sizeStock))?Number(productData.sizeStock[item.size]):null;
                 if(variantStock!==null&&variantStock<item.qty) throw new Error("OUT_OF_STOCK:"+item.name+":"+variantStock);
                 const soldCount=Number(productData.soldCount||0);
-                const basePrice=Number(productData.price)||0;
+                const sizeBase=noorSizePrice(productData,item.size);
+                const basePrice=sizeBase===null?(Number(productData.price)||0):sizeBase;
                 const markedPrice=noorMarkupPrice(basePrice);
                 const qty=Number(item.qty)||1;
                 const lineMarkup=Math.round((markedPrice-basePrice)*qty*100)/100;
@@ -8971,7 +8989,7 @@ shippingInfo=function(subtotal){
    NOOR v67 — سطور السلة من أي صفحة، التبويبات، حسابي، مين احنا، عدّاد الزوار
    ========================================================= */
 function noorCartSnapshot(product){
-  const fields=["id","name","description","price","image","imageThumb","category","stock","oldPrice","badge","rating","soldCount","featured","colors","sizes","sizeStock","fabric","care"];
+  const fields=["id","name","description","price","image","imageThumb","category","stock","oldPrice","badge","rating","soldCount","featured","colors","sizes","sizeStock","sizePrices","fabric","care"];
   const snap={};
   if(!product) return snap;
   fields.forEach(key=>{ if(product[key]!==undefined) snap[key]=product[key]; });
@@ -9006,10 +9024,10 @@ async function noorFetchCartProduct(id){
 }
 function noorCartLineFor(item){
   const live=noorCartProductById(item.id);
-  if(live) return {...live,qty:item.qty,key:noorLineKey(item),color:item.color||"",size:item.size||""};
+  if(live) return {...live,price:noorVariantUnitPrice(live,item.size),qty:item.qty,key:noorLineKey(item),color:item.color||"",size:item.size||""};
   if(item.snap&&(item.snap.name||item.snap.price!==undefined)){
     const cached=normalizeProduct({...item.snap,id:item.id});
-    return {...cached,qty:item.qty,key:noorLineKey(item),color:item.color||"",size:item.size||"",noorFromSnapshot:true};
+    return {...cached,price:noorVariantUnitPrice(cached,item.size),qty:item.qty,key:noorLineKey(item),color:item.color||"",size:item.size||"",noorFromSnapshot:true};
   }
   return null;
 }
