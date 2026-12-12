@@ -11307,6 +11307,7 @@ html[data-noor-gate] body{overflow:hidden!important}
     if(m){ m.classList.add('show'); m.style.setProperty('z-index','2147483600','important'); }
   }
   window.noorGateUnlockDom=function(){
+    try{ if(window.__noorGateObserver) window.__noorGateObserver.disconnect(); }catch(e){}
     document.documentElement.removeAttribute('data-noor-gate');
     for(var i=0;i<hidden.length;i++){ try{ hidden[i].style.removeProperty('display'); }catch(e){} }
     hidden=[];
@@ -11315,6 +11316,18 @@ html[data-noor-gate] body{overflow:hidden!important}
     if(m){ m.classList.remove('show'); m.style.removeProperty('z-index'); }
   };
   lock();
+  var mo=new MutationObserver(function(){
+    if(!window.__noorGateLocked) return;
+    var kids=document.body.children;
+    for(var i=0;i<kids.length;i++){
+      var el=kids[i];
+      if(el.id==='nameModal'||el.id==='toastContainer') continue;
+      if(el.style.getPropertyValue('display')==='none') continue;
+      try{ el.style.setProperty('display','none','important'); hidden.push(el); }catch(e){}
+    }
+  });
+  try{ mo.observe(document.body,{childList:true}); }catch(e){}
+  window.__noorGateObserver=mo;
 })();
 </script>
 </body>
