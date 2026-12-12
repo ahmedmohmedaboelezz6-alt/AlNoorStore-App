@@ -9521,8 +9521,10 @@ function noorTopSearchRun(){
 #chatWindow.noor-inline-chat{flex-direction:column!important;overflow:hidden!important}
 #chatWindow.noor-inline-chat .chat-header{flex:0 0 auto!important;position:relative!important;z-index:20!important}
 #chatWindow.noor-inline-chat .chat-messages{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;margin:0!important;position:relative!important;z-index:1!important}
+#chatWindow.noor-inline-chat .chat-messages{isolation:isolate;contain:none!important}
+#chatWindow.noor-inline-chat .chat-messages .message{transform:none!important;will-change:auto!important;filter:none!important;animation:none!important;position:relative!important}
+#chatWindow.noor-inline-chat .chat-messages .message *{transform:none!important;will-change:auto!important}
 #chatWindow.noor-inline-chat .chat-input-area{flex:0 0 auto!important;position:relative!important;z-index:20!important}
-#chatWindow.noor-inline-chat .chat-input-area{contain:paint}
 @media(max-width:600px){
   #chatWindow.noor-inline-chat{height:calc(100dvh - 205px)!important;min-height:360px!important;border-radius:16px!important}
   #chatWindow.noor-inline-chat .chat-input-area{flex-wrap:nowrap!important;gap:6px!important;padding:8px 8px calc(8px + env(safe-area-inset-bottom))!important}
