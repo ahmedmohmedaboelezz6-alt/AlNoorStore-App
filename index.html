@@ -9314,7 +9314,7 @@ function noorInlineChatStart(){
   noorIcTries=0;
   window.noorChatDiag.custId=cust.id; window.noorChatDiag.stage="subscribing";
   try{
-    noorInlineChatUnsub=onSnapshot(query(collection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100)),function(snap){
+    noorInlineChatUnsub=onSnapshot(query(firestoreCollection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100)),function(snap){
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
       if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
       noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
@@ -9326,7 +9326,10 @@ function noorInlineChatStart(){
         listEl.innerHTML='<div class="noor-ic-empty">مش قادرين نفتح المحادثة. سجّل دخولك بجوجل عشان تتكلم مع المتجر ورسايلك توصله.<br><button type="button" class="noor-ic-signin" onclick="signInWithGoogle()">تسجيل الدخول بجوجل</button></div>';
       }
     });
-  }catch(_){}
+  }catch(e){
+    if(window.noorChatDiag){ window.noorChatDiag.stage="throw"; window.noorChatDiag.err=String((e&&e.message)||e); }
+    console.error("noorInlineChat subscribe threw",e);
+  }
 }
 async function noorInlineChatSend(){
   const input=document.getElementById("noorInlineChatInput");
@@ -9337,12 +9340,12 @@ async function noorInlineChatSend(){
   if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
   input.value="";
   try{
-    await addDoc(collection(db,"customers",cust.id,"messages"),{
+    await addDoc(firestoreCollection(db,"customers",cust.id,"messages"),{
       type:"text",text:text,sender:"customer",customerId:cust.id,customerName:cust.name||"",
       createdAt:serverTimestamp(),readByAdmin:false
     });
     try{
-      await setDoc(doc(db,"customers",cust.id),{name:cust.name||"",customerId:cust.id,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
+      await setDoc(firestoreDoc(db,"customers",cust.id),{name:cust.name||"",customerId:cust.id,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
     }catch(_){}
   }catch(e){ toast("تعذر إرسال الرسالة","error"); input.value=text; }
 }
