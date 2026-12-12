@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v60";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v61";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -5271,7 +5271,7 @@ function noorWaHref(product){
   const digits=noorWaDigits();
   if(!digits||!product) return "";
   const storeName=String((storeSettings&&storeSettings.name)||"المتجر").replace(/\s+/g," ").trim();
-  const text=`مرحبًا 👋، عايز أستفسر عن «${String(product.name||"").replace(/\s+/g," ").trim()}» من ${storeName}\n${noorProductUrl(product.id)}`;
+  const text=`مرحبًا، عايز أستفسر عن «${String(product.name||"").replace(/\s+/g," ").trim()}» من ${storeName}\n${noorProductUrl(product.id)}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 function noorWaCardHTML(product){
