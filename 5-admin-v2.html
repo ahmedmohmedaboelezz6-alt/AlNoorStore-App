@@ -5812,11 +5812,11 @@ function renderChatCustomers(){
 }
 
 
-window.noorAdminChatStore = window.noorAdminChatStore || "main";
-const NOOR_ADMIN_CHAT_STORES=[{id:"main",name:"متجر النور"},{id:"h0Q1R9SLKVfbYoMvJvLW",name:"مكتبه الامير"},{id:"JJpsrQgV58AiQN8gWQXe",name:"محل ع الموضه"}];
-function adminMsgsCol(custId){ return collection(db,"stores",window.noorAdminChatStore||"main","customers",custId,"messages"); }
-function adminMsgDoc(custId,msgId){ return doc(db,"stores",window.noorAdminChatStore||"main","customers",custId,"messages",msgId); }
-window.noorAdminChatStoreChange=function(v){ window.noorAdminChatStore=v; if(selectedCustomer){ try{ window.selectCustomer(selectedCustomer); }catch(_){} } };
+// Chat messages live at stores/{storeId}/customers/{uid}/messages for every store,
+// including the main one. Tenant dashboards get the store prefix from collection()/doc(),
+// the main dashboard has to name it explicitly.
+function adminMsgsCol(custId){ return activeAdminStoreId==="main" ? collection(db,"stores","main","customers",custId,"messages") : collection(db,"customers",custId,"messages"); }
+function adminMsgDoc(custId,msgId){ return activeAdminStoreId==="main" ? doc(db,"stores","main","customers",custId,"messages",msgId) : doc(db,"customers",custId,"messages",msgId); }
 window.selectCustomer = function(customer){
 
     selectedCustomer = customer;
@@ -5847,17 +5847,6 @@ window.selectCustomer = function(customer){
         </div>
 
     `;
-
-    try{
-      const info=document.getElementById("selectedCustomerInfo");
-      if(info){
-        const sel=document.createElement("select");
-        sel.style.cssText="margin-top:6px;padding:6px;border-radius:8px;border:1px solid #cbd5e1;font-family:inherit;font-size:13px";
-        NOOR_ADMIN_CHAT_STORES.forEach(function(st){ const o=document.createElement("option"); o.value=st.id; o.textContent="شات: "+st.name; if((window.noorAdminChatStore||"main")===st.id) o.selected=true; sel.appendChild(o); });
-        sel.addEventListener("change",function(){ window.noorAdminChatStoreChange(sel.value); });
-        info.appendChild(sel);
-      }
-    }catch(_){}
 
     if(chatUnsubscribe)
         chatUnsubscribe();
