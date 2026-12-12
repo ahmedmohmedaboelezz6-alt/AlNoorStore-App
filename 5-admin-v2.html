@@ -5602,6 +5602,9 @@ function renderAdminMessages(messages){
                 contentHTML = `<img src="${escapeHTML(message.stickerUrl)}" style="max-width:120px; border-radius:8px;" alt="Sticker">`;
             } else if(message.type === "voice" && message.audioUrl) {
                 contentHTML = `<audio controls src="${escapeHTML(message.audioUrl)}" style="max-width: 220px; height: 36px;"></audio>`;
+            } else if((message.type === "image" || message.mediaUrl) && (message.mediaUrl || message.imageUrl)) {
+                const src = message.mediaUrl || message.imageUrl;
+                contentHTML = `<img src="${escapeHTML(src)}" class="noor-chat-photo" alt="صورة من العميل" loading="lazy" onclick="noorOpenChatPhoto(this.src)">`;
             } else {
                 contentHTML = escapeHTML(message.text || "");
             }
@@ -9644,8 +9647,19 @@ window.noorSetStoreOwner=async function(storeId){
       const price=Number(it.price||0)||0;
       lines.push(`• ${String(it.name||'منتج')} × ${qty} = ${moneyTxt(price*qty)}`);
     });
+    const itemsSum=(Array.isArray(order.items)?order.items:[]).reduce((sum,it)=>sum+(Number(it.price||0)||0)*(Number(it.quantity||1)||1),0);
+    const subtotal=Number(order.subtotal);
+    const discount=Number(order.discount)||0;
+    const shipping=Number(order.shippingFee)||0;
+    let total=Number(order.total);
+    if(!isFinite(total) || (total===0 && itemsSum>0 && discount<=0)){
+      total=isFinite(subtotal)&&subtotal>0 ? (subtotal-discount+shipping) : itemsSum;
+    }
     lines.push('');
-    lines.push('الإجمالي: '+moneyTxt(Number(order.total||0)));
+    if(isFinite(subtotal) && subtotal>0) lines.push('الإجمالي الفرعي: '+moneyTxt(subtotal));
+    if(discount>0) lines.push('الخصم: -'+moneyTxt(discount));
+    if(shipping>0) lines.push('الشحن: '+moneyTxt(shipping));
+    lines.push('الإجمالي: '+moneyTxt(total));
     lines.push('');
     lines.push('المهندس أحمد أبو عزال');
     const owner=storeOwnerPhone();
@@ -9733,6 +9747,26 @@ window.noorSetStoreOwner=async function(storeId){
     }
   };
 
+})();
+
+/* ===== عرض صور المحادثة بحجم كامل ===== */
+(function noorChatPhotoViewer(){
+  window.noorOpenChatPhoto = function(src){
+    if(!src) return;
+    let ov=document.getElementById('noorChatPhotoOverlay');
+    if(!ov){
+      ov=document.createElement('div');
+      ov.id='noorChatPhotoOverlay';
+      ov.style.cssText='position:fixed;inset:0;background:rgba(2,6,23,.92);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';
+      ov.innerHTML='<img alt="صورة" style="max-width:100%;max-height:100%;border-radius:12px">';
+      ov.addEventListener('click',()=>ov.remove());
+      document.body.appendChild(ov);
+    }
+    ov.querySelector('img').src=src;
+  };
+  const st=document.createElement('style');
+  st.textContent='.noor-chat-photo{max-width:min(240px,70vw);max-height:240px;border-radius:12px;display:block;cursor:zoom-in;border:1px solid var(--border)}';
+  document.head.appendChild(st);
 })();
 
 </script>
