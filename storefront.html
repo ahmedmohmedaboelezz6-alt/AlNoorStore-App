@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v32";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v33";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2436,25 +2436,27 @@ try{
 
 
 <style id="noor-intro-style">
-#noorIntro{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;direction:rtl;background:radial-gradient(ellipse at 50% 40%,#101a2e 0%,#070b13 52%,#000 100%);opacity:1;transform:translateZ(0);transition:opacity .5s cubic-bezier(.4,0,.2,1),transform .5s cubic-bezier(.4,0,.2,1);-webkit-tap-highlight-color:transparent;overflow:hidden;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;font-synthesis-weight:none}
+#noorIntro{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;direction:rtl;background:radial-gradient(ellipse at 50% 46%,#3a2a20 0%,#2a1e17 42%,#1b1310 72%,#120d0a 100%);opacity:1;transform:translateZ(0);transition:opacity .5s cubic-bezier(.4,0,.2,1),transform .5s cubic-bezier(.4,0,.2,1);-webkit-tap-highlight-color:transparent;overflow:hidden;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;font-synthesis-weight:none}
 #noorIntro .noor-intro-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 38%,rgba(0,0,0,.55) 82%,rgba(0,0,0,.86) 100%)}
 #noorIntro .noor-intro-grain{position:absolute;inset:-20%;pointer-events:none;opacity:.05;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='120' height='120' filter='url(%23n)' opacity='.5'/></svg>");background-size:180px 180px;animation:noorGrainShift 7s steps(6) infinite}
 @keyframes noorGrainShift{0%{transform:translate3d(0,0,0)}25%{transform:translate3d(-6px,4px,0)}50%{transform:translate3d(4px,-5px,0)}75%{transform:translate3d(-3px,-3px,0)}100%{transform:translate3d(0,0,0)}}
 #noorIntro.noor-intro--out{opacity:0;transform:scale(1.015);pointer-events:none}
-#noorIntro .noor-intro-glow{position:absolute;width:min(78vw,420px);height:min(78vw,420px);border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.22),rgba(245,158,11,.06) 45%,transparent 70%);filter:blur(12px);opacity:0;transform:scale(.6)}
-#noorIntro.noor-intro--go .noor-intro-glow{animation:noorGlowIn 2.4s ease-out .2s forwards}
+#noorIntro .noor-intro-bloom{position:absolute;width:165vmax;height:165vmax;border-radius:50%;pointer-events:none;opacity:0;transform:scale(.55);background:radial-gradient(circle at 50% 50%,rgba(255,196,92,.95) 0%,rgba(255,138,40,.82) 12%,rgba(226,64,120,.55) 26%,rgba(124,58,237,.42) 40%,rgba(30,64,175,.22) 55%,rgba(0,0,0,0) 72%);filter:blur(34px) saturate(1.35);mix-blend-mode:screen}
+#noorIntro.noor-intro--go .noor-intro-bloom{animation:noorBloom 3.6s cubic-bezier(.22,.61,.36,1) .35s forwards}
+#noorIntro .noor-intro-glow{position:absolute;width:min(120vw,760px);height:min(120vw,760px);border-radius:50%;background:radial-gradient(circle,rgba(255,214,120,.5),rgba(245,158,11,.22) 34%,transparent 66%);filter:blur(26px);opacity:0;transform:scale(.6)}
+#noorIntro.noor-intro--go .noor-intro-glow{animation:noorGlowIn 3.2s ease-out .3s forwards}
 #noorIntro .noor-intro-welcome{position:relative;z-index:1;font-size:clamp(18px,4.4vw,24px);line-height:1.5;font-weight:900;letter-spacing:.1px;color:#f8fafc;opacity:0;transform:translate3d(0,10px,0);text-align:center;padding-inline:18px;will-change:transform,opacity}
-#noorIntro.noor-intro--go .noor-intro-welcome{animation:noorWelcomeIn .8s cubic-bezier(.16,1,.3,1) .1s forwards}
+#noorIntro.noor-intro--go .noor-intro-welcome{animation:noorWelcomeIn .9s cubic-bezier(.16,1,.3,1) .12s forwards}
 #noorIntro .noor-intro-stars{display:flex;gap:13px;align-items:center;justify-content:center;position:relative;z-index:1}
 #noorIntro .noor-intro-star{width:24px;height:24px;opacity:0;transform:scale(.35) rotate(-20deg)}
-#noorIntro.noor-intro--go .noor-intro-star{animation:noorStarIn .52s cubic-bezier(.2,.9,.25,1.25) forwards}
-#noorIntro.noor-intro--go .noor-intro-star:nth-child(1){animation-delay:.22s}
-#noorIntro.noor-intro--go .noor-intro-star:nth-child(2){animation-delay:.46s}
-#noorIntro.noor-intro--go .noor-intro-star:nth-child(3){animation-delay:.70s}
-#noorIntro.noor-intro--go .noor-intro-star:nth-child(4){animation-delay:.94s}
-#noorIntro.noor-intro--go .noor-intro-star:nth-child(5){animation-delay:1.18s}
+#noorIntro.noor-intro--go .noor-intro-star{animation:noorStarIn .78s cubic-bezier(.18,.86,.24,1.04) forwards}
+#noorIntro.noor-intro--go .noor-intro-star:nth-child(1){animation-delay:.50s}
+#noorIntro.noor-intro--go .noor-intro-star:nth-child(2){animation-delay:1.12s}
+#noorIntro.noor-intro--go .noor-intro-star:nth-child(3){animation-delay:1.74s}
+#noorIntro.noor-intro--go .noor-intro-star:nth-child(4){animation-delay:2.36s}
+#noorIntro.noor-intro--go .noor-intro-star:nth-child(5){animation-delay:2.98s}
 #noorIntro .noor-intro-mark{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transform:scale(.9);will-change:transform,opacity}
-#noorIntro.noor-intro--go .noor-intro-mark{animation:noorMarkIn .95s cubic-bezier(.16,1,.3,1) 1.55s forwards}
+#noorIntro.noor-intro--go .noor-intro-mark{animation:noorMarkIn 1.15s cubic-bezier(.16,1,.3,1) 3.85s forwards}
 #noorIntro .noor-intro-tile{width:104px;height:104px;border-radius:26px;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#1b2233,#0b0f18 70%);border:1.5px solid rgba(251,191,36,.55);box-shadow:0 0 0 1px rgba(0,0,0,.6) inset,0 18px 46px rgba(0,0,0,.6),0 0 34px rgba(245,158,11,.22);position:relative}
 #noorIntro .noor-intro-tile span{font-size:30px;font-weight:900;letter-spacing:-.5px;background:linear-gradient(180deg,#fde68a,#f59e0b 70%,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
 #noorIntro .noor-intro-tile::after{content:"";position:absolute;inset:6px;border-radius:20px;border:1px solid rgba(251,191,36,.18)}
@@ -2463,7 +2465,8 @@ try{
 @keyframes noorWelcomeIn{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
 @keyframes noorStarIn{0%{opacity:0;transform:scale(.28) rotate(-22deg)}52%{opacity:1;transform:scale(1.22) rotate(3deg)}72%{transform:scale(.96) rotate(-1deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes noorMarkIn{0%{opacity:0;transform:scale(.9)}60%{opacity:1;transform:scale(1.02)}100%{opacity:1;transform:scale(1)}}
-@keyframes noorGlowIn{0%{opacity:0;transform:scale(.6)}55%{opacity:1}100%{opacity:.75;transform:scale(1.05)}}
+@keyframes noorGlowIn{0%{opacity:0;transform:scale(.6)}55%{opacity:1}100%{opacity:.8;transform:scale(1.12)}}
+@keyframes noorBloom{0%{opacity:0;transform:scale(.55)}35%{opacity:.85}100%{opacity:1;transform:scale(1.05)}}
 @media (prefers-reduced-motion:reduce){#noorIntro .noor-intro-star,#noorIntro .noor-intro-mark,#noorIntro .noor-intro-glow{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}}
 </style>
 <style id="noor-music-style">
@@ -2481,9 +2484,10 @@ try{
 <body>
 <div id="noorIntro" aria-hidden="true">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="noorStarGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fde68a"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs></svg>
+  <div class="noor-intro-bloom"></div>
+  <div class="noor-intro-glow"></div>
   <div class="noor-intro-vignette"></div>
   <div class="noor-intro-grain"></div>
-  <div class="noor-intro-glow"></div>
   <div class="noor-intro-welcome">مرحبا بك في منصة نور</div>
   <div class="noor-intro-stars"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg></div>
   <div class="noor-intro-mark">
@@ -2540,7 +2544,7 @@ try{
       document.addEventListener('pointerdown', once, {passive:true});
       document.addEventListener('keydown', once);
     }
-    timers.push(setTimeout(finish, reduce ? 900 : 3600));
+    timers.push(setTimeout(finish, reduce ? 1200 : 5900));
   }
   el.addEventListener('pointerdown', function(){ finish(); }, {passive:true});
   el.addEventListener('keydown', function(){ finish(); });
