@@ -10645,7 +10645,10 @@ window.noorExportProductsFull=function(){
   toast(`تم تصدير ${products.length} منتج`);
 };
 
-/* ---------- 9) تهيئة ---------- */
+/* ---------- 9) أداة داخلية للصيانة (تُستخدم من تاب اللوحة المسجّل دخول) ---------- */
+window.noorAdminTools={db,doc,firestoreDoc,collection,firestoreCollection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,query,where,limit,serverTimestamp,auth};
+
+/* ---------- 10) تهيئة ---------- */
 setTimeout(()=>{
   try{
     noorRefreshCategoryOptions();
