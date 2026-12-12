@@ -9230,6 +9230,11 @@ function noorServiceContact(){
 function noorRenderService(){
   const body=document.getElementById("noorServiceBody");
   if(!body) return;
+  const keepChat=document.getElementById("chatWindow");
+  if(keepChat){
+    keepChat.classList.remove("noor-inline-chat");
+    if(keepChat.parentElement!==document.body) document.body.appendChild(keepChat);
+  }
   const c=noorServiceContact();
   const st=storeSettings||{};
   const info=[];
@@ -9254,7 +9259,7 @@ function noorRenderService(){
         '</div>'+
       '</div>'+
     '</div>';
-  noorServiceChatAttach();
+  setTimeout(function(){ noorServiceChatAttach(); },80);
 }
 function noorServiceChatAttach(){
   const host=document.getElementById("noorServiceChatHost");
