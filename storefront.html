@@ -9344,6 +9344,19 @@ function noorInlineChatStart(){
     console.error("noorInlineChat subscribe threw",e);
   }
 }
+window.noorInlineChatRefresh=async function(){
+  const cust=(typeof customer!=="undefined"&&customer&&customer.id)?customer:(function(){try{const c=JSON.parse(localStorage.getItem("noor_customer")||"null");return (c&&c.id)?c:null;}catch(_){return null;}})();
+  if(!cust||!cust.id) return;
+  try{
+    const q=query(firestoreCollection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100));
+    const snap=await getDocs(q);
+    const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
+    if(window.noorChatDiag){ window.noorChatDiag.stage="refresh"; window.noorChatDiag.docs=msgs.length; }
+    noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
+  }catch(e){
+    if(window.noorChatDiag){ window.noorChatDiag.stage="refresh-error"; window.noorChatDiag.err=(e&&e.code)+":"+(e&&e.message); }
+  }
+};
 window.noorInlineChatImage=async function(ev){
   const file=ev&&ev.target&&ev.target.files?ev.target.files[0]:null;
   if(!file) return;
@@ -9377,9 +9390,11 @@ window.noorInlineChatImage=async function(ev){
       createdAt:serverTimestamp(), readByAdmin:false
     });
     try{ await setDoc(firestoreDoc(db,"customers",cust.id),{lastMessage:"[صورة]",lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true}); }catch(_){}
+    try{ await window.noorInlineChatRefresh(); }catch(_){}
     toast("تم إرسال الصورة");
   }catch(e){
     console.error("noorInlineChatImage failed",e);
+    if(window.noorChatDiag){ window.noorChatDiag.stage="image-error"; window.noorChatDiag.err=String((e&&e.code)||"")+":"+String((e&&e.message)||e); }
     toast("تعذر إرسال الصورة. جرّب صورة أصغر.","error");
   }finally{
     if(tmp&&tmp.parentElement) tmp.remove();
@@ -9402,6 +9417,7 @@ async function noorInlineChatSend(){
     try{
       await setDoc(firestoreDoc(db,"customers",cust.id),{name:cust.name||"",customerId:cust.id,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
     }catch(_){}
+    try{ await window.noorInlineChatRefresh(); }catch(_){}
   }catch(e){ toast("تعذر إرسال الرسالة","error"); input.value=text; }
 }
 window.noorInlineChatToggleSettings=function(){
@@ -9967,6 +9983,10 @@ noorTopSearchRun=function(){
   });
 })();
 
+setInterval(function(){
+  const page=document.getElementById("noorServicePage");
+  if(page&&page.classList.contains("open")){ try{ window.noorInlineChatRefresh(); }catch(_){} }
+},8000);
 (function noorServiceChatWatch(){
   try{
     const mo=new MutationObserver(function(){
