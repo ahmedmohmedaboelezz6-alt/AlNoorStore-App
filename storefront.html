@@ -9464,6 +9464,15 @@ function noorTopSearchRun(){
 .noor-service-chat-primary strong{color:#fff}
 .noor-service-chat-primary small{color:rgba(255,255,255,.85)}
 .noor-service-card strong{font-size:14px}
+.chat-float{display:none!important}
+.noor-top-results{display:none!important}
+.noor-inline-head{display:flex;align-items:center;gap:10px;background:var(--paper);border:1px solid rgba(23,19,16,.12);border-radius:14px;padding:10px 14px;margin:0 0 12px;font-family:inherit}
+.noor-inline-head i{color:var(--accent);font-size:13px}
+.noor-inline-head strong{font-size:14px;color:var(--ink);font-weight:900}
+.noor-inline-head .noor-inline-count{font-size:12px;color:var(--muted);font-weight:800}
+.noor-inline-head .noor-inline-clear{margin-inline-start:auto;border:0;background:var(--accent);color:#fff;border-radius:999px;padding:8px 15px;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer}
+section.noor-products-section{scroll-margin-top:130px}
+
 .noor-service-card small{font-size:11px;color:var(--muted)}
 .noor-search-box{display:flex;align-items:center;gap:9px;background:var(--paper);border:1px solid rgba(23,19,16,.14);border-radius:14px;padding:11px 14px;margin:0 0 14px}
 .noor-search-box i{color:var(--muted)}
@@ -9516,6 +9525,96 @@ function noorTopSearchRun(){
 .noor-about-row a{color:var(--accent);text-decoration:none;font-weight:900}
 `;
   document.head.appendChild(style);
+})();
+
+
+/* --- البحث بيفلتر الصفحه نفسها من غير أي نافذة منفصلة --- */
+let noorInlineSearchActive=false;
+let noorInlineHiddenSections=[];
+function noorInlineHeadEl(){
+  let head=document.getElementById("noorInlineHead");
+  if(head) return head;
+  const grid=document.getElementById("productsGrid");
+  if(!grid) return null;
+  head=document.createElement("div");
+  head.id="noorInlineHead";
+  head.className="noor-inline-head";
+  head.hidden=true;
+  grid.parentElement.insertBefore(head,grid);
+  return head;
+}
+function noorInlineSectionsHide(){
+  const grid=document.getElementById("productsGrid");
+  if(!grid) return;
+  const sec=grid.closest("section");
+  if(!sec) return;
+  sec.classList.add("noor-products-section");
+  const parent=sec.parentElement;
+  if(!parent) return;
+  noorInlineHiddenSections=[];
+  [...parent.children].forEach(el=>{
+    if(el===sec) return;
+    if(el.tagName!=="SECTION") return;
+    if(el.style.display==="none") return;
+    noorInlineHiddenSections.push([el,el.style.display]);
+    el.style.display="none";
+  });
+}
+function noorInlineSectionsRestore(){
+  noorInlineHiddenSections.forEach(([el,prev])=>{ el.style.display=prev||""; });
+  noorInlineHiddenSections=[];
+}
+window.noorInlineSearchClear=function(){
+  const input=document.getElementById("noorTopSearch");
+  if(input) input.value="";
+  noorTopSearchRun();
+};
+noorTopSearchRun=function(){
+  const input=document.getElementById("noorTopSearch");
+  if(!input) return;
+  const box=document.getElementById("noorTopResults");
+  if(box){ box.hidden=true; box.innerHTML=""; }
+  const q=String(input.value||"").trim();
+  const query=noorNormAr(q);
+  if(!query){
+    if(noorInlineSearchActive){
+      noorInlineSearchActive=false;
+      noorInlineSectionsRestore();
+      const head=document.getElementById("noorInlineHead");
+      if(head) head.hidden=true;
+      productsRenderSig="";
+      try{ window.filterProducts(); }catch(_){}
+    }
+    return;
+  }
+  try{ noorNavClosePages(); }catch(_){}
+  noorSearchEnsureAll();
+  const all=noorSearchIndex();
+  const tokens=query.split(" ").filter(Boolean);
+  const ids=new Set(all.filter(item=>tokens.every(tok=>item.norm.indexOf(tok)>=0||item.normCat.indexOf(tok)>=0)).map(item=>item.id));
+  const list=products.map(normalizeProduct).filter(p=>ids.has(p.id));
+  filteredProducts=list;
+  productsRenderSig="";
+  if(!noorInlineSearchActive){
+    noorInlineSearchActive=true;
+    noorInlineSectionsHide();
+    const sec=document.getElementById("productsGrid")?.closest("section");
+    if(sec){ try{ sec.scrollIntoView({behavior:"smooth",block:"start"}); }catch(_){ sec.scrollIntoView(); } }
+  }
+  try{ renderProducts(); }catch(_){}
+  const head=noorInlineHeadEl();
+  if(head){
+    head.hidden=false;
+    head.innerHTML=`<i class="fa-solid fa-magnifying-glass"></i><strong>نتائج البحث عن «${escapeHTML(q)}»</strong><span class="noor-inline-count">${list.length} منتج</span><button type="button" class="noor-inline-clear" onclick="noorInlineSearchClear()">مسح البحث</button>`;
+  }
+};
+(function noorInlineSearchWire(){
+  const input=document.getElementById("noorTopSearch");
+  if(!input) return;
+  input.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){ e.preventDefault(); window.noorInlineSearchClear(); }
+    if(e.key==="Enter"){ e.preventDefault(); noorTopSearchRun(); }
+  });
 })();
 
 // متابعة حالة الدفع من Firestore عند العودة من بوابة الدفع؛ لا نعتمد على redirect وحده.
