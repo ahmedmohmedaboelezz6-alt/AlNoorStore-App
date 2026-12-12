@@ -4195,6 +4195,10 @@ function subscribeNotifications(){
                         n.targetId ?? n.customerId ?? n.userId ?? ""
                     );
 
+                    // إشعار متجر آخر لا يظهر هنا أبدًا، حتى لو كتبه الأدمن في المجموعة العامة.
+                    const notificationStoreId = String(n.storeId || "");
+                    if(notificationStoreId && notificationStoreId !== String(activeStoreId)) return false;
+
                     // وجود targetId يعني أن الإشعار موجه لصاحب هذا المعرّف فقط.
                     // كلمة "customer" تصف نوع المستلم وليست إعلانًا لكل العملاء.
                     if(targetId) return targetId === String(customer.id);
