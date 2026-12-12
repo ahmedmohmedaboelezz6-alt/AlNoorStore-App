@@ -3136,6 +3136,22 @@ textarea.form-control{
 <!-- ================= STORE SETTINGS ================= -->
 
 <section class="page" id="page-settings">
+<div class="panel" id="noorOfferManager">
+  <div class="panel-header"><div><div class="panel-title">مجموعات العروض</div><div class="panel-subtitle">اختار المنتجات واعمل إعلان يفتح المجموعة. أسعار المنتجات لا تتغير.</div></div></div>
+  <div class="panel-body">
+    <div id="noorOfferList" aria-live="polite">جاري تحميل المجموعات…</div>
+    <form id="noorOfferForm" class="form-grid" style="margin-top:16px">
+      <div class="form-group"><label for="noorOfferTitle">اسم المجموعة</label><input class="form-control" id="noorOfferTitle" maxlength="80" required placeholder="اسم يظهر في الإعلان"></div>
+      <div class="form-group"><label for="noorOfferProductSearch">ابحث عن منتج لإضافته</label><input class="form-control" id="noorOfferProductSearch" type="search" placeholder="اكتب اسم المنتج أو القسم"></div>
+      <div class="form-group full"><div id="noorOfferSelected" aria-live="polite"></div><div id="noorOfferProducts" class="noor-offer-products" role="group" aria-label="اختيار المنتجات"></div></div>
+      <div class="form-group full"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="submit" id="noorOfferSave">حفظ كمسودة</button><button class="btn btn-primary" type="button" id="noorOfferPublish">حفظ ونشر الإعلان</button><button class="btn btn-secondary" type="button" id="noorOfferNew">مجموعة جديدة</button></div><p id="noorOfferStatus" role="status" style="margin:8px 0 0"></p></div>
+    </form>
+  </div>
+</div>
+<style>
+.noor-offer-products{max-height:290px;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:5px 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:4px 10px}.noor-offer-products label{display:flex;align-items:center;gap:8px;min-height:46px;padding:5px 4px}.noor-offer-products img{width:36px;height:36px;object-fit:contain;border-radius:6px}.noor-offer-admin-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--border)}.noor-offer-admin-row span{font-size:12px}.noor-offer-actions{display:flex;flex-wrap:wrap;gap:6px}
+</style>
+
 
     <div class="panel">
         <div class="panel-header">
@@ -4627,6 +4643,7 @@ window.showPage = async function(page){
     if(page === "coupons" && !lazySectionsLoaded.coupons){ lazySectionsLoaded.coupons = true; subscribeCoupons(); }
     if(page === "notifications" && !lazySectionsLoaded.notifications){ lazySectionsLoaded.notifications = true; subscribeNotifications(); }
     if(page === "settings" && !lazySectionsLoaded.settings){ lazySectionsLoaded.settings = true; loadStoreSettings(); }
+    if(page === "settings") await window.noorOfferAdminLoad?.();
     if(page === "stores" && activeAdminStoreId === "main"){ loadManagedStores(); }
     if(page === "chat" && !lazySectionsLoaded.chat){ lazySectionsLoaded.chat = true; if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} initPublicChatAdmin(); }
     if(page === "orders" && !lazySectionsLoaded.orders){ lazySectionsLoaded.orders = true; subscribeOrders(); }
@@ -6376,6 +6393,7 @@ function renderAdsTable(){
 
 
 window.editAd = function(id){
+    if(ads.find(x=>x.id===id)?.kind==="offerCollection") return window.noorEditOfferFromAd?.(id);
 
     const ad =
         ads.find(
@@ -6427,6 +6445,7 @@ window.editAd = function(id){
 
 
 window.deleteAd = async function(id){
+    if(ads.find(x=>x.id===id)?.kind==="offerCollection") return window.noorEditOfferFromAd?.(id);
 
     if(!confirm(
         "هل تريد حذف الإعلان؟"
@@ -10729,6 +10748,127 @@ setTimeout(()=>{
 },4000);
 
 onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
+(function noorOfferAdmin(){
+  const $=id=>document.getElementById(id);
+  const host=$('noorOfferManager'); if(!host) return;
+  const form=$('noorOfferForm'), title=$('noorOfferTitle'), search=$('noorOfferProductSearch');
+  const list=$('noorOfferList'), picker=$('noorOfferProducts'), selectedView=$('noorOfferSelected'), status=$('noorOfferStatus');
+  let selected=new Set(), editing='', editVersion=null, pendingId='', current=[], catalog=[], busy=false, loaded=false, readError=false, productsError=false;
+  const productOK=p=>p.active!==false&&p.hidden!==true;
+  const norm=x=>String(x||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').trim();
+  const message=(text,error=false)=>{status.textContent=text;status.style.color=error?'#991b1b':'';};
+  const btn=(text,cls,action)=>{const b=document.createElement('button');b.type='button';b.className='btn '+cls;b.textContent=text;b.onclick=action;return b;};
+  function lock(value){busy=value; redrawButtons();}
+  function redrawButtons(){
+    $('noorOfferSave').disabled=busy||!loaded||readError||productsError;
+    $('noorOfferPublish').disabled=$('noorOfferSave').disabled;
+    $('noorOfferNew').disabled=busy;
+    title.disabled=busy; search.disabled=busy;
+    picker.querySelectorAll('input').forEach(el=>{el.disabled=busy;});
+    list.querySelectorAll('button').forEach(el=>{el.disabled=busy;});
+    $('noorOfferSave').textContent=current.find(o=>o.id===editing)?.active?'إلغاء النشر والحفظ كمسودة':'حفظ كمسودة';
+  }
+  function renderList(){
+    list.replaceChildren();
+    if(readError){list.textContent='تعذر تحميل المجموعات. افتح الإعدادات مرة أخرى للمحاولة.';return;}
+    if(!loaded){list.textContent='جاري تحميل المجموعات…';return;}
+    if(!current.length){list.textContent='مفيش مجموعات عروض لسه.';return;}
+    current.forEach(offer=>{
+      const row=document.createElement('div');row.className='noor-offer-admin-row';
+      const name=document.createElement('strong');name.textContent=offer.title||'مجموعة بدون اسم';
+      const info=document.createElement('span');info.textContent=(offer.active?'منشورة':'مسودة')+' · '+offer.productIds.length+' منتج';
+      const actions=document.createElement('div');actions.className='noor-offer-actions';
+      actions.append(btn('تعديل','btn-secondary',()=>edit(offer.id)),btn('حذف','btn-danger',()=>remove(offer.id)));
+      row.append(name,info,actions);list.appendChild(row);
+    });
+    redrawButtons();
+  }
+  function renderProducts(){
+    picker.replaceChildren();
+    selectedView.textContent=selected.size+' منتج مختار';
+    if(productsError){picker.textContent='تعذر تحميل المنتجات.';return;}
+    if(!loaded){picker.textContent='جاري تحميل المنتجات…';return;}
+    const q=norm(search.value);
+    const rows=catalog.filter(p=>selected.has(p.id)||productOK(p)).filter(p=>!q||norm(p.name+' '+(p.category||'')).includes(q));
+    if(!rows.length){picker.textContent='مفيش منتجات مطابقة.';return;}
+    rows.forEach(p=>{
+      const label=document.createElement('label'), check=document.createElement('input'), name=document.createElement('span');
+      check.type='checkbox'; check.checked=selected.has(p.id); check.disabled=busy;
+      name.textContent=(p.name||'منتج')+(productOK(p)?'':' (غير ظاهر للعميل)');
+      check.addEventListener('change',()=>{if(check.checked) selected.add(p.id);else selected.delete(p.id);selectedView.textContent=selected.size+' منتج مختار';});
+      label.append(check);
+      const src=String(p.imageThumb||'');
+      if(/^(https?:\/\/|data:image\/|\.\.?\/)/i.test(src)){
+        const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=src;label.append(img);
+      }
+      label.append(name);picker.append(label);
+    });
+  }
+  function formReset(){editing='';editVersion=null;pendingId='';selected=new Set();form.reset();message('');renderProducts();redrawButtons();}
+  function edit(id){
+    const offer=current.find(x=>x.id===id);if(!offer||busy)return;
+    editing=id; editVersion=offer.updatedAt||null; pendingId=''; title.value=offer.title||'';search.value='';selected=new Set(offer.productIds);renderProducts();redrawButtons();message('');title.focus();
+  }
+  async function load(){
+    if(busy||activeAdminStoreId==='invalid') return;
+    readError=false;productsError=false;lock(true);
+    const [a,b]=await Promise.allSettled([getDocs(collection(db,'ads')),getDocs(collection(db,'products'))]);
+    readError=a.status!=='fulfilled';productsError=b.status!=='fulfilled';loaded=true;
+    if(!readError){current=a.value.docs.map(d=>({...d.data(),id:d.id})).filter(x=>x.kind==='offerCollection'&&Array.isArray(x.productIds));}
+    if(!productsError){catalog=b.value.docs.map(d=>({...d.data(),id:d.id})).sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),'ar'));}
+    renderList();renderProducts();lock(false);
+  }
+  async function save(active){
+    if(busy||!loaded||readError||productsError||activeAdminStoreId==='invalid'||!auth.currentUser) return;
+    const name=title.value.trim(), existing=current.find(o=>o.id===editing);
+    if(editing&&!existing){message('المجموعة لم تعد موجودة. افتح مجموعة جديدة.',true);return;}
+    const ids=[...selected].filter(id=>catalog.some(p=>p.id===id&&productOK(p)));
+    if(!name){message('اكتب اسم المجموعة الأول.',true);title.focus();return;}
+    if(!ids.length){message('اختار منتج ظاهر واحد على الأقل.',true);return;}
+    if(ids.length!==selected.size){message('شيل المنتجات اللي لم تعد ظاهرة قبل الحفظ، أو ابدأ مجموعة جديدة.',true);return;}
+    if(active&&!window.confirm('تنشر إعلان «'+name+'» للزوار؟ أسعار المنتجات هتفضل زي ما هي.'))return;
+    if(!active&&existing?.active&&!window.confirm('تحفظ المجموعة كمسودة وتخفي الإعلان من المتجر؟'))return;
+    const payload={kind:'offerCollection',title:name,productIds:ids,active,updatedAt:serverTimestamp()};
+    lock(true);message('جاري الحفظ…');
+    try{
+      const ref=existing?doc(db,'ads',existing.id):(pendingId?doc(db,'ads',pendingId):doc(collection(db,'ads')));
+      if(!existing)pendingId=ref.id;
+      await runTransaction(db,async tx=>{
+        const stored=await tx.get(ref);
+        const before=stored.exists()?stored.data():null;
+        if(before&&before.kind!=='offerCollection')throw Error('wrong kind');
+        if(existing&&(!before||!before.updatedAt?.isEqual?.(editVersion)&&String(before.updatedAt||'')!==String(editVersion||'')))throw Error('stale');
+        if(before)tx.update(ref,payload);
+        else tx.set(ref,{...payload,createdAt:serverTimestamp(),buttonText:'عرض المنتجات',layout:'wide',showText:true,effect:'none'});
+      });
+      const snap=await getDoc(ref), saved=snap.exists()?snap.data():null;
+      if(!saved||saved.active!==active||saved.title!==name||JSON.stringify(saved.productIds)!==JSON.stringify(ids))throw Error('verify');
+      const previous=current.findIndex(x=>x.id===ref.id);const row={...saved,id:ref.id};
+      if(previous>=0)current[previous]=row;else current.unshift(row);editing=ref.id;editVersion=saved.updatedAt||null;pendingId='';renderList();message(active?'اتنشر الإعلان.':'اتحفظت المجموعة كمسودة.');
+    }catch(e){console.warn('Offer save',e);message('ماقدرناش نأكد الحفظ. افتح الإعدادات من جديد قبل ما تعيد المحاولة.',true);}
+    finally{lock(false);}
+  }
+  async function remove(id){
+    if(busy||!auth.currentUser||!current.some(o=>o.id===id)||!window.confirm('تحذف المجموعة وإعلانها؟ المنتجات نفسها مش هتتحذف.'))return;
+    lock(true);
+    try{
+      const ref=doc(db,'ads',id), before=await getDoc(ref);
+      if(before.exists()&&before.data().kind!=='offerCollection')throw Error('collection mismatch');
+      if(before.exists())await runTransaction(db,async tx=>{const latest=await tx.get(ref);if(latest.exists()){if(latest.data().kind!=='offerCollection')throw Error('wrong kind');tx.delete(ref);}});
+      if((await getDoc(ref)).exists())throw Error('verify');
+      current=current.filter(o=>o.id!==id);if(editing===id)formReset();renderList();message('اتحذفت المجموعة.');
+    }catch(e){console.warn('Offer delete',e);message('ماقدرناش نأكد الحذف. جرّب فتح الإعدادات من جديد.',true);}
+    finally{lock(false);}
+  }
+  search.addEventListener('input',renderProducts);
+  form.addEventListener('submit',e=>{e.preventDefault();save(false);});
+  $('noorOfferPublish').addEventListener('click',()=>save(true));
+  $('noorOfferNew').addEventListener('click',()=>{formReset();title.focus();});
+  window.noorOfferAdminLoad=load;
+  window.noorEditOfferFromAd=async id=>{await window.showPage('settings');if(!loaded)await load();edit(id);host.scrollIntoView({block:'start'});};
+  redrawButtons();
+})();
+
 
 </script>
 
