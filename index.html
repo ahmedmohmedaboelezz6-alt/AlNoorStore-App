@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v64";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v65";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2556,6 +2556,25 @@ body.noor-nav-on{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 .noor-nav-total{display:flex;justify-content:space-between;border-top:1px solid rgba(148,163,184,.3);padding-top:8px;font-size:13px;color:#0f172a}
 .noor-nav-note{font-size:11px;color:#94a3b8;line-height:1.8}
 body.noor-cart-open .noor-nav-bar{display:none}
+
+/* NOOR CATS TAB — noon-style split: category rail on the right, product tiles on the left */
+.noor-cats-split{display:flex;gap:10px;align-items:flex-start;padding:2px 0 20px}
+.noor-cats-rail{flex:0 0 104px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;max-height:calc(100vh - 210px);overflow:auto;padding-left:2px}
+.noor-cats-rail button{border:1px solid rgba(15,23,42,.08);background:#f7f2ea;border-radius:12px;padding:11px 10px;font-family:inherit;font-size:12.5px;font-weight:800;color:#0f172a;text-align:right;cursor:pointer;line-height:1.35}
+.noor-cats-rail button small{display:block;font-size:10px;font-weight:600;color:#94a3b8;margin-top:3px}
+.noor-cats-rail button.active{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.noor-cats-rail button.active small{color:rgba(255,255,255,.82)}
+.noor-cats-panel{flex:1;min-width:0}
+.noor-cats-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.noor-cats-head strong{font-size:14px;font-weight:900;color:#0f172a}
+.noor-cats-head span{font-size:11px;font-weight:700;color:#94a3b8}
+.noor-cats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.noor-cats-tile{display:flex;flex-direction:column;gap:5px;border:1px solid rgba(15,23,42,.08);background:#fff;border-radius:14px;padding:6px;font-family:inherit;cursor:pointer;text-align:right;overflow:hidden}
+.noor-cats-tile img,.noor-cats-noimg{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#f3ece1;display:block}
+.noor-cats-tile b{font-size:11.5px;font-weight:800;color:#0f172a;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.noor-cats-tile i{font-style:normal;font-size:11.5px;font-weight:900;color:#b91c1c}
+.noor-cats-all{margin-top:10px;width:100%;border:1px solid rgba(15,23,42,.12);background:#f7f2ea;border-radius:12px;padding:11px;font-family:inherit;font-size:12.5px;font-weight:800;color:#0f172a;cursor:pointer}
+@media(max-width:400px){.noor-cats-rail{flex-basis:92px}.noor-cats-rail button{font-size:12px;padding:10px 8px}.noor-cats-tile b,.noor-cats-tile i{font-size:11px}}
 </style>
 </head>
 
@@ -5416,14 +5435,39 @@ async function noorNavLoadOrders(){
   }
   noorNavRenderAccount();
 }
+let noorCatsSelected="";
+function noorCatsMap(){
+  const map={};
+  products.map(normalizeProduct).forEach(p=>{
+    const c=String(p.category||"").trim()||"منتجات متنوعة";
+    (map[c]=map[c]||[]).push(p);
+  });
+  return map;
+}
+function noorNavRenderCatPanel(cat){
+  const panel=document.getElementById("noorNavCatsPanel");
+  if(!panel) return;
+  const map=noorCatsMap();
+  const names=Object.keys(map);
+  const active=(cat&&map[cat])?cat:(names[0]||"");
+  noorCatsSelected=active;
+  document.querySelectorAll("[data-noor-catpick]").forEach(b=>b.classList.toggle("active",b.getAttribute("data-noor-catpick")===active));
+  if(!active){ panel.innerHTML='<div class="noor-nav-note">لا توجد منتجات بعد.</div>'; return; }
+  const list=map[active]||[];
+  const tiles=list.map(p=>{
+    const img=p.image?`<img src="${p.image}" alt="${escapeHTML(p.name||"")}" loading="lazy">`:`<span class="noor-cats-noimg"></span>`;
+    return `<button type="button" class="noor-cats-tile" data-noor-prodtile="${noorAttr(p.id)}">${img}<b>${escapeHTML(p.name||"منتج")}</b><i>${noorNavMoney(p.price)}</i></button>`;
+  }).join("");
+  panel.innerHTML=`<div class="noor-cats-head"><strong>${escapeHTML(active)}</strong><span>${list.length} منتج</span></div><div class="noor-cats-grid">${tiles}</div><button type="button" class="noor-cats-all" data-noor-cat="all">اعرض كل المنتجات في الرئيسية</button>`;
+}
 function noorNavRenderCategories(){
   const host=document.getElementById("noorNavCatsBody");
   if(!host) return;
-  const counts={};
-  products.map(normalizeProduct).forEach(p=>{ const c=String(p.category||"عام").trim()||"عام"; counts[c]=(counts[c]||0)+1; });
-  const names=Object.keys(counts);
-  const cards=names.map(name=>`<button type="button" class="noor-nav-cat" data-noor-cat="${noorAttr(name)}"><span>${escapeHTML(name)}</span><small>${counts[name]} منتج</small></button>`).join("");
-  host.innerHTML=`<button type="button" class="noor-nav-cat all" data-noor-cat="all"><span>كل المنتجات</span><small>${products.length} منتج</small></button>${cards||'<div class="noor-nav-note">لا توجد أقسام بعد.</div>'}`;
+  const map=noorCatsMap();
+  const names=Object.keys(map);
+  const rail=names.map(n=>`<button type="button" data-noor-catpick="${noorAttr(n)}">${escapeHTML(n)}<small>${map[n].length} منتج</small></button>`).join("");
+  host.innerHTML=`<div class="noor-cats-split"><div class="noor-cats-rail" role="tablist" aria-label="أقسام المتجر">${rail||'<div class="noor-nav-note">لا توجد أقسام بعد.</div>'}</div><div class="noor-cats-panel" id="noorNavCatsPanel"></div></div>`;
+  noorNavRenderCatPanel(noorCatsSelected||names[0]||"");
 }
 function noorNavBadge(){
   const el=document.getElementById("noorNavCartBadge");
@@ -5454,6 +5498,16 @@ window.noorNavGo=function(tab){
 document.addEventListener("click",event=>{
   const t=event.target;
   if(!t||typeof t.closest!=="function") return;
+  const pickBtn=t.closest("[data-noor-catpick]");
+  if(pickBtn){ event.preventDefault(); noorNavRenderCatPanel(pickBtn.getAttribute("data-noor-catpick")); return; }
+  const tileBtn=t.closest("[data-noor-prodtile]");
+  if(tileBtn){
+    event.preventDefault();
+    const pid=tileBtn.getAttribute("data-noor-prodtile");
+    noorNavClosePages(); noorNavSetActive("home");
+    try{ openProduct(pid); }catch(_){}
+    return;
+  }
   const catBtn=t.closest("[data-noor-cat]");
   if(catBtn){
     event.preventDefault();
