@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v49";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v50";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -3328,7 +3328,7 @@ try{
             <h2 id="nameModalTitle">أهلاً بك في متجر النور</h2>
 
             <p>
-                اتفرّج واشتري عادي من غير أي حساب ولا تسجيل.
+                ادخل بجوجل أو اكتب اسمك، وهتلاقي المنتجات على طول.
             </p>
 
             <div class="account-signed" id="nameModalSignedIn" hidden>
@@ -3337,9 +3337,16 @@ try{
             </div>
 
             <div id="nameModalGuest">
-                <button type="button" class="primary-btn" style="width:100%" onclick="noorCloseAccount()">
-                    <i class="fa-solid fa-bag-shopping"></i>
-                    متابعة التسوق
+                <button type="button" class="google-login-btn" onclick="signInWithGoogle()">
+                    <i class="fa-brands fa-google"></i> الدخول بجوجل
+                </button>
+                <div class="login-divider"><span>أو</span></div>
+                <input id="gateGuestName" type="text" maxlength="40" autocomplete="name"
+                       placeholder="اكتب اسمك"
+                       style="width:100%;padding:13px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--ink);font-family:inherit;font-size:15px;text-align:center">
+                <button type="button" class="primary-btn" style="width:100%;margin-top:9px" onclick="noorGateContinueWithName()">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    دخول بالاسم
                 </button>
             </div>
 
@@ -4245,16 +4252,42 @@ function ensureCustomer(){
     }
 
     if(!customer){
-        /* متجر بدون تسجيل: هوية ضيف محلية، من غير أي نافذة دخول */
-        try{
-            customer={id:createCustomerId(), name:"", phone:"", authProvider:"guest", createdAt:Date.now()};
-            persistCustomer(customer);
-        }catch(_){}
+        showEntryGate();
+        return false;
     }
 
     return true;
 
 }
+
+function showEntryGate(){
+    const modal=document.getElementById("nameModal");
+    if(!modal) return;
+    const label=document.getElementById("nameModalTitle");
+    if(label) label.textContent="أهلاً بك في متجر النور";
+    const box=document.getElementById("nameModalSignedIn");
+    if(box) box.hidden=true;
+    const guest=document.getElementById("nameModalGuest");
+    if(guest) guest.hidden=false;
+    const out=document.getElementById("nameModalSignOut");
+    if(out) out.hidden=true;
+    modal.classList.add("show");
+    setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },250);
+}
+
+/* افتح البوابة لو داخل جديد */
+setTimeout(function(){ try{ if(!customer) showEntryGate(); }catch(_){} }, 700);
+
+window.noorGateContinueWithName=function(){
+    const input=document.getElementById("gateGuestName");
+    const name=String(input?.value||"").trim();
+    if(name.length<2){ toast("اكتب اسمك الأول","error"); return; }
+    customer={id:createCustomerId(), name, phone:"", authProvider:"guest", createdAt:Date.now()};
+    persistCustomer(customer);
+    document.getElementById("nameModal")?.classList.remove("show");
+    toast("أهلاً " + name + " ❤️");
+    try{ renderCart(); updateProductCardControls(); }catch(_){}
+};
 
 
 /* ================= NOTIFICATIONS ================= */
