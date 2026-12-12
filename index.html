@@ -2438,6 +2438,8 @@ try{
 #noorIntro.noor-intro--out{opacity:0;pointer-events:none}
 #noorIntro .noor-intro-glow{position:absolute;width:min(78vw,420px);height:min(78vw,420px);border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.22),rgba(245,158,11,.06) 45%,transparent 70%);filter:blur(12px);opacity:0;transform:scale(.6)}
 #noorIntro.noor-intro--go .noor-intro-glow{animation:noorGlowIn 2.4s ease-out .2s forwards}
+#noorIntro .noor-intro-welcome{position:relative;z-index:1;font-size:clamp(17px,4.6vw,21px);font-weight:900;letter-spacing:.2px;color:#f8fafc;opacity:0;transform:translateY(8px);text-align:center;padding-inline:18px}
+#noorIntro.noor-intro--go .noor-intro-welcome{animation:noorWelcomeIn .8s cubic-bezier(.16,1,.3,1) .1s forwards}
 #noorIntro .noor-intro-stars{display:flex;gap:13px;align-items:center;justify-content:center;position:relative;z-index:1}
 #noorIntro .noor-intro-star{width:24px;height:24px;opacity:0;transform:scale(.35) rotate(-20deg)}
 #noorIntro.noor-intro--go .noor-intro-star{animation:noorStarIn .52s cubic-bezier(.2,.9,.25,1.25) forwards}
@@ -2453,6 +2455,7 @@ try{
 #noorIntro .noor-intro-tile::after{content:"";position:absolute;inset:6px;border-radius:20px;border:1px solid rgba(251,191,36,.18)}
 #noorIntro .noor-intro-tag{font-size:12px;letter-spacing:3.5px;color:rgba(253,230,138,.72);font-weight:700}
 #noorIntro .noor-intro-skip{position:absolute;bottom:26px;left:0;right:0;text-align:center;font-size:11px;color:rgba(226,232,240,.42);letter-spacing:1px}
+@keyframes noorWelcomeIn{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
 @keyframes noorStarIn{0%{opacity:0;transform:scale(.35) rotate(-20deg)}60%{opacity:1;transform:scale(1.16) rotate(4deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes noorMarkIn{0%{opacity:0;transform:scale(.84);filter:blur(7px)}100%{opacity:1;transform:scale(1);filter:blur(0)}}
 @keyframes noorGlowIn{0%{opacity:0;transform:scale(.6)}55%{opacity:1}100%{opacity:.75;transform:scale(1.05)}}
@@ -2469,6 +2472,7 @@ try{
 <div id="noorIntro" aria-hidden="true">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="noorStarGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fde68a"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs></svg>
   <div class="noor-intro-glow"></div>
+  <div class="noor-intro-welcome">مرحبا بك في منصة نور</div>
   <div class="noor-intro-stars"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 2.6l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.8 6.1 21l1.2-6.7L2.4 9.6l6.7-.9z" fill="url(#noorStarGrad)"/></svg></div>
   <div class="noor-intro-mark">
     <div class="noor-intro-tile"><span>النور</span></div>
@@ -2483,7 +2487,7 @@ try{
   var KEY='noor_intro_seen_v1';
   var params=new URLSearchParams(location.search||'');
   var storeParam=String(params.get('store')||'').toLowerCase();
-  var isSubStore = !!storeParam && storeParam!=='main';
+  var isSubStore = !!storeParam; // أي رابط فيه ?store= لا يعرض الترحيب إطلاقًا
   var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var timers=[], running=false, ctx=null;
   function clearAll(){ timers.forEach(clearTimeout); timers=[]; }
