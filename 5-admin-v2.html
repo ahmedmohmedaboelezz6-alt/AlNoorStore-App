@@ -4718,7 +4718,8 @@ window.handleProductVideoUpload=async function(event){
         toast("تم رفع فيديو المنتج. اضغط حفظ المنتج لتثبيته");
     }catch(error){
         console.error(error);
-        toast(error?.code==="storage/unauthorized"?"رفع الفيديو غير مفعّل في Firebase Storage":"تعذر رفع الفيديو، جرّب ملفًا أصغر","error");
+        const reason=String(error?.code||error?.message||error||"");
+        toast(error?.code==="storage/unauthorized"?"رفع الفيديو غير مفعّل في Firebase Storage":"تعذر رفع الفيديو ("+reason+")","error");
         event.target.value="";
     }
 };
