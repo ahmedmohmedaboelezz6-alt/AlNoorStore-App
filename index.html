@@ -5492,6 +5492,8 @@ function noorNavBadge(){
 }
 function noorNavClosePages(){
   ["noorNavCatsPage","noorNavAccountPage"].forEach(id=>{ const el=document.getElementById(id); if(el) el.classList.remove("open"); });
+  const noorCartPanel=document.getElementById("cart");
+  if(noorCartPanel&&noorCartPanel.classList.contains("open")){ try{ window.closeCart(); }catch(_){ noorCartPanel.classList.remove("open","noor-cart-fullpage"); } }
   document.body.classList.remove("noor-nav-page-open");
 }
 function noorNavShowPage(id){
