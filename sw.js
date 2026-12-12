@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v30";
+const VERSION = "noor-v31";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -87,7 +87,9 @@ async function networkFirstNavigation(request) {
     const cached = (await cache.match(request, { ignoreSearch: true }))
         || (await cache.match("./index.html"));
 
-    const network = fetch(request).then(response => {
+    /* no-store: صفحة HTML ما تتقدمش من كاش المتصفح، وإلا يفضل يشوف نسخة قديمة
+       حتى بعد ما ننشر بناء جديد. الكاش بتاعنا هو اللي بيخدم وقت الانقطاع فقط. */
+    const network = fetch(request, { cache: "no-store" }).then(response => {
         if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
         return response;
     }).catch(() => undefined);
