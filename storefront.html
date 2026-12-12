@@ -4918,8 +4918,13 @@ async function noorLoadProductsPage(){
             const slim=products.map(p=>({id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,
                 category:p.category,stock:p.stock,rating:p.rating,badge:p.badge,soldCount:p.soldCount,
                 featured:p.featured,createdAt:(p.createdAt&&p.createdAt.toMillis)?p.createdAt.toMillis():p.createdAt,
-                imageThumb:p.imageThumb||null}));
-            const cacheStr=JSON.stringify({v:3,build:window.NOOR_BUILD,at:Date.now(),list:slim});
+                imageThumb:p.imageThumb||null,
+                colors:Array.isArray(p.colors)?p.colors:null,
+                sizes:Array.isArray(p.sizes)?p.sizes:null,
+                sizeStock:(p.sizeStock&&typeof p.sizeStock==="object")?p.sizeStock:null,
+                fabric:p.fabric||null,
+                care:p.care||null}));
+            const cacheStr=JSON.stringify({v:4,build:window.NOOR_BUILD,at:Date.now(),list:slim});
             if(cacheStr.length<3800000){
                 localStorage.setItem("noor_products_cache_v1",cacheStr);
                 noorPricesFresh=true; noorCachedShown=0; noorPricesFreshUpdate();
@@ -8165,7 +8170,7 @@ function init(){
         if(!raw) return;
         const cached=JSON.parse(raw);
         if(!cached||!Array.isArray(cached.list)||!cached.list.length) return;
-        if(Number(cached.v)!==3 || cached.build!==window.NOOR_BUILD){ localStorage.removeItem("noor_products_cache_v1"); return; }
+        if(Number(cached.v)!==4 || cached.build!==window.NOOR_BUILD){ localStorage.removeItem("noor_products_cache_v1"); return; }
         if(Date.now()-(cached.at||0)>86400000) return;
         noorCachedShown=cached.list.length;
         products=cached.list.map(p=>Object.assign({},p,{
