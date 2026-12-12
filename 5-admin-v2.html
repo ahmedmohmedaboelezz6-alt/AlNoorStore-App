@@ -10392,17 +10392,29 @@ async function noorAutoDailyBackup(){
     if(localStorage.getItem("noorBackupLast")===today) return;
     const data=await noorCollectBackup();
     const text=JSON.stringify(data);
-    let stored="local";
-    try{
-      if(text.length<700000){
-        await setDoc(doc(db,"backups",today),{date:today,storeId:activeAdminStoreId,createdAt:serverTimestamp(),size:text.length,summary:noorBackupSummary(data),payload:text},{merge:true});
-        stored="firestore";
-      }
-    }catch(error){ console.warn("Daily backup to Firestore skipped:",error); }
-    if(text.length<3500000){ try{ localStorage.setItem("noorBackupLastPayload",text); }catch(_){} }
+    const summary=noorBackupSummary(data);
+    const sizeMb=Math.round(text.length/1048576*10)/10;
+    let where="";
+    if(text.length<700000){
+      try{
+        await setDoc(doc(db,"backups",today),{date:today,storeId:activeAdminStoreId,createdAt:serverTimestamp(),size:text.length,full:true,summary,payload:text},{merge:true});
+        where="كاملة في قاعدة البيانات";
+      }catch(error){ console.warn("Daily backup write:",error); }
+    }else{
+      try{
+        await setDoc(doc(db,"backups",today),{date:today,storeId:activeAdminStoreId,createdAt:serverTimestamp(),size:text.length,full:false,summary},{merge:true});
+        where="سجل النسخة في قاعدة البيانات";
+      }catch(error){ console.warn("Daily backup manifest:",error); }
+    }
+    let storedLocal=false;
+    if(text.length<3500000){
+      try{ localStorage.setItem("noorBackupLastPayload",text); storedLocal=true; }catch(_){ storedLocal=false; }
+    }
     localStorage.setItem("noorBackupLast",today);
     const status=document.getElementById("noorBackupStatus");
-    if(status) status.textContent=`نسخة اليوم اتحفظت (${stored==="firestore"?"في قاعدة البيانات":"على الجهاز"}) — ${noorBackupSummary(data)}.`;
+    if(status){
+      status.textContent=`نسخة اليوم (${sizeMb} ميجا): ${where||"اتسجلت"}${storedLocal?" + على الجهاز":""}. النسخة الكاملة بحجم ${sizeMb} ميجا محتاجة زر التنزيل.`;
+    }
   }catch(error){ console.warn("Daily backup:",error); }
 }
 window.noorRunDailyBackupNow=function(){ localStorage.removeItem("noorBackupLast"); noorAutoDailyBackup(); };
