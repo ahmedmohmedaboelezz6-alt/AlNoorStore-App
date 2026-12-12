@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v54";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v59";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2519,6 +2519,9 @@ try{
 .nv-detail-block .nv-size{height:32px;font-size:13px;min-width:44px}
 .nv-detail-block .nv-swatch{width:28px;height:28px}
 .cart-item-variant{font-size:11px;color:#94a3b8;margin-top:3px;line-height:1.7}
+.noor-wa-action{color:#25d366 !important}
+.noor-wa-action:hover{background:rgba(37,211,102,.16) !important}
+.noor-wa-btn{background:#166534 !important;border-color:#166534 !important;color:#dcfce7 !important}
 </style>
 </head>
 
@@ -3334,6 +3337,7 @@ try{
                         <i class="fa-solid fa-cart-plus"></i> إضافة للسلة
                     </button>
                     <button type="button" class="shop-action-btn" onclick="shareCurrentProduct()"><i class="fa-solid fa-share-nodes"></i> مشاركة المنتج</button>
+                    <a id="detailWhatsappButton" class="shop-action-btn noor-wa-btn" target="_blank" rel="noopener" hidden><i class="fa-brands fa-whatsapp"></i> اسأل على واتساب</a>
                     <a id="detailDownloadButton" class="download-btn" style="padding:13px 16px" target="_blank" download>
                         <i class="fa-solid fa-download"></i> تحميل الصورة
                     </a>
@@ -5245,6 +5249,61 @@ document.addEventListener("click",event=>{
 })();
 
 
+/* ================= NOOR PRODUCT WHATSAPP ================= */
+function noorWaDigits(){
+  const raw=String((storeSettings&&storeSettings.whatsapp)||"").trim();
+  let digits=raw.replace(/\D/g,"");
+  if(!digits) return "";
+  if(digits.startsWith("0")) digits="20"+digits.slice(1);
+  else if(digits.length===10&&digits.startsWith("1")) digits="20"+digits;
+  return digits;
+}
+function noorProductUrl(id){
+  try{
+    const base=new URL(location.href);
+    base.hash="";
+    base.searchParams.set("store",String(activeStoreId||"main"));
+    base.searchParams.set("product",String(id));
+    return base.href;
+  }catch(_){ return location.href; }
+}
+function noorWaHref(product){
+  const digits=noorWaDigits();
+  if(!digits||!product) return "";
+  const storeName=String((storeSettings&&storeSettings.name)||"المتجر").trim();
+  const text=`مرحبًا 👋، عايز أستفسر عن «${String(product.name||"").trim()}» من ${storeName}\n${noorProductUrl(product.id)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+function noorWaCardHTML(product){
+  const href=noorWaHref(product);
+  if(!href) return "";
+  return `<a class="product-action noor-wa-action" href="${noorAttr(href)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="اسأل عن ${noorAttr(product.name)} على واتساب" title="اسأل عن المنتج على واتساب"><i class="fa-brands fa-whatsapp"></i></a>`;
+}
+function noorRenderDetailWhatsapp(product){
+  const el=document.getElementById("detailWhatsappButton");
+  if(!el) return;
+  const href=noorWaHref(product);
+  if(!href){ el.hidden=true; return; }
+  el.hidden=false;
+  el.href=href;
+  el.setAttribute("aria-label",`اسأل عن ${product.name} على واتساب`);
+}
+(function noorProductDeepLink(){
+  let pid="";
+  try{ pid=new URLSearchParams(location.search).get("product")||""; }catch(_){ return; }
+  if(!pid) return;
+  let tries=0;
+  const timer=setInterval(()=>{
+    tries++;
+    try{
+      const found=(typeof products!=="undefined")&&products.map(normalizeProduct).some(p=>String(p.id)===String(pid));
+      if(found){ clearInterval(timer); openProduct(pid); }
+      else if(tries>40){ clearInterval(timer); }
+    }catch(_){ clearInterval(timer); }
+  },500);
+})();
+
+
 
 function createCategories(){
 
@@ -5599,6 +5658,8 @@ function productCard(product){
 
                     </button>
 
+                    ${noorWaCardHTML(product)}
+
                 </div>
 
             </div>
@@ -5925,6 +5986,7 @@ window.openProduct = function(id){
     document.getElementById("detailAddButton").innerHTML=product.stock<=0?'<i class="fa-solid fa-ban"></i> نفد المخزون':'<i class="fa-solid fa-cart-plus"></i> إضافة للسلة';
     document.getElementById("detailAddButton").onclick=()=>{if(product.stock>0){if(addToCart(product.id)!==false)closeProductModal();}};
     noorRenderDetailVariants(product);
+    noorRenderDetailWhatsapp(product);
     document.getElementById("reviewComment").value="";
     setReviewRating(5);
     subscribeProductReviews(product.id);
