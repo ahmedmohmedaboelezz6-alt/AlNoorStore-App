@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<script>window.NOOR_BUILD="noor-v31";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
@@ -7831,8 +7833,16 @@ updateInstallButton();
 
 // تسجيل Service Worker للكاش في الزيارات القادمة، على HTTPS أو localhost فقط.
 if("serviceWorker" in navigator && (location.protocol==="https:" || location.hostname==="localhost")){
-    const registerNoorWorker = () => navigator.serviceWorker.register("./sw.js").then(registration=>{
-        // يلتقط نسخة جديدة من غير ما المستخدم يقفل التطبيق
+    let noorReloadingForBuild=false;
+    const hadController=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{
+        // عامل خدمة جديد أخد السيطرة: نعمل تحديث واحد فقط عشان يشوف أحدث بناء
+        if(!hadController || noorReloadingForBuild) return;
+        noorReloadingForBuild=true;
+        location.reload();
+    });
+    const registerNoorWorker = () => navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(registration=>{
+        registration.update().catch(()=>undefined);
         document.addEventListener("visibilitychange", ()=>{
             if(document.visibilityState === "visible" && navigator.onLine){
                 registration.update().catch(()=>undefined);
