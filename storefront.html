@@ -9294,7 +9294,10 @@ function noorInlineChatStart(){
   if(!list) return;
   noorChatAppearanceApply();
   if(noorInlineChatUnsub){ try{ noorInlineChatUnsub(); }catch(_){} noorInlineChatUnsub=null; }
-  const cust=(typeof customer!=="undefined")?customer:null;
+  let cust=(typeof customer!=="undefined")?customer:null;
+  if(!cust||!cust.id){
+    try{ if(typeof ensureCustomer==="function"){ ensureCustomer(); cust=(typeof customer!=="undefined")?customer:null; } }catch(_){}
+  }
   if(!cust||!cust.id){
     if((noorIcTries=noorIcTries+1)<14){ setTimeout(noorInlineChatStart,500); }
     else { list.innerHTML='<div class="noor-ic-empty">سجّل دخولك عشان تبدأ محادثة مع المتجر.</div>'; }
