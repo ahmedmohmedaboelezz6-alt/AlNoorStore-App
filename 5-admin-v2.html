@@ -1788,6 +1788,22 @@ textarea.form-control{
   .header{ backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
 }
 </style>
+<style>
+
+/* ===== NOOR PRODUCT VARIANTS (fashion store only) ===== */
+.noor-variants-title{display:block;font-weight:800;margin-bottom:8px;font-size:14px}
+.noor-variants-block{border:1px solid var(--border,rgba(148,163,184,.35));border-radius:12px;padding:10px;margin-bottom:10px;background:rgba(148,163,184,.06)}
+.noor-variants-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.noor-variants-head strong{font-size:13px}
+.noor-rows{display:flex;flex-direction:column;gap:8px}
+.noor-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.noor-row input[type="color"]{width:42px;height:34px;padding:2px;border-radius:8px;border:1px solid var(--border,rgba(148,163,184,.35));background:transparent;cursor:pointer}
+.noor-row .form-control{flex:1;min-width:120px}
+.noor-row .noor-stock{max-width:110px;flex:0 0 110px}
+.noor-empty{font-size:12px;color:#94a3b8;padding:4px 2px}
+.noor-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:640px){.noor-two{grid-template-columns:1fr}}
+</style>
 </head>
 
 <body>
@@ -2290,6 +2306,20 @@ textarea.form-control{
                 إضافة منتج
 
             </button>
+
+            <button
+                class="btn btn-secondary"
+                id="noorSizeGuideBtn"
+                hidden
+                onclick="noorOpenSizeGuideEditor()">
+
+                <i class="fa-solid fa-ruler-combined"></i>
+
+                دليل المقاسات
+
+            </button>
+
+
 
         </div>
 
@@ -3724,6 +3754,42 @@ textarea.form-control{
                 </div>
 
 
+
+                <div class="form-group full" id="noorVariantsGroup" hidden>
+
+                    <label class="noor-variants-title">
+                        الألوان والمقاسات والتفاصيل (متجر الملابس)
+                    </label>
+
+                    <div class="noor-variants-block">
+                        <div class="noor-variants-head">
+                            <strong>الألوان</strong>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="noorAddColorRow()"><i class="fa-solid fa-plus"></i> إضافة لون</button>
+                        </div>
+                        <div class="noor-rows" id="noorColorRows"></div>
+                    </div>
+
+                    <div class="noor-variants-block">
+                        <div class="noor-variants-head">
+                            <strong>المقاسات والمخزون لكل مقاس</strong>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="noorAddSizeRow()"><i class="fa-solid fa-plus"></i> إضافة مقاس</button>
+                        </div>
+                        <div class="noor-rows" id="noorSizeRows"></div>
+                    </div>
+
+                    <div class="noor-two">
+                        <div class="form-group">
+                            <label>الخامة</label>
+                            <input class="form-control" id="productFabric" placeholder="مثال: قطن 100%">
+                        </div>
+                        <div class="form-group">
+                            <label>العناية بالغسيل</label>
+                            <input class="form-control" id="productCare" placeholder="مثال: غسيل بارد على 30">
+                        </div>
+                    </div>
+
+                </div>
+
                 <div class="form-actions">
 
                     <button
@@ -4033,6 +4099,93 @@ function adminStoragePath(path){
     return activeAdminStoreId === "main" ? cleanPath : `stores/${activeAdminStoreId === "invalid" ? "__invalid_store_route__" : activeAdminStoreId}/${cleanPath}`;
 }
 function adminStorageRef(path){ return storageRef(noorAdminChatStorage, adminStoragePath(path)); }
+
+/* ===== NOOR PRODUCT VARIANTS (fashion store only) ===== */
+const NOOR_VARIANTS_STORE_ID="JJpsrQgV58AiQN8gWQXe";
+function noorAdminVariantsOn(){ return activeAdminStoreId===NOOR_VARIANTS_STORE_ID; }
+function noorAdminEsc(v){ return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+let noorColorRows=[], noorSizeRows=[];
+function noorRenderColorRows(){
+    const host=document.getElementById("noorColorRows");
+    if(!host) return;
+    host.innerHTML=noorColorRows.length?noorColorRows.map((c,i)=>`<div class="noor-row"><input type="color" value="${noorAdminEsc(c.hex||"#d4d4d8")}" oninput="noorSetColorHex(${i},this.value)" aria-label="لون ${i+1}"><input class="form-control" placeholder="اسم اللون (مثال: أحمر)" value="${noorAdminEsc(c.name)}" oninput="noorSetColorName(${i},this.value)"><button type="button" class="btn btn-secondary btn-sm" onclick="noorRemoveColorRow(${i})"><i class="fa-solid fa-trash"></i> حذف</button></div>`).join(""):`<div class="noor-empty">لا توجد ألوان لهذا المنتج</div>`;
+}
+function noorRenderSizeRows(){
+    const host=document.getElementById("noorSizeRows");
+    if(!host) return;
+    host.innerHTML=noorSizeRows.length?noorSizeRows.map((s,i)=>`<div class="noor-row"><input class="form-control" placeholder="المقاس (مثال: M أو 38)" value="${noorAdminEsc(s.name)}" oninput="noorSetSizeName(${i},this.value)"><input class="form-control noor-stock" type="number" min="0" step="1" placeholder="المتاح" value="${noorAdminEsc(s.stock)}" oninput="noorSetSizeStock(${i},this.value)"><button type="button" class="btn btn-secondary btn-sm" onclick="noorRemoveSizeRow(${i})"><i class="fa-solid fa-trash"></i> حذف</button></div>`).join(""):`<div class="noor-empty">لا توجد مقاسات لهذا المنتج</div>`;
+}
+window.noorAddColorRow=function(){ noorColorRows.push({name:"",hex:"#b91c1c"}); noorRenderColorRows(); };
+window.noorRemoveColorRow=function(i){ noorColorRows.splice(i,1); noorRenderColorRows(); };
+window.noorSetColorName=function(i,v){ if(noorColorRows[i]) noorColorRows[i].name=String(v||""); };
+window.noorSetColorHex=function(i,v){ if(noorColorRows[i]) noorColorRows[i].hex=String(v||"#d4d4d8"); };
+window.noorAddSizeRow=function(){ noorSizeRows.push({name:"",stock:""}); noorRenderSizeRows(); };
+window.noorRemoveSizeRow=function(i){ noorSizeRows.splice(i,1); noorRenderSizeRows(); };
+window.noorSetSizeName=function(i,v){ if(noorSizeRows[i]) noorSizeRows[i].name=String(v||""); };
+window.noorSetSizeStock=function(i,v){ if(noorSizeRows[i]) noorSizeRows[i].stock=String(v??""); };
+function noorFormColors(){ return noorColorRows.map(c=>({name:String(c.name||"").trim(),hex:String(c.hex||"#d4d4d8")})).filter(c=>c.name); }
+function noorFormSizes(){ return noorSizeRows.map(s=>String(s.name||"").trim()).filter(Boolean); }
+function noorFormSizeStock(){
+    const out={};
+    noorSizeRows.forEach(s=>{
+        const name=String(s.name||"").trim();
+        if(!name) return;
+        if(String(s.stock??"").trim()==="") return;
+        const n=Number(s.stock);
+        if(Number.isFinite(n)) out[name]=Math.max(0,Math.floor(n));
+    });
+    return out;
+}
+window.noorFillVariantEditors=function(product){
+    const group=document.getElementById("noorVariantsGroup");
+    if(group) group.hidden=!noorAdminVariantsOn();
+    if(!noorAdminVariantsOn()) return;
+    noorColorRows=(Array.isArray(product&&product.colors)?product.colors:[]).map(c=>({name:String((c&&c.name)||""),hex:String((c&&c.hex)||"#d4d4d8")}));
+    const sizes=Array.isArray(product&&product.sizes)?product.sizes.map(s=>String(s||"").trim()).filter(Boolean):[];
+    const sizeStock=(product&&product.sizeStock&&typeof product.sizeStock==="object")?product.sizeStock:{};
+    noorSizeRows=sizes.map(s=>({name:s,stock:(s in sizeStock)?String(sizeStock[s]):""}));
+    const fabric=document.getElementById("productFabric"); if(fabric) fabric.value=String((product&&product.fabric)||"");
+    const care=document.getElementById("productCare"); if(care) care.value=String((product&&product.care)||"");
+    noorRenderColorRows();
+    noorRenderSizeRows();
+};
+window.noorResetVariantEditors=function(){
+    const group=document.getElementById("noorVariantsGroup");
+    if(group) group.hidden=!noorAdminVariantsOn();
+    noorColorRows=[]; noorSizeRows=[];
+    const fabric=document.getElementById("productFabric"); if(fabric) fabric.value="";
+    const care=document.getElementById("productCare"); if(care) care.value="";
+    noorRenderColorRows();
+    noorRenderSizeRows();
+};
+window.noorOpenSizeGuideEditor=async function(){
+    if(!noorAdminVariantsOn()){ toast("دليل المقاسات متاح من لوحة متجر الملابس","error"); return; }
+    const modal=document.getElementById("noorSizeGuideModal");
+    if(!modal) return;
+    modal.classList.add("show");
+    const box=document.getElementById("noorSizeGuideText");
+    if(box) box.value="";
+    try{
+        const snap=await getDoc(firestoreDoc(db,"settings","store"));
+        if(snap.exists()&&box) box.value=String(snap.data().sizeGuide||"");
+    }catch(error){ console.warn("Size guide load:",error); }
+};
+window.noorSaveSizeGuide=async function(){
+    const box=document.getElementById("noorSizeGuideText");
+    const text=String((box&&box.value)||"");
+    try{
+        await setDoc(firestoreDoc(db,"settings","store"),{sizeGuide:text,updatedAt:serverTimestamp()},{merge:true});
+        toast("تم حفظ دليل المقاسات");
+        closeModal("noorSizeGuideModal");
+    }catch(error){ console.error(error); toast("تعذر حفظ دليل المقاسات","error"); }
+};
+(function noorInitVariantEditors(){
+    const btn=document.getElementById("noorSizeGuideBtn");
+    if(btn) btn.hidden=!noorAdminVariantsOn();
+    const group=document.getElementById("noorVariantsGroup");
+    if(group) group.hidden=!noorAdminVariantsOn();
+})();
+
 
 /* ================= STATE ================= */
 
@@ -4616,6 +4769,8 @@ window.openProductForm = function(product=null){
             .checked =
             Boolean(product.featured);
 
+        noorFillVariantEditors(product);
+
     }else{
 
         resetProductForm();
@@ -4644,6 +4799,8 @@ function resetProductForm(){
     const vi=document.getElementById("productVideoId"); if(vi) vi.value="";
     const vl=document.getElementById("productVideoLink"); if(vl) vl.value="";
     renderProductVideoPreview("");
+
+    noorResetVariantEditors();
 
 }
 
@@ -4780,6 +4937,8 @@ document
                 (document.getElementById("productVideoId")?.value || "").trim(),
 
             videoPoster: "",
+
+            ...(noorAdminVariantsOn()?{colors:noorFormColors(),sizes:noorFormSizes(),sizeStock:noorFormSizeStock(),fabric:String(document.getElementById("productFabric")?.value||"").trim(),care:String(document.getElementById("productCare")?.value||"").trim()}:{}),
 
             updatedAt:
                 serverTimestamp()
@@ -5169,7 +5328,10 @@ function renderOrders(){
                                     x.name
                                 ) +
                                 " × " +
-                                x.quantity
+                                x.quantity +
+                                ((x.color||x.size)
+                                    ? `<div style="font-size:10px;color:#94a3b8;margin-top:2px">${x.color?"اللون: "+escapeHTML(x.color):""}${x.color&&x.size?" · ":""}${x.size?"المقاس: "+escapeHTML(x.size):""}</div>`
+                                    : "")
                             )
                             .join("<br>") +
                             (order.paymentPlan === "installment" ? `<div style="margin-top:7px;padding:6px 8px;border-radius:8px;background:rgba(34,197,94,.08);color:#86efac;font-size:10px">تقسيط معتمد: ${Number(order.installmentMonths)===2?"شهران":"شهر واحد"} · ${money(order.installmentMonthlyAmount||0)} شهريًا</div>` : "")
@@ -7549,7 +7711,7 @@ window.exportOrdersCSV = function(){
         return searchable.includes(search) && (statusFilter==="all"||(order.status||"new")===statusFilter) && (from===null||(t>0&&t>=from)) && (to===null||(t>0&&t<=to));
     });
     const rows=[["رقم الطلب","اسم العميل","الهاتف","المنتجات","الإجمالي (جنيه)","الحالة","كود الخصم","تاريخ الطلب"]];
-    list.forEach(order=>rows.push([order.id,order.customerName||"",order.customerPhone||order.phone||"",Array.isArray(order.items)?order.items.map(item=>`${item.name||"منتج"} × ${item.quantity||1}`).join(" | "):"",Number(order.total||0),getStatusText(order.status||"new"),order.coupon||"",formatDate(order.createdAt)]));
+    list.forEach(order=>rows.push([order.id,order.customerName||"",order.customerPhone||order.phone||"",Array.isArray(order.items)?order.items.map(item=>`${item.name||"منتج"} × ${item.quantity||1}${item.color?" ["+item.color+"]":""}${item.size?" ["+item.size+"]":""}`).join(" | "):"",Number(order.total||0),getStatusText(order.status||"new"),order.coupon||"",formatDate(order.createdAt)]));
     downloadCSV(rows,`noor-orders-${new Date().toISOString().slice(0,10)}.csv`);
     toast(`تم تصدير ${list.length} طلب إلى CSV`);
 };
@@ -7590,7 +7752,7 @@ function renderInstallmentRequests(){
     const statusInfo={pending:{label:"بانتظار الموافقة",className:"orange"},approved:{label:"تمت الموافقة — بانتظار إكمال الشراء",className:"green"},rejected:{label:"مرفوض",className:"red"},converted:{label:"تم إنشاء الطلب",className:"blue"}};
     container.innerHTML=installmentRequests.map(r=>{
         const info=statusInfo[r.status]||{label:r.status||"غير معروف",className:"orange"};
-        const items=Array.isArray(r.items)?r.items.map(item=>`${escapeHTML(item.name||"منتج")} × ${Number(item.quantity||1)} (${money(item.price||0)})`).join("<br>"):"-";
+        const items=Array.isArray(r.items)?r.items.map(item=>`${escapeHTML(item.name||"منتج")} × ${Number(item.quantity||1)} (${money(item.price||0)})${item.color?` · اللون: ${escapeHTML(item.color)}`:""}${item.size?` · المقاس: ${escapeHTML(item.size)}`:""}`).join("<br>"):"-";
         const months=Number(r.months)===2?2:1;
         const actions=r.status==="pending"?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-success" onclick="reviewInstallmentRequest('${r.id}','approved')"><i class="fa-solid fa-check"></i> موافقة</button><button class="btn btn-danger" onclick="reviewInstallmentRequest('${r.id}','rejected')"><i class="fa-solid fa-xmark"></i> رفض</button><button class="btn btn-secondary" onclick="openCustomerChatFromQuote('${String(r.customerId||"").replace(/'/g,"&#39;")}')"><i class="fa-solid fa-comments"></i> محادثة العميل</button></div>`:r.status==="approved"?`<div style="margin-top:10px;color:var(--green);font-size:12px">تمت الموافقة. بانتظار عودة العميل للسلة لإكمال الشراء.</div>`:r.status==="converted"?`<div style="margin-top:10px;color:#93c5fd;font-size:12px">رقم الطلب الناتج: ${escapeHTML(r.orderId||"-")}</div>`:"";
         return `<article class="panel" style="margin:0 0 14px;border-color:${r.status==="pending"?"rgba(249,115,22,.38)":"var(--border)"}"><div class="panel-body"><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap"><div style="min-width:200px;flex:1"><h3 style="font-size:15px;margin:0 0 7px">${escapeHTML(r.customerName||"عميل")}</h3><div style="font-size:12px;color:var(--muted);line-height:1.9">الهاتف: ${escapeHTML(r.customerPhone||"-")}<br>العنوان: ${escapeHTML(r.customerAddress||"-")}<br>تاريخ الطلب: ${escapeHTML(formatDate(r.createdAt))}</div></div><span class="status ${info.className}">${info.label}</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:14px 0"><div style="padding:12px;border-radius:12px;background:rgba(148,163,184,.07)"><small style="color:var(--muted)">إجمالي السلة</small><div style="font-weight:900;font-size:16px">${money(r.total||0)}</div></div><div style="padding:12px;border-radius:12px;background:rgba(34,197,94,.07)"><small style="color:var(--muted)">مدة التقسيط</small><div style="font-weight:900;font-size:16px">${months===1?"شهر واحد":"شهران"}</div></div><div style="padding:12px;border-radius:12px;background:rgba(34,197,94,.07)"><small style="color:var(--muted)">القسط الشهري المبدئي</small><div style="font-weight:900;font-size:16px;color:#86efac">${money(r.monthlyAmount||((Number(r.total)||0)/months))}</div></div></div><div style="font-size:12px;line-height:1.9;padding:12px;border-radius:12px;background:rgba(148,163,184,.05)"><strong>المنتجات المطلوبة</strong><div style="margin-top:6px">${items}</div>${Number(r.discount||0)>0?`<div style="margin-top:7px">الخصم: ${money(r.discount)}</div>`:""}${r.coupon?`<div>كود الخصم: ${escapeHTML(r.coupon)}</div>`:""}</div>${actions}</div></article>`;
@@ -10112,6 +10274,24 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
 
 </script>
 
+
+<!-- ================= SIZE GUIDE MODAL ================= -->
+<div class="modal" id="noorSizeGuideModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <strong>دليل المقاسات</strong>
+            <button class="close" onclick="closeModal('noorSizeGuideModal')"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size:12px;color:#64748b;line-height:1.9;margin:0 0 10px">اكتب الدليل مرة واحدة لكل المتجر. العميل يفتحه من صفحة المنتج.</p>
+            <textarea class="form-control" id="noorSizeGuideText" rows="10" placeholder="مثال:&#10;S = صدر 88 سم&#10;M = صدر 94 سم&#10;L = صدر 100 سم"></textarea>
+            <div class="form-actions" style="margin-top:12px">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('noorSizeGuideModal')">إلغاء</button>
+                <button type="button" class="btn btn-primary" onclick="noorSaveSizeGuide()"><i class="fa-solid fa-save"></i> حفظ الدليل</button>
+            </div>
+        </div>
+    </div>
+</div>
 </body>
                                                                              </html>
 
