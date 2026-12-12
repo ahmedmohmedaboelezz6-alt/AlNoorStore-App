@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v39";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v40";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2479,6 +2479,10 @@ try{
 #noorYtMusic #noorYtMusicToggle{position:absolute;top:-9px;inset-inline-end:-9px;width:24px;height:24px;border-radius:50%;border:1px solid rgba(249,115,22,.6);background:#111827;color:#fde68a;font-size:14px;line-height:1;cursor:pointer}
 #noorYtMusic.noor-yt--mini{width:auto;padding:0;border:0;background:transparent;box-shadow:none}
 #noorYtMusic.noor-yt--mini #noorYtMusicToggle{position:static;width:34px;height:34px;border-radius:50%}
+</style>
+<style id="noor-product-video-style">
+.noor-video-badge{position:absolute;top:10px;inset-inline-start:10px;z-index:5;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.55);background:rgba(10,14,22,.72);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.noor-video-badge:active{transform:scale(.94)}
 </style>
 </head>
 
@@ -5221,6 +5225,16 @@ function productCard(product){
                     onload="this.classList.add('loaded')"
                     onerror="this.onerror=null;this.style.opacity='.35';this.alt='صورة المنتج غير متاحة'"
                 >
+
+                ${
+                    product.videoUrl
+                    ?
+                    `<button type="button" class="noor-video-badge" aria-label="شاهد فيديو المنتج" onclick="event.stopPropagation();noorOpenProductVideo('${product.id}')">
+                        <i class="fa-solid fa-play"></i>
+                    </button>`
+                    :
+                    ""
+                }
 
                 ${
                     product.badge
@@ -9322,6 +9336,33 @@ body.preview-mode .store-status-badge{ display:none !important; }
   setTimeout(function(){ clearInterval(t); sync(); },30000);
   sync();
 })();
+</script>
+<script>
+window.noorOpenProductVideo=function(id){
+  var list=(window.products&&Array.isArray(window.products))?window.products:[];
+  var p=list.find(function(x){ return String(x.id)===String(id); });
+  if(!p||!p.videoUrl) return;
+  var m=document.getElementById("noorProductVideoModal");
+  if(!m){
+    m=document.createElement("div");
+    m.id="noorProductVideoModal";
+    m.style.cssText="position:fixed;inset:0;z-index:9600;background:rgba(4,6,10,.93);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl";
+    m.innerHTML='<div style="width:min(680px,100%)"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><strong id="noorPVTitle" style="color:#f8fafc;font-size:14px"></strong><button type="button" id="noorPVClose" style="border:1px solid rgba(148,163,184,.4);background:#111827;color:#e2e8f0;border-radius:10px;padding:7px 12px;font-size:12px">إغلاق</button></div><video id="noorPVVideo" controls preload="none" playsinline style="width:100%;border-radius:14px;background:#000"></video></div>';
+    document.body.appendChild(m);
+    var close=function(){
+      var v=document.getElementById("noorPVVideo");
+      if(v){ try{ v.pause(); v.removeAttribute("src"); v.load(); }catch(e){} }
+      if(m&&m.parentNode) m.parentNode.removeChild(m);
+    };
+    m.addEventListener("click",function(e){ if(e.target===m) close(); });
+    m.querySelector("#noorPVClose").addEventListener("click",close);
+  }
+  var v=document.getElementById("noorPVVideo");
+  v.poster=p.videoPoster||p.imageThumb||p.image||"";
+  v.src=p.videoUrl;
+  document.getElementById("noorPVTitle").textContent=p.name||"";
+  v.play().catch(function(){});
+};
 </script>
 </body>
 </html>
