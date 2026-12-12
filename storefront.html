@@ -1099,42 +1099,118 @@ a{
 
 .chat-messages{
     flex:1;
-    padding:15px;
+    padding:14px 12px 18px;
     overflow:auto;
     display:flex;
     flex-direction:column;
-    gap:10px;
+    gap:4px;
+    background:
+        radial-gradient(circle at 18% 12%, rgba(249,115,22,.05), transparent 42%),
+        radial-gradient(circle at 82% 88%, rgba(34,197,94,.045), transparent 45%),
+        #0b1220;
+}
+
+.chat-day{
+    align-self:center;
+    background:rgba(148,163,184,.14);
+    color:#cbd5e1;
+    font-size:10.5px;
+    font-weight:800;
+    padding:4px 12px;
+    border-radius:999px;
+    margin:12px 0 8px;
 }
 
 .message{
-    max-width:82%;
-    padding:10px 12px;
-    border-radius:15px;
-    font-size:13px;
-    line-height:1.7;
+    max-width:min(80%,520px);
+    padding:7px 11px 6px;
+    border-radius:14px;
+    font-size:13.5px;
+    line-height:1.75;
     position:relative;
+    box-shadow:0 1px 1px rgba(0,0,0,.22);
+    word-break:break-word;
+    white-space:pre-wrap;
 }
 
 .message.user{
-    margin-right:auto;
-    background:linear-gradient(135deg,#ea580c,#f97316);
-    border-bottom-right-radius:4px;
-    color:#fff;
+    align-self:flex-start;
+    background:#0f5132;
+    border-top-right-radius:5px;
+    color:#f0fdf4;
 }
 
 .message.admin{
-    margin-left:auto;
+    align-self:flex-end;
     background:#1b2635;
-    border-bottom-left-radius:4px;
-    color:#fff;
+    border-top-left-radius:5px;
+    color:#f8fafc;
 }
 
+.message + .message{margin-top:2px}
+.message{ overflow-wrap:anywhere; word-break:break-word; }
+.message img, .message audio, .message .chat-media-wrap{ max-width:100%; box-sizing:border-box; }
+
 .message-time{
-    display:block;
-    opacity:.6;
-    font-size:9px;
-    margin-top:4px;
-    text-align:left;
+    display:flex;
+    align-items:center;
+    gap:4px;
+    justify-content:flex-start;
+    opacity:.62;
+    font-size:9.5px;
+    margin-top:3px;
+}
+
+.message.user .message-time{color:#bbf7d0}
+
+.chat-input-area{
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    background:#0e1622;
+    border-top:1px solid rgba(148,163,184,.14);
+}
+
+.chat-input-row{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    background:#131d2b;
+    border:1px solid rgba(148,163,184,.16);
+    border-radius:26px;
+    padding:5px 6px;
+}
+
+.chat-input-row #chatInput{
+    flex:1;
+    background:transparent;
+    border:0;
+    outline:none;
+    color:#f8fafc;
+    font:inherit;
+    font-size:13.5px;
+    padding:7px 4px;
+}
+
+.chat-tool-btn{
+    width:34px;height:34px;
+    border-radius:50%;
+    border:0;
+    background:transparent;
+    color:#94a3b8;
+    font-size:15px;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+}
+
+.chat-send{
+    width:38px;height:38px;
+    border-radius:50%;
+    border:0;
+    background:#22c55e;
+    color:#04220f;
+    font-size:15px;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    flex:0 0 auto;
 }
 
 /* Chat Media Elements */
@@ -1386,7 +1462,17 @@ footer ul{
 .brand.has-logo .brand-icon{display:none}.brand.has-logo .store-logo-img{display:block}
 .notification-panel{position:fixed;top:88px;right:24px;width:min(390px,calc(100% - 30px));max-height:70vh;overflow:auto;background:#101722;border:1px solid rgba(249,115,22,.35);border-radius:20px;z-index:12000;box-shadow:0 25px 80px rgba(0,0,0,.55);padding:14px;display:none}
 .notification-panel.show{display:block;animation:toastIn .25s ease}.notification-head{display:flex;justify-content:space-between;align-items:center;padding:6px 5px 12px;border-bottom:1px solid var(--border)}
-.notification-item{padding:13px 10px;border-bottom:1px solid var(--border);cursor:pointer}.notification-item:last-child{border-bottom:0}.notification-item.unread{background:rgba(249,115,22,.07);border-radius:12px}.notification-item strong{display:block;color:#fff}.notification-item p{color:#cbd5e1;font-size:12px;line-height:1.8;margin-top:4px}.notification-item small{color:#64748b;font-size:10px}
+.notification-item{display:flex;gap:10px;align-items:flex-start;padding:12px 12px;border-radius:14px;margin:6px 0;background:rgba(148,163,184,.05);border:1px solid rgba(148,163,184,.09);cursor:pointer}
+.notification-item:last-child{margin-bottom:0}
+.notification-item.unread{background:rgba(249,115,22,.09);border-color:rgba(249,115,22,.22)}
+.notification-icon{flex:0 0 auto;width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:rgba(148,163,184,.12);color:#fdba74;font-size:14px}
+.notification-item.unread .notification-icon{background:rgba(249,115,22,.18)}
+.notification-body{flex:1;min-width:0}
+.notification-head{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.notification-head strong{color:#f8fafc;font-size:13px;font-weight:800;line-height:1.5}
+.notification-item p{color:#94a3b8;font-size:11.5px;line-height:1.75;margin:3px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.notification-item small{color:#64748b;font-size:10px;display:block;margin-top:5px}
+.unread-dot{width:8px;height:8px;border-radius:50%;background:#f97316;flex:0 0 auto}
 .notification-empty{text-align:center;color:var(--muted);padding:35px 10px}.notification-count{background:#f59e0b!important}
 .chat-unread-label{position:absolute;left:48px;bottom:34px;background:#f59e0b;color:#111827;border-radius:20px;padding:7px 12px;font-size:11px;font-weight:900;display:none;box-shadow:0 5px 25px rgba(245,158,11,.25);white-space:nowrap}.chat-unread-label.show{display:block;animation:pulse 1.8s infinite}
 .unread-dot{display:inline-block;width:9px;height:9px;background:#f59e0b;border-radius:50%;margin-left:6px;box-shadow:0 0 10px rgba(245,158,11,.8)}
@@ -2407,7 +2493,7 @@ try{
 <!-- TOP BAR -->
 <div class="top-bar">
     <div class="marquee">
-        ✨ أهلاً بك في متجر النور ✨ منتجات مختارة بعناية — عروض حصرية — خدمة عملاء مباشرة 💬
+         أهلاً بك في متجر النور  منتجات مختارة بعناية — عروض حصرية — خدمة عملاء مباشرة 
     </div>
 </div>
 
@@ -2429,6 +2515,12 @@ try{
 
     </a>
 
+    <div class="nav-links">
+        <a href="#productsSection">المنتجات</a>
+        <a href="#bestSellersSection">الأكثر طلبًا</a>
+        <a href="#orderTrackingSection">تتبع طلبك</a>
+        <a href="#applicationSection">تواصل معانا</a>
+    </div>
     <div class="nav-actions">
 
         <span class="season-theme-badge" id="seasonThemeBadge" hidden></span>
@@ -2462,7 +2554,7 @@ try{
         </button>
 
         <button class="install-app-btn" id="installAppBtn" type="button" onclick="installNoorApp()" title="إضافة متجر النور إلى الشاشة الرئيسية">
-            <i class="fa-solid fa-mobile-screen-button"></i>
+            <i class="fa-solid fa-download"></i>
             <span>تثبيت التطبيق</span>
         </button>
 
@@ -2473,84 +2565,46 @@ try{
 
 <!-- HERO -->
 <section class="hero">
-
-    <div class="hero-content">
-
-        <div class="hero-tag">
-            <i class="fa-solid fa-sparkles"></i>
-            تجربة تسوق مختلفة
-        </div>
-
-        <h1>
-            اختار الأفضل
-            <br>
-            <span class="gradient-text">لبيتك مع النور</span>
-        </h1>
-
-        <p>
-            اكتشف مجموعة مميزة من الأدوات المنزلية والمنتجات المختارة
-            بعناية لتجمع بين الجودة والفخامة والسعر المناسب.
-        </p>
-
-        <div class="hero-buttons">
-
-            <button class="primary-btn" onclick="scrollToProducts()">
-                <i class="fa-solid fa-bag-shopping"></i>
-                اكتشف المنتجات
-            </button>
-
-            <button class="secondary-btn" onclick="openChat()"><i class="fa-solid fa-headset"></i> تحدث معنا</button>
-            <button class="secondary-btn" onclick="document.getElementById('imageQuoteSection').scrollIntoView({behavior:'smooth',block:'center'})"><i class="fa-regular fa-image"></i> ابعت صورة لتسعيرها</button>
-            <button class="secondary-btn" onclick="document.getElementById('applicationSection').scrollIntoView({behavior:'smooth'})"><i class="fa-solid fa-file-signature"></i> التقديم</button>
-
-        </div>
-
+  <div class="hero-content">
+    <div class="hero-eyebrow"><span class="hero-dot"></span> متجر النور · أدوات كهربائية ومنزلية</div>
+    <h1>كل اللي بيتك محتاجه <span class="accent-word">في مكان واحد</span></h1>
+    <p class="hero-lede">
+      أدوات كهربائية ومنزلية مختارة بعناية، بأسعار واضحة وتوصيل لكل المحافظات،
+      وتقدر تدفع عند الاستلام.
+    </p>
+    <div class="hero-buttons">
+      <button class="primary-btn" onclick="scrollToProducts()">
+        <i class="fa-solid fa-bag-shopping"></i>
+        اكتشف المنتجات
+      </button>
+      <button class="secondary-btn" onclick="openChat()">
+        <i class="fa-solid fa-headset"></i>
+        اتكلم معانا
+      </button>
     </div>
-
-
-    <div class="hero-visual">
-
-        <div class="hero-circle">
-            <i class="fa-solid fa-house"></i>
-
-            <div class="float-card one">
-                <i class="fa-solid fa-truck-fast"></i>
-                شحن سريع
-            </div>
-
-            <div class="float-card two">
-                <i class="fa-solid fa-shield-halved"></i>
-                منتجات مختارة
-            </div>
-
-        </div>
-
-    </div>
-
-</section>
-
-
-<!-- WHEEL OF FORTUNE -->
-<section class="section" id="noorWheelSection" hidden style="padding-top:28px;padding-bottom:28px">
-  <div style="max-width:1050px;margin:auto;background:linear-gradient(135deg,#171d29,#0d121b);border:1px solid rgba(245,158,11,.3);border-radius:24px;padding:22px;box-shadow:0 15px 45px rgba(0,0,0,.25)">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-      <div><div style="color:#fbbf24;font-size:12px;font-weight:800">🎁 سحب وجوائز متجر النور</div><h2 style="font-size:25px;margin:4px 0">عجلة الحظ</h2><p id="noorWheelStatus" style="color:#a8b3c5;font-size:12px">شارك واربح هديتك</p></div>
-      <div id="noorWheelGift" style="width:76px;height:76px;border-radius:16px;overflow:hidden;background:#202938;display:none"><img id="noorWheelGiftImg" alt="صورة الهدية" style="width:100%;height:100%;object-fit:cover"></div>
-    </div>
-    <div style="display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;margin-top:16px">
-      <div style="position:relative;width:min(310px,75vw);aspect-ratio:1"><div style="position:absolute;top:-5px;left:50%;transform:translateX(-50%);z-index:2;color:#fbbf24;font-size:30px">▼</div><canvas id="noorWheelCanvas" width="620" height="620" style="width:100%;height:100%;border-radius:50%;filter:drop-shadow(0 10px 22px #0008);transition:transform 5s cubic-bezier(.12,.78,.12,1)"></canvas></div>
-      <div style="min-width:220px;max-width:330px;flex:1"><button id="noorWheelJoinBtn" type="button" class="primary-btn" onclick="joinNoorWheel()" style="width:100%">اشترك في السحب</button><div id="noorWheelEntryMessage" style="font-size:12px;color:#94a3b8;margin-top:10px;line-height:1.8">التسجيل متاح للعملاء المسجلين فقط.</div><div id="noorWheelWinner" style="margin-top:12px;color:#fbbf24;font-weight:800;line-height:1.8"></div></div>
+    <div class="hero-stats">
+      <div class="hero-stat"><strong>دفع عند الاستلام</strong><span>أو فودافون كاش</span></div>
+      <div class="hero-stat"><strong>تتبع بالرقم</strong><span>اعرف طلبك فين</span></div>
+      <div class="hero-stats-sep"></div>
+      <div class="hero-stat"><strong>نقاط ولاء</strong><span>مع كل طلب</span></div>
     </div>
   </div>
 </section>
 
+<!-- SERVICE BAND -->
+<div class="service-band" aria-hidden="true">
+  <div class="service-band-track">
+    <span>أدوات كهربائية</span><i></i><span>أدوات منزلية</span><i></i><span>إضاءة</span><i></i><span>مفاتيح ومقابس</span><i></i><span>عدد ومستلزمات</span><i></i><span>توصيل لكل المحافظات</span><i></i>
+    <span>أدوات كهربائية</span><i></i><span>أدوات منزلية</span><i></i><span>إضاءة</span><i></i><span>مفاتيح ومقابس</span><i></i><span>عدد ومستلزمات</span><i></i><span>توصيل لكل المحافظات</span><i></i>
+  </div>
+</div>
 <!-- ADS -->
 <section class="section" id="adsSection">
 
     <div class="section-head">
 
         <div>
-            <div class="section-title">
+            <span class="eyebrow">العروض</span><div class="section-title">
                 أحدث <span>الإعلانات</span>
             </div>
 
@@ -2577,6 +2631,20 @@ try{
 </section>
 
 
+
+<!-- WHEEL OF FORTUNE -->
+<section class="section" id="noorWheelSection" hidden style="padding-top:28px;padding-bottom:28px">
+  <div style="max-width:1050px;margin:auto;background:linear-gradient(135deg,#171d29,#0d121b);border:1px solid rgba(245,158,11,.3);border-radius:24px;padding:22px;box-shadow:0 15px 45px rgba(0,0,0,.25)">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div><div style="color:#fbbf24;font-size:12px;font-weight:800">🎁 سحب وجوائز متجر النور</div><h2 style="font-size:25px;margin:4px 0">عجلة الحظ</h2><p id="noorWheelStatus" style="color:#a8b3c5;font-size:12px">شارك واربح هديتك</p></div>
+      <div id="noorWheelGift" style="width:76px;height:76px;border-radius:16px;overflow:hidden;background:#202938;display:none"><img id="noorWheelGiftImg" alt="صورة الهدية" style="width:100%;height:100%;object-fit:cover"></div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;margin-top:16px">
+      <div style="position:relative;width:min(310px,75vw);aspect-ratio:1"><div style="position:absolute;top:-5px;left:50%;transform:translateX(-50%);z-index:2;color:#fbbf24;font-size:30px">▼</div><canvas id="noorWheelCanvas" width="620" height="620" style="width:100%;height:100%;border-radius:50%;filter:drop-shadow(0 10px 22px #0008);transition:transform 5s cubic-bezier(.12,.78,.12,1)"></canvas></div>
+      <div style="min-width:220px;max-width:330px;flex:1"><button id="noorWheelJoinBtn" type="button" class="primary-btn" onclick="joinNoorWheel()" style="width:100%">اشترك في السحب</button><div id="noorWheelEntryMessage" style="font-size:12px;color:#94a3b8;margin-top:10px;line-height:1.8">التسجيل متاح للعملاء المسجلين فقط.</div><div id="noorWheelWinner" style="margin-top:12px;color:#fbbf24;font-weight:800;line-height:1.8"></div></div>
+    </div>
+  </div>
+</section>
 
 <!-- NOOR LIVE BROADCAST NOTICE -->
 <section id="noorLiveBanner" class="noor-live-banner" hidden aria-live="polite">
@@ -2609,7 +2677,7 @@ try{
     <div class="section-head">
 
         <div>
-            <div class="section-title">
+            <span class="eyebrow">متجر النور</span><div class="section-title">
                 تصفح <span>الأقسام</span>
             </div>
         </div>
@@ -2652,7 +2720,7 @@ try{
     <div class="section-head">
 
         <div>
-            <div class="section-title">
+            <span class="eyebrow">متجر النور</span><div class="section-title">
                 منتجات <span>النور</span>
             </div>
 
@@ -2696,7 +2764,7 @@ try{
 <section class="section image-quote-section" id="imageQuoteSection">
     <div class="section-head">
         <div>
-            <div class="section-title">مش لاقي المنتج؟ <span>ابعت صورته</span></div>
+            <span class="eyebrow">طلب تسعير</span><div class="section-title">مش لاقي المنتج؟ <span>ابعت صورته</span></div>
             <div class="section-subtitle">ارفع صورة المنتج اللي محتاج تعرف سعره، والإدارة هتراجعه وتبعتلك السعر على المتجر.</div>
         </div>
     </div>
@@ -2730,10 +2798,10 @@ try{
     </div>
 </section>
 
-<!-- APPLICATION / REQUEST -->
+<!-- CONTACT FORM -->
 <section class="section application-section" id="applicationSection">
     <div class="section-head"><div>
-        <div class="section-title">التقديم <span>والطلبات الخاصة</span></div>
+        <span class="eyebrow">تواصل معانا</span><div class="section-title">التقديم <span>والطلبات الخاصة</span></div>
         <div class="section-subtitle">قدّم طلبك بالتفاصيل وسيظهر مباشرة في لوحة التحكم</div>
     </div></div>
     <div class="application-card">
@@ -2758,7 +2826,7 @@ try{
 <!-- FOOTER -->
 <!-- ORDER TRACKING -->
 <section class="section" id="orderTrackingSection">
-  <div class="section-head"><div><div class="section-title">تابع <span>طلبك</span></div><div class="section-subtitle">اكتب رقم الهاتف المستخدم عند الشراء، ويمكنك إضافة رقم الطلب لتحديده مباشرة.</div></div></div>
+  <div class="section-head"><div><span class="eyebrow">متابعة الطلب</span><div class="section-title">تابع <span>طلبك</span></div><div class="section-subtitle">اكتب رقم الهاتف المستخدم عند الشراء، ويمكنك إضافة رقم الطلب لتحديده مباشرة.</div></div></div>
   <div class="track-card">
     <div class="track-fields">
       <input id="trackPhone" class="input" type="tel" inputmode="tel" placeholder="رقم الهاتف المستخدم في الطلب">
@@ -2772,7 +2840,7 @@ try{
 
 <!-- STORE INFORMATION -->
 <section class="section" id="storeInfoSection">
-  <div class="section-head"><div><div class="section-title">معلومات <span>المتجر</span></div><div class="section-subtitle">التوصيل، الاستبدال، والإجابات على الأسئلة الشائعة.</div></div></div>
+  <div class="section-head"><div><span class="eyebrow">معلومات المتجر</span><div class="section-title">معلومات <span>المتجر</span></div><div class="section-subtitle">التوصيل، الاستبدال، والإجابات على الأسئلة الشائعة.</div></div></div>
   <div class="shop-info-grid">
     <article class="info-card shop-info-card"><h3><i class="fa-solid fa-truck-fast"></i> سياسة التوصيل</h3><p id="storeShippingPolicy">يتم تأكيد تكلفة وموعد التوصيل مع العميل عند مراجعة الطلب.</p></article>
     <article class="info-card shop-info-card"><h3><i class="fa-solid fa-rotate-left"></i> الاستبدال والاسترجاع</h3><p id="storeReturnPolicy">يرجى التواصل مع خدمة العملاء قبل إرجاع أو استبدال أي منتج.</p></article>
@@ -2782,8 +2850,21 @@ try{
 </section>
 
 <section class="section noor-stores-directory" id="storesDirectorySection" hidden>
-    <div class="section-head"><div><div class="section-title">اكتشف <span>متاجرنا</span></div><div class="section-subtitle">متاجر مستقلة، لكل متجر منتجاته وطلباته وخدمة عملائه الخاصة.</div></div></div>
+    <div class="section-head"><div><span class="eyebrow">متاجرنا</span><div class="section-title">اكتشف <span>متاجرنا</span></div><div class="section-subtitle">متاجر مستقلة، لكل متجر منتجاته وطلباته وخدمة عملائه الخاصة.</div></div></div>
     <div class="noor-stores-grid" id="storesDirectoryGrid"><div class="empty">جاري تحميل المتاجر...</div></div>
+</section>
+
+<!-- CLOSING CTA -->
+<section class="section closing-cta" aria-labelledby="closingCtaTitle">
+  <div class="closing-panel">
+    <span class="eyebrow">محتاج مساعدة؟</span>
+    <h2 id="closingCtaTitle">نلاقي اللي بتدور عليه معاك</h2>
+    <p>لو مش لاقي المنتج اللي محتاجه، ابعتلنا صورة أو كلمة وهنرجعلك بالسعر والتوفر.</p>
+    <div class="closing-actions">
+      <button type="button" class="primary-btn" onclick="openChat()"><i class="fa-solid fa-comments"></i> افتح المحادثة</button>
+      <button type="button" class="secondary-btn" onclick="document.getElementById('imageQuoteSection').scrollIntoView({behavior:'smooth',block:'center'})">ابعت صورة منتج</button>
+    </div>
+  </div>
 </section>
 
 <footer>
@@ -3496,6 +3577,34 @@ function storeStoragePath(path){return activeStoreId === "main" ? path : `stores
 
 /* ================= GLOBAL ================= */
 
+/* ===== عمولة صاحب المتجر: تُضاف على سعر العميل وتُقرأ من stores/{id}.markup ===== */
+let noorStoreMarkup = { type: "none", value: 0 };
+function noorMarkupPrice(base){
+  const b = Number(base)||0;
+  const m = noorStoreMarkup || {};
+  const v = Number(m.value)||0;
+  if(!v || (m.type!=="fixed" && m.type!=="percent")) return b;
+  let p = m.type==="fixed" ? b + v : b * (1 + v/100);
+  if(!isFinite(p)) return b;
+  if(p<0) p=0;
+  const hasDecimals = Math.abs(b - Math.round(b)) > 1e-9;
+  p = hasDecimals ? Math.round(p*100)/100 : Math.round(p);
+  return p<0?0:p;
+}
+function noorApplyMarkupToProducts(){
+  if(!Array.isArray(products) || !products.length) return;
+  let changed=false;
+  products = products.map(prod=>{
+    const base = (prod.basePrice!==undefined) ? Number(prod.basePrice) : Number(prod.price||0);
+    const marked = noorMarkupPrice(base);
+    if(prod.basePrice===undefined || Number(prod.price)!==marked) changed=true;
+    return {...prod, basePrice: base, price: marked};
+  });
+  if(changed){
+    try{ noorProductsApply(); }catch(e){ console.warn("markup products", e); }
+    try{ renderCart(); }catch(e){ console.warn("markup cart", e); }
+  }
+}
 let products = [];
 
 let filteredProducts = [];
@@ -4028,7 +4137,27 @@ function markNotificationSeen(id){localStorage.setItem(notificationKey(id),"1");
 function renderNotificationList(){
     const list=document.getElementById("notificationList");
     if(!allNotifications.length){list.innerHTML='<div class="notification-empty"><i class="fa-regular fa-bell-slash"></i><br>لا توجد إشعارات حتى الآن</div>';return;}
-    list.innerHTML=allNotifications.map(n=>`<div class="notification-item ${isNotificationSeen(n.id)?"":"unread"}" onclick="readNotification('${n.id}')"><strong>${escapeHTML(n.title||"إشعار جديد")} ${isNotificationSeen(n.id)?"":"<span class='unread-dot'></span>"}</strong><p>${escapeHTML(n.message||"")}</p><small>${notificationTime(n.createdAt)}</small></div>`).join("");
+    const noorNotifIcon=(type)=>{
+        const t=String(type||"").toLowerCase();
+        if(t.includes("order")) return "fa-bag-shopping";
+        if(t.includes("restock")) return "fa-box-open";
+        if(t.includes("installment")) return "fa-credit-card";
+        if(t.includes("loyalty")||t.includes("points")) return "fa-star";
+        if(t.includes("chat")||t.includes("message")) return "fa-comment-dots";
+        if(t.includes("quote")) return "fa-tags";
+        return "fa-bell";
+    };
+    list.innerHTML=allNotifications.map(n=>{
+        const seen=isNotificationSeen(n.id);
+        return `<div class="notification-item ${seen?"":"unread"}" onclick="readNotification('${n.id}')">
+            <div class="notification-icon"><i class="fa-solid ${noorNotifIcon(n.type)}"></i></div>
+            <div class="notification-body">
+                <div class="notification-head"><strong>${escapeHTML(n.title||"إشعار جديد")}</strong>${seen?"":"<span class='unread-dot'></span>"}</div>
+                <p>${escapeHTML(n.message||"")}</p>
+                <small>${notificationTime(n.createdAt)}</small>
+            </div>
+        </div>`;
+    }).join("");
 }
 window.readNotification=function(id){markNotificationSeen(id);renderNotificationList();updateNotificationBadge();};
 function updateNotificationBadge(){
@@ -4065,6 +4194,10 @@ function subscribeNotifications(){
                     const targetId = String(
                         n.targetId ?? n.customerId ?? n.userId ?? ""
                     );
+
+                    // إشعار متجر آخر لا يظهر هنا أبدًا، حتى لو كتبه الأدمن في المجموعة العامة.
+                    const notificationStoreId = String(n.storeId || "");
+                    if(notificationStoreId && notificationStoreId !== String(activeStoreId)) return false;
 
                     // وجود targetId يعني أن الإشعار موجه لصاحب هذا المعرّف فقط.
                     // كلمة "customer" تصف نوع المستلم وليست إعلانًا لكل العملاء.
@@ -4367,6 +4500,11 @@ function subscribeActiveStoreStatus(){
     if(routeName)applyStoreRouteBrand(routeName,routeSubtitle);
     activeStoreStatusUnsubscribe=onSnapshot(firestoreDoc(db,"stores",activeStoreId),snap=>{
         const data=snap.exists()?snap.data():{};
+        const mk=(data&&data.markup)||null;
+        noorStoreMarkup=(mk&&(mk.type==="fixed"||mk.type==="percent")&&Number(mk.value)>0)
+          ? {type:mk.type,value:Number(mk.value)}
+          : {type:"none",value:0};
+        noorApplyMarkupToProducts();
         storeDisabledByRegistry=!snap.exists()||data.active===false||data.status==="inactive";
         if(snap.exists()){
             applyStoreRouteBrand(data.name||routeName||data.subtitle||"متجر مستقل",data.subtitle||routeSubtitle||data.name||"متجر مستقل");
@@ -4403,6 +4541,7 @@ function subscribeProducts(){
 
 /* المنتجات بتيجي على صفحات: أول صفحة بس هي اللي بتأخّر أول رسم، والباقي بزرار "عرض المزيد" أو أول ما تبحث */
 const NOOR_PRODUCTS_PAGE = 24;
+const NOOR_PRODUCTS_PAGE_FIRST = 8;
 let noorProductsLastDoc = null;
 let noorProductsDone = false;
 let noorProductsLoading = false;
@@ -4422,17 +4561,27 @@ async function noorLoadProductsPage(){
     noorProductsLoading = true;
     try{
         const base = collection(db,"products");
+        const pageSize = noorProductsLastDoc ? NOOR_PRODUCTS_PAGE : NOOR_PRODUCTS_PAGE_FIRST;
         const q = noorProductsLastDoc
-            ? query(base, startAfter(noorProductsLastDoc), limit(NOOR_PRODUCTS_PAGE))
-            : query(base, limit(NOOR_PRODUCTS_PAGE));
+            ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
+            : query(base, limit(pageSize));
         const snap = await getDocs(q);
         snap.forEach(item=>{
             const data=item.data()||{};
             if(data.active === false || data.hidden === true) return;
-            products.push({ id:item.id, ...data });
+            const basePrice=Number(data.price||0);
+            products.push({ id:item.id, ...data, basePrice, price:noorMarkupPrice(basePrice) });
         });
         if(snap.docs.length) noorProductsLastDoc = snap.docs[snap.docs.length-1];
-        if(snap.docs.length < NOOR_PRODUCTS_PAGE) noorProductsDone = true;
+        if(snap.docs.length < pageSize) noorProductsDone = true;
+        try{
+            const slim=products.map(p=>({id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,
+                category:p.category,stock:p.stock,rating:p.rating,badge:p.badge,soldCount:p.soldCount,
+                featured:p.featured,createdAt:(p.createdAt&&p.createdAt.toMillis)?p.createdAt.toMillis():p.createdAt,
+                imageThumb:p.imageThumb||null}));
+            const cacheStr=JSON.stringify({v:1,at:Date.now(),list:slim});
+            if(cacheStr.length<3800000) localStorage.setItem("noor_products_cache_v1",cacheStr);
+        }catch(_){}
         noorProductsApply();
     }catch(error){
         console.error(error);
@@ -4611,9 +4760,18 @@ window.filterProducts = function(){
 };
 
 
+let productsRenderSig="";
+function productsSignature(list){
+    return list.map(p=>[p.id,p.name,p.price,p.oldPrice,p.stock,p.rating,p.badge,p.category,
+        p.imageThumb?p.imageThumb.length:0].join("|")).join(";");
+}
+
 function renderProducts(){
     const grid=document.getElementById("productsGrid");
     if(!grid)return;
+    const sig=productsSignature(filteredProducts);
+    if(sig===productsRenderSig&&productsRenderedCount>0){return;}
+    productsRenderSig=sig;
     const token=++productsRenderVersion;
     productsRenderedCount=0;
     if(productsLoadObserver){productsLoadObserver.disconnect();productsLoadObserver=null;}
@@ -4758,22 +4916,19 @@ function renderTrackedOrder(order){
 }
 
 window.trackMyOrders=async function(){
-    const phone=document.getElementById("trackPhone")?.value.trim()||"";
-    const orderId=document.getElementById("trackOrderId")?.value.trim()||"";
+    const orderId=(document.getElementById("trackOrderId")?.value||"").trim();
     const target=document.getElementById("trackOrderResults");
     if(!target) return;
-    if(phone.replace(/\D/g,"").length<7){target.innerHTML='<div class="shop-note" style="color:#fca5a5">اكتب رقم هاتف صحيحًا.</div>';return;}
-    target.innerHTML='<div class="shop-note">جاري البحث عن طلباتك...</div>';
+    if(orderId.length<6){target.innerHTML='<div class="shop-note" style="color:#fca5a5">اكتب رقم الطلب اللي وصلك بعد إتمام الشراء.</div>';return;}
+    target.innerHTML='<div class="shop-note">جاري البحث عن طلبك...</div>';
     try{
-        const digits=phone.replace(/\D/g,"");
-        const queries=[query(collection(db,"orders"),where("customerPhone","==",phone)),query(collection(db,"orders"),where("customerPhoneNormalized","==",digits))];
-        const found=new Map();
-        for(const q of queries){const snap=await getDocs(q);snap.forEach(d=>found.set(d.id,{id:d.id,...d.data()}));}
-        let list=[...found.values()];
-        if(orderId) list=list.filter(o=>o.id.toLowerCase()===orderId.toLowerCase()||o.id.toLowerCase().includes(orderId.toLowerCase()));
-        list.sort((a,b)=>{const t=x=>x?.toDate?x.toDate().getTime():Date.parse(x||"")||0;return t(b.createdAt)-t(a.createdAt);});
-        target.innerHTML=list.length?list.map(renderTrackedOrder).join(""):'<div class="shop-note">لم نعثر على طلب بهذا الرقم. راجع الرقم أو تأكد من إدخاله بنفس الصيغة المستخدمة وقت الشراء.</div>';
-    }catch(error){console.error("Order tracking:",error);target.innerHTML='<div class="shop-note" style="color:#fca5a5">تعذر تحميل الطلبات. تأكد من اتصال المتجر وصلاحيات قراءة الطلبات في Firebase.</div>';}
+        const snap=await getDoc(doc(db,"orderStatus",orderId));
+        if(!snap.exists()){target.innerHTML='<div class="shop-note">لم نعثر على طلب بهذا الرقم. راجع الرقم أو تواصل مع خدمة العملاء.</div>';return;}
+        const d=snap.data()||{};
+        const label=orderStatusLabel(d.status);
+        const when=d.updatedAt?.toDate?d.updatedAt.toDate().toLocaleString("ar-EG"):"-";
+        target.innerHTML=`<article class="track-order-card"><div class="track-order-top"><div><strong>طلب رقم: ${escapeHTML(orderId)}</strong><div class="shop-note">الحالة: ${escapeHTML(label)}</div><div class="shop-note">آخر تحديث: ${escapeHTML(when)}</div></div><div style="text-align:left"><strong>${money(Number(d.total)||0)}</strong><div class="shop-note">${Number(d.itemsCount)||0} منتج</div></div></div></article>`;
+    }catch(error){console.error("Order tracking:",error);target.innerHTML='<div class="shop-note" style="color:#fca5a5">تعذر تحميل الطلب الآن. حاول مرة أخرى بعد لحظات.</div>';}
 };
 
 window.shareCurrentProduct=async function(){
@@ -6157,8 +6312,11 @@ window.checkout = async function(){
                     customerName:checkoutName,
                     customerPhone:checkoutPhone,
                     customerAddress:checkoutAddress,
-                    items:items.map(item=>({productId:item.id,name:item.name,price:Number(item.price)||0,quantity:Number(item.qty)||1})),
-                    subtotal,discount,shippingFee,total,
+                    items:verifiedItems,
+                subtotal:verifiedSubtotal,discount,shippingFee,total,
+                markupTotal,
+                storeMarkup:{type:noorStoreMarkup.type,value:Number(noorStoreMarkup.value)||0},
+                baseSubtotal:Math.round((verifiedSubtotal-markupTotal)*100)/100,
                     coupon:appliedCoupon?(appliedCoupon.code||null):null,
                     months:installmentMonths,
                     monthlyAmount,
@@ -6207,14 +6365,28 @@ window.checkout = async function(){
                 if(usageLimit>0) couponUsage={ref:couponRef,usedCount};
             }
             const fresh=[];
+            const verifiedItems=[];
+            let verifiedSubtotal=0, markupTotal=0;
             for(const item of items){
                 const ref=doc(db,"products",item.id), snap=await transaction.get(ref);
                 if(!snap.exists()) throw new Error("PRODUCT_NOT_FOUND");
-                const stock=Number(snap.data().stock??999);
+                const productData=snap.data();
+                const stock=Number(productData.stock??999);
                 if(stock<item.qty) throw new Error("OUT_OF_STOCK:"+item.name+":"+stock);
-                const soldCount=Number(snap.data().soldCount||0);
-                fresh.push({ref,stock,soldCount,qty:item.qty});
+                const soldCount=Number(productData.soldCount||0);
+                const basePrice=Number(productData.price)||0;
+                const markedPrice=noorMarkupPrice(basePrice);
+                const qty=Number(item.qty)||1;
+                const lineMarkup=Math.round((markedPrice-basePrice)*qty*100)/100;
+                verifiedItems.push({productId:item.id,name:item.name||productData.name||"",price:markedPrice,quantity:qty,basePrice,markup:Math.round((markedPrice-basePrice)*100)/100});
+                verifiedSubtotal+=markedPrice*qty;
+                markupTotal+=lineMarkup;
+                fresh.push({ref,stock,soldCount,qty});
             }
+            verifiedSubtotal=Math.round(verifiedSubtotal*100)/100;
+            markupTotal=Math.round(markupTotal*100)/100;
+            // السعر يُعاد حسابه من مستندات المنتجات: لو الصفحة اختلفت عن السيرفر نرفض بدل ما نحصّل رقم غلط.
+            if(Math.abs(verifiedSubtotal-subtotal)>0.01) throw new Error("PRICE_CHANGED");
             // لا نخصم المخزون عند إنشاء الطلب؛ الخصم يتم مرة واحدة عند الشحن أو التسليم من لوحة التحكم.
             const orderData={
                 storeId:activeStoreId,
@@ -6271,12 +6443,16 @@ window.checkout = async function(){
                 transaction.update(installmentRequestRef,{status:"converted",orderId:orderRef.id,convertedAt:serverTimestamp(),updatedAt:serverTimestamp()});
             }
         });
+        try{
+            const statusItemsCount=items.reduce((sum,it)=>sum+Math.max(1,Math.round(Number(it.quantity||it.qty||1))),0);
+            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),updatedAt:serverTimestamp()});
+        }catch(statusError){console.warn("orderStatus write failed",statusError);}
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
         const noorNeedsTransferInstructions = paymentMethod === "vodafone_cash";
         const successMessage=installmentMonths
             ? `تم تأكيد طلبك بالتقسيط بعد موافقة الإدارة. القسط ${money(Math.round((total/installmentMonths)*100)/100)} لمدة ${installmentMonths===1?"شهر":"شهرين"}.`
-            : "تم إرسال طلبك بنجاح وسيتم مراجعته من متجر النور.";
+            : "تم إرسال طلبك بنجاح. رقم طلبك: "+orderRef.id+" — احتفظ بالرقم لمتابعة حالة الطلب.";
         await addDoc(collection(db,"notifications"),{targetId:customer.id,target:"customer",title:installmentMonths?"تم تأكيد طلب التقسيط":"تم استلام طلبك",message:successMessage,type:"order",orderId:orderRef.id,createdAt:serverTimestamp()});
         toast(installmentMonths?"تم إتمام الطلب بعد الموافقة على التقسيط ✅":(earnedPoints>0?`تم إرسال طلبك بنجاح ✅ لديك ${earnedPoints} نقطة بانتظار موافقة الإدارة`:`تم إرسال طلبك بنجاح ✅`));
         const trackPhoneEl=document.getElementById("trackPhone");
@@ -6295,6 +6471,7 @@ window.checkout = async function(){
         if(document.getElementById("trackOrderId")){document.getElementById("orderTrackingSection")?.scrollIntoView({behavior:"smooth",block:"center"});window.trackMyOrders();}
     }catch(error){
         console.error(error);
+        if(error.message==="PRICE_CHANGED"){toast("الأسعار اتحدّثت قبل إتمام الطلب. حدّث الصفحة وراجع السلة تاني.","error");try{noorProductsDone=false;noorProductsLastDoc=null;products=[];noorLoadProductsPage();}catch(e){}return;}
         if(error.message==="INSTALLMENT_NOT_APPROVED"){toast("موافقة التقسيط لم تعد سارية. تحقق من الحالة في السلة.","error");return;}
         if(error.message==="COUPON_ALREADY_USED"){appliedCoupon=null;updateCartSummary();showDiscountMessage("تم استخدام كود الخصم من قبل. احذف الكود وجرّب كودًا آخر.","error");return;}
         if(error.message==="COUPON_INVALID"||error.message==="COUPON_NOT_YOURS"){appliedCoupon=null;updateCartSummary();showDiscountMessage("كود الخصم لم يعد صالحًا لهذا الطلب.","error");return;}
@@ -6730,6 +6907,8 @@ function renderMessages(messages){
         return;
     }
 
+    let lastDayKey = "";
+
     container.innerHTML =
         messages.map(message=>{
 
@@ -6760,24 +6939,24 @@ function renderMessages(messages){
             } else if(message.type === "sticker"){
                 contentHTML = `<img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-sticker-msg">`;
             } else if(message.type === "voice"){
-                contentHTML = `<div class="chat-media-wrap"><audio controls src="${escapeHTML(message.mediaUrl)}" class="chat-audio-msg"></audio><a class="download-btn" href="${escapeHTML(message.mediaUrl)}" download="noor-chat-audio"><i class="fa-solid fa-download"></i> تحميل الصوت</a></div>`;
+                contentHTML = `<div class="chat-media-wrap"><audio controls preload="metadata" src="${escapeHTML(message.mediaUrl || message.audioUrl || "")}" class="chat-audio-msg"></audio></div>`;
             } else {
                 contentHTML = `<div>${escapeHTML(message.text || "")}</div>`;
             }
 
-            return `
+            const dayKey = message.createdAt?.toDate ? message.createdAt.toDate().toDateString() : "";
+            let dayLabel = "";
+            if(dayKey && dayKey !== lastDayKey){
+                lastDayKey = dayKey;
+                const d = message.createdAt.toDate();
+                const today = new Date();
+                const yest = new Date(); yest.setDate(today.getDate()-1);
+                dayLabel = d.toDateString()===today.toDateString() ? "اليوم"
+                    : d.toDateString()===yest.toDateString() ? "أمس"
+                    : d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"});
+            }
 
-                <div class="message ${isUser?"user":"admin"}">
-
-                    ${contentHTML}
-
-                    <span class="message-time">
-                        ${time}
-                    </span>
-
-                </div>
-
-            `;
+            return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${isUser?"user":"admin"}">${contentHTML}<span class="message-time">${time}${isUser?" · تم الإرسال":""}</span></div>`;
 
         })
         .join("");
@@ -6831,12 +7010,15 @@ window.sendMessage = async function(){
 
     if(!text) return;
 
-    input.value = "";
-
-    await saveMessageToFirestore({
-        text,
-        type: "text"
-    });
+    try{
+        await saveMessageToFirestore({
+            text,
+            type: "text"
+        });
+        input.value = "";
+    }catch(error){
+        input.value = text;
+    }
 
 };
 
@@ -6869,6 +7051,29 @@ async function compressImageToWebP(file,maxSide=1280,quality=0.76){
     return canvas.toDataURL("image/webp",quality);
 }
 
+/* تصغير الصورة قبل الحفظ: مستند فايرستور محدود بحجم 1 ميجابايت، وصورة الموبايل أكبر من ذلك */
+function noorShrinkImage(file, maxSide){
+    return new Promise((resolve,reject)=>{
+        const url=URL.createObjectURL(file);
+        const img=new Image();
+        img.onload=()=>{
+            try{
+                const scale=Math.min(1, maxSide/Math.max(img.width||1, img.height||1));
+                const w=Math.max(1, Math.round((img.width||1)*scale));
+                const h=Math.max(1, Math.round((img.height||1)*scale));
+                const canvas=document.createElement('canvas');
+                canvas.width=w; canvas.height=h;
+                const ctx=canvas.getContext('2d');
+                ctx.drawImage(img,0,0,w,h);
+                URL.revokeObjectURL(url);
+                resolve(canvas);
+            }catch(e){ URL.revokeObjectURL(url); reject(e); }
+        };
+        img.onerror=()=>{ URL.revokeObjectURL(url); reject(new Error("IMAGE_READ")); };
+        img.src=url;
+    });
+}
+
 window.handleImageUpload = async function(event){
 
     const file = event.target.files[0];
@@ -6876,25 +7081,39 @@ window.handleImageUpload = async function(event){
 
     if(!ensureCustomer()) return;
     if(!await verifyCustomerAllowed()) { event.target.value=""; return; }
+    if(!file.type || !file.type.startsWith("image/")){
+        toast("الملف ده مش صورة","error");
+        event.target.value="";
+        return;
+    }
 
-    toast("جاري رفع الصورة...", "notification");
+    toast("جاري تجهيز الصورة...", "notification");
 
-    // تحويل الصورة إلى Base64 لكي تحفظ مباشرة في قاعدة البيانات بدون الحاجة لتفعيل Firebase Storage منفصل
-    const reader = new FileReader();
-    reader.onload = async function(e){
-        const base64Image = e.target.result;
-        
+    try{
+        const canvas=await noorShrinkImage(file, 1000);
+        // نقلل الجودة لحد ما تناسب حد المستند (1MB) بهامش أمان
+        let dataUrl=canvas.toDataURL("image/jpeg", 0.72);
+        const attempts=[0.72,0.6,0.5,0.42,0.35];
+        for(const q of attempts){
+            dataUrl=canvas.toDataURL("image/jpeg", q);
+            if(dataUrl.length<=700000) break;
+        }
+        if(dataUrl.length>700000){
+            toast("الصورة كبيرة جدًا حتى بعد التصغير. جرّب صورة أصغر.","error");
+            event.target.value="";
+            return;
+        }
         await saveMessageToFirestore({
-            mediaUrl: base64Image,
+            mediaUrl: dataUrl,
             type: "image",
             text: "[صورة]"
         });
-
         toast("تم إرسال الصورة بنجاح");
-        event.target.value = "";
-    };
-
-    reader.readAsDataURL(file);
+    }catch(error){
+        console.error("Chat image send:", error);
+        toast("تعذر إرسال الصورة. جرّب صورة أصغر.","error");
+    }
+    event.target.value = "";
 
 };
 
@@ -6998,7 +7217,9 @@ async function saveMessageToFirestore(messageData){
             "error"
         );
 
+        throw error;
     }
+    return true;
 }
 
 
@@ -7301,6 +7522,22 @@ function init(){
     }
 
     if(customer) watchCustomerBlockState();
+
+(function hydrateProductsFromCache(){
+    try{
+        const raw=localStorage.getItem("noor_products_cache_v1");
+        if(!raw) return;
+        const cached=JSON.parse(raw);
+        if(!cached||!Array.isArray(cached.list)||!cached.list.length) return;
+        if(Date.now()-(cached.at||0)>86400000) return;
+        products=cached.list.map(p=>Object.assign({},p,{
+            createdAt:p.createdAt?new Date(p.createdAt):null,
+            image:p.imageThumb||""
+        }));
+        filteredProducts=[...products];
+        noorProductsApply();
+    }catch(_){}
+})();
 
 subscribeProducts();
 
@@ -7668,5 +7905,1140 @@ try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handle
 </script>
 
 
+<style id="noor-preview-theme">
+/* =========================================================================
+   متجر النور — معاينة التصميم الجديد
+   لغة التصميم: خلفية دافئة فاتحة، لون واحد غامق (نبيتي)، عنوان كبير واثق،
+   مسافات واسعة، شبكة منتجات، وحركة هادية عند التمرير. بدون أي مكتبة أنيميشن.
+   ========================================================================= */
+
+:root{
+    --bg:#f7f2ea;
+    --paper:#fffdf8;
+    --paper-2:#f3ece1;
+    --paper-3:#efe6d8;
+    --ink:#171310;
+    --ink-soft:#4a4038;
+    --muted:#7a6c60;
+    --accent:#8c1c1c;
+    --accent-deep:#6d1414;
+    --rose:#f2ded6;
+    --rose-2:#ead0c5;
+    --line:rgba(23,19,16,.14);
+    --line-soft:rgba(23,19,16,.075);
+
+    /* remap the store's own tokens so the engine keeps working on a light theme */
+    --primary:#8c1c1c;
+    --primary2:#a52525;
+    --gold:#8c1c1c;
+    --dark:#f7f2ea;
+    --dark2:#f3ece1;
+    --dark3:#efe6d8;
+    --card:#fffdf8;
+    --card2:#faf4ec;
+    --text:#171310;
+    --border:rgba(23,19,16,.14);
+    --success:#1f7a4d;
+    --danger:#b3261e;
+    --shadow:0 20px 44px rgba(48,30,18,.10);
+}
+
+html{ background:var(--bg); }
+body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+    -webkit-font-smoothing:antialiased;
+}
+body::before,body::after{ display:none !important; }
+
+::selection{ background:var(--rose); color:var(--accent-deep); }
+
+/* ============================== LOADER ============================== */
+.loader{ background:var(--bg); }
+.loader-logo{
+    background:var(--accent);
+    box-shadow:none;
+    border-radius:26px;
+    color:#fff;
+}
+.loader p{ color:var(--ink); font-weight:800; }
+.loader-subtitle{ color:var(--muted); }
+.loader-track{ background:var(--paper-3); }
+.loader-track span{ background:var(--accent); }
+.spinner{ border-color:var(--line); border-top-color:var(--accent); }
+
+/* ============================== TOP BAR ============================== */
+.top-bar{
+    background:var(--accent);
+    color:#fff;
+    border:0;
+}
+.top-bar .marquee{
+    font-size:12px;
+    letter-spacing:.2px;
+    color:#fff;
+    opacity:.95;
+}
+
+/* ============================== NAVBAR ============================== */
+.navbar{
+    position:sticky;
+    top:10px;
+    z-index:5000;
+    margin:10px 14px 0;
+    padding:8px 10px 8px 16px;
+    border-radius:999px;
+    background:rgba(255,253,248,.86);
+    backdrop-filter:saturate(1.2) blur(14px);
+    -webkit-backdrop-filter:saturate(1.2) blur(14px);
+    border:1px solid var(--line);
+    box-shadow:0 10px 30px rgba(48,30,18,.06);
+    gap:14px;
+}
+.brand{ gap:10px; }
+.brand-icon{
+    width:38px;height:38px;border-radius:50%;
+    background:var(--accent);
+    color:#fff;
+    font-size:16px;
+    box-shadow:none;
+}
+.brand-text strong{ font-size:15px; font-weight:900; color:var(--ink); letter-spacing:-.2px; }
+.brand-text small{ font-size:10.5px; color:var(--muted); letter-spacing:.4px; }
+.store-logo-img{ border-radius:50%; }
+
+.nav-links{
+    display:flex;
+    align-items:center;
+    gap:4px;
+    margin-inline-start:6px;
+}
+.nav-links a{
+    font-size:13px;
+    font-weight:700;
+    color:var(--ink-soft);
+    padding:8px 12px;
+    border-radius:999px;
+    transition:background .2s ease,color .2s ease;
+}
+.nav-links a:hover{ background:var(--paper-2); color:var(--accent); }
+
+.nav-actions{ gap:6px; }
+.icon-btn{
+    width:38px;height:38px;
+    border-radius:50%;
+    border:1px solid var(--line-soft);
+    background:var(--paper);
+    color:var(--ink);
+    font-size:14px;
+}
+.icon-btn:hover{ background:var(--accent); border-color:var(--accent); color:#fff; }
+.icon-btn:hover i{ color:#fff; }
+.badge{
+    background:var(--accent);
+    color:#fff;
+    border:2px solid var(--paper);
+    font-weight:900;
+}
+.account-btn{ border-radius:999px; width:auto; padding:0 14px; gap:8px; }
+.account-btn span{ font-size:12px; font-weight:800; }
+.install-app-btn{
+    border-radius:999px;
+    border:1px solid var(--line-soft);
+    background:var(--paper);
+    color:var(--ink);
+    font-weight:800;
+    font-size:12px;
+}
+.store-switch-pill{
+    border-radius:999px;
+    border:1px solid var(--line-soft);
+    background:var(--paper);
+    color:var(--ink-soft);
+    font-size:11.5px;
+    font-weight:800;
+    padding:7px 12px;
+}
+.store-switch-pill:hover{ background:var(--paper-2); color:var(--accent); }
+.season-theme-badge{ border-radius:999px; }
+
+/* ============================== HERO ============================== */
+.hero{
+    display:block;
+    min-height:auto;
+    padding:clamp(34px,7vw,86px) clamp(20px,5vw,64px) clamp(28px,5vw,54px);
+    text-align:start;
+    position:relative;
+    background:
+        radial-gradient(90% 70% at 100% 0%, rgba(140,28,28,.07), transparent 60%),
+        radial-gradient(70% 60% at 0% 20%, rgba(184,134,59,.08), transparent 65%),
+        var(--bg);
+}
+.hero:before{ display:none; }
+.hero-visual{ display:none !important; }
+.hero-content{ max-width:1180px; margin:0 auto; }
+.hero-eyebrow{
+    display:inline-flex;
+    align-items:center;
+    gap:9px;
+    font-size:11.5px;
+    font-weight:800;
+    letter-spacing:1.6px;
+    color:var(--accent);
+    text-transform:uppercase;
+    margin-bottom:clamp(16px,3vw,26px);
+}
+.hero-dot{
+    width:7px;height:7px;border-radius:50%;
+    background:var(--accent);
+    display:inline-block;
+}
+.hero h1{
+    font-size:clamp(40px,9.2vw,104px);
+    line-height:.98;
+    font-weight:900;
+    letter-spacing:-1.6px;
+    color:var(--ink);
+    margin:0 0 clamp(18px,3vw,28px);
+    max-width:15ch;
+}
+.hero h1 .accent-word{
+    color:var(--accent);
+    background:none;
+    -webkit-text-fill-color:currentColor;
+}
+.hero p.hero-lede{
+    font-size:clamp(14.5px,2.4vw,17px);
+    line-height:1.85;
+    color:var(--ink-soft);
+    max-width:56ch;
+    margin:0 0 clamp(22px,3.4vw,32px);
+}
+.hero-buttons{ display:flex; flex-wrap:wrap; gap:10px; }
+
+.primary-btn{
+    background:var(--accent);
+    color:#fff;
+    border:1px solid var(--accent);
+    border-radius:999px;
+    padding:14px 26px;
+    font-weight:800;
+    font-size:14px;
+    box-shadow:none;
+    transition:transform .2s ease, background .2s ease;
+}
+.primary-btn:hover{ background:var(--accent-deep); border-color:var(--accent-deep); transform:translateY(-1px); }
+.primary-btn.ghost{ background:transparent; color:var(--accent); border-color:var(--line); }
+.secondary-btn{
+    background:transparent;
+    color:var(--ink);
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:14px 26px;
+    font-weight:700;
+    font-size:14px;
+    transition:background .2s ease, border-color .2s ease;
+}
+.secondary-btn:hover{ background:var(--paper); border-color:var(--ink); }
+
+.hero-stats{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:clamp(16px,3vw,40px);
+    margin-top:clamp(30px,5vw,52px);
+    padding-top:clamp(20px,3vw,28px);
+    border-top:1px solid var(--line);
+}
+.hero-stat{ display:flex; flex-direction:column; gap:2px; }
+.hero-stat strong{ font-size:14px; font-weight:900; color:var(--ink); }
+.hero-stat span{ font-size:11.5px; color:var(--muted); letter-spacing:.3px; }
+.hero-stats-sep{ width:1px; height:26px; background:var(--line); }
+
+/* ============================== SERVICE BAND ============================== */
+.service-band{
+    background:var(--accent);
+    color:#fff;
+    padding:13px 0;
+    transform:rotate(-1.6deg);
+    margin:6px -10px 0;
+    overflow:hidden;
+    box-shadow:0 12px 30px rgba(109,20,20,.14);
+}
+.service-band-track{
+    display:flex;
+    align-items:center;
+    gap:26px;
+    width:max-content;
+    animation:marquee 26s linear infinite;
+    font-size:13px;
+    font-weight:800;
+    letter-spacing:.6px;
+    white-space:nowrap;
+}
+.service-band-track i{ font-style:normal; opacity:.6; font-size:11px; }
+@media (prefers-reduced-motion:reduce){ .service-band-track{ animation:none; } }
+
+/* ============================== SECTIONS ============================== */
+.section{ padding:clamp(46px,8vw,96px) clamp(20px,5vw,64px); }
+.section-head{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:20px;
+    margin-bottom:clamp(22px,3.4vw,36px);
+    padding-bottom:18px;
+    border-bottom:1px solid var(--line);
+    flex-wrap:wrap;
+}
+.eyebrow{
+    display:block;
+    font-size:11px;
+    font-weight:800;
+    letter-spacing:1.8px;
+    text-transform:uppercase;
+    color:var(--accent);
+    margin-bottom:10px;
+}
+.section-title{
+    font-size:clamp(26px,4.6vw,46px);
+    font-weight:900;
+    letter-spacing:-.8px;
+    line-height:1.08;
+    color:var(--ink);
+}
+.section-title span{ color:var(--accent); background:none; -webkit-text-fill-color:currentColor; }
+.section-subtitle{
+    color:var(--muted);
+    font-size:13.5px;
+    line-height:1.8;
+    margin-top:10px;
+    max-width:62ch;
+}
+.products-header-tools span{ color:var(--muted) !important; font-size:12.5px !important; }
+
+/* ============================== SEARCH ============================== */
+.search-area{ padding:0 clamp(20px,5vw,64px); margin:0 auto; max-width:1240px; }
+.search-box{
+    max-width:100%;
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:999px;
+    box-shadow:none;
+    padding:4px 6px 4px 20px;
+}
+.search-box input{
+    background:transparent;
+    color:var(--ink);
+    height:52px;
+    font-size:14px;
+    font-weight:600;
+}
+.search-box input::placeholder{ color:var(--muted); }
+.search-box i{ color:var(--accent); }
+
+/* ============================== CATEGORIES ============================== */
+.categories{ gap:8px; }
+.category{
+    background:var(--paper);
+    border:1px solid var(--line);
+    color:var(--ink-soft);
+    border-radius:999px;
+    padding:9px 18px;
+    font-size:12.5px;
+    font-weight:800;
+    transition:background .2s ease, color .2s ease, border-color .2s ease;
+}
+.category:hover{ border-color:var(--ink); color:var(--ink); }
+.category.active{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#fff;
+    box-shadow:none;
+}
+
+/* ============================== SHOP SHORTCUTS ============================== */
+.shop-action-row{ gap:8px; padding:0 clamp(20px,5vw,64px); }
+.shop-action-btn{
+    background:var(--paper);
+    border:1px solid var(--line);
+    color:var(--ink);
+    border-radius:999px;
+    padding:10px 16px;
+    font-size:12.5px;
+    font-weight:800;
+}
+.shop-action-btn:hover{ border-color:var(--accent); color:var(--accent); }
+.shop-action-btn .count{ background:var(--rose); color:var(--accent-deep); }
+
+.shop-mini-section{ padding:clamp(28px,4vw,44px) clamp(20px,5vw,64px); }
+.shop-mini-head h2{ font-size:clamp(20px,3vw,28px); font-weight:900; letter-spacing:-.4px; }
+.shop-mini-head p{ color:var(--muted); font-size:12.5px; }
+
+/* ============================== PRODUCTS ============================== */
+.products-grid{ gap:clamp(12px,2vw,22px); }
+.product-card{
+    background:var(--paper);
+    border:1px solid var(--line-soft);
+    border-radius:20px;
+    box-shadow:none;
+    transition:border-color .25s ease, transform .25s ease, box-shadow .25s ease;
+}
+.product-card:hover{
+    border-color:var(--line);
+    box-shadow:0 18px 40px rgba(48,30,18,.09);
+    transform:translateY(-3px);
+}
+.product-image{ background:var(--paper-2); }
+.product-image img{ border-radius:0; }
+.product-badge{
+    background:var(--accent);
+    color:#fff;
+    border-radius:999px;
+    font-weight:800;
+    font-size:10.5px;
+    letter-spacing:.3px;
+}
+.product-actions{ gap:6px; }
+.product-action{
+    background:rgba(255,253,248,.92);
+    border:1px solid var(--line-soft);
+    color:var(--ink);
+    border-radius:50%;
+    backdrop-filter:blur(6px);
+}
+.product-action:hover{ background:var(--accent); border-color:var(--accent); color:#fff; }
+.product-action.liked{ background:var(--accent); border-color:var(--accent); color:#fff; }
+.product-quick-qty{
+    background:rgba(255,253,248,.94);
+    border:1px solid var(--line-soft);
+    color:var(--ink);
+    border-radius:999px;
+}
+.product-quick-qty button{ color:var(--accent); font-weight:900; }
+.product-info{ padding:16px 16px 18px; }
+.product-category{
+    color:var(--accent);
+    font-size:10.5px;
+    font-weight:800;
+    letter-spacing:1.4px;
+    text-transform:uppercase;
+}
+.product-name{ color:var(--ink); font-size:15.5px; font-weight:800; letter-spacing:-.2px; }
+.product-desc{ color:var(--muted); font-size:12px; line-height:1.7; }
+.stock-line{ color:var(--muted); font-size:11px; }
+.stock-line strong{ color:var(--ink); }
+.stock-line.out{ color:var(--danger); }
+.rating i{ color:#c9a227; }
+.rating i.fa-regular{ color:var(--line); }
+.price{ color:var(--accent); font-size:19px; font-weight:900; }
+.old-price{ color:var(--muted); }
+.add-cart{
+    background:var(--accent);
+    color:#fff;
+    border-radius:50%;
+    box-shadow:none;
+}
+.add-cart:hover{ background:var(--accent-deep); }
+.add-cart:disabled{ background:var(--paper-3); color:var(--muted); }
+.empty{ color:var(--muted); }
+.empty i{ color:var(--line); }
+
+/* ============================== ADS ============================== */
+.ad-card{
+    background:var(--paper);
+    border:1px solid var(--line-soft);
+    border-radius:20px;
+    box-shadow:none;
+    animation:none !important;
+}
+.ad-card::before,.ad-card::after{ display:none !important; }
+.ad-content small{ color:var(--accent); }
+.ad-content h3{ color:var(--ink); }
+.ad-content p{ color:var(--muted); }
+.ad-btn{ background:var(--accent); color:#fff; border-radius:999px; }
+.ads-nav-controls button{
+    background:var(--paper);
+    border:1px solid var(--line);
+    color:var(--ink);
+    border-radius:50%;
+}
+.ads-nav-controls button:hover{ background:var(--accent); color:#fff; border-color:var(--accent); }
+.product-batch-controls button{
+    background:var(--paper);
+    border:1px solid var(--line);
+    color:var(--ink);
+    border-radius:50%;
+}
+.product-batch-controls button:disabled{ opacity:.4; }
+.product-batch-controls span{ color:var(--muted); font-size:12px; }
+
+/* ============================== CARDS / FORMS ============================== */
+.image-quote-card,
+.application-card,
+.track-card{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    border-radius:22px !important;
+    box-shadow:none !important;
+    padding:clamp(20px,3.4vw,34px) !important;
+}
+.image-quote-icon{ background:var(--rose) !important; color:var(--accent) !important; }
+.image-quote-intro h3{ color:var(--ink) !important; }
+.image-quote-intro p{ color:var(--muted) !important; }
+.image-quote-drop{
+    border:1.5px dashed var(--line) !important;
+    background:var(--paper-2) !important;
+    color:var(--ink) !important;
+    border-radius:18px !important;
+}
+.image-quote-drop i{ color:var(--accent) !important; }
+.image-quote-drop span{ color:var(--muted) !important; }
+.image-quote-remove{ color:var(--accent) !important; }
+.application-grid input,
+.input{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    color:var(--ink) !important;
+    border-radius:14px !important;
+    font-family:inherit;
+    font-weight:600;
+}
+.input::placeholder{ color:var(--muted); }
+.input:focus{ border-color:var(--accent) !important; box-shadow:0 0 0 3px rgba(140,28,28,.09) !important; }
+.application-status{ color:var(--muted) !important; }
+.shop-note{ color:var(--muted) !important; font-size:12px; }
+
+.track-fields{ gap:10px; }
+.track-order-card{
+    background:var(--paper-2) !important;
+    border:1px solid var(--line) !important;
+    border-radius:16px !important;
+    color:var(--ink) !important;
+}
+.track-order-card strong{ color:var(--ink) !important; }
+.track-status{ background:var(--rose) !important; color:var(--accent-deep) !important; border-radius:999px; }
+.track-timeline{ gap:6px; }
+.track-step{
+    background:var(--paper-3) !important;
+    color:var(--muted) !important;
+    border-radius:999px !important;
+}
+.track-step.done{ background:var(--accent) !important; color:#fff !important; }
+
+.info-card,
+.shop-info-card{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    border-radius:20px !important;
+    box-shadow:none !important;
+}
+.shop-info-card h3{ color:var(--ink) !important; font-size:15px !important; }
+.shop-info-card h3 i{ color:var(--accent) !important; }
+.shop-info-card p{ color:var(--muted) !important; font-size:13px; line-height:1.8; }
+.shop-contact-links a,
+.shop-contact-links span{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    color:var(--ink) !important;
+    border-radius:999px !important;
+}
+.shop-contact-links a i{ color:var(--accent) !important; }
+
+/* ============================== CLOSING CTA ============================== */
+.closing-cta{ padding-top:0; }
+.closing-panel{
+    background:linear-gradient(160deg,var(--rose),#f7ece6 70%);
+    border:1px solid var(--rose-2);
+    border-radius:clamp(20px,3vw,32px);
+    padding:clamp(34px,6vw,72px) clamp(22px,4vw,56px);
+    text-align:center;
+    max-width:1240px;
+    margin:0 auto;
+}
+.closing-panel .eyebrow{ color:var(--accent); }
+.closing-panel h2{
+    font-size:clamp(26px,5vw,52px);
+    font-weight:900;
+    letter-spacing:-1px;
+    line-height:1.06;
+    color:var(--ink);
+    margin:0 0 14px;
+}
+.closing-panel p{
+    color:var(--ink-soft);
+    font-size:14px;
+    line-height:1.85;
+    max-width:46ch;
+    margin:0 auto clamp(22px,3vw,30px);
+}
+.closing-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+
+/* ============================== FOOTER ============================== */
+footer{
+    background:var(--paper);
+    border-top:1px solid var(--line);
+    color:var(--ink);
+    padding:clamp(36px,6vw,64px) clamp(20px,5vw,64px) 24px;
+}
+.footer-grid{ gap:clamp(20px,4vw,44px); }
+.footer-title{ color:var(--ink); font-size:13px; font-weight:900; letter-spacing:.2px; }
+.footer-title i{ color:var(--accent) !important; }
+footer p,footer li{ color:var(--muted); font-size:12.5px; line-height:1.9; }
+footer li:hover{ color:var(--accent); }
+.copyright{
+    color:var(--muted);
+    border-top:1px solid var(--line-soft);
+    font-size:11.5px;
+}
+
+/* ============================== CART ============================== */
+.overlay{ background:rgba(23,19,16,.42); backdrop-filter:blur(2px); }
+.cart{
+    background:var(--bg);
+    border-inline-start:1px solid var(--line);
+    box-shadow:-30px 0 60px rgba(48,30,18,.14);
+    color:var(--ink);
+}
+.cart-header{ border-bottom:1px solid var(--line); }
+.cart-header h2{ color:var(--ink); font-size:17px; font-weight:900; }
+.cart-header h2 i{ color:var(--accent) !important; }
+.close-btn{ background:var(--paper); border:1px solid var(--line); color:var(--ink); border-radius:50%; }
+.cart-benefits{ background:var(--paper); border-bottom:1px solid var(--line); }
+.cart-benefit{ color:var(--muted); }
+.cart-benefit i{ color:var(--accent); }
+.cart-progress-text{ color:var(--ink-soft); }
+.cart-progress-track{ background:var(--paper-3); }
+.cart-progress-fill{ background:var(--accent); }
+.cart-loyalty{
+    background:var(--rose);
+    border:1px solid var(--rose-2);
+    color:var(--accent-deep);
+    border-radius:14px;
+}
+.cart-loyalty strong{ color:var(--accent-deep); }
+.cart-item{
+    background:var(--paper);
+    border:1px solid var(--line-soft);
+    border-radius:16px;
+}
+.cart-item-name{ color:var(--ink); }
+.cart-item-price{ color:var(--accent); }
+.cart-item-controls{ color:var(--ink); }
+.qty{ background:var(--paper-2); border:1px solid var(--line-soft); border-radius:999px; }
+.qty button{ background:transparent; color:var(--accent); }
+.remove-item{ color:var(--danger); }
+.checkout-fields h3{ color:var(--ink); font-size:14px; font-weight:900; }
+.checkout-fields h3 i{ color:var(--accent) !important; }
+.checkout-note{ color:var(--muted); }
+.cart-installment-panel{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    border-radius:18px !important;
+}
+.cart-installment-panel h3{ color:var(--ink) !important; }
+.cart-installment-panel h3 i{ color:var(--accent) !important; }
+.cart-installment-help,.cart-installment-notice{ color:var(--muted) !important; }
+.cart-installment-panel label{ color:var(--ink-soft) !important; }
+.transfer-panel{ background:var(--paper-2) !important; border:1px solid var(--line) !important; border-radius:14px !important; color:var(--ink) !important; }
+.transfer-panel .transfer-number{ background:var(--paper) !important; border:1px dashed var(--accent) !important; color:var(--accent-deep) !important; }
+.transfer-box{ background:var(--paper) !important; border:1px solid var(--line) !important; }
+.transfer-box span{ color:var(--muted) !important; }
+.transfer-box strong{ color:var(--ink) !important; }
+.summary,.checkout{ border-top:1px solid var(--line); background:var(--paper); color:var(--ink); }
+.summary-line{ color:var(--ink-soft); }
+.summary-line.total{ color:var(--ink); font-weight:900; }
+.summary-line.total strong{ color:var(--accent); }
+.discount-box input{ background:var(--paper) !important; border:1px solid var(--line) !important; color:var(--ink) !important; }
+.cart-empty-illustration{ background:var(--paper-2); color:var(--accent); }
+.cart-empty-state h3{ color:var(--ink); }
+.cart-empty-state p{ color:var(--muted); }
+.cart-empty-suggestions{ background:var(--paper); border:1px solid var(--line-soft); }
+
+/* ============================== MODALS ============================== */
+.modal-box{
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:24px;
+    box-shadow:0 40px 80px rgba(48,30,18,.20);
+    color:var(--ink);
+}
+.modal-header h2,.details-content h2{ color:var(--ink); }
+.details-image{ background:var(--paper-2); }
+.details-description,.details-list li{ color:var(--ink-soft); }
+.details-list i{ color:var(--accent); }
+.name-content h2{ color:var(--ink); }
+.name-content p{ color:var(--muted); }
+.review-head h3,.review-item-name{ color:var(--ink); }
+.review-comment,.review-item-date{ color:var(--muted); }
+.review-item{ background:var(--paper-2); border:1px solid var(--line-soft); border-radius:14px; }
+.quantity-picker{ background:var(--paper-2); border:1px solid var(--line); }
+
+/* ============================== CHAT + FLOATING WIDGETS ============================== */
+.chat-window{
+    background:var(--paper);
+    border:1px solid var(--line);
+    box-shadow:0 30px 70px rgba(48,30,18,.20);
+    color:var(--ink);
+}
+.chat-header{ background:var(--accent); color:#fff; }
+.chat-header-info strong{ color:#fff; }
+.chat-status{ color:rgba(255,255,255,.8); }
+.chat-messages{ background:var(--bg); }
+.message.admin{ background:var(--paper); color:var(--ink); border:1px solid var(--line-soft); }
+.message.user{ background:var(--accent); color:#fff; }
+.message-time{ color:var(--muted); }
+.chat-input-area{ background:var(--paper); border-top:1px solid var(--line); }
+.chat-input-row input{ background:var(--paper-2); border:1px solid var(--line); color:var(--ink); }
+.chat-tool-btn{ background:var(--paper-2); border:1px solid var(--line); color:var(--ink); }
+.chat-send{ background:var(--accent); color:#fff; }
+.chat-float{
+    background:var(--accent);
+    color:#fff;
+    border-radius:50%;
+    box-shadow:0 12px 28px rgba(109,20,20,.28);
+}
+.chat-unread{ background:#c9a227; color:#171310; }
+.noor-floating-cart-action,.noor-extra-toggle,.public-chat-dock-trigger{
+    background:var(--accent) !important;
+    color:#fff !important;
+    border-radius:50% !important;
+    box-shadow:0 12px 28px rgba(109,20,20,.26) !important;
+}
+.noor-floating-cart-count{ background:#fff !important; color:var(--accent) !important; }
+.noor-extra-card,.public-chat-dock{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    color:var(--ink) !important;
+    border-radius:18px !important;
+}
+.noor-extra-card h3,.noor-extra-card strong{ color:var(--ink) !important; }
+.noor-extra-muted{ color:var(--muted) !important; }
+.noor-points-pill{ background:var(--rose) !important; color:var(--accent-deep) !important; }
+.public-chat-line{ background:var(--paper-2) !important; color:var(--ink) !important; }
+.public-chat-line.mine{ background:var(--rose) !important; }
+
+/* ============================== TOASTS / NOTIFICATIONS ============================== */
+.toast{
+    background:var(--ink);
+    color:#fff;
+    border-radius:14px;
+    box-shadow:0 18px 40px rgba(48,30,18,.24);
+}
+.toast.success{ background:#1f7a4d; }
+.toast.error{ background:var(--danger); }
+.toast.notification{ background:var(--accent); }
+.notification-panel{
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:18px;
+    box-shadow:0 30px 60px rgba(48,30,18,.18);
+    color:var(--ink);
+}
+.notification-head{ border-bottom:1px solid var(--line); }
+.notification-head strong{ color:var(--ink); }
+.notification-head strong i{ color:var(--accent) !important; }
+.notification-item{ background:var(--paper-2); border:1px solid var(--line-soft); border-radius:12px; color:var(--ink-soft); }
+.notification-empty{ color:var(--muted); }
+
+/* ============================== STORE CLOSED SCREEN ============================== */
+.store-closed-screen{ background:var(--bg); }
+.store-closed-box{
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:26px;
+    box-shadow:none;
+}
+.store-closed-content h2{ color:var(--ink); }
+.store-closed-content h2 span{ color:var(--accent); }
+.store-closed-content p{ color:var(--muted); }
+.store-closed-status{ background:var(--rose); color:var(--accent-deep); border-radius:999px; }
+.store-closed-status i{ color:var(--accent); }
+.store-status-badge.open{ background:var(--rose); color:var(--accent-deep); }
+.store-status-badge.closed{ background:var(--paper-3); color:var(--muted); }
+
+/* ============================== WHEEL / MISC DARK PANELS ============================== */
+#noorWheelSection > div{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    box-shadow:none !important;
+    border-radius:22px !important;
+}
+#noorWheelSection h2{ color:var(--ink) !important; }
+#noorWheelSection [id="noorWheelStatus"]{ color:var(--muted) !important; }
+#noorWheelSection [id="noorWheelEntryMessage"]{ color:var(--muted) !important; }
+#customerQuoteRequestsPanel{ border-top:1px solid var(--line) !important; }
+#customerQuoteRequestsPanel h3{ color:var(--ink) !important; }
+#customerQuoteRequestsPanel h3 i{ color:var(--accent) !important; }
+.noor-live-banner{ background:var(--accent); color:#fff; border-radius:16px; }
+.noor-live-banner strong,.noor-live-banner small{ color:#fff; }
+.noor-live-banner button{ background:#fff; color:var(--accent-deep); border-radius:999px; }
+
+/* ============================== CALM REVEAL ============================== */
+.section-head,.info-card,.shop-mini-section,.closing-panel,.hero-stat,.track-card,.application-card,.image-quote-card{
+    opacity:0;
+    transform:translateY(14px);
+    transition:opacity .6s cubic-bezier(.22,.8,.25,1), transform .6s cubic-bezier(.22,.8,.25,1);
+}
+.is-in{ opacity:1 !important; transform:none !important; }
+html.no-reveal .section-head,html.no-reveal .info-card,html.no-reveal .shop-mini-section,html.no-reveal .closing-panel,html.no-reveal .hero-stat,html.no-reveal .track-card,html.no-reveal .application-card,html.no-reveal .image-quote-card{
+    opacity:1; transform:none;
+}
+@media (prefers-reduced-motion:reduce){
+    .section-head,.info-card,.shop-mini-section,.closing-panel,.hero-stat,.track-card,.application-card,.image-quote-card{
+        opacity:1 !important; transform:none !important; transition:none !important;
+    }
+    .product-card{ animation:none !important; }
+}
+
+/* ============================== PREVIEW PILL ============================== */
+.preview-pill{
+    position:fixed;
+    inset-inline-start:12px;
+    bottom:calc(14px + env(safe-area-inset-bottom));
+    z-index:7000;
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    padding:8px 13px;
+    border-radius:999px;
+    background:rgba(23,19,16,.88);
+    color:#fff;
+    font-size:11px;
+    font-weight:800;
+    letter-spacing:.2px;
+    text-decoration:none;
+    backdrop-filter:blur(6px);
+}
+
+/* ============================== MOBILE ============================== */
+@media (max-width:980px){
+    .nav-links{ display:none; }
+    .navbar{ margin:8px 10px 0; padding:7px 8px 7px 12px; }
+    .install-app-btn span,.account-btn span{ display:none; }
+    .account-btn{ width:38px; padding:0; }
+    .hero{ padding-top:clamp(26px,7vw,44px); }
+    .hero h1{ letter-spacing:-1px; }
+    .hero-stats{ gap:18px; }
+    .hero-stats-sep{ display:none; }
+    .section-head{ flex-direction:column; align-items:flex-start; gap:12px; }
+}
+@media (max-width:600px){
+    .service-band{ transform:rotate(-1.2deg); padding:11px 0; }
+    .service-band-track{ font-size:12px; gap:18px; }
+    .hero h1{ max-width:100%; }
+    .hero-buttons .primary-btn,.hero-buttons .secondary-btn{ flex:1 1 auto; justify-content:center; }
+    .product-card{ border-radius:16px; }
+    .product-info{ padding:12px 12px 14px; }
+    .preview-pill{ font-size:10px; padding:7px 11px; }
+}
+
+
+/* ============================== BOTTOM DOCK / FLOATERS ============================== */
+.noor-bottom-dock{ background:transparent !important; }
+.noor-floating-cart-action{ border:0; }
+.noor-widget-drag-handle{ background:rgba(255,255,255,.35) !important; }
+
+/* ============================== MOBILE HEADER DENSITY ============================== */
+@media (max-width:700px){
+    .navbar{ gap:8px; padding:6px 8px; top:8px; margin:8px 10px 0; }
+    .brand{ gap:8px; }
+    .brand-icon{ width:34px;height:34px;font-size:14px; }
+    .brand-text strong{ font-size:13.5px; }
+    .brand-text small{ display:none; }
+    .store-switch-pill,.install-app-btn,.season-theme-badge{ display:none !important; }
+    .nav-actions{ gap:4px; }
+    .icon-btn{ width:34px;height:34px;font-size:13px; }
+    .badge{ font-size:9px; padding:1px 4px; }
+}
+@media (max-width:380px){
+    .brand-text{ display:none; }
+}
+
+
+/* ============================== FIXES: PRODUCT CARD TEXT ============================== */
+.store-logo-img{ width:34px; height:34px; object-fit:contain; border-radius:50%; background:var(--paper); }
+.brand.has-logo .brand-icon{ display:none; }
+
+.product-category{
+    display:block;
+    white-space:normal;
+    overflow:visible;
+    max-height:none;
+    line-height:1.5;
+}
+.product-name{
+    display:-webkit-box;
+    -webkit-line-clamp:2;
+    -webkit-box-orient:vertical;
+    overflow:hidden;
+    line-height:1.45;
+}
+.price-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    flex-wrap:wrap;
+    overflow:visible;
+}
+.price{
+    display:inline-flex;
+    align-items:baseline;
+    gap:3px;
+    white-space:nowrap;
+    font-size:17px;
+    line-height:1.3;
+}
+.old-price{ white-space:nowrap; font-size:11.5px; }
+@media (max-width:520px){
+    .price{ font-size:15.5px; }
+    .product-category{ font-size:10px; letter-spacing:.6px; }
+    .product-name{ font-size:13.5px; }
+}
+
+.preview-pill{ left:12px; right:auto; inset-inline-start:auto; bottom:calc(84px + env(safe-area-inset-bottom)); }
+.hero h1{ text-wrap:balance; }
+@media (max-width:600px){ .hero h1{ font-size:clamp(33px,8.6vw,46px); } }
+.service-band-track i{
+    width:5px; height:5px; border-radius:50%;
+    background:rgba(255,255,255,.55);
+    display:inline-block;
+    font-size:0;
+    flex:0 0 auto;
+}
+
+/* =========================================================================
+   FIXES PASS 2 — desktop hero layout, card text, floating widgets, cart
+   ========================================================================= */
+
+/* ---- hero: two columns on desktop, stats become a calm card ---- */
+@media (min-width:900px){
+    .hero-content{
+        display:grid;
+        grid-template-columns:minmax(0,1.45fr) minmax(260px,.75fr);
+        column-gap:clamp(28px,4vw,64px);
+        align-items:end;
+    }
+    .hero-eyebrow{ grid-column:1; grid-row:1; }
+    .hero h1{ grid-column:1; grid-row:2; max-width:14ch; }
+    .hero p.hero-lede{ grid-column:1; grid-row:3; }
+    .hero-buttons{ grid-column:1; grid-row:4; }
+    .hero-stats{
+        grid-column:2; grid-row:1 / 5;
+        flex-direction:column;
+        align-items:flex-start;
+        gap:18px;
+        margin-top:0;
+        padding:clamp(22px,2.4vw,34px);
+        border-top:0;
+        border:1px solid var(--rose-2);
+        border-radius:26px;
+        background:linear-gradient(170deg,var(--rose),#f8efe9 75%);
+        align-self:end;
+    }
+    .hero-stats-sep{ width:100%; height:1px; }
+}
+.hero h1{ font-size:clamp(34px,8.4vw,84px); }
+
+/* ---- product card text ---- */
+.price-row{ height:auto !important; min-height:36px; }
+.price-row > div{ height:auto !important; overflow:visible !important; }
+.price{ font-size:17px !important; }
+.old-price{ display:block; margin-top:2px; }
+
+/* ---- cart ---- */
+.cart{ height:100dvh; }
+.cart-start-shopping{ background:var(--accent) !important; color:#fff !important; border-radius:999px !important; box-shadow:none !important; }
+.cart-empty-illustration{ background:var(--paper-2) !important; }
+.cart-empty-illustration span{ background:var(--accent) !important; color:#fff !important; }
+.cart-empty-suggestions{ border-radius:18px; padding:14px; }
+.cart-empty-suggestions-head strong{ color:var(--ink) !important; font-size:13px !important; }
+.cart-empty-suggestions-head span{ color:var(--accent) !important; font-size:11px !important; }
+.cart-empty-suggestion-grid{ padding-bottom:4px; }
+
+/* ---- floating widgets: quiet drag handles, one accent action each ---- */
+.noor-widget-drag-handle{
+    background:rgba(23,19,16,.10) !important;
+    color:var(--ink-soft) !important;
+    border:1px solid rgba(23,19,16,.08) !important;
+    border-radius:50% !important;
+    opacity:.55;
+    width:22px !important; height:22px !important;
+    min-width:22px; min-height:22px;
+    font-size:11px !important;
+    box-shadow:none !important;
+}
+.noor-widget-drag-handle:hover{ opacity:1; }
+.noor-floating-cart{ background:transparent !important; border:0 !important; box-shadow:none !important; }
+.noor-floating-cart-action{
+    background:var(--accent) !important;
+    color:#fff !important;
+    border:0 !important;
+    border-radius:999px !important;
+    box-shadow:0 10px 24px rgba(109,20,20,.24) !important;
+    font-size:12px !important;
+}
+.noor-floating-cart-count{ background:#fff !important; color:var(--accent) !important; border:1px solid var(--rose-2) !important; }
+
+/* public members chat dock: a small paper card, not a red blob */
+.public-chat-dock{
+    background:var(--paper) !important;
+    border:1px solid var(--line) !important;
+    border-radius:18px !important;
+    box-shadow:0 14px 34px rgba(48,30,18,.14) !important;
+    padding:0 !important;
+}
+.public-chat-dock-trigger{
+    background:transparent !important;
+    color:var(--ink) !important;
+    border:0 !important;
+    border-radius:18px !important;
+    box-shadow:none !important;
+    padding:10px 14px !important;
+    text-align:start;
+}
+.public-chat-dock-title{ color:var(--ink) !important; font-size:11px !important; font-weight:900 !important; }
+.public-chat-dock-title span{ color:var(--accent) !important; }
+.public-chat-dock-live{ background:#1f7a4d !important; box-shadow:0 0 0 3px rgba(31,122,77,.15) !important; }
+.public-chat-dock-hint{ color:var(--muted) !important; font-size:10px !important; }
+.public-chat-dock-line{ color:var(--muted) !important; font-size:10.5px !important; }
+.public-chat-dock-line strong{ color:var(--accent) !important; }
+.public-chat-dock-empty{ color:var(--muted) !important; font-size:10.5px !important; }
+.public-chat-dock.paused::after{ background:var(--paper-2) !important; color:var(--muted) !important; }
+
+/* extra shortcuts dock */
+.noor-extra-toggle{
+    background:var(--paper) !important;
+    color:var(--ink) !important;
+    border:1px solid var(--line) !important;
+    border-radius:50% !important;
+    box-shadow:0 10px 24px rgba(48,30,18,.12) !important;
+}
+.noor-extra-actions button{
+    background:var(--paper) !important;
+    color:var(--ink) !important;
+    border:1px solid var(--line) !important;
+    border-radius:999px !important;
+    font-size:12px !important;
+}
+.noor-extra-actions button:hover{ background:var(--rose) !important; color:var(--accent-deep) !important; }
+
+/* ---- preview pill: bottom centre, clear of the store's widgets ---- */
+.preview-pill{
+    left:50% !important; right:auto !important;
+    inset-inline-start:auto !important;
+    transform:translateX(-50%);
+    bottom:calc(14px + env(safe-area-inset-bottom)) !important;
+    background:rgba(23,19,16,.82) !important;
+}
+body.preview-mode .store-status-badge{ display:none !important; }
+
+/* hero grid tuning: wider text column, stats panel fills the height */
+@media (min-width:900px){
+    .hero-content{ grid-template-columns:minmax(0,1.85fr) minmax(250px,.62fr); }
+    .hero h1{ max-width:18ch; font-size:clamp(40px,5.4vw,78px); }
+    .hero-stats{ align-self:stretch; justify-content:center; }
+}
+.hero h1{ text-wrap:balance; }
+
+/* let card content grow instead of clipping the old price */
+#productsGrid.products-grid > .product-card,
+.shop-mini-grid > .product-card{ height:auto !important; }
+#productsGrid.products-grid > .product-card > .product-info,
+.shop-mini-grid > .product-card > .product-info{ height:auto !important; min-height:0 !important; }
+
+/* dock tidy: drop the empty drag handle, keep the working buttons */
+.noor-widget-drag-handle{ display:none !important; }
+.noor-floating-widget{ gap:8px !important; }
+
+#floatingCartWidget > .noor-widget-drag-handle{ display:none !important; }
+#floatingCartWidget{ background:transparent !important; box-shadow:none !important; border:0 !important; }
+
+.public-chat-dock-trigger{ display:none !important; }
+
+.public-chat-dock{ display:none !important; }
+
+/* ===== pass 3: headline rhythm, phone dock tidy, desktop hero ===== */
+.hero h1{ line-height:1.16 !important; letter-spacing:0 !important; padding-bottom:.03em; }
+@media (max-width:700px){
+    .hero h1{ line-height:1.2 !important; }
+    .noor-extra-dock{ display:none !important; }
+    .noor-bottom-dock{ pointer-events:none !important; }
+    .preview-pill{ font-size:10px !important; padding:6px 10px !important; }
+}
+@media (min-width:900px){
+    .hero{ padding-top:clamp(18px,3vw,44px) !important; padding-bottom:clamp(16px,2.4vw,36px) !important; }
+    .hero-content{ align-items:center; }
+    .hero-stats{
+        align-self:center !important;
+        background:var(--paper) !important;
+        border:1px solid var(--line) !important;
+        border-radius:22px !important;
+        box-shadow:0 22px 48px -36px rgba(23,19,16,.6) !important;
+        gap:0 !important;
+        padding:clamp(20px,2.2vw,28px) clamp(20px,2.4vw,30px) !important;
+    }
+    .hero-stat{ padding:14px 0; border-bottom:1px solid var(--line); }
+    .hero-stat:first-child{ padding-top:0; }
+    .hero-stat:last-child{ padding-bottom:0; border-bottom:0; }
+    .hero-stats-sep{ display:none !important; }
+    .hero h1{ max-width:16ch; }
+}
+
+/* pass 4: desktop headline must stay 2 lines and never collide */
+@media (min-width:900px){
+    .hero-content{ grid-template-columns:minmax(0,1.55fr) minmax(300px,.72fr) !important; }
+    .hero h1{ max-width:22ch !important; font-size:clamp(40px,4.6vw,68px) !important; line-height:1.14 !important; }
+    .hero h1 .accent-word{ display:inline !important; line-height:inherit !important; }
+    .hero-stats{ width:100% !important; }
+}
+
+.noor-extra-dock{ display:none !important; }
+
+/* performance: no backdrop blur on phones (GPU cost for nothing) */
+.navbar{ backdrop-filter:none !important; -webkit-backdrop-filter:none !important; background:var(--paper) !important; }
+
+</style>
+
+<script>
+/* Preview-only decoration. Deliberately deferred: nothing here may compete with the product grid painting. */
+(function(){
+  /* the app shows its "store closed" poster until Firebase answers, which on a slow phone
+     is ten seconds of a shop that looks shut. A design preview is always open: drop it. */
+  var PREVIEW = false;
+  function openUp(){
+    if(!PREVIEW) return;
+    try{
+      var s=document.getElementById('storeClosedScreen'); if(s&&s.parentNode) s.parentNode.removeChild(s);
+      var o=document.getElementById('overlay'); if(o){ o.classList.remove('show','active','open','is-visible'); o.style.display='none'; }
+      document.body.classList.add('preview-mode');
+    }catch(e){}
+  }
+  openUp(); setTimeout(openUp,400); setTimeout(openUp,1600); setTimeout(openUp,4000);
+  function start(){
+    try{
+      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if(!reduce && 'IntersectionObserver' in window){
+        var io = new IntersectionObserver(function(entries){
+          entries.forEach(function(e){
+            if(e.isIntersecting){ e.target.classList.add('is-in'); io.unobserve(e.target); }
+          });
+        }, {rootMargin:'0px 0px -8% 0px', threshold:0.08});
+        document.querySelectorAll('.section-head, .product-card, .info-card, .shop-mini-section, .closing-panel, .hero-stat, .track-card, .application-card, .image-quote-card').forEach(function(el){ io.observe(el); });
+      } else {
+        document.documentElement.classList.add('no-reveal');
+      }
+      document.querySelectorAll('.badge').forEach(function(b){
+        var t = (b.textContent||'').trim();
+        b.style.display = (t===''||t==='0') ? 'none' : '';
+      });
+    }catch(err){}
+  }
+  if('requestIdleCallback' in window){ requestIdleCallback(start,{timeout:2500}); }
+  else { setTimeout(start, 1200); }
+})();
+</script>
 </body>
 </html>
