@@ -9683,6 +9683,22 @@ noorTopSearchRun=function(){
   });
 })();
 
+(function noorServiceChatWatch(){
+  try{
+    const mo=new MutationObserver(function(){
+      const page=document.getElementById("noorServicePage");
+      if(!page||!page.classList.contains("open")) return;
+      const host=document.getElementById("noorServiceChatHost");
+      const win=document.getElementById("chatWindow");
+      if(!host||!win) return;
+      if(win.parentElement!==host||!win.classList.contains("noor-inline-chat")){
+        try{ noorServiceChatAttach(); }catch(_){}
+      }
+    });
+    mo.observe(document.body,{childList:true,subtree:true});
+  }catch(_){}
+})();
+
 // متابعة حالة الدفع من Firestore عند العودة من بوابة الدفع؛ لا نعتمد على redirect وحده.
 try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handler:",e); }
 
