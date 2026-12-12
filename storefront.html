@@ -9290,6 +9290,8 @@ function noorChatBubbles(list,messages){
 }
 let noorInlineChatUnsub=null;
 let noorIcTries=0;
+function noorChatStoreId(){ try{ return (typeof activeStoreId!=="undefined"&&activeStoreId)?String(activeStoreId):"main"; }catch(_){ return "main"; } }
+function noorChatMsgsPath(uid){ return ["stores",noorChatStoreId(),"customers",uid,"messages"]; }
 function noorInlineChatStart(){
   window.noorChatDiag=window.noorChatDiag||{startCalls:0,stage:"init",custId:null,docs:null,err:null};
   const D=window.noorChatDiag; D.startCalls++; D.stage="start";
@@ -9315,7 +9317,7 @@ function noorInlineChatStart(){
   noorIcTries=0;
   window.noorChatDiag.custId=cust.id; window.noorChatDiag.stage="subscribing";
   try{
-    const icQuery=query(firestoreCollection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100));
+    const icQuery=query(firestoreCollection(db,...noorChatMsgsPath(cust.id)),orderBy("createdAt","desc"),limit(100));
     const icRender=function(snap){
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
       if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
@@ -9349,7 +9351,7 @@ window.noorInlineChatRefresh=async function(){
   const cust=(typeof customer!=="undefined"&&customer&&customer.id)?customer:(function(){try{const c=JSON.parse(localStorage.getItem("noor_customer")||"null");return (c&&c.id)?c:null;}catch(_){return null;}})();
   if(!cust||!cust.id) return;
   try{
-    const q=query(firestoreCollection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100));
+    const q=query(firestoreCollection(db,...noorChatMsgsPath(cust.id)),orderBy("createdAt","desc"),limit(100));
     const snap=await getDocs(q);
     const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
     if(window.noorChatDiag){ window.noorChatDiag.stage="refresh"; window.noorChatDiag.docs=msgs.length; }
@@ -9375,7 +9377,7 @@ window.noorInlineChatSendSticker=async function(emoji){
   if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
   const p=document.getElementById("noorInlineChatStickers"); if(p) p.hidden=true;
   try{
-    await addDoc(firestoreCollection(db,"customers",cust.id,"messages"),{
+    await addDoc(firestoreCollection(db,...noorChatMsgsPath(cust.id)),{
       type:"sticker", text:emoji, sticker:emoji,
       sender:"customer", customerId:cust.id, customerName:cust.name||"",
       createdAt:serverTimestamp(), readByAdmin:false
@@ -9409,7 +9411,7 @@ window.noorInlineChatImage=async function(ev){
     }catch(e){
       console.warn("chat image storage upload failed, inline fallback:",e&&e.code,e&&e.message);
     }
-    await addDoc(firestoreCollection(db,"customers",cust.id,"messages"),{
+    await addDoc(firestoreCollection(db,...noorChatMsgsPath(cust.id)),{
       type:"image", text:"[صورة]",
       imageUrl:imageUrl||"",
       mediaUrl:imageUrl?"":dataUrl,
@@ -9437,7 +9439,7 @@ window.noorInlineChatSend=async function(){
   if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
   input.value="";
   try{
-    await addDoc(firestoreCollection(db,"customers",cust.id,"messages"),{
+    await addDoc(firestoreCollection(db,...noorChatMsgsPath(cust.id)),{
       type:"text",text:text,sender:"customer",customerId:cust.id,customerName:cust.name||"",
       createdAt:serverTimestamp(),readByAdmin:false
     });
