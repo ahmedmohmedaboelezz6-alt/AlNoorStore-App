@@ -3144,13 +3144,6 @@ textarea.form-control{
       <div class="form-group"><label for="noorOfferTitle">اسم المجموعة</label><input class="form-control" id="noorOfferTitle" maxlength="80" required placeholder="اسم يظهر في الإعلان"></div>
       <div class="form-group"><label for="noorOfferProductSearch">ابحث عن منتج لإضافته</label><input class="form-control" id="noorOfferProductSearch" type="search" placeholder="اكتب اسم المنتج أو القسم"></div>
       <div class="form-group full"><div id="noorOfferSelected" aria-live="polite"></div><div id="noorOfferProducts" class="noor-offer-products" role="group" aria-label="اختيار المنتجات"></div></div>
-      <div class="form-group full"><label for="noorOfferDiscountType">الخصم على المجموعة</label>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <select class="form-control" id="noorOfferDiscountType" style="max-width:220px"><option value="">بدون خصم</option><option value="percent">نسبة مئوية %</option><option value="fixed">مبلغ ثابت (جنيه)</option></select>
-          <input class="form-control" id="noorOfferDiscountValue" type="number" min="0" step="0.01" placeholder="مثال: 10" style="max-width:200px">
-          <span id="noorOfferDiscountHint" style="font-size:12px;opacity:.85"></span>
-        </div>
-      </div>
       <div class="form-group full"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="submit" id="noorOfferSave">حفظ كمسودة</button><button class="btn btn-primary" type="button" id="noorOfferPublish">حفظ ونشر الإعلان</button><button class="btn btn-secondary" type="button" id="noorOfferNew">مجموعة جديدة</button></div><p id="noorOfferStatus" role="status" style="margin:8px 0 0"></p></div>
     </form>
   </div>
@@ -10733,9 +10726,6 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   const host=$('noorOfferManager'); if(!host) return;
   const form=$('noorOfferForm'), title=$('noorOfferTitle'), search=$('noorOfferProductSearch');
   const list=$('noorOfferList'), picker=$('noorOfferProducts'), selectedView=$('noorOfferSelected'), status=$('noorOfferStatus');
-  const discType=$('noorOfferDiscountType'), discValue=$('noorOfferDiscountValue'), discHint=$('noorOfferDiscountHint');
-  function discPaint(){ const t=String(discType.value||''); const v=Number(discValue.value||0); discValue.disabled=busy||!t; if(!t){discHint.textContent='';return;} if(!(v>0)){discHint.textContent='اكتب قيمة الخصم';return;} discHint.textContent = t==='percent' ? ('هيتخصم '+v+'% من سعر كل منتج في المجموعة') : ('هيتخصم '+v+' جنيه من سعر كل منتج في المجموعة'); }
-  discType.addEventListener('change',discPaint); discValue.addEventListener('input',discPaint);
   let selected=new Set(), editing='', editVersion=null, pendingId='', current=[], catalog=[], busy=false, loaded=false, readError=false, productsError=false;
   const productOK=p=>p.active!==false&&p.hidden!==true;
   const norm=x=>String(x||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').trim();
@@ -10757,7 +10747,6 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     $('noorOfferPublish').disabled=$('noorOfferSave').disabled;
     $('noorOfferNew').disabled=busy;
     title.disabled=busy; search.disabled=busy;
-    if(discType) discType.disabled=busy; discPaint();
     picker.querySelectorAll('input').forEach(el=>{el.disabled=busy;});
     list.querySelectorAll('button').forEach(el=>{el.disabled=busy;});
     $('noorOfferSave').textContent=current.find(o=>o.id===editing)?.active?'إلغاء النشر والحفظ كمسودة':'حفظ كمسودة';
@@ -10770,7 +10759,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     current.forEach(offer=>{
       const row=document.createElement('div');row.className='noor-offer-admin-row';
       const name=document.createElement('strong');name.textContent=offer.title||'مجموعة بدون اسم';
-      const info=document.createElement('span');const dTxt=Number(offer.discountValue||0)>0?(String(offer.discountType)==='percent'?(' · خصم '+Number(offer.discountValue)+'%'):(' · خصم '+Number(offer.discountValue)+' ج.م')):'';info.textContent=(offer.active?'منشورة':'مسودة')+' · '+offer.productIds.length+' منتج'+dTxt;
+      const info=document.createElement('span');info.textContent=(offer.active?'منشورة':'مسودة')+' · '+offer.productIds.length+' منتج';
       const actions=document.createElement('div');actions.className='noor-offer-actions';
       actions.append(btn('تعديل','btn-secondary',()=>edit(offer.id)),btn('حذف','btn-danger',()=>remove(offer.id)));
       row.append(name,info,actions);list.appendChild(row);
@@ -10798,10 +10787,10 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       label.append(name);picker.append(label);
     });
   }
-  function formReset(){editing='';editVersion=null;pendingId='';selected=new Set();form.reset();discType.value='';discValue.value='';discPaint();message('');renderProducts();redrawButtons();}
+  function formReset(){editing='';editVersion=null;pendingId='';selected=new Set();form.reset();message('');renderProducts();redrawButtons();}
   function edit(id){
     const offer=current.find(x=>x.id===id);if(!offer||busy)return;
-    editing=id; editVersion=offer.updatedAt||null; pendingId=''; title.value=offer.title||'';search.value='';selected=new Set(offer.productIds);discType.value=String(offer.discountType||'');discValue.value=Number(offer.discountValue||0)||'';discPaint();renderProducts();redrawButtons();message('');title.focus();
+    editing=id; editVersion=offer.updatedAt||null; pendingId=''; title.value=offer.title||'';search.value='';selected=new Set(offer.productIds);renderProducts();redrawButtons();message('');title.focus();
   }
   async function load(){
     if(busy||activeAdminStoreId==='invalid') return;
@@ -10822,9 +10811,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if(ids.length!==selected.size){message('شيل المنتجات اللي لم تعد ظاهرة قبل الحفظ، أو ابدأ مجموعة جديدة.',true);return;}
     if(active&&!await confirmOffer('تنشر إعلان «'+name+'» للزوار؟ أسعار المنتجات هتفضل زي ما هي.'))return;
     if(!active&&existing?.active&&!await confirmOffer('تحفظ المجموعة كمسودة وتخفي الإعلان من المتجر؟'))return;
-    const dt=String(discType.value||''); let dv=Number(discValue.value||0);
-    if(dt){ if(!(dv>0)){message('اكتب قيمة الخصم الأول.',true);discValue.focus();return;} if(dt==='percent'&&dv>=100){message('النسبة لازم تكون أقل من 100%.',true);discValue.focus();return;} } else dv=0;
-    const payload={kind:'offerCollection',title:name,productIds:ids,active,discountType:dt,discountValue:dv,updatedAt:serverTimestamp()};
+    const payload={kind:'offerCollection',title:name,productIds:ids,active,updatedAt:serverTimestamp()};
     lock(true);message('جاري الحفظ…');
     try{
       const ref=existing?doc(db,'ads',existing.id):(pendingId?doc(db,'ads',pendingId):doc(collection(db,'ads')));
@@ -10838,7 +10825,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         else tx.set(ref,{...payload,createdAt:serverTimestamp(),buttonText:'عرض المنتجات',layout:'wide',showText:true,effect:'none'});
       });
       const snap=await getDoc(ref), saved=snap.exists()?snap.data():null;
-      if(!saved||saved.active!==active||saved.title!==name||JSON.stringify(saved.productIds)!==JSON.stringify(ids)||String(saved.discountType||'')!==dt||Number(saved.discountValue||0)!==dv)throw Error('verify');
+      if(!saved||saved.active!==active||saved.title!==name||JSON.stringify(saved.productIds)!==JSON.stringify(ids))throw Error('verify');
       const previous=current.findIndex(x=>x.id===ref.id);const row={...saved,id:ref.id};
       if(previous>=0)current[previous]=row;else current.unshift(row);editing=ref.id;editVersion=saved.updatedAt||null;pendingId='';renderList();message(active?'اتنشر الإعلان.':'اتحفظت المجموعة كمسودة.');
     }catch(e){console.warn('Offer save',e);message('ماقدرناش نأكد الحفظ. افتح الإعدادات من جديد قبل ما تعيد المحاولة.',true);}
