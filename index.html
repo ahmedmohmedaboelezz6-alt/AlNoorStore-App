@@ -6950,12 +6950,7 @@ function renderMessages(messages){
                     : d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"});
             }
 
-            return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}
-                <div class="message ${isUser?"user":"admin"}">
-                    ${contentHTML}
-                    <span class="message-time">${time}${isUser?" · تم الإرسال":""}</span>
-                </div>
-            `;
+            return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${isUser?"user":"admin"}">${contentHTML}<span class="message-time">${time}${isUser?" · تم الإرسال":""}</span></div>`;
 
         })
         .join("");
