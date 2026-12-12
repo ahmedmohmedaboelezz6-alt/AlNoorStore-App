@@ -9231,7 +9231,8 @@ function noorRenderService(){
   if(!body) return;
   const c=noorServiceContact();
   const rows=[];
-  if(c.whatsapp) rows.push('<a class="noor-service-card" href="'+c.whatsapp+'" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب '+escapeHTML(c.name)+'</strong><small>ابعت رسالة جاهزة على رقم المتجر</small></span></a>');
+  rows.push('<button type="button" class="noor-service-card noor-service-chat-primary" onclick="noorServiceOpenChat()"><i class="fa-solid fa-comments"></i><span><strong>المحادثة مع '+escapeHTML(c.name)+'</strong><small>كلّم المتجر جوه المتجر، والرد بيوصلك هنا</small></span></button>');
+  if(c.whatsapp) rows.push('<a class="noor-service-card" href="'+c.whatsapp+'" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب '+escapeHTML(c.name)+'</strong><small>لو تحب تكمل على واتساب رقم المتجر</small></span></a>');
   if(c.phone) rows.push('<a class="noor-service-card" href="'+c.phoneHref+'"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">'+escapeHTML(c.phone)+'</small></span></a>');
   if(!rows.length) rows.push('<div class="noor-service-card"><i class="fa-solid fa-circle-info"></i><span><strong>مفيش رقم تواصل متسجل</strong><small>الإدارة تضيف رقم واتساب المتجر من لوحة التحكم</small></span></div>');
   body.innerHTML='<div class="noor-service-wrap"><div class="noor-service-head"><strong>خدمة عملاء '+escapeHTML(c.name)+'</strong><span>كل متجر ليه رقمه الخاص</span></div>'+rows.join("")+'</div>';
@@ -9250,6 +9251,12 @@ function noorEnsureCatsStrip(){
   if(cats.parentElement!==strip) strip.appendChild(cats);
 }
 window.noorEnsureCatsStrip=noorEnsureCatsStrip;
+window.noorServiceOpenChat=function(){
+  try{
+    if(typeof window.openChat==="function"){ window.openChat(); return; }
+  }catch(_){}
+  try{ if(typeof window.openDedicatedChatPage==="function") window.openDedicatedChatPage(); }catch(_){}
+};
 window.noorOpenService=function(){
   let page=document.getElementById("noorServicePage");
   if(!page){
@@ -9452,6 +9459,10 @@ function noorTopSearchRun(){
 .noor-service-card{display:flex;align-items:center;gap:12px;background:var(--paper);border:1px solid rgba(23,19,16,.10);border-radius:16px;padding:14px;text-decoration:none;color:var(--ink)}
 .noor-service-card i{font-size:22px;color:#25d366;width:26px;text-align:center}
 .noor-service-card span{display:flex;flex-direction:column;gap:3px}
+.noor-service-chat-primary{background:var(--accent);border-color:var(--accent);color:#fff;cursor:pointer;font-family:inherit;text-align:right;width:100%}
+.noor-service-chat-primary i{color:#fff !important}
+.noor-service-chat-primary strong{color:#fff}
+.noor-service-chat-primary small{color:rgba(255,255,255,.85)}
 .noor-service-card strong{font-size:14px}
 .noor-service-card small{font-size:11px;color:var(--muted)}
 .noor-search-box{display:flex;align-items:center;gap:9px;background:var(--paper);border:1px solid rgba(23,19,16,.14);border-radius:14px;padding:11px 14px;margin:0 0 14px}
