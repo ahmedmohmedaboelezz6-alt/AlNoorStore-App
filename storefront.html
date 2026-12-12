@@ -10073,11 +10073,25 @@ setInterval(function(){
     try{ const a=JSON.parse(localStorage.getItem(recKey())||"[]"); return Array.isArray(a)?a.filter(x=>x&&x.q):[]; }catch(_){ return []; }
   }
   function recSave(list){ try{ localStorage.setItem(recKey(), JSON.stringify(list.slice(0,9))); }catch(_){} }
-  function recAdd(q,img){
+  function recAdd(q,item){
     const norm=noorNormAr(q); if(!norm) return;
     const list=recLoad().filter(x=>noorNormAr(x.q)!==norm);
-    list.unshift({q:String(q).trim().slice(0,60), img:img||"", t:Date.now()});
+    // بنخزّن معرّف المنتج بس، والصورة بتتجاب من الكتالوج وقت العرض (مش بنحفظ صور base64)
+    list.unshift({q:String(q).trim().slice(0,60), pid:item&&item.id?String(item.id):"", t:Date.now()});
     recSave(list);
+  }
+  function recImage(rec){
+    try{
+      const all=noorSearchIndex();
+      if(rec.pid){
+        const byId=all.find(function(x){ return x.id===rec.pid; });
+        if(byId&&byId.image) return byId.image;
+      }
+      const norm=noorNormAr(rec.q);
+      const byName=all.find(function(x){ return x.norm===norm; });
+      if(byName&&byName.image) return byName.image;
+    }catch(_){}
+    return "";
   }
   function recRemove(q){ recSave(recLoad().filter(x=>noorNormAr(x.q)!==noorNormAr(q))); }
 
@@ -10108,7 +10122,7 @@ setInterval(function(){
     panel.innerHTML='<div class="noor-sp-head">آخر حاجات دورت عليها</div><div class="noor-sp-chips">'+
       list.map(function(r){
         return '<span class="noor-sp-chip" data-sp-recent="'+noorAttr(r.q)+'">'+
-          imgTag(r.img,"noor-sp-thumb")+
+          imgTag(recImage(r),"noor-sp-thumb")+
           '<b>'+escapeHTML(r.q)+'</b>'+
           '<i class="noor-sp-del" data-sp-del="'+noorAttr(r.q)+'" role="button" aria-label="مسح البحث">&times;</i>'+
         '</span>';
@@ -10183,7 +10197,7 @@ setInterval(function(){
     const text=String(q||"").trim();
     if(!text) return;
     const hits=matches(text);
-    recAdd(text, hits.length?hits[0].image:"");
+    recAdd(text, hits.length?hits[0]:null);
     hidePanel();
     const box=document.getElementById("noorTopResults");
     if(box){ box.hidden=true; box.innerHTML=""; }
@@ -10243,7 +10257,7 @@ setInterval(function(){
     const t=e.target;
     if(t&&t.id==="noorSearchInput"&&e.key==="Enter"){
       const q=String(t.value||"").trim();
-      if(q){ const hits=matches(q); recAdd(q, hits.length?hits[0].image:""); }
+      if(q){ const hits=matches(q); recAdd(q, hits.length?hits[0]:null); }
     }
   },true);
 
