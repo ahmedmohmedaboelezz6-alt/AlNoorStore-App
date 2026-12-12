@@ -9296,6 +9296,12 @@ function noorInlineChatStart(){
   if(noorInlineChatUnsub){ try{ noorInlineChatUnsub(); }catch(_){} noorInlineChatUnsub=null; }
   let cust=(typeof customer!=="undefined")?customer:null;
   if(!cust||!cust.id){
+    try{
+      const raw=localStorage.getItem("noor_customer");
+      if(raw){ const c2=JSON.parse(raw); if(c2&&c2.id) cust=c2; }
+    }catch(_){}
+  }
+  if(!cust||!cust.id){
     try{ if(typeof ensureCustomer==="function"){ ensureCustomer(); cust=(typeof customer!=="undefined")?customer:null; } }catch(_){}
   }
   if(!cust||!cust.id){
