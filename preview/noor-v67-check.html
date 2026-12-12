@@ -8891,36 +8891,37 @@ shippingInfo=function(subtotal){
 /* =========================================================
    NOOR v67 — سطور السلة من أي صفحة، التبويبات، حسابي، مين احنا، عدّاد الزوار
    ========================================================= */
-const NOOR_CART_SNAP_FIELDS=["id","name","description","price","image","imageThumb","category","stock","oldPrice","badge","rating","soldCount","featured","colors","sizes","sizeStock","fabric","care"];
 function noorCartSnapshot(product){
+  const fields=["id","name","description","price","image","imageThumb","category","stock","oldPrice","badge","rating","soldCount","featured","colors","sizes","sizeStock","fabric","care"];
   const snap={};
   if(!product) return snap;
-  NOOR_CART_SNAP_FIELDS.forEach(key=>{ if(product[key]!==undefined) snap[key]=product[key]; });
+  fields.forEach(key=>{ if(product[key]!==undefined) snap[key]=product[key]; });
   return snap;
 }
-let noorCartExtraProducts=new Map();
-const noorCartFetchPending=new Set();
+var noorCartExtraProducts=null, noorCartFetchPending=null;
+function noorCartExtraStore(){ if(!noorCartExtraProducts) noorCartExtraProducts=new Map(); return noorCartExtraProducts; }
+function noorCartPendingSet(){ if(!noorCartFetchPending) noorCartFetchPending=new Set(); return noorCartFetchPending; }
 function noorCartProductById(id){
   const found=products.map(normalizeProduct).find(p=>String(p.id)===String(id));
   if(found) return found;
-  return noorCartExtraProducts.get(String(id))||null;
+  return noorCartExtraStore().get(String(id))||null;
 }
 async function noorFetchCartProduct(id){
   const key=String(id);
-  if(!key||noorCartFetchPending.has(key)||noorCartExtraProducts.has(key)) return;
-  noorCartFetchPending.add(key);
+  if(!key||noorCartPendingSet().has(key)||noorCartExtraStore().has(key)) return;
+  noorCartPendingSet().add(key);
   try{
     const snap=await getDoc(doc(db,"products",key));
     if(snap.exists()){
       const data=snap.data()||{};
       if(data.active!==false&&data.hidden!==true){
         const basePrice=Number(data.price||0);
-        noorCartExtraProducts.set(key,normalizeProduct({id:snap.id,...data,basePrice,price:noorMarkupPrice(basePrice)}));
+        noorCartExtraStore().set(key,normalizeProduct({id:snap.id,...data,basePrice,price:noorMarkupPrice(basePrice)}));
       }
     }
   }catch(error){ console.warn("Cart product fetch",key,error); }
   finally{
-    noorCartFetchPending.delete(key);
+    noorCartPendingSet().delete(key);
     try{ renderCart(); }catch(_){}
   }
 }
@@ -8947,7 +8948,7 @@ window.noorCartSnapshot=noorCartSnapshot;
 })();
 
 /* --- حسابي: بياناتي + النقاط --- */
-let noorNavPoints=0, noorNavPendingPoints=0, noorNavPointsLoaded=false;
+var noorNavPoints=0, noorNavPendingPoints=0, noorNavPointsLoaded=false;
 function noorNavProfileForm(){
   const c=customer||{};
   return `<div class="noor-nav-profile">
@@ -9002,7 +9003,6 @@ document.addEventListener("click",event=>{
 },true);
 
 /* --- مراحل الطلب: المرحلة الحالية بالأحمر، مبنية على حالة الطلب الحقيقية --- */
-const NOOR_ORDER_STAGES=[["new","استقبال الطلب"],["processing","تجهيز طلب الشحن"],["delivered","تم التسليم"],["cancelled","ملغي"]];
 function noorNavStageIndex(status){
   const s=String(status||"new").toLowerCase();
   if(["cancelled","canceled","rejected","returned","refunded","failed"].indexOf(s)>=0) return 3;
@@ -9011,8 +9011,9 @@ function noorNavStageIndex(status){
   return 0;
 }
 function noorNavStages(status){
+  const stages=[["new","استقبال الطلب"],["processing","تجهيز طلب الشحن"],["delivered","تم التسليم"],["cancelled","ملغي"]];
   const idx=noorNavStageIndex(status);
-  return `<div class="noor-nav-stages">${NOOR_ORDER_STAGES.map((stage,i)=>`<span class="noor-nav-stage${i===idx?" current":""}">${stage[1]}</span>`).join("")}</div>`;
+  return `<div class="noor-nav-stages">${stages.map((stage,i)=>`<span class="noor-nav-stage${i===idx?" current":""}">${stage[1]}</span>`).join("")}</div>`;
 }
 
 /* --- صفحة مين احنا --- */
