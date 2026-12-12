@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v45";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v44";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -3136,7 +3136,7 @@ textarea.form-control{
                     <label class="check-row"><input type="checkbox" id="storeVerified"> إظهار علامة التوثيق الزرقاء بجوار اسم المتجر</label>
                     <small style="color:var(--muted)">علامة شكلية يحددها مدير المتجر وليست توثيقًا رسميًا من منصة خارجية.</small>
                 </div>
-                <div class="form-group full" hidden style="padding:16px;border:1px solid var(--border);border-radius:14px;background:rgba(59,130,246,.04)">
+                <div class="form-group full" style="padding:16px;border:1px solid var(--border);border-radius:14px;background:rgba(59,130,246,.04)">
                     <strong>حماية أقسام لوحة التحكم برمز</strong>
                     <small style="color:var(--muted);display:block;margin:5px 0 12px">حدد الأقسام التي تريد طلب الرمز عند فتحها. اترك الرمز فارغًا للاحتفاظ بالرمز الحالي.</small>
                     <div id="protectedPagesList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px"></div>
@@ -7127,8 +7127,14 @@ async function buildAdminPageProtectionData(){
     return {enabled,pages,pinHash:hash,updatedAt:Date.now()};
 }
 async function verifyAdminPageAccess(page){
-    /* رمز الحماية اتشال: الدخول بحساب جوجل المسؤول فقط */
-    return true;
+    const protection=storeSettings.adminPageProtection||{};
+    if(!protection.enabled||!Array.isArray(protection.pages)||!protection.pages.includes(page))return true;
+    const sessionKey="noor_admin_unlocked_"+page;
+    if(sessionStorage.getItem(sessionKey)==="1")return true;
+    const pin=prompt("هذا القسم محمي. أدخل رمز الحماية:");
+    if(pin===null)return false;
+    if(await adminPinHash(pin)!==protection.pinHash){toast("رمز الحماية غير صحيح","error");return false;}
+    sessionStorage.setItem(sessionKey,"1");return true;
 }
 
 function renderStoreLogoPreview(src){
@@ -8471,6 +8477,42 @@ const auth = getAuth(app);
     new MutationObserver(()=>{ if(t) return; t=setTimeout(()=>{ t=null; scan(); },400); })
         .observe(document.body,{childList:true,subtree:true});
 })();
+/* ===== دخول بالبريد وكلمة المرور (يعمل من file:// كذلك) ===== */
+(function noorEmailGate(){
+  function inject(){
+    const card=document.querySelector('#noorAuthGate .g-card');
+    if(!card || card.querySelector('#noorGateEmailForm')) return;
+    const wrap=document.createElement('div');
+    wrap.id='noorGateEmailForm';
+    const inp='width:100%;padding:12px;margin-bottom:8px;border-radius:10px;border:1px solid #1f2b3d;background:#0b1220;color:#e5edf7;font-family:inherit;direction:ltr;text-align:left';
+    wrap.innerHTML='<div style="margin-top:14px;border-top:1px solid #1f2b3d;padding-top:14px">'
+      +'<input id="noorGateEmail" type="email" placeholder="البريد الإلكتروني" autocomplete="username" style="'+inp+'">'
+      +'<input id="noorGatePass" type="password" placeholder="كلمة المرور" autocomplete="current-password" style="'+inp+'">'
+      +'<button id="noorGateEmailBtn">دخول بالبريد وكلمة المرور</button>'
+      +'<button id="noorGateResetBtn" style="background:transparent;color:#9fb0c7;font-weight:600;margin-top:6px">نسيت كلمة المرور؟</button>'
+      +'<div id="noorGateEmailMsg" style="color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px"></div></div>';
+    card.appendChild(wrap);
+    const msg=wrap.querySelector('#noorGateEmailMsg');
+    wrap.querySelector('#noorGateEmailBtn').onclick=async function(){
+      msg.textContent='';
+      const email=wrap.querySelector('#noorGateEmail').value.trim();
+      const pass=wrap.querySelector('#noorGatePass').value;
+      if(!email||!pass){ msg.textContent='اكتب البريد وكلمة المرور'; return; }
+      try{ await signInWithEmailAndPassword(auth,email,pass); }
+      catch(e){ msg.textContent='تعذر الدخول: '+((e&&e.code)||(e&&e.message)||''); }
+    };
+    wrap.querySelector('#noorGateResetBtn').onclick=async function(){
+      const email=wrap.querySelector('#noorGateEmail').value.trim();
+      if(!email){ msg.textContent='اكتب البريد أولاً لإرسال رابط الاستعادة'; return; }
+      try{ await sendPasswordResetEmail(auth,email); msg.textContent='تم إرسال رابط الاستعادة إلى البريد'; }
+      catch(e){ msg.textContent='تعذر الإرسال: '+((e&&e.code)||(e&&e.message)||''); }
+    };
+  }
+  const t=setInterval(inject,800);
+  setTimeout(function(){clearInterval(t);},90000);
+  inject();
+})();
+
 /* ===== لوحة "محتاج ردك": طلبات الرد من العملاء (chatHolds) ===== */
 (function noorHoldsPanel(){
   const esc = window.escapeHTML || (s=>String(s==null?'':s));
