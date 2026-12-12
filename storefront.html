@@ -5445,7 +5445,7 @@ async function noorNavLoadOrders(){
 let noorCatsSelected="";
 function noorCatsMap(){
   const map={};
-  (noorCatsAll||products).map(normalizeProduct).forEach(p=>{
+  (noorCatsAll||noorCatalog()).map(normalizeProduct).forEach(p=>{
     const c=String(p.category||"").trim()||"منتجات متنوعة";
     (map[c]=map[c]||[]).push(p);
   });
@@ -8959,6 +8959,7 @@ function noorKnownProductTotal(){
     }catch(_){}
   }
   if(noorProductsDone) return {total:products.length,exact:true};
+  if(noorCatalogCache.length) return {total:noorCatalogCache.length,exact:false};
   return {total:Math.max(products.length,cached),exact:false};
 }
 let noorCatsEnsuring=false;
@@ -8979,6 +8980,7 @@ async function noorCatsEnsureAll(){
     }
     if(noorProductsDone){
       try{ localStorage.setItem(storeLocalKey("noor_products_total"),String(products.length)); }catch(_){}
+      try{ noorCatalogCache=noorCatalogSlim(products); noorCatalogCacheAt=Date.now(); noorCatCacheSet(noorCatalogCache); }catch(_){}
       if(document.getElementById("noorNavCatsPage")?.classList.contains("open")){ try{ noorNavRenderCategories(); }catch(_){} }
     }
   }catch(error){ console.warn("Cats load:",error); }
@@ -9141,6 +9143,70 @@ try{
 })();
 
 
+
+/* --- كاش الكتالوج على الجهاز (IndexedDB) --- */
+const NOOR_CAT_DB="noor-catalog", NOOR_CAT_STORE="kv", NOOR_CAT_KEY="products";
+function noorIdb(){
+  return new Promise(function(res,rej){
+    const r=indexedDB.open(NOOR_CAT_DB,1);
+    r.onupgradeneeded=function(){ try{ r.result.createObjectStore(NOOR_CAT_STORE); }catch(_){} };
+    r.onsuccess=function(){ res(r.result); };
+    r.onerror=function(){ rej(r.error); };
+  });
+}
+async function noorCatCacheGet(){
+  try{
+    const db=await noorIdb();
+    return await new Promise(function(res,rej){
+      const tx=db.transaction(NOOR_CAT_STORE,"readonly").objectStore(NOOR_CAT_STORE).get(NOOR_CAT_KEY);
+      tx.onsuccess=function(){ res(tx.result||null); };
+      tx.onerror=function(){ rej(tx.error); };
+    });
+  }catch(_){ return null; }
+}
+async function noorCatCacheSet(list){
+  try{
+    const db=await noorIdb();
+    await new Promise(function(res,rej){
+      const tx=db.transaction(NOOR_CAT_STORE,"readwrite");
+      tx.objectStore(NOOR_CAT_STORE).put({v:window.NOOR_BUILD,at:Date.now(),list:list},NOOR_CAT_KEY);
+      tx.oncomplete=function(){ res(true); };
+      tx.onerror=function(){ rej(tx.error); };
+    });
+  }catch(_){}
+}
+let noorCatalogCache=[], noorCatalogCacheAt=0;
+function noorCatalog(){
+  return (noorCatalogCache.length>products.length)?noorCatalogCache:products;
+}
+function noorCatalogSlim(list){
+  return list.map(function(p){
+    return {id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,category:p.category,stock:p.stock,
+      badge:p.badge,rating:p.rating,soldCount:p.soldCount,featured:p.featured,
+      image:p.image,imageThumb:p.imageThumb,
+      colors:Array.isArray(p.colors)?p.colors:null,sizes:Array.isArray(p.sizes)?p.sizes:null,
+      sizeStock:(p.sizeStock&&typeof p.sizeStock==="object")?p.sizeStock:null,
+      description:p.description,active:p.active!==false};
+  });
+}
+async function noorCatalogHydrate(){
+  const cached=await noorCatCacheGet();
+  if(!cached||!Array.isArray(cached.list)||!cached.list.length) return false;
+  noorCatalogCache=cached.list;
+  noorCatalogCacheAt=Number(cached.at||0);
+  noorSearchCache={size:-1,items:[]};
+  if(document.getElementById("noorNavCatsPage")&&document.getElementById("noorNavCatsPage").classList.contains("open")){
+    try{ noorNavRenderCategories(); }catch(_){}
+  }
+  if(document.getElementById("noorSearchPage")&&document.getElementById("noorSearchPage").classList.contains("open")){
+    try{ noorSearchRender(document.getElementById("noorSearchInput").value); }catch(_){}
+  }
+  return true;
+}
+window.noorCatalogHydrate=noorCatalogHydrate;
+window.noorCatalogInfo=function(){ return {cached:noorCatalogCache.length,at:noorCatalogCacheAt,live:products.length}; };
+setTimeout(function(){ try{ noorCatalogHydrate(); }catch(_){} },0);
+
 /* --- البحث في كل المنتجات مع تسامح في الإملاء العربي --- */
 function noorNormAr(value){
   let t=String(value==null?"":value).toLowerCase();
@@ -9152,12 +9218,12 @@ function noorNormAr(value){
 }
 let noorSearchCache={size:-1,items:[]};
 function noorSearchIndex(){
-  if(noorSearchCache.size===products.length) return noorSearchCache.items;
-  const items=products.map(normalizeProduct).filter(p=>p.active!==false).map(p=>({
+  if(noorSearchCache.size===noorCatalog().length) return noorSearchCache.items;
+  const items=noorCatalog().map(normalizeProduct).filter(p=>p.active!==false).map(p=>({
     id:p.id,name:p.name,price:p.price,image:p.imageThumb||p.image,category:p.category,
     norm:noorNormAr(p.name),normCat:noorNormAr(p.category)
   }));
-  noorSearchCache={size:products.length,items};
+  noorSearchCache={size:noorCatalog().length,items};
   return items;
 }
 function noorSearchRender(q){
