@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v45";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v46";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -1814,8 +1814,8 @@ body::after{right:-180px;bottom:5%;background:#f59e0b;animation-delay:-7s}
   .qty button.qty-control{width:32px;height:32px;}
   .remove-item{padding:7px 8px;}
   .summary{padding:9px 13px calc(9px + env(safe-area-inset-bottom));}
-  .summary-line{font-size:12px;}
-  .summary-line.total{font-size:18px;}
+  .summary-line{font-size:14px;}
+  .summary-line.total{font-size:20px;}
 }
 
 
@@ -6258,7 +6258,11 @@ function updateCartSummary(){
     const delivery=shippingInfo(subtotal);
     const total = subtotal - discount + delivery.fee;
     const shippingEl=document.getElementById("shipping");
-    if(shippingEl) shippingEl.textContent=delivery.zoneRequired?"اختر المنطقة":(delivery.configured?(delivery.free?"مجاني":money(delivery.fee)):"يحدد عند التأكيد");
+    if(shippingEl){
+        shippingEl.textContent=delivery.zoneRequired?"اختر المنطقة":(delivery.configured?(delivery.free?"مجاني":money(delivery.fee)):"يحدد عند التأكيد");
+        const labelEl=shippingEl.previousElementSibling;
+        if(labelEl && labelEl.tagName==="SPAN"){ labelEl.textContent = delivery.zoneName ? ("الشحن — "+delivery.zoneName) : "الشحن"; }
+    }
 
     document.getElementById("subtotal")
         .textContent = money(subtotal);
