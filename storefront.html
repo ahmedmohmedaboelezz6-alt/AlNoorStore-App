@@ -9227,57 +9227,192 @@ function noorServiceContact(){
   const text=encodeURIComponent("السلام عليكم، عايز أستفسر عن منتج من "+name);
   return {name,phone,whatsapp:wa?("https://wa.me/"+wa+"?text="+text):"",phoneHref:phone?("tel:"+phone.replace(/\s+/g,"")):""};
 }
+function noorChatAppearanceKey(){
+  let sid="main";
+  try{ sid=(new URLSearchParams(location.search)).get("store")||"main"; }catch(_){}
+  return "noorChatAppearance:"+sid;
+}
+function noorChatAppearance(){
+  let a={wallpaper:"",font:"",size:"md"};
+  try{ const raw=localStorage.getItem(noorChatAppearanceKey()); if(raw) a=Object.assign(a,JSON.parse(raw)); }catch(_){}
+  return a;
+}
+function noorChatAppearanceSave(a){
+  try{ localStorage.setItem(noorChatAppearanceKey(),JSON.stringify(a)); }catch(_){}
+  noorChatAppearanceApply();
+}
+function noorChatAppearanceApply(){
+  const root=document.getElementById("noorInlineChat");
+  if(!root) return;
+  const a=noorChatAppearance();
+  const list=document.getElementById("noorInlineChatList");
+  if(list){
+    if(a.wallpaper && a.wallpaper.indexOf("data:")===0){
+      list.style.backgroundImage='url("'+a.wallpaper+'")';
+      list.style.backgroundSize="cover";
+      list.style.backgroundPosition="center";
+      list.style.backgroundColor="#f3efe8";
+    }else if(a.wallpaper){
+      list.style.backgroundImage="";
+      list.style.backgroundColor=a.wallpaper;
+    }else{
+      list.style.backgroundImage="";
+      list.style.backgroundColor="";
+    }
+  }
+  const fonts={cairo:'"Cairo",sans-serif',tajawal:'"Tajawal","Cairo",sans-serif',system:'system-ui,"Segoe UI",sans-serif'};
+  const sizes={sm:"12.5px",md:"14px",lg:"16px"};
+  root.style.fontFamily=fonts[a.font]||"";
+  const bubbles=root.querySelectorAll(".noor-ic-bubble");
+  bubbles.forEach(b=>{ b.style.fontSize=sizes[a.size]||"14px"; });
+}
+function noorChatTime(ts){
+  try{
+    const d=ts&&ts.toDate?ts.toDate():(ts?new Date(ts):null);
+    if(!d) return "";
+    return d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"});
+  }catch(_){ return ""; }
+}
+function noorChatBubbles(list,messages){
+  if(!list) return;
+  if(!messages.length){
+    list.innerHTML='<div class="noor-ic-empty">ابدأ المحادثة، رسالتك بتوصل لإدارة المتجر.</div>';
+    return;
+  }
+  list.innerHTML=messages.map(m=>{
+    const mine=m.sender==="customer";
+    const text=String(m.text||"").trim();
+    const img=m.type==="image"&&(m.imageUrl||m.url)?'<img src="'+(m.imageUrl||m.url)+'" alt="" loading="lazy">':"";
+    return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-bubble '+(mine?"mine":"store")+'">'+img+(text?'<span>'+escapeHTML(text)+'</span>':"")+'<time>'+noorChatTime(m.createdAt)+'</time></div></div>';
+  }).join("");
+  list.scrollTop=list.scrollHeight;
+}
+let noorInlineChatUnsub=null;
+function noorInlineChatStart(){
+  const list=document.getElementById("noorInlineChatList");
+  if(!list) return;
+  noorChatAppearanceApply();
+  if(noorInlineChatUnsub){ try{ noorInlineChatUnsub(); }catch(_){} noorInlineChatUnsub=null; }
+  const cust=(typeof customer!=="undefined")?customer:null;
+  if(!cust||!cust.id){
+    list.innerHTML='<div class="noor-ic-empty">سجّل دخولك عشان تبدأ محادثة مع المتجر.</div>';
+    return;
+  }
+  try{
+    noorInlineChatUnsub=onSnapshot(query(collection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100)),function(snap){
+      const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
+      noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
+    },function(){ });
+  }catch(_){}
+}
+async function noorInlineChatSend(){
+  const input=document.getElementById("noorInlineChatInput");
+  if(!input) return;
+  const text=String(input.value||"").trim();
+  if(!text) return;
+  const cust=(typeof customer!=="undefined")?customer:null;
+  if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
+  input.value="";
+  try{
+    await addDoc(collection(db,"customers",cust.id,"messages"),{
+      type:"text",text:text,sender:"customer",customerId:cust.id,customerName:cust.name||"",
+      createdAt:serverTimestamp(),readByAdmin:false
+    });
+    try{
+      await setDoc(doc(db,"customers",cust.id),{name:cust.name||"",customerId:cust.id,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
+    }catch(_){}
+  }catch(e){ toast("تعذر إرسال الرسالة","error"); input.value=text; }
+}
+window.noorInlineChatToggleSettings=function(){
+  const panel=document.getElementById("noorInlineChatSettings");
+  if(!panel) return;
+  panel.hidden=!panel.hidden;
+  if(!panel.hidden) noorInlineChatRenderSettings();
+};
+function noorInlineChatRenderSettings(){
+  const panel=document.getElementById("noorInlineChatSettings");
+  if(!panel) return;
+  const a=noorChatAppearance();
+  const walls=[["#f3efe8","فاتح"],["#e9f4ec","أخضر"],["#eef2f8","أزرق"],["#fbf1e6","بيج"],["#f6eef3","وردي"]];
+  panel.innerHTML=
+    '<div class="noor-ic-set-row"><span>خلفية الشات</span><div class="noor-ic-walls">'+
+      walls.map(w=>'<button type="button" class="noor-ic-wall'+(a.wallpaper===w[0]?" active":"")+'" style="background:'+w[0]+'" data-ic-wall="'+w[0]+'" title="'+w[1]+'"></button>').join("")+
+      '<label class="noor-ic-upload"><i class="fa-solid fa-image"></i> ارفع صورة<input type="file" accept="image/*" id="noorIcWallFile" hidden></label>'+
+    '</div></div>'+
+    '<div class="noor-ic-set-row"><span>الخط</span><div class="noor-ic-opts">'+
+      [["cairo","كايرو"],["tajawal","تجوال"],["system","افتراضي"]].map(f=>'<button type="button" class="noor-ic-opt'+(a.font===f[0]?" active":"")+'" data-ic-font="'+f[0]+'">'+f[1]+'</button>').join("")+
+    '</div></div>'+
+    '<div class="noor-ic-set-row"><span>حجم الخط</span><div class="noor-ic-opts">'+
+      [["sm","صغير"],["md","متوسط"],["lg","كبير"]].map(f=>'<button type="button" class="noor-ic-opt'+(a.size===f[0]?" active":"")+'" data-ic-size="'+f[0]+'">'+f[1]+'</button>').join("")+
+    '</div></div>';
+  panel.querySelectorAll("[data-ic-wall]").forEach(b=>b.addEventListener("click",function(){
+    const a2=noorChatAppearance(); a2.wallpaper=b.getAttribute("data-ic-wall"); noorChatAppearanceSave(a2); noorInlineChatRenderSettings();
+  }));
+  panel.querySelectorAll("[data-ic-font]").forEach(b=>b.addEventListener("click",function(){
+    const a2=noorChatAppearance(); a2.font=b.getAttribute("data-ic-font"); noorChatAppearanceSave(a2); noorInlineChatRenderSettings();
+  }));
+  panel.querySelectorAll("[data-ic-size]").forEach(b=>b.addEventListener("click",function(){
+    const a2=noorChatAppearance(); a2.size=b.getAttribute("data-ic-size"); noorChatAppearanceSave(a2); noorInlineChatRenderSettings();
+  }));
+  const file=document.getElementById("noorIcWallFile");
+  if(file) file.addEventListener("change",function(){
+    const f=file.files&&file.files[0];
+    if(!f) return;
+    const reader=new FileReader();
+    reader.onload=function(){
+      const img=new Image();
+      img.onload=function(){
+        try{
+          const max=1200, scale=Math.min(1,max/Math.max(img.width,img.height));
+          const cv=document.createElement("canvas");
+          cv.width=Math.round(img.width*scale); cv.height=Math.round(img.height*scale);
+          cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+          const a2=noorChatAppearance(); a2.wallpaper=cv.toDataURL("image/jpeg",0.82); noorChatAppearanceSave(a2); noorInlineChatRenderSettings();
+        }catch(_){ toast("تعذر استخدام الصورة","error"); }
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(f);
+  });
+}
+window.noorInlineChatDetach=function(){
+  if(noorInlineChatUnsub){ try{ noorInlineChatUnsub(); }catch(_){} noorInlineChatUnsub=null; }
+};
+window.noorServiceChatDetach=function(){ window.noorInlineChatDetach(); };
+
 function noorRenderService(){
   const body=document.getElementById("noorServiceBody");
   if(!body) return;
-  const keepChat=document.getElementById("chatWindow");
-  if(keepChat){
-    keepChat.classList.remove("noor-inline-chat");
-    if(keepChat.parentElement!==document.body) document.body.appendChild(keepChat);
-  }
   const c=noorServiceContact();
   const st=storeSettings||{};
   const info=[];
   if(st.aboutAddress) info.push(["العنوان","fa-location-dot",escapeHTML(st.aboutAddress)]);
   if(st.aboutHours) info.push(["مواعيد العمل","fa-clock",escapeHTML(st.aboutHours)]);
   if(st.aboutDelivery) info.push(["منطقة التوصيل","fa-truck-fast",escapeHTML(st.aboutDelivery)]);
-  if(c.whatsapp) info.push(["واتساب المتجر","fa-whatsapp",'<span dir="ltr">'+escapeHTML(String(st.whatsapp||st.aboutWhatsapp||""))+'</span>']);
   const infoHTML=info.map(r=>'<div class="noor-service-info-row"><i class="fa-solid '+r[1]+'"></i><div><span>'+r[0]+'</span><strong>'+r[2]+'</strong></div></div>').join("");
   const wa=c.whatsapp?'<a class="noor-service-card noor-service-wa" href="'+c.whatsapp+'" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i><span><strong>واتساب '+escapeHTML(c.name)+'</strong><small>لو تحب تكمل على واتساب رقم المتجر</small></span></a>':'';
   const phone=c.phone?'<a class="noor-service-card noor-service-wa" href="'+c.phoneHref+'"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">'+escapeHTML(c.phone)+'</small></span></a>':'';
   body.innerHTML=
     '<div class="noor-service-page">'+
-      '<div class="noor-service-grid">'+
-        '<div class="noor-service-chat-col">'+
-          '<div class="noor-service-sub">محادثة '+escapeHTML(c.name)+'</div>'+
-          '<div id="noorServiceChatHost" class="noor-service-chat-inline"></div>'+
-          '<div class="noor-service-alt">'+(wa+phone||'<div class="noor-service-card"><i class="fa-solid fa-circle-info"></i><span><strong>مفيش رقم تواصل متسجل</strong><small>الإدارة تضيف الرقم من لوحة التحكم</small></span></div>')+'</div>'+
+      '<div class="noor-ic" id="noorInlineChat">'+
+        '<div class="noor-ic-head">'+
+          '<div class="noor-ic-title"><strong>محادثة '+escapeHTML(c.name)+'</strong><small><i class="fa-solid fa-circle" style="font-size:7px;color:#22c55e"></i> متصل</small></div>'+
+          '<button type="button" class="noor-ic-gear" onclick="noorInlineChatToggleSettings()" aria-label="إعدادات الشات"><i class="fa-solid fa-gear"></i></button>'+
         '</div>'+
-        '<div class="noor-service-col">'+
-          '<div class="noor-service-sub">بيانات المتجر</div>'+
-          (infoHTML||'<div class="noor-service-card"><i class="fa-solid fa-circle-info"></i><span><strong>لسه مفيش بيانات</strong><small>الإدارة تضيف العنوان والمواعيد من لوحة التحكم</small></span></div>')+
+        '<div class="noor-ic-settings" id="noorInlineChatSettings" hidden></div>'+
+        '<div class="noor-ic-list" id="noorInlineChatList"><div class="noor-ic-empty">جاري تحميل المحادثة...</div></div>'+
+        '<div class="noor-ic-input">'+
+          '<input id="noorInlineChatInput" type="text" placeholder="اكتب رسالتك..." autocomplete="off">'+
+          '<button type="button" class="noor-ic-send" onclick="noorInlineChatSend()" aria-label="إرسال"><i class="fa-solid fa-paper-plane"></i></button>'+
         '</div>'+
       '</div>'+
+      '<div class="noor-service-alt">'+(wa+phone)+'</div>'+
+      '<div class="noor-service-info">'+(infoHTML?'<div class="noor-service-sub">بيانات المتجر</div>'+infoHTML:'')+'</div>'+
     '</div>';
-  setTimeout(function(){ noorServiceChatAttach(); },80);
+  const input=document.getElementById("noorInlineChatInput");
+  if(input) input.addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); noorInlineChatSend(); } });
+  noorInlineChatStart();
 }
-function noorServiceChatAttach(){
-  const host=document.getElementById("noorServiceChatHost");
-  const win=document.getElementById("chatWindow");
-  if(!host||!win) return;
-  if(win.parentElement!==host) host.appendChild(win);
-  win.classList.add("noor-inline-chat");
-  win.classList.add("open");
-  try{ window.openChat(); }catch(_){}
-  setTimeout(function(){ try{ const i=document.getElementById("chatInput"); if(i) i.focus({preventScroll:true}); }catch(_){ } },250);
-}
-window.noorServiceChatDetach=function(){
-  const win=document.getElementById("chatWindow");
-  if(!win||!win.classList.contains("noor-inline-chat")) return;
-  win.classList.remove("noor-inline-chat");
-  try{ window.closeChat(); }catch(_){ win.classList.remove("open"); }
-  if(win.parentElement!==document.body) document.body.appendChild(win);
-};
 function noorEnsureCatsStrip(){
   const navbarEl=document.querySelector(".navbar");
   const cats=document.getElementById("categories");
@@ -9505,6 +9640,44 @@ function noorTopSearchRun(){
 .noor-service-chat-primary strong{color:#fff}
 .noor-service-chat-primary small{color:rgba(255,255,255,.85)}
 .noor-service-card strong{font-size:14px}
+.noor-ic{display:flex;flex-direction:column;background:#fff;border:1px solid rgba(23,19,16,.12);border-radius:18px;overflow:hidden;height:min(66vh,620px);box-shadow:0 10px 30px rgba(23,19,16,.08)}
+.noor-ic-head{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--accent);color:#fff;padding:12px 16px;flex:0 0 auto}
+.noor-ic-title{display:flex;flex-direction:column;gap:2px}
+.noor-ic-title strong{font-size:15px;font-weight:900}
+.noor-ic-title small{font-size:11px;color:rgba(255,255,255,.85);display:flex;align-items:center;gap:5px}
+.noor-ic-gear{border:0;background:rgba(255,255,255,.16);color:#fff;width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:14px}
+.noor-ic-settings{background:#fbf8f4;border-bottom:1px solid rgba(23,19,16,.10);padding:10px 14px;display:flex;flex-direction:column;gap:10px;flex:0 0 auto}
+.noor-ic-set-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.noor-ic-set-row>span{font-size:12px;font-weight:900;color:var(--ink-soft)}
+.noor-ic-walls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.noor-ic-wall{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.noor-ic-wall.active{border-color:var(--accent)}
+.noor-ic-upload{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:900;color:var(--accent-deep);background:#fff;border:1px solid rgba(23,19,16,.14);border-radius:999px;padding:6px 12px;cursor:pointer}
+.noor-ic-opts{display:flex;gap:6px}
+.noor-ic-opt{border:1px solid rgba(23,19,16,.14);background:#fff;border-radius:999px;padding:6px 12px;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;color:var(--ink)}
+.noor-ic-opt.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.noor-ic-list{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px;display:flex;flex-direction:column;gap:8px;background:#f3efe8}
+.noor-ic-empty{margin:auto;font-size:12.5px;color:#8a7f74;text-align:center;line-height:1.9}
+.noor-ic-row{display:flex}
+.noor-ic-row.mine{justify-content:flex-start}
+.noor-ic-row.store{justify-content:flex-end}
+.noor-ic-bubble{max-width:min(78%,520px);border-radius:14px;padding:9px 12px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.8;overflow-wrap:anywhere}
+.noor-ic-bubble.mine{background:#e9f4ec;color:#12331c;border:1px solid #cfe4d5}
+.noor-ic-bubble.store{background:#fff;color:#17130f;border:1px solid rgba(23,19,16,.14)}
+.noor-ic-bubble time{font-size:10px;color:#7d8b81;align-self:flex-end}
+.noor-ic-bubble img{max-width:100%;border-radius:10px}
+.noor-ic-input{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid rgba(23,19,16,.10)}
+.noor-ic-input input{flex:1 1 auto;min-width:0;border:1px solid rgba(23,19,16,.16);background:#fbf8f4;border-radius:999px;padding:11px 14px;font-family:inherit;font-size:14px;outline:0}
+.noor-ic-send{flex:0 0 auto;width:42px;height:42px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:15px;cursor:pointer}
+.noor-service-alt{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.noor-service-info{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:12px}
+.noor-service-info .noor-service-sub{grid-column:1/-1}
+@media(max-width:900px){
+  .noor-ic{height:min(62vh,520px);border-radius:14px}
+  .noor-ic-bubble{max-width:84%}
+  .noor-service-info{grid-template-columns:1fr}
+}
+
 .chat-float,#noorSearchFab,#floatingCartWidget{display:none!important}
 .noor-service-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);gap:16px;align-items:start}
 .noor-service-chat-col{display:flex;flex-direction:column;gap:10px;min-width:0}
