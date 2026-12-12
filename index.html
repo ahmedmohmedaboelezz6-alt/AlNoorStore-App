@@ -9428,7 +9428,7 @@ window.noorInlineChatImage=async function(ev){
     ev.target.value="";
   }
 };
-async function noorInlineChatSend(){
+window.noorInlineChatSend=async function(){
   const input=document.getElementById("noorInlineChatInput");
   if(!input) return;
   const text=String(input.value||"").trim();
@@ -9446,7 +9446,7 @@ async function noorInlineChatSend(){
     }catch(_){}
     try{ await window.noorInlineChatRefresh(); }catch(_){}
   }catch(e){ toast("تعذر إرسال الرسالة","error"); input.value=text; }
-}
+};
 window.noorInlineChatToggleSettings=function(){
   const panel=document.getElementById("noorInlineChatSettings");
   if(!panel) return;
