@@ -9288,6 +9288,7 @@ function noorChatBubbles(list,messages){
   list.scrollTop=list.scrollHeight;
 }
 let noorInlineChatUnsub=null;
+let noorIcTries=0;
 function noorInlineChatStart(){
   const list=document.getElementById("noorInlineChatList");
   if(!list) return;
@@ -9295,9 +9296,11 @@ function noorInlineChatStart(){
   if(noorInlineChatUnsub){ try{ noorInlineChatUnsub(); }catch(_){} noorInlineChatUnsub=null; }
   const cust=(typeof customer!=="undefined")?customer:null;
   if(!cust||!cust.id){
-    list.innerHTML='<div class="noor-ic-empty">سجّل دخولك عشان تبدأ محادثة مع المتجر.</div>';
+    if((noorIcTries=noorIcTries+1)<14){ setTimeout(noorInlineChatStart,500); }
+    else { list.innerHTML='<div class="noor-ic-empty">سجّل دخولك عشان تبدأ محادثة مع المتجر.</div>'; }
     return;
   }
+  noorIcTries=0;
   try{
     noorInlineChatUnsub=onSnapshot(query(collection(db,"customers",cust.id,"messages"),orderBy("createdAt","desc"),limit(100)),function(snap){
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
