@@ -6933,7 +6933,7 @@ function renderMessages(messages){
             } else if(message.type === "sticker"){
                 contentHTML = `<img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-sticker-msg">`;
             } else if(message.type === "voice"){
-                contentHTML = `<div class="chat-media-wrap"><audio controls src="${escapeHTML(message.mediaUrl)}" class="chat-audio-msg"></audio><a class="download-btn" href="${escapeHTML(message.mediaUrl)}" download="noor-chat-audio"><i class="fa-solid fa-download"></i> تحميل الصوت</a></div>`;
+                contentHTML = `<div class="chat-media-wrap"><audio controls preload="metadata" src="${escapeHTML(message.mediaUrl || message.audioUrl || "")}" class="chat-audio-msg"></audio></div>`;
             } else {
                 contentHTML = `<div>${escapeHTML(message.text || "")}</div>`;
             }
