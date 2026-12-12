@@ -3580,7 +3580,8 @@ textarea.form-control{
                         autocomplete="off"
                         required
                         placeholder="اختار قسم موجود أو اكتب قسم جديد"
-                        oninput="noorCategoryInput(this)">
+                        oninput="noorCategoryInput(this)"
+                        onfocus="if(window.noorRefreshCategoryOptions)window.noorRefreshCategoryOptions()">
                     <datalist id="noorCategoryOptions"></datalist>
                     <small id="noorCategoryHint" style="display:block;margin-top:6px;font-size:11px;color:#64748b">اختار قسم من القائمة أو اكتب اسم جديد.</small>
 
@@ -10307,6 +10308,8 @@ function noorResolveCategory(rawValue){
   return {name:raw,warning:"",blocked:false};
 }
 window.noorResolveCategory=noorResolveCategory;
+window.noorRefreshCategoryOptions=noorRefreshCategoryOptions;
+window.noorCategoryList=noorCategoryList;
 
 /* ---------- 2) وضع الموظف (عرض الطلبات فقط) ---------- */
 function noorStaffModeActive(){ return sessionStorage.getItem("noorStaffMode")==="1"; }
@@ -10454,7 +10457,7 @@ async function noorRenderDailyReport(){
   const moneyFmt=v=>typeof money==="function"?money(v):Number(v||0).toLocaleString("ar-EG")+" ج.م";
   host.innerHTML=`
     <div class="noor-admin-grid">
-      <div class="noor-admin-card"><h3>زوار اليوم</h3><div style="font-size:26px;font-weight:900">${typeof visitsToday==="number"?visitsToday.toLocaleString("ar-EG"):visitsToday}</div><div class="noor-admin-muted">${today.key}</div></div>
+      <div class="noor-admin-card"><h3>زوار اليوم</h3><div style="font-size:26px;font-weight:900">${typeof visitsToday==="number"?visitsToday.toLocaleString("ar-EG"):visitsToday}</div><div class="noor-admin-muted">${today.key} · بيتحسب الزائر اللي داخل بحساب جوجل</div></div>
       <div class="noor-admin-card"><h3>طلبات اليوم</h3><div style="font-size:26px;font-weight:900">${today.orders.toLocaleString("ar-EG")}</div><div class="noor-admin-muted">بدون الطلبات الملغية</div></div>
       <div class="noor-admin-card"><h3>مبيعات اليوم</h3><div style="font-size:26px;font-weight:900">${moneyFmt(today.sales)}</div><div class="noor-admin-muted">إجمالي الطلبات شامل الشحن</div></div>
       <div class="noor-admin-card"><h3>ربح اليوم (تقديري)</h3><div style="font-size:26px;font-weight:900">${moneyFmt(today.profit)}</div><div class="noor-admin-muted">فرق سعر البيع عن سعر المنتج + الشحن المحصّل</div></div>
