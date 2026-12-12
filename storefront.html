@@ -5497,10 +5497,10 @@ function noorNavBadge(){
   el.hidden=count<=0;
 }
 function noorNavClosePages(){
-  ["noorNavCatsPage","noorNavAccountPage"].forEach(id=>{ const el=document.getElementById(id); if(el) el.classList.remove("open"); });
+  document.querySelectorAll(".noor-nav-page.open").forEach(el=>{ el.classList.remove("open"); });
   const noorCartPanel=document.getElementById("cart");
   if(noorCartPanel&&noorCartPanel.classList.contains("open")){ try{ window.closeCart(); }catch(_){ noorCartPanel.classList.remove("open","noor-cart-fullpage"); } }
-  document.body.classList.remove("noor-nav-page-open");
+  document.body.classList.remove("noor-nav-page-open","noor-cart-open");
 }
 function noorNavShowPage(id){
   noorNavClosePages();
@@ -5512,7 +5512,7 @@ function noorNavSetActive(tab){
   document.querySelectorAll("[data-noor-tab]").forEach(b=>b.classList.toggle("active",b.getAttribute("data-noor-tab")===tab));
 }
 window.noorNavGo=function(tab){
-  if(tab==="cart"){ noorNavSetActive("cart"); try{ window.openCart(); }catch(_){} return; }
+  if(tab==="cart"){ noorNavClosePages(); noorNavSetActive("cart"); try{ window.openCart(); }catch(_){} return; }
   if(tab==="home"){ noorNavClosePages(); noorNavSetActive("home"); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(tab==="cats"){ noorNavSetActive("cats"); noorNavRenderCategories(); noorNavShowPage("noorNavCatsPage"); return; }
   if(tab==="account"){ noorNavSetActive("account"); noorNavShowPage("noorNavAccountPage"); noorNavLoadOrders(); return; }
