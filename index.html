@@ -2481,52 +2481,63 @@ try{
   var el=document.getElementById('noorIntro');
   if(!el) return;
   var KEY='noor_intro_seen_v1';
-  var seen=false;
-  try{ seen=sessionStorage.getItem(KEY)==='1'; }catch(e){}
-  if(seen){ el.parentNode.removeChild(el); return; }
-  try{ sessionStorage.setItem(KEY,'1'); }catch(e){}
+  var params=new URLSearchParams(location.search||'');
+  var storeParam=String(params.get('store')||'').toLowerCase();
+  var isSubStore = !!storeParam && storeParam!=='main';
   var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var done=false, timers=[];
+  var timers=[], running=false, ctx=null;
   function clearAll(){ timers.forEach(clearTimeout); timers=[]; }
-  function finish(){
-    if(done) return; done=true; clearAll();
-    el.classList.add('noor-intro--out');
-    timers.push(setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },480));
-  }
-  function skip(){ finish(); }
-  el.addEventListener('pointerdown', skip, {passive:true});
-  el.addEventListener('keydown', skip);
-  document.addEventListener('keydown', function(e){ if(e.key==='Escape') skip(); });
-  // sound: generated in the page, nothing to download
   function sting(){
     try{
       var Ctx=window.AudioContext||window.webkitAudioContext; if(!Ctx) return false;
-      var ctx=new Ctx(); if(ctx.state==='suspended'){ ctx.resume&&ctx.resume(); }
-      if(ctx.state!=='running'){ try{ctx.close();}catch(e){} return false; }
-      var now=ctx.currentTime;
-      var master=ctx.createGain(); master.gain.value=0.0001; master.connect(ctx.destination);
+      var c=new Ctx(); ctx=c;
+      if(c.state==='suspended'){ c.resume&&c.resume(); }
+      if(c.state!=='running'){ try{c.close();}catch(e){} return false; }
+      var now=c.currentTime;
+      var master=c.createGain(); master.gain.value=0.0001; master.connect(c.destination);
       master.gain.exponentialRampToValueAtTime(0.16, now+0.06);
       master.gain.exponentialRampToValueAtTime(0.0001, now+1.35);
       [220,330,440].forEach(function(f,i){
-        var o=ctx.createOscillator(), g=ctx.createGain();
+        var o=c.createOscillator(), g=c.createGain();
         o.type=i===2?'triangle':'sine'; o.frequency.value=f;
         o.frequency.exponentialRampToValueAtTime(f*1.5, now+0.9);
         g.gain.value=0.5/(i+1); o.connect(g); g.connect(master);
         o.start(now+i*0.05); o.stop(now+1.4);
       });
-      setTimeout(function(){ try{ctx.close();}catch(e){} },1800);
+      timers.push(setTimeout(function(){ try{c.close();}catch(e){} },1800));
       return true;
     }catch(e){ return false; }
   }
-  if(!reduce){ el.classList.add('noor-intro--go'); }
-  var played=sting();
-  if(!played){
-    var once=function(){ if(done) return; if(sting()){ document.removeEventListener('pointerdown',once); document.removeEventListener('keydown',once);} };
-    document.addEventListener('pointerdown', once, {passive:true});
-    document.addEventListener('keydown', once);
+  function finish(){
+    if(!running) return; running=false; clearAll();
+    el.classList.add('noor-intro--out');
+    timers.push(setTimeout(function(){ el.style.display='none'; },480));
   }
-  var life = reduce ? 900 : 3600;
-  timers.push(setTimeout(finish, life));
+  function play(){
+    clearAll(); running=true;
+    el.style.display='flex';
+    el.classList.remove('noor-intro--out','noor-intro--go');
+    void el.offsetWidth;
+    if(!reduce) el.classList.add('noor-intro--go');
+    if(!sting()){
+      var once=function(){ if(!running) return; if(sting()){ document.removeEventListener('pointerdown',once); document.removeEventListener('keydown',once);} };
+      document.addEventListener('pointerdown', once, {passive:true});
+      document.addEventListener('keydown', once);
+    }
+    timers.push(setTimeout(finish, reduce ? 900 : 3600));
+  }
+  el.addEventListener('pointerdown', function(){ finish(); }, {passive:true});
+  el.addEventListener('keydown', function(){ finish(); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape') finish(); });
+  window.noorPlayIntro=function(){
+    try{ sessionStorage.setItem(KEY,'1'); }catch(e){}
+    play();
+  };
+  if(isSubStore){ el.style.display='none'; return; }
+  var seen=false; try{ seen=sessionStorage.getItem(KEY)==='1'; }catch(e){}
+  if(seen){ el.style.display='none'; return; }
+  try{ sessionStorage.setItem(KEY,'1'); }catch(e){}
+  play();
 })();
 </script>
 
@@ -2594,7 +2605,7 @@ try{
 <!-- NAVBAR -->
 <nav class="navbar">
 
-    <a href="#" class="brand" id="storeBrand">
+    <a href="#" class="brand" id="storeBrand" onclick="if(window.noorPlayIntro){event.preventDefault();window.noorPlayIntro();}" title="اضغط لرؤية شاشة الترحيب">
 
         <img decoding="async" id="storeLogo" class="store-logo-img" alt="لوجو متجر النور">
         <div class="brand-icon">
