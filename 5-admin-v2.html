@@ -5812,6 +5812,11 @@ function renderChatCustomers(){
 }
 
 
+window.noorAdminChatStore = window.noorAdminChatStore || "main";
+const NOOR_ADMIN_CHAT_STORES=[{id:"main",name:"متجر النور"},{id:"h0Q1R9SLKVfbYoMvJvLW",name:"مكتبه الامير"},{id:"JJpsrQgV58AiQN8gWQXe",name:"محل ع الموضه"}];
+function adminMsgsCol(custId){ return collection(db,"stores",window.noorAdminChatStore||"main","customers",custId,"messages"); }
+function adminMsgDoc(custId,msgId){ return doc(db,"stores",window.noorAdminChatStore||"main","customers",custId,"messages",msgId); }
+window.noorAdminChatStoreChange=function(v){ window.noorAdminChatStore=v; if(selectedCustomer){ try{ window.selectCustomer(selectedCustomer); }catch(_){} } };
 window.selectCustomer = function(customer){
 
     selectedCustomer = customer;
@@ -5843,16 +5848,22 @@ window.selectCustomer = function(customer){
 
     `;
 
+    try{
+      const info=document.getElementById("selectedCustomerInfo");
+      if(info){
+        const sel=document.createElement("select");
+        sel.style.cssText="margin-top:6px;padding:6px;border-radius:8px;border:1px solid #cbd5e1;font-family:inherit;font-size:13px";
+        NOOR_ADMIN_CHAT_STORES.forEach(function(st){ const o=document.createElement("option"); o.value=st.id; o.textContent="شات: "+st.name; if((window.noorAdminChatStore||"main")===st.id) o.selected=true; sel.appendChild(o); });
+        sel.addEventListener("change",function(){ window.noorAdminChatStoreChange(sel.value); });
+        info.appendChild(sel);
+      }
+    }catch(_){}
+
     if(chatUnsubscribe)
         chatUnsubscribe();
 
     const messagesRef =
-        collection(
-            db,
-            "customers",
-            customer.id,
-            "messages"
-        );
+        adminMsgsCol(customer.id);
 
     const q =
         query(
@@ -5972,12 +5983,7 @@ async function(){
     try{
 
         await addDoc(
-            collection(
-                db,
-                "customers",
-                selectedCustomer.id,
-                "messages"
-            ),
+            adminMsgsCol(selectedCustomer.id),
             {
 
                 text,
@@ -6041,7 +6047,7 @@ window.sendSticker = async function(stickerUrl) {
 
     try {
         await addDoc(
-            collection(db, "customers", selectedCustomer.id, "messages"),
+            adminMsgsCol(selectedCustomer.id),
             {
                 stickerUrl,
                 type: "sticker",
@@ -6092,7 +6098,7 @@ window.toggleVoiceRecording = async function() {
                     
                     try {
                         await addDoc(
-                            collection(db, "customers", selectedCustomer.id, "messages"),
+                            adminMsgsCol(selectedCustomer.id),
                             {
                                 audioUrl: base64Audio,
                                 mediaUrl: base64Audio,
@@ -8107,7 +8113,7 @@ window.saveQuotePrice=async function(id){
         await updateDoc(doc(db,"quoteRequests",id),{price,status:"priced",updatedAt:serverTimestamp(),pricedBy:"admin"});
         const pricedItemLabel=q.requestType==="customer_image"?"الصورة التي أرسلتها":(q.productName||"المنتج الذي طلبته");
         await addDoc(collection(db,"notifications"),{target:"customer",targetId:q.customerId,customerId:q.customerId,title:"تم تحديد السعر",message:`السعر النهائي لـ ${pricedItemLabel} هو ${money(price)}. افتح المتجر لمراجعة التفاصيل.`,type:"general",read:false,readByCustomer:false,createdBy:"admin",createdAt:serverTimestamp(),quoteRequestId:id});
-        if(q.customerId){await addDoc(collection(db,"customers",q.customerId,"messages"),{sender:"admin",type:"text",text:`تم تحديد السعر النهائي لـ ${pricedItemLabel}: ${money(price)}`,quoteRequestId:id,readByCustomer:false,createdAt:serverTimestamp()}); await setDoc(doc(db,"customers",q.customerId),{lastMessage:`تم تحديد السعر: ${money(price)}`,lastMessageAt:serverTimestamp()},{merge:true});}
+        if(q.customerId){await addDoc(adminMsgsCol(q.customerId),{sender:"admin",type:"text",text:`تم تحديد السعر النهائي لـ ${pricedItemLabel}: ${money(price)}`,quoteRequestId:id,readByCustomer:false,createdAt:serverTimestamp()}); await setDoc(doc(db,"customers",q.customerId),{lastMessage:`تم تحديد السعر: ${money(price)}`,lastMessageAt:serverTimestamp()},{merge:true});}
         toast("تم حفظ السعر وإرساله للعميل بنجاح");
     }catch(error){console.error(error);toast("تعذر إرسال السعر. راجع اتصال وصلاحيات Firebase", "error");}
 };
@@ -10132,7 +10138,7 @@ window.noorDeleteChatMessage = async function(messageId){
     if(!selectedCustomer?.id){ toast("اختر عميلًا أولًا","error"); return; }
     if(!confirm("حذف الرسالة نهائيًا؟ لا يمكن الرجوع بعد الحذف.")) return;
     try{
-        await deleteDoc(doc(db,"customers",selectedCustomer.id,"messages",messageId));
+        await deleteDoc(adminMsgDoc(selectedCustomer.id,messageId));
         toast("تم حذف الرسالة");
     }catch(error){
         console.error("Delete chat message:",error);
@@ -10215,7 +10221,7 @@ function startNoorIsland(){
         onSnapshot(query(collection(db,"customers"), orderBy("lastMessageAt","desc"), limit(15)), snap=>{
             snap.docs.forEach(cd=>{
                 if(islandMsgUnsubs.has(cd.id)) return;
-                const unsub=onSnapshot(query(collection(db,"customers",cd.id,"messages"), where("readByAdmin","==",false)), ms=>{
+                const unsub=onSnapshot(query(adminMsgsCol(cd.id), where("readByAdmin","==",false)), ms=>{
                     const mine=ms.docs.filter(x=>(x.data().sender||"customer")==="customer").map(x=>x.data());
                     islandMsgState.set(cd.id, mine.length? {n:mine.length, latest:mine.sort((a,b)=>getTime(b.createdAt)-getTime(a.createdAt))[0]} : {n:0, latest:null});
                     renderIslandMessages();
