@@ -9283,6 +9283,7 @@ function noorChatBubbles(list,messages){
     const mine=m.sender==="customer";
     const text=String(m.text||"").trim();
     const img=m.type==="image"&&(m.imageUrl||m.mediaUrl||m.url)?'<img src="'+(m.imageUrl||m.mediaUrl||m.url)+'" alt="" loading="lazy">':"";
+    if(m.type==="sticker"){ return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-sticker">'+escapeHTML(m.sticker||m.text||"")+'</div></div>'; }
     return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-bubble '+(mine?"mine":"store")+'">'+img+(text?'<span>'+escapeHTML(text)+'</span>':"")+'<time>'+noorChatTime(m.createdAt)+'</time></div></div>';
   }).join("");
   list.scrollTop=list.scrollHeight;
@@ -9356,6 +9357,32 @@ window.noorInlineChatRefresh=async function(){
   }catch(e){
     if(window.noorChatDiag){ window.noorChatDiag.stage="refresh-error"; window.noorChatDiag.err=(e&&e.code)+":"+(e&&e.message); }
   }
+};
+const NOOR_STICKERS=["😀","😂","🥰","😍","😎","🤩","😢","😡","👍","👏","🙏","💚","🔥","🎉","☕","🛍️","📦","✨"];
+window.noorInlineChatStickers=function(){
+  const p=document.getElementById("noorInlineChatStickers");
+  if(!p) return;
+  if(p.hidden){
+    p.innerHTML=NOOR_STICKERS.map(function(e){ return '<button type="button" class="noor-ic-sticker-btn" data-noor-sticker="'+e+'">'+e+'</button>'; }).join("");
+    p.querySelectorAll("[data-noor-sticker]").forEach(function(b){
+      b.addEventListener("click",function(){ window.noorInlineChatSendSticker(b.getAttribute("data-noor-sticker")); });
+    });
+  }
+  p.hidden=!p.hidden;
+};
+window.noorInlineChatSendSticker=async function(emoji){
+  const cust=(typeof customer!=="undefined"&&customer&&customer.id)?customer:(function(){try{const c=JSON.parse(localStorage.getItem("noor_customer")||"null");return (c&&c.id)?c:null;}catch(_){return null;}})();
+  if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
+  const p=document.getElementById("noorInlineChatStickers"); if(p) p.hidden=true;
+  try{
+    await addDoc(firestoreCollection(db,"customers",cust.id,"messages"),{
+      type:"sticker", text:emoji, sticker:emoji,
+      sender:"customer", customerId:cust.id, customerName:cust.name||"",
+      createdAt:serverTimestamp(), readByAdmin:false
+    });
+    try{ await setDoc(firestoreDoc(db,"customers",cust.id),{lastMessage:emoji,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true}); }catch(_){}
+    await window.noorInlineChatRefresh();
+  }catch(e){ console.error("sticker send failed",e); toast("تعذر إرسال الملصق","error"); }
 };
 window.noorInlineChatImage=async function(ev){
   const file=ev&&ev.target&&ev.target.files?ev.target.files[0]:null;
@@ -9498,9 +9525,11 @@ function noorRenderService(){
         '</div>'+
         '<div class="noor-ic-settings" id="noorInlineChatSettings" hidden></div>'+
         '<div class="noor-ic-list" id="noorInlineChatList"><div class="noor-ic-empty">جاري تحميل المحادثة...</div></div>'+
+        '<div class="noor-ic-stickers" id="noorInlineChatStickers" hidden></div>'+
         '<div class="noor-ic-input">'+
           '<button type="button" class="noor-ic-tool" onclick="document.getElementById(\'noorInlineChatFile\').click()" aria-label="إرسال صورة"><i class="fa-solid fa-camera"></i></button>'+
           '<input type="file" id="noorInlineChatFile" accept="image/*" hidden onchange="noorInlineChatImage(event)">'+
+          '<button type="button" class="noor-ic-tool" onclick="noorInlineChatStickers()" aria-label="ملصقات"><i class="fa-regular fa-face-smile"></i></button>'+
           '<input id="noorInlineChatInput" type="text" placeholder="اكتب رسالتك..." autocomplete="off">'+
           '<button type="button" class="noor-ic-send" onclick="noorInlineChatSend()" aria-label="إرسال"><i class="fa-solid fa-paper-plane"></i></button>'+
         '</div>'+
@@ -9768,6 +9797,9 @@ function noorTopSearchRun(){
 .noor-ic-input{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid rgba(23,19,16,.10)}
 .noor-ic-input input{flex:1 1 auto;min-width:0;border:1px solid rgba(23,19,16,.16);background:#fbf8f4;border-radius:999px;padding:11px 14px;font-family:inherit;font-size:14px;outline:0}
 .noor-ic-signin{margin-top:10px;border:0;border-radius:999px;background:var(--accent);color:#fff;font-family:inherit;font-weight:900;font-size:12.5px;padding:10px 18px;cursor:pointer}
+.noor-ic-stickers{flex:0 0 auto;display:grid;grid-template-columns:repeat(9,1fr);gap:6px;padding:10px 12px;background:#fbf8f4;border-top:1px solid rgba(23,19,16,.10);max-height:150px;overflow-y:auto}
+.noor-ic-sticker-btn{font-size:24px;line-height:1;background:#fff;border:1px solid rgba(23,19,16,.10);border-radius:12px;padding:6px 0;cursor:pointer}
+.noor-ic-sticker{font-size:46px;line-height:1;padding:2px 4px}
 .noor-ic-tool{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:1px solid rgba(23,19,16,.16);background:#fff;color:var(--accent-deep);font-size:14px;cursor:pointer}
 .noor-ic-pending{opacity:.75;font-size:12px}
 .noor-ic-bubble img{max-width:100%;max-height:280px;object-fit:contain;border-radius:10px;display:block}
