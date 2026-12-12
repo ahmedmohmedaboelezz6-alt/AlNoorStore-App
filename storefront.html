@@ -9236,6 +9236,20 @@ function noorRenderService(){
   if(!rows.length) rows.push('<div class="noor-service-card"><i class="fa-solid fa-circle-info"></i><span><strong>مفيش رقم تواصل متسجل</strong><small>الإدارة تضيف رقم واتساب المتجر من لوحة التحكم</small></span></div>');
   body.innerHTML='<div class="noor-service-wrap"><div class="noor-service-head"><strong>خدمة عملاء '+escapeHTML(c.name)+'</strong><span>كل متجر ليه رقمه الخاص</span></div>'+rows.join("")+'</div>';
 }
+function noorEnsureCatsStrip(){
+  const navbarEl=document.querySelector(".navbar");
+  const cats=document.getElementById("categories");
+  if(!navbarEl||!cats) return;
+  let strip=document.getElementById("noorCatsStrip");
+  if(!strip){
+    strip=document.createElement("div");
+    strip.id="noorCatsStrip";
+    strip.className="noor-cats-strip";
+    navbarEl.parentElement.insertBefore(strip,navbarEl.nextSibling);
+  }
+  if(cats.parentElement!==strip) strip.appendChild(cats);
+}
+window.noorEnsureCatsStrip=noorEnsureCatsStrip;
 window.noorOpenService=function(){
   let page=document.getElementById("noorServicePage");
   if(!page){
@@ -9342,8 +9356,26 @@ function noorTopSearchRun(){
   if(!actions||document.getElementById("noorTopSearch")) return;
   const wrap=document.createElement("div");
   wrap.className="noor-top-search";
-  wrap.innerHTML='<i class="fa-solid fa-magnifying-glass"></i><input id="noorTopSearch" type="search" placeholder="ابحث عن منتج..." autocomplete="off" enterkeyhint="search" aria-label="ابحث في المنتجات"><div id="noorTopResults" class="noor-top-results" hidden></div>';
-  actions.insertBefore(wrap,actions.firstChild);
+  wrap.innerHTML='<i class="fa-solid fa-magnifying-glass"></i><input id="noorTopSearch" type="search" placeholder="بحث عن المنتجات" autocomplete="off" enterkeyhint="search" aria-label="بحث عن المنتجات"><div id="noorTopResults" class="noor-top-results" hidden></div>';
+  const navbar=document.querySelector(".navbar");
+  if(navbar&&actions&&actions.parentElement===navbar) navbar.insertBefore(wrap,actions);
+  else if(actions) actions.insertBefore(wrap,actions.firstChild);
+  // شريط الأقسام تحت البحث زي noon
+  (function noorCatsStrip(){
+    const navbarEl=document.querySelector(".navbar");
+    const cats=document.getElementById("categories");
+    if(!navbarEl||!cats) return;
+    let strip=document.getElementById("noorCatsStrip");
+    if(!strip){
+      strip=document.createElement("div");
+      strip.id="noorCatsStrip";
+      strip.className="noor-cats-strip";
+      navbarEl.parentElement.insertBefore(strip,navbarEl.nextSibling);
+    }
+    if(cats.parentElement!==strip){ strip.appendChild(cats); }
+    const search=document.getElementById("noorTopSearch");
+    if(search) search.placeholder="بحث عن المنتجات";
+  })();
   const input=document.getElementById("noorTopSearch");
   let timer=null;
   input.addEventListener("input",function(){ clearTimeout(timer); timer=setTimeout(noorTopSearchRun,120); });
@@ -9374,10 +9406,17 @@ function noorTopSearchRun(){
 .noor-nav-profile input,.noor-nav-profile textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
 #floatingCartWidget{display:none !important}
-.noor-top-search{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:8px 12px;position:relative;min-width:220px;max-width:320px;flex:1 1 240px}
-.noor-top-search i{color:rgba(255,255,255,.75);font-size:13px}
-.noor-top-search input{border:0;outline:0;background:transparent;color:#fff;font-family:inherit;font-size:13px;width:100%}
-.noor-top-search input::placeholder{color:rgba(255,255,255,.65)}
+.noor-top-search{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid rgba(23,19,16,.10);border-radius:999px;padding:11px 18px;position:relative;flex:1 1 420px;max-width:680px;margin:0 16px;box-shadow:0 2px 8px rgba(23,19,16,.05)}
+.noor-top-search i{color:var(--accent);font-size:15px}
+.noor-top-search input{border:0;outline:0;background:transparent;color:var(--ink);font-family:inherit;font-size:14px;width:100%}
+.noor-top-search input::placeholder{color:#8a7f74}
+.noor-cats-strip{position:sticky;top:78px;z-index:14000;background:var(--paper);border-bottom:1px solid rgba(23,19,16,.08);padding:8px 4%;display:flex;justify-content:center;overflow-x:auto;scrollbar-width:none}
+.noor-cats-strip::-webkit-scrollbar{display:none}
+.noor-cats-strip #categories{display:flex;gap:8px;flex-wrap:nowrap;margin:0 auto;padding:0}
+.noor-cats-strip .category{white-space:nowrap;flex:0 0 auto}
+@media (max-width:900px){
+  .noor-cats-strip{top:0;padding:8px 3%;justify-content:flex-start}
+}
 .noor-top-results{position:absolute;top:calc(100% + 8px);right:0;left:0;background:var(--paper);border:1px solid rgba(23,19,16,.12);border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.22);padding:8px;z-index:20000;max-height:60vh;overflow:auto;min-width:280px}
 .noor-top-hit{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;padding:7px 6px;border-radius:10px;cursor:pointer;font-family:inherit;text-align:right}
 .noor-top-hit:hover{background:var(--paper-2)}
@@ -9397,7 +9436,7 @@ function noorTopSearchRun(){
 .noor-service-row small{font-size:11px;color:var(--muted)}
 @media (max-width:900px){
   .navbar{height:auto !important;flex-wrap:wrap;padding:8px 4% !important;row-gap:8px}
-  .noor-top-search{order:9;flex:1 1 100%;max-width:none;min-width:0}
+  .noor-top-search{order:9;flex:1 1 100%;max-width:none;min-width:0;margin:0}
   .noor-top-results{min-width:0}
   .noor-service-pop{left:8px;right:8px;transform:none;min-width:0}
 }
