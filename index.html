@@ -9518,7 +9518,10 @@ function noorTopSearchRun(){
 #chatWindow.noor-inline-chat .chat-header{position:relative!important;z-index:6!important;background:var(--accent)!important;box-shadow:0 2px 10px rgba(0,0,0,.14)}
 #chatWindow.noor-inline-chat .chat-messages{position:relative!important;z-index:1!important;padding-top:10px!important}
 #chatWindow.noor-inline-chat .chat-mode-tabs,#chatWindow.noor-inline-chat .chat-tools{position:relative!important;z-index:6!important}
-#chatWindow.noor-inline-chat .chat-messages{contain:paint;overflow:auto}
+#chatWindow.noor-inline-chat{flex-direction:column!important;overflow:hidden!important}
+#chatWindow.noor-inline-chat .chat-header{flex:0 0 auto!important;position:relative!important;z-index:20!important}
+#chatWindow.noor-inline-chat .chat-messages{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;margin:0!important;position:relative!important;z-index:1!important}
+#chatWindow.noor-inline-chat .chat-input-area{flex:0 0 auto!important;position:relative!important;z-index:20!important}
 #chatWindow.noor-inline-chat .chat-input-area{contain:paint}
 @media(max-width:600px){
   #chatWindow.noor-inline-chat{height:calc(100dvh - 205px)!important;min-height:360px!important;border-radius:16px!important}
