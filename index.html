@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v116";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v118";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -5597,7 +5597,11 @@ const NOOR_NAV_TABS=[
 ];
 let noorNavActive="home";
 let noorNavOrders=[];
-function noorNavMoney(v){ try{ return money(Number(v)||0); }catch(_){ return String(v||0)+" ج.م"; } }
+function noorNavMoney(v){
+  /* صفر مش سعر: الصفوف الجاية من الكاش مالهاش سعر حقيقي، فبتتعرض بشرطة بدل رقم غلط */
+  if(v===null||v===undefined||v==="") return "—";
+  try{ return money(Number(v)||0); }catch(_){ return String(v||0)+" ج.م"; }
+}
 function noorNavDate(ts){
   try{
     const d=ts&&ts.toDate?ts.toDate():(ts?new Date(ts):null);
@@ -5979,8 +5983,10 @@ window.filterProducts = function(){
 
     const timeOf = value => value?.toDate ? value.toDate().getTime() : (typeof value === "number" ? value : Date.parse(value||"") || 0);
     filteredProducts.sort((a,b)=>{
-        if(sort === "priceLow") return a.price-b.price;
-        if(sort === "priceHigh") return b.price-a.price;
+        const __pa = (a.price===null||a.price===undefined)?Infinity:Number(a.price);
+        const __pb = (b.price===null||b.price===undefined)?Infinity:Number(b.price);
+        if(sort === "priceLow") return __pa-__pb;
+        if(sort === "priceHigh") return __pb-__pa;
         if(sort === "rating") return b.rating-a.rating;
         if(sort === "name") return a.name.localeCompare(b.name,"ar");
         if(sort === "newest") return timeOf(b.createdAt)-timeOf(a.createdAt);
@@ -9835,6 +9841,7 @@ async function noorCatCacheGet(){
 }
 async function noorCatCacheSet(list){
   try{
+    list=(list||[]).map(function(p){ try{ const c=Object.assign({},p); delete c.price; delete c.oldPrice; return c; }catch(_){ return p; } });
     const db=await noorIdb();
     await new Promise(function(res,rej){
       const tx=db.transaction(NOOR_CAT_STORE,"readwrite");
@@ -9861,7 +9868,7 @@ function noorCatalogSlim(list){
 async function noorCatalogHydrate(){
   const cached=await noorCatCacheGet();
   if(!cached||!Array.isArray(cached.list)||!cached.list.length) return false;
-  noorCatalogCache=cached.list;
+  noorCatalogCache=cached.list.map(function(p){ try{ const c=Object.assign({},p); c.price=null; c.oldPrice=null; return c; }catch(_){ return p; } });
   noorCatalogCacheAt=Number(cached.at||0);
   noorSearchCache={size:-1,items:[]};
   if(document.getElementById("noorNavCatsPage")&&document.getElementById("noorNavCatsPage").classList.contains("open")){
@@ -10251,7 +10258,7 @@ let noorSearchCache={size:-1,items:[]};
 function noorSearchIndex(){
   if(noorSearchCache.size===noorCatalog().length) return noorSearchCache.items;
   const items=noorCatalog().map(normalizeProduct).filter(p=>p.active!==false).map(p=>({
-    id:p.id,name:p.name,price:p.price,image:p.imageThumb||p.image,category:p.category,
+    id:p.id,name:p.name,price:(p.price===null||p.price===undefined||p.price==="")?null:p.price,image:p.imageThumb||p.image,category:p.category,
     norm:noorNormAr(p.name),normCat:noorNormAr(p.category)
   }));
   noorSearchCache={size:noorCatalog().length,items};
