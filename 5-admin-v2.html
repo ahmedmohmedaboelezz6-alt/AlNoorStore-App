@@ -7261,7 +7261,7 @@ function initNotificationScope(){
 
 async function sendNotificationToEveryStore(title,message,type,targetType){
     const rows = activeManagedStoreRows();
-    await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,"main"));
+    await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,null));
     for(const row of rows){
         await addDoc(
             firestoreCollection(db,"stores",String(row.id),"notifications"),
@@ -7546,6 +7546,7 @@ async function sendNotificationToAll(
             read:false,
             readByCustomer:false,
             createdBy:"admin",
+            storeId:String(activeAdminStoreId||"main"),
             createdAt:serverTimestamp()
         }
     );
