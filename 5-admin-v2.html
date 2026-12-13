@@ -9102,7 +9102,7 @@ document.getElementById("storeSettingsForm")?.addEventListener("submit",async e=
             subtitle:document.getElementById("storeSubtitle").value.trim() || "أدوات منزلية فاخرة",
             logo:storeSettings.logo || "",
             verifiedBadge:document.getElementById("storeVerified").checked,
-            adminPageProtection:await buildAdminPageProtectionData(),
+            /* adminPageProtection اتشال من مستند الإعدادات العام: مكانه adminConfig (أدمن فقط) */
             showClosedMessage:document.getElementById("showClosedMessage").checked,
             closedMessage:document.getElementById("closedMessage").value.trim(),
             whatsapp:document.getElementById("storeWhatsapp").value.trim(),
