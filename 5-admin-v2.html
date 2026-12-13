@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v111";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v112";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -8177,7 +8177,7 @@ window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,
 
 let storeSettings = { open:true, logo:"", name:"متجر النور", subtitle:"أدوات منزلية فاخرة", showClosedMessage:true, closedMessage:"المتجر مغلق مؤقتًا حاليًا. سنعود إليكم قريبًا ❤️", whatsapp:"", facebook:"", shippingFee:null, freeShippingThreshold:1000, shippingPolicy:"", returnPolicy:"", faqText:"", seasonTheme:"normal", publicChatEnabled:true , wheelEnabled:false, musicUrl:"", wheelShowNames:true, wheelMaxEntries:0, wheelEndsAt:null, wheelPrizes:[{name:"هدية مجانية",weight:1}], wheelGiftImage:"", wheelEntriesCount:0, wheelWinner:null };
 
-async function loadStoreSettings(){
+window.loadStoreSettings = async function loadStoreSettings(){
     document.getElementById("storeSeasonTheme").value = ["normal","ramadan","eid"].includes(storeSettings.seasonTheme)?storeSettings.seasonTheme:"normal";
     document.getElementById("storePublicChatEnabled").value = String(storeSettings.publicChatEnabled!==false);
     try{
