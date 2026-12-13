@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v141";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v142";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -3918,17 +3918,37 @@ async function noorAnonSignIn(){
     return (cred && cred.user) || null;
   }catch(e){ console.warn("noor anon sign-in", e && e.code); return null; }
 }
+/* هوية واحدة للعميل: رسايل قديمة اتكتبت تحت google_<uid> بننقلها مرة واحدة لمستنده */
+async function noorCopyGoogleInbox(custId, uid){
+  try{
+    if(!custId || !uid || custId === ("google_" + uid)) return;
+    const flag = "noor_google_inbox_moved_" + custId;
+    if(localStorage.getItem(flag) === "1") return;
+    const src = await getDocs(collection(db,"customers","google_"+uid,"messages"));
+    if(!src.size){ localStorage.setItem(flag,"1"); return; }
+    let moved = 0;
+    for(const d of src.docs){
+      await setDoc(doc(db,"customers",custId,"messages","mig_g_"+d.id), d.data(), {merge:true});
+      moved++;
+    }
+    localStorage.setItem(flag,"1");
+    console.info("noor google inbox moved", moved);
+  }catch(e){ console.warn("noor google inbox move failed", e && (e.code||e.message)); }
+}
 async function noorLinkCustomerUid(){
   try{
     const u = await noorAnonSignIn();
     if(!u) return null;
     if(typeof customer==="undefined" || !customer || !customer.id) return u;
-    if(customer.uid === u.uid) return u;
+    if(customer.uid === u.uid){ noorCopyGoogleInbox(customer.id, u.uid).catch(function(){}); return u; }
+    /* الاسم مطلوب في قاعدة الإنشاء: لو المستند لسه مش موجود بيتكتب معاه الاسم */
     await setDoc(doc(db,"customers",customer.id),{
+      name: customer.name || "عميل",
       uid: u.uid,
       authProvider: customer.authProvider || (u.isAnonymous ? "anonymous" : "google")
     },{merge:true});
     customer.uid = u.uid;
+    noorCopyGoogleInbox(customer.id, u.uid).catch(function(){});
     return u;
   }catch(e){ console.warn("noor link uid", e && e.code); return null; }
 }
@@ -4276,6 +4296,12 @@ function startIdentityWatcher(){
     try{
         onAuthStateChanged(auth, async user=>{
             if(!user) return;
+            /* الزائر اللي دخل بالاسم بس بياخد حساب مجهول: هويته تفضل مستنده المحلي
+               (customer_...) وبنربط uid عليه، مش هوية تانية باسم google_... */
+            if(user.isAnonymous){
+                try{ await noorLinkCustomerUid(); }catch(_){}
+                return;
+            }
             if(customer?.id === googleCustomerId(user) && !window.__noorGateLocked){ applyCustomerToUI(); return; }
             try{
                 await saveGoogleCustomer(user);
@@ -8724,6 +8750,56 @@ async function noorAaLiveProducts(){
     return snap.docs.map(d=>({id:d.id, ...d.data()}));
   }catch(e){ console.warn("aa live products", e); return []; }
 }
+/* ===== الحجوزات: العميل يحجز صنف مش متوفر، والمتجر يشوف مين مستني إيه ===== */
+function noorResvKey(cid){ return "noor_resv_" + cid; }
+function noorResvState(cid){ try{ return JSON.parse(localStorage.getItem(noorResvKey(cid))||"null"); }catch(_){ return null; } }
+function noorResvSet(cid, st){ try{ if(st) localStorage.setItem(noorResvKey(cid), JSON.stringify(st)); else localStorage.removeItem(noorResvKey(cid)); }catch(_){} }
+function noorResvPhone(v){
+  const map = {"٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9"};
+  const d = String(v||"").replace(/[٠-٩]/g, function(ch){ return map[ch]||ch; }).replace(/[^\d+]/g,"");
+  const n = d.replace(/^\+?20/,"0").replace(/^0?1/,"01");
+  return /^01[0-9]{9}$/.test(n) ? n : null;
+}
+const NOOR_RESV_YES = ["ايوه","أيوه","اه","آه","تمام","ماشي","موافق","احجز","احجزه","عايز","عاوز","اكيد","أكيد","يلا","طبعا","أكيد"];
+async function noorResvReply(text, cust){
+  const st = noorResvState(cust.id);
+  if(!st) return null;
+  const t = String(text||"").trim();
+  if(st.stage === "ask"){
+    if(!NOOR_RESV_YES.some(function(w){ return t.indexOf(w) >= 0; })){ noorResvSet(cust.id, null); return null; }
+    noorResvSet(cust.id, Object.assign({}, st, {stage:"phone"}));
+    const nm = String(cust.name||"").trim();
+    return nm ? ("تمام يا " + nm + "، اكتب رقم تليفونك وأنا أحجزه لك.") : "تمام، اكتب رقم تليفونك وأنا أحجزه لك.";
+  }
+  if(st.stage === "phone"){
+    const phone = noorResvPhone(t);
+    if(!phone){
+      return "رقم التليفون مش مظبوط. اكتبه ١١ رقم يبدأ بـ ٠١ (مثال ٠١٠١٢٣٤٥٦٧٨).";
+    }
+    try{
+      await addDoc(collection(db,"reservations"),{
+        storeId: (typeof activeStoreId!=="undefined" && activeStoreId) ? String(activeStoreId) : "main",
+        customerId: String(cust.id),
+        customerName: String(cust.name||""),
+        phone: phone,
+        productId: String(st.productId||""),
+        productName: String(st.productName||""),
+        note: String(st.note||""),
+        status: "new",
+        source: "chat",
+        createdAt: serverTimestamp()
+      });
+      noorResvSet(cust.id, null);
+      try{ await setDoc(doc(db,"customers",cust.id),{phone: phone},{merge:true}); }catch(_){}
+      const pn = st.productName ? ("«" + st.productName + "»") : "الصنف";
+      return "تم الحجز باسم " + (cust.name||"") + " على " + pn + ". المتجر هيكلمك على " + phone + " أول ما يرجع. مفيش دفع ولا ميعاد محدد لحد ما نكلمك.";
+    }catch(e){
+      console.warn("reservation write", e && (e.code||e.message));
+      return "مش قادرين نسجّل الحجز دلوقتي. جرّب تاني بعد شوية أو كلمنا على واتساب المتجر.";
+    }
+  }
+  return null;
+}
 async function noorMaybeAutoAnswer(text){
   const raw = String(text||"").trim();
   /* لو الرد اتقال لنفس النص من لحظة الإرسال، مش هنكرره لما قائمة الرسائل تتحدّث */
@@ -8743,11 +8819,20 @@ async function noorMaybeAutoAnswer(text){
   noorAaLog('start', raw.slice(0,40));
   try{
     await new Promise(r=>setTimeout(r,800));
+    const resvReply = await noorResvReply(raw, customer);
     const live = await noorAaLiveProducts();
-    const hit = noorAaMatch(raw, live);
+    const hit = (resvReply === null) ? noorAaMatch(raw, live) : null;
     const priceOk = hit && Number(hit.price)>0;
-    const reply = (hit && priceOk) ? noorAaAnswer(hit, raw)
-                : (hit ? ("أيوه، " + hit.name + " متوفر عندنا. هبعتلك السعر حالًا.") : NOOR_AA_HOLD);
+    const outOfStock = hit && hit.stock !== undefined && Number(hit.stock) <= 0;
+    let reply = resvReply !== null ? resvReply
+              : (hit && priceOk && !outOfStock) ? noorAaAnswer(hit, raw)
+              : (hit && !outOfStock ? ("أيوه، " + hit.name + " متوفر عندنا. هبعتلك السعر حالًا.") : NOOR_AA_HOLD);
+    if(resvReply === null && (!hit || outOfStock)){
+      noorResvSet(customer.id, {stage:"ask", productId: hit ? String(hit.id) : "", productName: hit ? String(hit.name) : "", at: Date.now()});
+      reply = outOfStock
+        ? ("«" + hit.name + "» مش متوفر دلوقتي. تحب أحجزه لك وأبلغك أول ما يوصل؟")
+        : (NOOR_AA_HOLD + " ولو الصنف اللي بتدور عليه مش موجود، أقدر أحجزه لك.");
+    }
     await addDoc(collection(db,"customers",customer.id,"messages"),{
       sender:"customer",
       auto:true,
@@ -8760,7 +8845,7 @@ async function noorMaybeAutoAnswer(text){
     });
     noorAaLog('answered', {hit: hit ? String(hit.name||"") : null, price: hit ? Number(hit.price)||0 : null});
     /* كارت المنتج: العميل يشوف المنتج نفسه ويقدر يضيفه للسلة من الشات */
-    if(hit && hit.id){
+    if(hit && hit.id && !outOfStock){
       try{
         await addDoc(collection(db,"customers",customer.id,"messages"),{
           sender:"customer", auto:true, type:"product",
