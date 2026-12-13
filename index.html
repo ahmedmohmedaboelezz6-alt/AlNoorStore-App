@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v102";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v104";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8357,7 +8357,7 @@ function noorRenderChatChrome(){
   }
   const nm = (typeof customer!=="undefined" && customer && customer.name) ? customer.name : "";
   const who = nm ? nm.split(" ")[0] : "بك";
-  let text = cfg.welcome ? String(cfg.welcome).replace(/\{name\}/g, who) : ("أهلاً " + who + " 👋 اكتب رسالتك وهنرد عليك " + (cfg.avgReply||"في أقرب وقت") + ".");
+  let text = cfg.welcome ? String(cfg.welcome).replace(/\{name\}/g, who).replace(/\{avg\}/g, cfg.avgReply||"خلال دقائق").replace(/\{store\}/g, cfg.storeName||"متجر النور") : ("أهلاً " + who + " 👋 اكتب رسالتك وهنرد عليك " + (cfg.avgReply||"في أقرب وقت") + ".");
   greet.innerHTML = '<div class="noor-chat-greet-row">'
     + (cfg.showPhoto && cfg.logo ? '<img src="'+escapeHTML(cfg.logo)+'" alt="">' : '<span class="noor-chat-greet-ic"><i class="fa-solid fa-headset"></i></span>')
     + '<div><strong>' + (cfg.showName ? escapeHTML(cfg.storeName||"متجر النور") : "خدمة العملاء") + '</strong>'
@@ -8424,6 +8424,7 @@ window.noorOpenChatProduct = function(id){
   try{
     onSnapshot(noorCfgRefIndex(), snap=>{ noorChatCfgApply(snap.exists()?snap.data():{}); }, ()=>{ noorChatCfgApply({}); });
   }catch(e){ noorChatCfgApply({}); }
+  setInterval(()=>{ try{ noorRenderChatChrome(); }catch(e){} }, 3000);
 })();
 
 function subscribeNoorAutoAnswer(){
@@ -10178,7 +10179,7 @@ function noorSearchIndex(){
 /* --- ستايل العناصر الجديدة --- */
 (function noorV67Styles(){
   const style=document.createElement("style");
-  style.id="noor-v102-styles";
+  style.id="noor-v104-styles";
   style.textContent=`
 .noor-cats-summary{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 2px 10px;border-bottom:1px solid rgba(23,19,16,.10);margin-bottom:10px}
 .noor-cats-summary strong{font-size:17px}
