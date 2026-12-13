@@ -7689,6 +7689,86 @@ setTimeout(noorRhWireLogo,1600);
 setTimeout(noorRhWireLogo,5200);
 setTimeout(noorRhMount, 1500);
 setTimeout(noorRhMount, 5000);
+
+/* ===== مميزات المتجر: سويتش لكل ميزة، وغياب المفتاح = الميزة مفعّلة ===== */
+const NOOR_FEATURES=[["wheel","عجلة الحظ"],["ads","الإعلانات"],["photoQuotes","طلبات تسعير الصور"],["loyalty","نقاط الولاء"],["instalments","التقسيط"],["reservations","الحجوزات"],["coupons","الكوبونات"],["publicChat","المحادثة العامة"],["serviceMode","نوع الخدمة (المطاعم)"],["scheduledOrders","الطلب لوقت لاحق"],["returns","الاسترجاع"],["complaints","الشكاوى"]];
+const NOOR_FEATURE_PAGE={wheel:"",ads:"ads",photoQuotes:"quotes",loyalty:"loyalty",instalments:"installments",reservations:"reservations",coupons:"coupons",publicChat:"chat",serviceMode:"",scheduledOrders:"",returns:"",complaints:""};
+function noorFeatureOnAdmin(features,key){
+  try{
+    if(!features||typeof features!=="object") return true;
+    if(!Object.prototype.hasOwnProperty.call(features,key)) return true;
+    const v=features[key];
+    return !(v===false||v==="false"||v===0||v==="0");
+  }catch(_){ return true; }
+}
+function noorApplyFeatureMenu(features){
+  try{
+    Object.keys(NOOR_FEATURE_PAGE).forEach(function(k){
+      const page=NOOR_FEATURE_PAGE[k]; if(!page) return;
+      const on=noorFeatureOnAdmin(features,k);
+      document.querySelectorAll('.menu-item[data-page="'+page+'"]').forEach(function(b){ b.style.display= on? "" : "none"; });
+    });
+  }catch(_){}
+}
+function noorFeaturesMount(){
+  try{
+    const page=document.getElementById("page-settings");
+    if(!page||document.getElementById("noorFeaturesCard")) return;
+    const card=document.createElement("div");
+    card.id="noorFeaturesCard";
+    card.className="panel";
+    card.style.marginBottom="18px";
+    const rows=NOOR_FEATURES.map(function(pair){
+      return '<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(148,163,184,.14)">'
+        +'<span style="font-size:13px">'+pair[1]+'</span>'
+        +'<input type="checkbox" data-feat="'+pair[0]+'" checked style="width:18px;height:18px;accent-color:#0f766e">'
+        +'</label>';
+    }).join("");
+    card.innerHTML='<h3 style="margin:0 0 6px"><i class="fa-solid fa-sliders"></i> مميزات المتجر</h3>'
+      +'<p style="font-size:12px;color:#94a3b8;margin:0 0 12px">اقفل أي ميزة وهي بتتشال من المتجر نفسه، مش بتتخفي بس. الميزة اللي من غير علامة = مقفولة.</p>'
+      +rows
+      +'<button type="button" class="btn btn-primary" id="noorFeatSave" style="margin-top:12px">حفظ المميزات</button>'
+      +'<div id="noorFeatStatus" style="font-size:12px;margin-top:8px;color:#94a3b8"></div>';
+    const rh=document.getElementById("noorRhCard");
+    if(rh&&rh.parentNode===page){ page.insertBefore(card,rh); } else { page.appendChild(card); }
+    document.getElementById("noorFeatSave").addEventListener("click",noorFeaturesSave);
+    noorFeaturesLoad();
+  }catch(e){ console.warn("features mount",e); }
+}
+async function noorFeaturesLoad(){
+  const st=document.getElementById("noorFeatStatus");
+  try{
+    const snap=await getDoc(doc(db,"settings","store"));
+    const d=snap&&snap.exists()?snap.data():{};
+    const f=(d&&d.features&&typeof d.features==="object")?d.features:{};
+    document.querySelectorAll("#noorFeaturesCard [data-feat]").forEach(function(cb){
+      cb.checked=noorFeatureOnAdmin(f,cb.getAttribute("data-feat"));
+    });
+    noorApplyFeatureMenu(f);
+    const offCount=Object.keys(f).filter(function(k){ return !noorFeatureOnAdmin(f,k); }).length;
+    if(st){ st.style.color="#94a3b8"; st.textContent = offCount ? ("مقفول حاليًا: "+offCount+" ميزة.") : "كل المميزات مفعّلة."; }
+  }catch(e){
+    if(st){ st.style.color="#fca5a5"; st.textContent="تعذر قراءة المميزات: "+String((e&&(e.code||e.message))||e).slice(0,80); }
+  }
+}
+async function noorFeaturesSave(){
+  const btn=document.getElementById("noorFeatSave"), st=document.getElementById("noorFeatStatus");
+  const map={};
+  document.querySelectorAll("#noorFeaturesCard [data-feat]").forEach(function(cb){ map[cb.getAttribute("data-feat")]=!!cb.checked; });
+  if(btn){ btn.disabled=true; btn.textContent="جاري الحفظ..."; }
+  try{
+    await setDoc(doc(db,"settings","store"),{features:map,updatedAt:serverTimestamp()},{merge:true});
+    if(st){ st.style.color="#34d399"; st.textContent="تم حفظ المميزات."; }
+    try{ if(typeof toast==="function") toast("تم حفظ مميزات المتجر"); }catch(_){}
+    noorApplyFeatureMenu(map);
+  }catch(e){
+    if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,100); }
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent="حفظ المميزات"; }
+  }
+}
+setTimeout(noorFeaturesMount,1600);
+setTimeout(noorFeaturesMount,5200);
 /* إعدادات المتجر لازم تكون متاحة لمولّد الإعلانات حتى لو كارت المطعم مش ظاهر */
 try{ getDoc(doc(db,"settings","store")).then(function(sn){ if(sn&&sn.exists()) window.__noorAdminStoreSettings=sn.data(); }).catch(function(){}); }catch(_){}
 
