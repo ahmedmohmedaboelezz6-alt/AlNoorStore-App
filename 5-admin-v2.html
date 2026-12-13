@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v126";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v127";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -8210,11 +8210,19 @@ function noorInlineError(formId, msg){
     if(!box){
       box=document.createElement("div");
       box.id=id; box.className="noor-form-error";
-      const actions=form.querySelector(".form-actions")||form.lastElementChild;
-      if(actions && actions.parentNode===form) form.insertBefore(box, actions); else form.appendChild(box);
+      /* فوق الفورم مش تحت: النافذة طويلة والرسالة تحت كانت بتطلع بره الشاشة */
+      form.insertBefore(box, form.firstChild);
     }
     box.textContent=msg; box.style.display="block";
-    try{ box.scrollIntoView({block:"nearest"}); }catch(_){}
+    try{
+      box.scrollIntoView({block:"center"});
+      let sc=box.parentElement;
+      while(sc && sc!==document.body){
+        const st=getComputedStyle(sc);
+        if(/(auto|scroll)/.test(st.overflowY)){ sc.scrollTop=0; break; }
+        sc=sc.parentElement;
+      }
+    }catch(_){}
   }catch(e){}
 }
 window.noorInlineError=noorInlineError;
