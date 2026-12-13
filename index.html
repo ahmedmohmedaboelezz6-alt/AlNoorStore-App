@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v145";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v146";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8801,6 +8801,21 @@ async function noorResvReply(text, cust){
   }
   return null;
 }
+/* رسم فوري لرد المتجر بعد ما يتكتب، بنفس شكل الرسالة الحقيقية */
+function noorAaDrawNow(text){
+  try{
+    const list=document.getElementById("noorInlineChatList");
+    if(!list || !text) return;
+    const row=document.createElement("div");
+    row.className="noor-ic-row mine";
+    row.setAttribute("data-opt","1");
+    row.innerHTML='<div class="noor-ic-bubble mine noor-ic-pending"><span>'+escapeHTML(String(text))+'</span><time>الآن</time></div>';
+    const empty=list.querySelector(".noor-ic-empty");
+    if(empty) empty.remove();
+    list.appendChild(row);
+    list.scrollTop=list.scrollHeight;
+  }catch(_){}
+}
 async function noorMaybeAutoAnswer(text){
   const raw = String(text||"").trim();
   /* لو الرد اتقال لنفس النص من لحظة الإرسال، مش هنكرره لما قائمة الرسائل تتحدّث */
@@ -8819,7 +8834,6 @@ async function noorMaybeAutoAnswer(text){
   noorAaAnsweredText = raw; noorAaAnsweredAt = Date.now();
   noorAaLog('start', raw.slice(0,40));
   try{
-    await new Promise(r=>setTimeout(r,800));
     const resvReply = await noorResvReply(raw, customer);
     const live = await noorAaLiveProducts();
     const hit = (resvReply === null) ? noorAaMatch(raw, live) : null;
@@ -8834,7 +8848,7 @@ async function noorMaybeAutoAnswer(text){
         ? ("«" + hit.name + "» مش متوفر دلوقتي. تحب أحجزه لك وأبلغك أول ما يوصل؟")
         : (NOOR_AA_HOLD + " ولو الصنف اللي بتدور عليه مش موجود، أقدر أحجزه لك.");
     }
-    await addDoc(collection(db,"customers",customer.id,"messages"),{
+    const replyRef = await addDoc(collection(db,"customers",customer.id,"messages"),{
       sender:"customer",
       auto:true,
       needsHuman: !hit,
@@ -8844,6 +8858,9 @@ async function noorMaybeAutoAnswer(text){
       readByCustomer:false,
       createdAt:serverTimestamp()
     });
+    /* الرد اتكتب خلاص: بنرسمه فورًا بالـid اللي رجع، والقائمة لما تتنزّل بتستبدل الرسالة بنفسها
+       فمفيش تكرار، والعميل مش مستني رحلة الـsnapshot */
+    noorAaDrawNow(reply);
     noorAaLog('answered', {hit: hit ? String(hit.name||"") : null, price: hit ? Number(hit.price)||0 : null});
     /* كارت المنتج: العميل يشوف المنتج نفسه ويقدر يضيفه للسلة من الشات */
     if(hit && hit.id && !outOfStock){
