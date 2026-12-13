@@ -3009,6 +3009,18 @@ textarea.form-control{
 
                 </div>
 
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+
+                    <span style="color:#94a3b8;font-size:13px">حجم الصورة المحمّلة:</span>
+
+                    <button type="button" class="btn btn-secondary noor-ad-size" data-size="600" onclick="noorSetAdSize(600)" style="min-width:88px;justify-content:center">صغير</button>
+
+                    <button type="button" class="btn btn-secondary noor-ad-size" data-size="1080" onclick="noorSetAdSize(1080)" style="min-width:88px;justify-content:center">متوسط</button>
+
+                    <button type="button" class="btn btn-secondary noor-ad-size" data-size="1440" onclick="noorSetAdSize(1440)" style="min-width:88px;justify-content:center">كبير</button>
+
+                </div>
+
             </div>
 
         </div>
@@ -6253,7 +6265,7 @@ document
         const adCanvas = document.getElementById("adCreativeCanvas");
         if(!adImageValue && adCanvas){
             const fmt = document.getElementById("adCreativeFormat")?.value || "1080x1080";
-            noorDrawAdCreative(adCanvas, fmt);
+            noorDrawAdCreative(adCanvas, fmt, 1080);
             adImageValue = adCanvas.toDataURL("image/jpeg", 0.9);
             if(adImageValue.length > 900000) adImageValue = adCanvas.toDataURL("image/jpeg", 0.72);
             adShowTextValue = false;
@@ -6733,9 +6745,31 @@ function noorAdWrapBalanced(ctx, text, maxw){
     return best ? best.lines : noorAdWrap(ctx, text, maxw);
 }
 
-function noorDrawAdCreative(canvas, format){
+let noorAdExportSize = 1080;
+try{ const saved=parseInt(localStorage.getItem("noor_ad_export_size")||"",10); if([600,1080,1440].indexOf(saved)>=0) noorAdExportSize=saved; }catch(_){}
+
+function noorRenderAdSizes(){
+    document.querySelectorAll(".noor-ad-size").forEach(function(b){
+        const on = parseInt(b.getAttribute("data-size"),10)===noorAdExportSize;
+        b.classList.toggle("btn-primary",on);
+        b.classList.toggle("btn-secondary",!on);
+    });
+}
+
+window.noorSetAdSize = function(n){
+    n=parseInt(n,10);
+    if([600,1080,1440].indexOf(n)<0) return;
+    noorAdExportSize=n;
+    try{ localStorage.setItem("noor_ad_export_size", String(n)); }catch(_){}
+    noorRenderAdSizes();
+    if(typeof updateAdPreview==="function") updateAdPreview();
+};
+
+function noorDrawAdCreative(canvas, format, exportSize){
     const square = format !== "1080x1920";
-    const W = 1080, H = square ? 1080 : 1920;
+    const base = ([600,1080,1440].indexOf(parseInt(exportSize,10))>=0) ? parseInt(exportSize,10) : noorAdExportSize;
+    const k = base/1080;
+    const W = base, H = square ? base : Math.round(base*1920/1080);
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d");
     const title = noorAdCreativeText(document.getElementById("adTitle").value);
@@ -6745,13 +6779,13 @@ function noorDrawAdCreative(canvas, format){
     bg.addColorStop(0,"#f7f1e4"); bg.addColorStop(1,"#f0e7d5");
     ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
     const m = Math.round(W*0.035);
-    ctx.strokeStyle = "#c9a227"; ctx.lineWidth = 4;
+    ctx.strokeStyle = "#c9a227"; ctx.lineWidth = Math.max(2,Math.round(4*k));
     const r = Math.round(W*0.02);
     const rr = (x,y,w,hh,rad)=>{ ctx.beginPath(); ctx.moveTo(x+rad,y); ctx.lineTo(x+w-rad,y); ctx.quadraticCurveTo(x+w,y,x+w,y+rad);
         ctx.lineTo(x+w,y+hh-rad); ctx.quadraticCurveTo(x+w,y+hh,x+w-rad,y+hh); ctx.lineTo(x+rad,y+hh);
         ctx.quadraticCurveTo(x,y+hh,x,y+hh-rad); ctx.lineTo(x,y+rad); ctx.quadraticCurveTo(x,y,x+rad,y); ctx.closePath(); };
     rr(m,m,W-2*m,H-2*m,r); ctx.stroke();
-    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(201,162,39,.55)";
+    ctx.lineWidth = Math.max(1,Math.round(2*k)); ctx.strokeStyle = "rgba(201,162,39,.55)";
     const m2 = Math.round(W*0.052);
     rr(m2,m2,W-2*m2,H-2*m2,Math.round(W*0.016)); ctx.stroke();
     const logo = noorAdLogo();
@@ -6781,18 +6815,19 @@ function noorDrawAdCreative(canvas, format){
     const gap3 = Math.round(H*(square?0.030:0.026));
     const top = ly + (lh||lw) + Math.round(H*(square?0.050:0.045));
     const bottom = H - m - Math.round(H*(square?0.050:0.045));
-    const total = 5+gap1+lines.length*lh1+gap2+4+gap3+lines2.length*lh2;
+    const rule1 = Math.max(3,Math.round(5*k)), rule2 = Math.max(2,Math.round(4*k));
+    const total = rule1+gap1+lines.length*lh1+gap2+rule2+gap3+lines2.length*lh2;
     let y = top + Math.max(0, Math.round((bottom-top-total)/2));
     ctx.fillStyle = "#c9a227";
-    ctx.fillRect(W/2-W*0.09, y, W*0.18, 5);
-    y += 5+gap1;
+    ctx.fillRect(W/2-W*0.09, y, W*0.18, rule1);
+    y += rule1+gap1;
     ctx.fillStyle = "#6e1a26";
     ctx.font = "900 "+sizeH+"px Cairo, sans-serif";
     lines.forEach(l=>{ ctx.fillText(l, W/2, y+lh1/2); y+=lh1; });
     y += gap2;
     ctx.fillStyle = "#c9a227";
-    ctx.fillRect(W/2-W*0.05, y, W*0.10, 4);
-    y += 4+gap3;
+    ctx.fillRect(W/2-W*0.05, y, W*0.10, rule2);
+    y += rule2+gap3;
     ctx.fillStyle = "#8a4a3a";
     ctx.font = "600 "+sizeS+"px Cairo, sans-serif";
     lines2.forEach(l=>{ ctx.fillText(l, W/2, y+lh2/2); y+=lh2; });
@@ -6802,7 +6837,8 @@ function updateAdPreview(){
     const canvas = document.getElementById("adCreativeCanvas");
     if(!canvas) return;
     const format = document.getElementById("adCreativeFormat")?.value || "1080x1080";
-    const draw = ()=>noorDrawAdCreative(canvas, format);
+    noorRenderAdSizes();
+    const draw = ()=>noorDrawAdCreative(canvas, format, noorAdExportSize);
     if(document.fonts && document.fonts.load){
         Promise.all([
             document.fonts.load('900 100px Cairo'),
@@ -6819,12 +6855,12 @@ window.noorDownloadAdCreative = function(){
     const canvas = document.getElementById("adCreativeCanvas");
     if(!canvas) return;
     const format = document.getElementById("adCreativeFormat")?.value || "1080x1080";
-    noorDrawAdCreative(canvas, format);
+    noorDrawAdCreative(canvas, format, noorAdExportSize);
     canvas.toBlob(blob=>{
         if(!blob) return;
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
-        a.download = "noor-ad-" + format + ".jpg";
+        a.download = "noor-ad-" + format + "-" + noorAdExportSize + ".jpg";
         document.body.appendChild(a); a.click();
         setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
         toast("تم تحميل صورة الإعلان", "success");
