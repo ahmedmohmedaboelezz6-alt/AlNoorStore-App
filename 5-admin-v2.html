@@ -10769,7 +10769,7 @@ function noorOfferCoverDataURL(title,type,value){
       } else {
         x.fillStyle='#6b5b45'; x.font='500 30px system-ui,sans-serif'; x.fillText('عروض مختارة من متجر النور',W/2,500);
       }
-      resolve(c.toDataURL('image/png'));
+      resolve(c.toDataURL('image/jpeg',0.85));
     }catch(e){ resolve(''); }
   });
 }
