@@ -7875,6 +7875,115 @@ async function noorFeaturesStoresSave(){
 setTimeout(noorFeaturesStoresMount,1600);
 setTimeout(noorFeaturesStoresMount,5200);
 
+/* ===== مسح بيانات العملاء (بأمر صاحب المتجر، بتأكيد مكتوب) ===== */
+async function noorWipeCollection(path, onProgress){
+  let total=0;
+  try{
+    const col=firestoreCollection(db, ...path.split("/"));
+    for(;;){
+      const snap=await getDocs(query(col, limit(200)));
+      if(snap.empty) break;
+      const batch=writeBatch(db);
+      snap.forEach(function(docSnap){
+        /* امسح المجموعات الفرعية الأول (رسائل العميل وسجل النقاط) */
+        batch.delete(docSnap.ref);
+      });
+      await batch.commit();
+      total+=snap.size;
+      if(onProgress) onProgress(total);
+      if(snap.size<200) break;
+    }
+  }catch(e){ console.warn("wipe",path,e&&(e.code||e.message)); throw e; }
+  return total;
+}
+async function noorWipeSubcollection(parentPath, sub, onProgress){
+  let total=0;
+  try{
+    const col=firestoreCollection(db, ...(parentPath+"/"+sub).split("/"));
+    for(;;){
+      const snap=await getDocs(query(col, limit(200)));
+      if(snap.empty) break;
+      const batch=writeBatch(db);
+      snap.forEach(function(docSnap){ batch.delete(docSnap.ref); });
+      await batch.commit();
+      total+=snap.size;
+      if(onProgress) onProgress(total);
+      if(snap.size<200) break;
+    }
+  }catch(e){ console.warn("wipe sub",parentPath,sub,e&&(e.code||e.message)); }
+  return total;
+}
+async function noorWipeCustomers(log){
+  let total=0, subs=0;
+  for(;;){
+    const snap=await getDocs(query(firestoreCollection(db,'customers'), limit(100)));
+    if(snap.empty) break;
+    for(const docSnap of snap.docs){
+      subs+=await noorWipeSubcollection("customers/"+docSnap.id,"messages");
+      subs+=await noorWipeSubcollection("customers/"+docSnap.id,"loyaltyHistory");
+      await deleteDoc(docSnap.ref);
+      total++;
+      if(log && total%20===0) log("العملاء: "+total+" — الرسائل والنقاط: "+subs);
+    }
+    if(snap.size<100) break;
+  }
+  return {customers:total, subdocs:subs};
+}
+function noorWipeMount(){
+  try{
+    if(activeAdminStoreId!=="main") return;
+    const page=document.getElementById("page-stores");
+    if(!page||document.getElementById("noorWipeCard")) return;
+    const card=document.createElement("div");
+    card.id="noorWipeCard";
+    card.className="panel";
+    card.style.cssText="margin:18px 0;border:1px solid #7f1d1d";
+    card.innerHTML='<h3 style="margin:0 0 6px;color:#fca5a5"><i class="fa-solid fa-triangle-exclamation"></i> مسح بيانات العملاء</h3>'
+      +'<p style="font-size:12px;color:#94a3b8;margin:0 0 10px">بيمسح: العملاء ورسائلهم وسجل نقاطهم، الطلبات (بما فيها طلبات المتاجر)، رسائل الدردشة العامة، إشعارات الدردشة، طلبات النقاط، عجلة الحظ، طلبات التقسيط، تنبيهات التوفر، وطلبات الوظائف. <b>مش بيمس</b> المنتجات ولا المتاجر ولا الإعدادات ولا الموظفين ولا القواعد. مفيش رجوع بعد التنفيذ.</p>'
+      +'<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">اكتب كلمة «امسح» للتأكيد</label>'
+      +'<input id="noorWipeConfirm" class="form-control" style="max-width:220px" placeholder="امسح">'
+      +'<div style="margin-top:10px"><button type="button" class="btn btn-danger" id="noorWipeBtn">امسح البيانات دلوقتي</button></div>'
+      +'<div id="noorWipeLog" style="font-size:12px;color:#94a3b8;margin-top:10px;white-space:pre-line"></div>';
+    page.insertBefore(card, page.firstChild);
+    document.getElementById("noorWipeBtn").addEventListener("click", noorWipeRun);
+  }catch(e){ console.warn("wipe mount",e); }
+}
+async function noorWipeRun(){
+  const btn=document.getElementById("noorWipeBtn"), logEl=document.getElementById("noorWipeLog"), conf=document.getElementById("noorWipeConfirm");
+  if(!conf || String(conf.value||"").trim()!=="امسح"){ if(logEl) logEl.textContent="اكتب «امسح» في الخانة الأول."; return; }
+  const log=function(t){ if(logEl) logEl.textContent=String(t); };
+  if(btn){ btn.disabled=true; btn.textContent="جاري المسح..."; }
+  const result={};
+  try{
+    log("بيمسح العملاء ورسائلهم...");
+    result.customers=await noorWipeCustomers(log);
+    const targets=["orders","publicChatMessages","publicChatNotifications","loyaltyRequests","wheelEntries","installmentRequests","restockAlerts","applications"];
+    for(const name of targets){
+      log("بيمسح "+name+"...");
+      result[name]=await noorWipeCollection(name);
+    }
+    try{
+      const storesSnap=await getDocs(firestoreCollection(db,'stores'));
+      for(const s of storesSnap.docs){
+        const n=await noorWipeCollection("stores/"+s.id+"/orders");
+        if(n) result["stores/"+s.id+"/orders"]=n;
+      }
+    }catch(e){ console.warn("store orders wipe",e); }
+    const lines=Object.keys(result).map(function(k){
+      const v=result[k];
+      return k+": "+(typeof v==="object"?("عملاء "+v.customers+"، رسائل ونقاط "+v.subdocs):v);
+    });
+    log("خلص.\n"+lines.join("\n"));
+    try{ if(typeof toast==="function") toast("تم مسح بيانات العملاء"); }catch(_){}
+  }catch(e){
+    log("وقف بسبب: "+String((e&&(e.code||e.message))||e)+"\nاللي اتمسح لحد دلوقتي: "+JSON.stringify(result));
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent="امسح البيانات دلوقتي"; }
+  }
+}
+setTimeout(noorWipeMount,1600);
+setTimeout(noorWipeMount,5200);
+
 /* ===== اسم المتجر في هيكل اللوحة: القائمة والعنوان والرأس بياخدوا اسم المتجر نفسه ===== */
 let noorAdminNameCache="";
 async function noorAdminStoreNameResolve(){
