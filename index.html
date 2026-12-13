@@ -5429,6 +5429,11 @@ function noorNavOrderCard(order){
     ${etaLine}
   </article>`;
 }
+function noorNavSignOutMarkup(){
+  const signedIn=!!(customer && (customer.id || customer.uid));
+  if(!signedIn) return "";
+  return `<div class="noor-nav-signout"><button type="button" class="noor-nav-signout-btn" data-noor-signout-ask="1"><i class="fa-solid fa-right-from-bracket"></i> تسجيل الخروج</button><div class="noor-nav-signout-confirm" id="noorNavSignOutConfirm" hidden><p>تسجيل الخروج من حسابك؟ السلة والمفضلة هتفضل زي ما هي على الجهاز.</p><div class="noor-nav-signout-actions"><button type="button" class="noor-nav-primary" data-noor-signout-yes="1">تأكيد الخروج</button><button type="button" class="noor-nav-signout-cancel" data-noor-signout-no="1">إلغاء</button></div></div></div>`;
+}
 function noorNavRenderAccount(){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
@@ -5438,7 +5443,7 @@ function noorNavRenderAccount(){
   const head=`<div class="noor-nav-account-head"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div><strong>${escapeHTML(name)}</strong>${phone?`<div class="noor-nav-note">${escapeHTML(phone)}</div>`:""}</div></div>`;
   const pointsBox=signedIn?`<div class="noor-nav-points"><div><span>نقاط الولاء</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
   const profile=noorNavProfileForm();
-  const signOutBox=signedIn?`<div class="noor-nav-signout"><button type="button" class="noor-nav-signout-btn" data-noor-signout-ask="1"><i class="fa-solid fa-right-from-bracket"></i> تسجيل الخروج</button><div class="noor-nav-signout-confirm" id="noorNavSignOutConfirm" hidden><p>تسجيل الخروج من حسابك؟ السلة والمفضلة هتفضل زي ما هي على الجهاز.</p><div class="noor-nav-signout-actions"><button type="button" class="noor-nav-primary" data-noor-signout-yes="1">تأكيد الخروج</button><button type="button" class="noor-nav-signout-cancel" data-noor-signout-no="1">إلغاء</button></div></div></div>`:"";
+  const signOutBox=noorNavSignOutMarkup();
   const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل الدخول بجوجل عشان طلباتك ومفضلتك يفضلوا معاك على أي جهاز. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
   const tail=signOutBox+signedOutBox;
   if(!noorNavOrders.length){
@@ -5474,7 +5479,7 @@ async function noorNavLoadOrders(){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
   if(!customer||!customer.id){ noorNavPoints=0; noorNavPendingPoints=0; noorNavRenderAccount(); return; }
-  host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`;
+  host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`+noorNavSignOutMarkup();
   noorNavLoadPoints();
   try{
     const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",customer.id)));
@@ -5486,7 +5491,7 @@ async function noorNavLoadOrders(){
   }catch(error){
     console.warn("Account orders:",error);
     noorNavOrders=[];
-    host.innerHTML=`<div class="noor-nav-note">تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة.</div>`;
+    host.innerHTML=`<div class="noor-nav-note">تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة.</div>`+noorNavSignOutMarkup();
     return;
   }
   noorNavRenderAccount();
