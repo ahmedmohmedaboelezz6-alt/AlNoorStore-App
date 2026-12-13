@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v200";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v201";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -8005,9 +8005,31 @@ function noorWipeMount(){
       +'<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">اكتب كلمة «امسح» للتأكيد</label>'
       +'<input id="noorWipeConfirm" class="form-control" style="max-width:220px" placeholder="امسح">'
       +'<div style="margin-top:10px"><button type="button" class="btn btn-danger" id="noorWipeBtn">امسح البيانات دلوقتي</button></div>'
-      +'<div id="noorWipeLog" style="font-size:12px;color:#94a3b8;margin-top:10px;white-space:pre-line"></div>';
+      +'<div id="noorWipeLog" style="font-size:12px;color:#94a3b8;margin-top:10px;white-space:pre-line"></div>'
+      +'<div style="margin-top:16px;padding-top:12px;border-top:1px solid #7f1d1d">'
+      +'<div style="font-size:12px;color:#94a3b8;margin-bottom:6px">مسح طلبات الانضمام لوحدها — طلبات بس، مش موظفين ولا عملاء ولا متاجر.</div>'
+      +'<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:4px">اكتب «امسح الطلبات» للتأكيد</label>'
+      +'<input id="noorJoinWipeConfirm" class="form-control" style="max-width:220px" placeholder="امسح الطلبات">'
+      +'<div style="margin-top:10px"><button type="button" class="btn btn-danger" id="noorJoinWipeBtn">امسح طلبات الانضمام</button></div>'
+      +'<div id="noorJoinWipeLog" style="font-size:12px;color:#94a3b8;margin-top:8px;white-space:pre-line"></div>'
+      +'</div>';
     page.insertBefore(card, page.firstChild);
     document.getElementById("noorWipeBtn").addEventListener("click", noorWipeRun);
+    document.getElementById("noorJoinWipeBtn").addEventListener("click", async function(){
+      const jb=document.getElementById("noorJoinWipeBtn"), jlog=document.getElementById("noorJoinWipeLog"), jconf=document.getElementById("noorJoinWipeConfirm");
+      if(!jconf || String(jconf.value||"").trim()!=="امسح الطلبات"){ if(jlog) jlog.textContent="اكتب «امسح الطلبات» في الخانة الأول."; return; }
+      if(jb){ jb.disabled=true; jb.textContent="جاري المسح..."; }
+      try{
+        const n=await noorWipeCollection("storeJoinRequests");
+        try{ await deleteDoc(firestoreDoc(db,'storeJoinRequestsMeta','pending')); }catch(_){}
+        if(jlog) jlog.textContent="اتمسح "+n+" طلب. الكارت بقى فاضي، وأي حد بيدخل من جديد هيبقى طلب جديد من الصفر.";
+        try{ if(typeof toast==="function") toast("تم مسح طلبات الانضمام"); }catch(_){}
+      }catch(e){
+        if(jlog) jlog.textContent="وقف بسبب: "+String((e&&(e.code||e.message))||e);
+      }finally{
+        if(jb){ jb.disabled=false; jb.textContent="امسح طلبات الانضمام"; }
+      }
+    });
   }catch(e){ console.warn("wipe mount",e); }
 }
 async function noorWipeRun(){
@@ -10604,6 +10626,10 @@ const auth = getAuth(app);
         noorMsgEl.textContent='هذا الحساب ('+((user&&user.email)||'')+') ليس مسؤولًا عن المتجر.'
           +(noorStoreGate?'':' اسأل صاحب المتجر يضيفك.');
         q('noorGateErr').textContent=extra||'';
+        if(window.__noorJoinLimit){
+            q('noorGateErr').style.color='#fbbf24';
+            q('noorGateErr').textContent='وصلنا للحد الأقصى من طلبات الانضمام المفتوحة (8 طلبات). جرب تاني بعد ما صاحب المتجر يرد على طلب منهم.';
+        }
         (function noorGateUidBox(){
             const old=document.getElementById('noorGateUidBox');
             if(old) old.remove();
@@ -10635,7 +10661,7 @@ const auth = getAuth(app);
                 if(joinMsg) joinMsg.textContent='بنسجل الطلب...';
                 try{
                     const reqId=activeAdminStoreId+'_'+user.uid;
-                    await setDoc(firestoreDoc(db,'storeJoinRequests',reqId),{
+                    const limited=await noorCreateJoinRequest(reqId,{
                         uid:user.uid,
                         email:String(user.email||''),
                         name:String(user.displayName||''),
@@ -10643,6 +10669,11 @@ const auth = getAuth(app);
                         status:'pending',
                         createdAt:serverTimestamp()
                     });
+                    if(limited){
+                        if(joinMsg){ joinMsg.textContent='وصلنا للحد الأقصى من طلبات الانضمام المفتوحة (8 طلبات). جرب تاني بعد ما يتم الرد على طلب منهم.'; joinMsg.style.color='#fbbf24'; }
+                        joinBtn.disabled=false;
+                        return;
+                    }
                     if(joinMsg){ joinMsg.textContent='تم إرسال الطلب. صاحب المتجر هيوافق عليه ويبقى اللينك شغال معاك.'; joinMsg.style.color='#34d399'; }
                     joinBtn.style.display='none';
                 }catch(e){
@@ -10663,6 +10694,43 @@ const auth = getAuth(app);
         }catch(_){}
     },1200);
     /* طلب انضمام تلقائي: أي حد بيسجل دخول على اللوحة الرئيسية ومش أدمن ومش صاحب متجر */
+    /* طلب انضمام مع سقف: 8 طلبات مفتوحة بالكتير، ومفيش تكرار. العدّاد في مستند واحد
+       عشان الرقم يبقى مشترك بين كل الناس؛ ولو قاعدة العدّاد لسه مش منشورة، الطلب بيتسجل عادي. */
+    async function noorCreateJoinRequest(reqId,payload){
+        const reqRef=firestoreDoc(db,'storeJoinRequests',reqId);
+        const metaRef=firestoreDoc(db,'storeJoinRequestsMeta','pending');
+        let limited=false;
+        try{
+            await runTransaction(db, async tx=>{
+                const metaSnap=await tx.get(metaRef);
+                const count=metaSnap.exists()?(Number((metaSnap.data()||{}).count)||0):0;
+                if(count>=8){ limited=true; return; }
+                const reqSnap=await tx.get(reqRef);
+                if(reqSnap.exists()) return;
+                tx.set(reqRef,payload);
+                tx.set(metaRef,{count:count+1,updatedAt:serverTimestamp()},{merge:true});
+            });
+        }catch(txErr){
+            limited=false;
+            try{
+                const s=await getDoc(reqRef);
+                if(!s.exists()) await setDoc(reqRef,payload);
+            }catch(_){}
+        }
+        return limited;
+    }
+    /* كل مرة يتم الرد على طلب (موافقة أو رفض) بيتفضّى مكان */
+    window.noorJoinCounterDec=async function(){
+        try{
+            const metaRef=firestoreDoc(db,'storeJoinRequestsMeta','pending');
+            await runTransaction(db, async tx=>{
+                const s=await tx.get(metaRef);
+                if(!s.exists()) return;
+                const c=Number((s.data()||{}).count)||0;
+                tx.set(metaRef,{count:Math.max(0,c-1),updatedAt:serverTimestamp()},{merge:true});
+            });
+        }catch(_){}
+    };
     async function noorMaybeAutoJoin(user){
         try{
             if(!user || !user.uid) return;
@@ -10671,11 +10739,11 @@ const auth = getAuth(app);
             let adminSnap=null;
             try{ adminSnap=await getDoc(firestoreDoc(db,'admins',uid)); }catch(_){ adminSnap=null; }
             if(adminSnap && adminSnap.exists()) return;            /* صاحب المنصة نفسه: مفيش طلب */
-            const ref=firestoreDoc(db,'storeJoinRequests','auto_'+uid);
+            const reqRef=firestoreDoc(db,'storeJoinRequests','auto_'+uid);
             let existing=null;
-            try{ const s=await getDoc(ref); existing=s.exists()?s.data():null; }catch(_){ existing=null; }
-            if(existing) return;                                    /* مفيش تكرار: pending/approved/rejected كلهم بيمنعوا */
-            await setDoc(ref,{
+            try{ const s=await getDoc(reqRef); existing=s.exists()?s.data():null; }catch(_){ existing=null; }
+            if(existing) return;                                    /* مفيش تكرار */
+            const limited=await noorCreateJoinRequest('auto_'+uid,{
                 uid:uid,
                 email:String(user.email||''),
                 name:String(user.displayName||''),
@@ -10684,6 +10752,7 @@ const auth = getAuth(app);
                 source:'auto',
                 createdAt:serverTimestamp()
             });
+            if(limited) window.__noorJoinLimit=true;
         }catch(e){ console.warn('auto join request', e && (e.code||e.message)); }
     }
     window.noorMaybeAutoJoin=noorMaybeAutoJoin;
@@ -11305,6 +11374,7 @@ window.noorSetStoreOwner=async function(storeId){
     try{
       await setDoc(firestoreDoc(db,'stores',chosen,'staff',uid),{role:'owner',addedAt:serverTimestamp(),addedBy:(auth.currentUser&&auth.currentUser.uid)||null});
       await setDoc(firestoreDoc(db,'storeJoinRequests',reqId),{status:'approved',storeId:chosen,approvedAt:serverTimestamp(),approvedBy:(auth.currentUser&&auth.currentUser.uid)||null},{merge:true});
+      try{ await window.noorJoinCounterDec(); }catch(_){}
       toast('تمت الموافقة، صاحب المتجر يقدر يدخل دلوقتي');
       const list=document.getElementById('noorJoinList'); if(list) list.textContent='جاري التحميل...';
       load();
@@ -11314,6 +11384,7 @@ window.noorSetStoreOwner=async function(storeId){
     if(!reqId) return;
     try{
       await setDoc(firestoreDoc(db,'storeJoinRequests',reqId),{status:'rejected',rejectedAt:serverTimestamp(),rejectedBy:(auth.currentUser&&auth.currentUser.uid)||null},{merge:true});
+      try{ await window.noorJoinCounterDec(); }catch(_){}
       toast('تم رفض الطلب');
       const list=document.getElementById('noorJoinList'); if(list) list.textContent='جاري التحميل...';
       load();
