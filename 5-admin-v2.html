@@ -3057,6 +3057,18 @@ textarea.form-control{
 
             </div>
 
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+
+                <span style="color:#94a3b8;font-size:13px">حجم البانر في المتجر:</span>
+
+                <button type="button" class="btn btn-secondary noor-banner-size" data-size="small" onclick="noorSetBannerSize('small')" style="min-width:88px;justify-content:center">صغير</button>
+
+                <button type="button" class="btn btn-secondary noor-banner-size" data-size="medium" onclick="noorSetBannerSize('medium')" style="min-width:88px;justify-content:center">متوسط</button>
+
+                <button type="button" class="btn btn-secondary noor-banner-size" data-size="large" onclick="noorSetBannerSize('large')" style="min-width:88px;justify-content:center">كبير</button>
+
+            </div>
+
             <div id="noorBannerStatus" style="color:#94a3b8;font-size:12px;margin-top:10px"></div>
 
         </div>
@@ -6548,6 +6560,31 @@ function noorAdLogo(){
 
 /* ===== بانر المتجر: صورة واحدة في إعدادات المتجر، بنفس طريقة صور المنتجات (data URL مضغوط) ===== */
 let noorBannerValue;
+let noorBannerSize="medium";
+
+function noorRenderBannerSizes(){
+    document.querySelectorAll(".noor-banner-size").forEach(function(b){
+        const on = b.getAttribute("data-size")===noorBannerSize;
+        b.classList.toggle("btn-primary",on);
+        b.classList.toggle("btn-secondary",!on);
+    });
+}
+
+window.noorSetBannerSize = async function(size){
+    if(["small","medium","large"].indexOf(size)===-1) return;
+    try{
+        await setDoc(firestoreDoc(db,"settings","store"),{bannerSize:size,updatedAt:serverTimestamp()},{merge:true});
+        noorBannerSize=size;
+        noorRenderBannerSizes();
+        const labels={small:"صغير",medium:"متوسط",large:"كبير"};
+        const status=document.getElementById("noorBannerStatus");
+        if(status) status.textContent="حجم البانر في المتجر: "+labels[size]+".";
+        toast("تم تغيير حجم البانر");
+    }catch(error){
+        console.error("Banner size:",error);
+        toast("تعذر تغيير حجم البانر","error");
+    }
+};
 
 function noorRenderBannerPanel(){
     const img=document.getElementById("noorBannerPreview");
@@ -6566,6 +6603,7 @@ function noorRenderBannerPanel(){
         empty.style.display="block";
     }
     const status=document.getElementById("noorBannerStatus");
+    noorRenderBannerSizes();
     if(status){
         status.textContent = noorBannerValue===undefined
             ? "المعروض دلوقتي هو البانر الافتراضي."
@@ -6578,6 +6616,7 @@ async function noorLoadBanner(){
         const snap=await getDoc(firestoreDoc(db,"settings","store"));
         const data=snap.exists()?snap.data():{};
         noorBannerValue = Object.prototype.hasOwnProperty.call(data,"bannerImage") ? data.bannerImage : undefined;
+        noorBannerSize = (data.bannerSize==="small"||data.bannerSize==="large") ? data.bannerSize : "medium";
     }catch(error){
         console.warn("Banner load:",error);
         noorBannerValue = undefined;
