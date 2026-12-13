@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v187";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v188";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4470,7 +4470,7 @@ function noorBrandClosedScreen(){
     const safeName=name.replace(/[<>&]/g,"");
     card.innerHTML='<img alt="'+safeName+'" src="'+(logo||("./logos/"+String(activeStoreId)+".webp"))+'" style="width:88px;height:88px;border-radius:50%;object-fit:cover;background:#0b111b" onerror="this.style.visibility=\'hidden\'">'
       +'<strong style="font-size:19px;color:var(--ink,#171310)">'+safeName+'</strong>'
-      +'<span style="font-size:12px;color:var(--ink-soft,#4a4038)">المتجر مغلق حاليًا</span>';
+      +'<span style="font-size:12px;color:var(--ink-soft,#4a4038)"></span>';
   }catch(_){}
 }
 window.noorBrandClosedScreen=noorBrandClosedScreen;
