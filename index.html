@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v188";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v189";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4959,9 +4959,23 @@ window.noorApplyStoreMusic=noorApplyStoreMusic;
 /* ================= STORE SETTINGS / LOGO ================= */
 /* مواعيد العمل: لو المتجر حدّد فتح وقفل، المتجر بيقفل ويقتح لوحده في معاده.
    من غير مواعيد، السلوك زي ما هو بالظبط (المفتاح اليدوي بس). */
+/* مواعيد افتراضية (10:00–23:00 كل الأيام) ومحدش عدّلها من اللوحة = المتجر بيفتح بمفتاحه هو */
+function noorHoursArePlaceholder(hoursMap){
+    try{
+        if(!hoursMap||typeof hoursMap!=="object") return false;
+        const keys=["sun","mon","tue","wed","thu","fri","sat"];
+        return keys.every(function(k){
+            const d=hoursMap[k];
+            if(!d) return false;
+            return d.open!==false && String(d.from||"")==="10:00" && String(d.to||"")==="23:00";
+        });
+    }catch(_){ return false; }
+}
 function noorWithinWorkingHours(){
     try{
         const st=storeSettings||{};
+        /* لو المواعيد لسه الافتراضية والمتجر معلّم إنه مفتوح، المفتاح هو اللي يحكم */
+        if(st.open!==false && !st.hoursCustom && !st.hoursUpdatedAt && noorHoursArePlaceholder(st.hours)) return true;
         const nowD=new Date();
         const nowMin=nowD.getHours()*60+nowD.getMinutes();
         const toMin=(t)=>{ const a=String(t||"").split(":"); return (Number(a[0])||0)*60+(Number(a[1])||0); };
