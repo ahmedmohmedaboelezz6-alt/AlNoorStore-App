@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v170";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v171";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -7049,7 +7049,11 @@ function noorUpdateServiceMode(){
     const btn=document.getElementById("checkoutButton");
     if(!btn||!btn.parentNode) return;
     let box=document.getElementById("noorServiceMode");
-    if(!noorIsRestaurant()){ if(box) box.remove(); return; }
+    if(!noorIsRestaurant()){
+      if(box) box.remove();
+      const w=document.getElementById("noorOrderWhen"); if(w) w.remove();
+      return;
+    }
     if(!box){
       box=document.createElement("div");
       box.id="noorServiceMode";
@@ -7060,8 +7064,44 @@ function noorUpdateServiceMode(){
       btn.parentNode.insertBefore(box, btn);
       box.querySelectorAll("[data-svc]").forEach(function(b){ b.addEventListener("click",function(){ noorServiceMode=b.getAttribute("data-svc"); noorPaintServiceMode(); }); });
     }
+    let when=document.getElementById("noorOrderWhen");
+    if(!when){
+      when=document.createElement("div");
+      when.id="noorOrderWhen";
+      when.style.cssText="display:flex;gap:6px;justify-content:center;align-items:center;margin:6px 0 2px;flex-wrap:wrap;font-size:12px";
+      when.innerHTML='<span style="color:#94a3b8">وقت الطلب:</span>'
+        +'<button type="button" data-when="now" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:6px 12px">دلوقتي</button>'
+        +'<button type="button" data-when="later" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:6px 12px">لاحقًا</button>'
+        +'<input type="datetime-local" id="noorOrderWhenAt" style="display:none;padding:6px;border-radius:8px;border:1px solid rgba(148,163,184,.4);background:#0f172a;color:#e2e8f0">';
+      btn.parentNode.insertBefore(when, btn);
+      when.querySelectorAll("[data-when]").forEach(function(b){ b.addEventListener("click",function(){ window.__noorWhenMode=b.getAttribute("data-when"); noorPaintWhen(); }); });
+    }
+    noorPaintWhen();
     noorPaintServiceMode();
   }catch(_){}
+}
+function noorPaintWhen(){
+  try{
+    const mode=window.__noorWhenMode||"now";
+    document.querySelectorAll("#noorOrderWhen [data-when]").forEach(function(b){
+      const on=b.getAttribute("data-when")===mode;
+      b.style.background=on?"#0f766e":"transparent"; b.style.color=on?"#fff":"#cbd5e1"; b.style.fontWeight=on?"800":"600";
+    });
+    const at=document.getElementById("noorOrderWhenAt");
+    if(at) at.style.display = mode==="later" ? "" : "none";
+  }catch(_){}
+}
+function noorScheduledForValue(){
+  try{
+    if(!noorIsRestaurant()) return null;
+    if((window.__noorWhenMode||"now")!=="later") return null;
+    const at=document.getElementById("noorOrderWhenAt");
+    const v=at&&at.value?String(at.value):"";
+    if(!v) return "";
+    const d=new Date(v);
+    if(isNaN(d.getTime())) return "";
+    return d.toISOString();
+  }catch(_){ return null; }
 }
 function noorPaintServiceMode(){
   try{
@@ -7948,6 +7988,7 @@ window.checkout = async function(){
                 inventoryHandled:false,
                 itemCount:orderItemCount,
                 serviceMode:(noorIsRestaurant()?noorServiceMode:null),
+                scheduledFor:(noorIsRestaurant()?(noorScheduledForValue()||null):null),
                 cutPerItem:orderCutPerItem,
                 platformCut:markupTotal,
                 markupTotal:markupTotal,
@@ -10212,6 +10253,8 @@ window.checkout=async function(){
   }
  }catch(_){}
  const __isRest=noorIsRestaurant();
+ const __sched=noorScheduledForValue();
+ if(__sched===""){ toast('اختار وقت الطلب اللي يناسبك، أو اضغط «دلوقتي».','error'); return; }
  if(__isRest && noorServiceMode!=="delivery"){
    window.__noorCheckoutZone={id:null,name:(noorServiceMode==="pickup"?"استلام من الفرع":"داخل المطعم"),fee:0};
  }
