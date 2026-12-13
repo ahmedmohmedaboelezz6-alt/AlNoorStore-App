@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v171";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v172";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -6727,6 +6727,7 @@ function noorAdLogo(){
     const img=new Image();
     if(own) img.src=own;
     else if(key==="main") img.src="intro-logo.webp";
+    else if(/^[A-Za-z0-9_-]{1,150}$/.test(key)) img.src="./logos/"+key+".webp";
     /* متجر من غير لوجو: مفيش صورة خالص، والاسم هو اللي بيتكتب */
     noorAdLogoKey=key; noorAdLogoCache=img;
     return img;
