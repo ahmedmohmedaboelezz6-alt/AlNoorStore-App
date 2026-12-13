@@ -11439,10 +11439,21 @@ html.noor-vintro-on body{overflow:hidden}
 #noorVIntro video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0c0806}
 #noorVIntro .noor-vintro-start{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center;padding:22px}
 #noorVIntro .noor-vintro-logo{width:min(46vw,190px);height:auto;object-fit:contain;filter:drop-shadow(0 10px 40px rgba(201,162,39,.45))}
+#noorVIntro .noor-vintro-stars{display:flex;gap:10px;justify-content:center;direction:ltr;margin-bottom:2px}
+#noorVIntro .noor-vintro-stars span{font-size:clamp(17px,4.4vw,27px);line-height:1;color:#e8c766;opacity:0;transform:scale(.4) rotate(-18deg);text-shadow:0 0 18px rgba(232,199,102,.65);display:inline-block}
+#noorVIntro .noor-vintro-start .noor-vintro-stars span{animation:noorVStarIn .55s cubic-bezier(.22,.9,.2,1.05) forwards}
+#noorVIntro .noor-vintro-brand .noor-vintro-stars span{animation:none}
+#noorVIntro .noor-vintro-brand.show .noor-vintro-stars span{animation:noorVStarIn .55s cubic-bezier(.22,.9,.2,1.05) forwards}
+#noorVIntro .noor-vintro-stars span:nth-child(1){animation-delay:.15s}
+#noorVIntro .noor-vintro-stars span:nth-child(2){animation-delay:.28s}
+#noorVIntro .noor-vintro-stars span:nth-child(3){animation-delay:.41s}
+#noorVIntro .noor-vintro-stars span:nth-child(4){animation-delay:.54s}
+#noorVIntro .noor-vintro-stars span:nth-child(5){animation-delay:.67s}
+@keyframes noorVStarIn{to{opacity:1;transform:scale(1) rotate(0)}}
 #noorVIntro .noor-vintro-btn{border:0;cursor:pointer;font-family:inherit;font-weight:800;font-size:16px;color:#2a1a10;background:linear-gradient(145deg,#e8c766,#c9a227 60%,#a9821c);padding:15px 26px;border-radius:999px;box-shadow:0 14px 40px rgba(201,162,39,.4)}
 #noorVIntro .noor-vintro-btn:active{transform:translateY(1px)}
 #noorVIntro .noor-vintro-skip{position:absolute;top:calc(14px + env(safe-area-inset-top));inset-inline-end:14px;z-index:5;border:1px solid rgba(255,255,255,.35);background:rgba(12,8,6,.5);color:#f8f2e4;font-family:inherit;font-size:13px;font-weight:700;padding:9px 16px;border-radius:999px;cursor:pointer;backdrop-filter:blur(6px)}
-#noorVIntro .noor-vintro-brand{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.86);transition:opacity .7s ease,transform .7s cubic-bezier(.16,1,.3,1);pointer-events:none}
+#noorVIntro .noor-vintro-brand{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;opacity:0;transform:scale(.86);transition:opacity .7s ease,transform .7s cubic-bezier(.16,1,.3,1);pointer-events:none}
 #noorVIntro .noor-vintro-brand.show{opacity:1;transform:scale(1)}
 #noorVIntro .noor-vintro-brand img{width:min(72vw,370px);height:auto;filter:drop-shadow(0 0 34px rgba(255,196,92,.55)) drop-shadow(0 0 90px rgba(226,148,28,.35))}
 #noorVIntro .noor-vintro-brand.pulse img{animation:noorVIntroPulse 2.2s ease-in-out infinite}
@@ -11459,10 +11470,11 @@ html.noor-vintro-on body{overflow:hidden}
       try{
         if(document.getElementById('noorVIntro')) return;
         var host=document.createElement('div'); host.id='noorVIntro';
+        var STARS='<div class="noor-vintro-stars"><span>\u2605</span><span>\u2605</span><span>\u2605</span><span>\u2605</span><span>\u2605</span></div>';
         host.innerHTML='<video id="noorVIntroVideo" playsinline webkit-playsinline preload="metadata" src="'+VIDEO+'"></video>'
-          +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
+          +'<div class="noor-vintro-start">'+STARS+'<img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
-          +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
+          +'<div class="noor-vintro-brand" id="noorVIntroBrand">'+STARS+'<img src="'+LOGO+'" alt=""></div>';
         document.documentElement.classList.add('noor-vintro-on');
         document.body.appendChild(host);
         var vid=host.querySelector('#noorVIntroVideo'), startBox=host.querySelector('.noor-vintro-start');
