@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v131";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v132";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8725,7 +8725,7 @@ function noorLoadVoices(){
         noorArVoiceCache = ar.find(v=>/ar[-_]EG/i.test(v.lang)) || ar.find(v=>/egypt|مصر/i.test(v.name||"")) || ar.find(v=>/ar[-_]SA/i.test(v.lang)) || ar[0] || null;
         if(noorArVoiceCache && noorVoicePending){
             const p=noorVoicePending; noorVoicePending=null;
-            if(Date.now()-p.at<60000) { try{ noorSpeakStoreText(p.text,p.id); }catch(_){} }
+            if(Date.now()-p.at<60000 && noorVoiceOptInOn()) { try{ noorSpeakStoreText(p.text,p.id); }catch(_){} }
         }
     }catch(_){}
 }
@@ -8768,14 +8768,22 @@ function noorSpeakStoreText(text,id){
     }catch(_){ return false; }
 }
 window.noorSpeakStoreText=noorSpeakStoreText;
+function noorVoiceOptInOn(){
+    try{ return sessionStorage.getItem("noor_voice_optin")==="1"; }catch(_){ return false; }
+}
+function noorVoiceOptIn(){
+    try{ sessionStorage.setItem("noor_voice_optin","1"); }catch(_){}
+}
 window.noorPlayStoreVoice=function(id){
     const list=window.__noorChatMsgs||[];
     const m=list.find(x=>String(x.id)===String(id));
     if(!m) return;
     try{ if(window.speechSynthesis && speechSynthesis.speaking){ speechSynthesis.cancel(); } }catch(_){}
     const ok=noorSpeakStoreText(m.text,id);
+    /* أول ما العميل يضغط تشغيل بنفسه، الردود اللي بعده تتقال لوحدها في نفس الجلسة */
+    if(ok) noorVoiceOptIn();
     if(!ok){
-        try{ toast("الصوت العربي مش متاح على الجهاز ده. الرد مكتوب فوق 👆","error"); }catch(_){}
+        try{ toast("الصوت مش متاح على الجهاز ده. الرد مكتوب فوق 👆","notification"); }catch(_){}
     }
 };
 let noorVoiceSeenId=null;
@@ -8796,6 +8804,8 @@ function noorVoiceMaybeAutoSpeak(msgs){
         if(ts && Date.now()-ts>90000) return;
         const w=document.getElementById("chatWindow");
         if(!w||!w.classList.contains("open")) return;
+        /* مفيش تشغيل تلقائي قبل ما العميل يطلب الصوت بنفسه مرة في الجلسة */
+        if(!noorVoiceOptInOn()) return;
         setTimeout(()=>{
             try{
                 if(!noorPickArVoice()){ noorVoicePending={text:last.text,id,at:Date.now()}; return; }
