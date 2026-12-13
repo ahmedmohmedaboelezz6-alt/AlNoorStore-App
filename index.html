@@ -2663,7 +2663,9 @@ html[data-noor-season="ramadan"] .nsl-sheep{display:none}
 html[data-noor-season="eid"] .nsl-lantern{display:none}
 #noorSeasonLayer .nsl-trim{position:absolute;left:0;right:0;height:22px;background-image:radial-gradient(circle,var(--nsl-b,#fbbf24) 3px,transparent 3.5px);background-size:17px 17px;opacity:.45}
 #noorSeasonLayer .nsl-trim.top{top:0}#noorSeasonLayer .nsl-trim.bottom{bottom:0}
-@media(max-width:700px){#noorSeasonLayer .nsl-side{width:30px;padding:70px 0 86px}.nsl-lantern{width:18px;height:26px}.nsl-sheep{transform:scale(.8)}}
+html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{justify-content:flex-end;gap:26px;padding-bottom:132px}
+html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.35);transform-origin:center}
+@media(max-width:700px){#noorSeasonLayer .nsl-side{width:30px;padding:70px 0 86px}.nsl-lantern{width:18px;height:26px}html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{padding-bottom:120px}html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.25)}}
 </style>
 </head>
 
