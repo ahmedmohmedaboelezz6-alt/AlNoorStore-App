@@ -4959,7 +4959,7 @@ async function noorLoadProductsPage(){
     noorProductsLoading = true;
     try{
         const base = collection(db,"products");
-        const pageSize = noorProductsLastDoc ? NOOR_PRODUCTS_PAGE : NOOR_PRODUCTS_PAGE_FIRST;
+        const pageSize = noorProductsQuiet ? 200 : (noorProductsLastDoc ? NOOR_PRODUCTS_PAGE : NOOR_PRODUCTS_PAGE_FIRST);
         const q = noorProductsLastDoc
             ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
             : query(base, limit(pageSize));
