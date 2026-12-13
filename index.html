@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v167";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v168";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2778,7 +2778,7 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 
 <body>
 <div id="noorGateStatus" role="status" aria-live="polite">
-  <section><strong>الدخول لمتاجر النور</strong><p id="noorGateStatusText">جاري فتح شاشة الدخول…</p><a href="" onclick="location.reload();return false;">إعادة المحاولة</a></section>
+  <section><strong>الدخول للمتجر</strong><p id="noorGateStatusText">جاري فتح شاشة الدخول…</p><a href="" onclick="location.reload();return false;">إعادة المحاولة</a></section>
 </div><script>if(window.noorGateStartStatus) window.noorGateStartStatus();</script>
 
 <main id="storeChoiceLanding" aria-labelledby="storeChoiceTitle">
@@ -2837,7 +2837,7 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 <!-- TOP BAR -->
 <div class="top-bar">
     <div class="marquee">
-         أهلاً بك في متجر النور  منتجات مختارة بعناية — عروض حصرية — خدمة عملاء مباشرة 
+         أهلاً بك  منتجات مختارة بعناية — عروض حصرية — خدمة عملاء مباشرة 
     </div>
 </div>
 
@@ -3578,7 +3578,7 @@ function noorApplyBanner(value, size){
                 <i class="fa-solid fa-user"></i>
             </div>
 
-            <h2 id="nameModalTitle">أهلاً بك في متجر النور</h2>
+            <h2 id="nameModalTitle">أهلاً بك</h2>
 
             <p>
                 ادخل بجوجل أو اكتب اسمك، وهتلاقي المنتجات على طول.
@@ -4314,7 +4314,7 @@ function startIdentityWatcher(){
 window.noorOpenAccount=function(){
     const modal=document.getElementById("nameModal");
     const label=document.getElementById("nameModalTitle");
-    if(label) label.textContent = customer?.name ? `أهلاً ${customer.name}` : "أهلاً بك في متجر النور";
+    if(label) label.textContent = customer?.name ? `أهلاً ${customer.name}` : ("أهلاً بك في " + ((activeStoreId!=="main" && (storeSettings&&storeSettings.name)) ? storeSettings.name : "متجر النور"));
     const box=document.getElementById("nameModalSignedIn");
     if(box) box.hidden = true;
     const guest=document.getElementById("nameModalGuest");
@@ -4935,10 +4935,15 @@ function noorTenantTextSweep(){
     if(!nm) return;
     /* اللوجو بتاع المتجر نفسه: لو عنده لوجو بنعرضه، ولو مفيش بنعرض الاسم مش لوجو متجر تاني */
     const lg=document.getElementById("storeLogo");
-    const ownLogo=String((storeSettings&&(storeSettings.logo||storeSettings.logoUrl||storeSettings.storeLogo))||"").trim();
+    let ownLogo=String((storeSettings&&(storeSettings.logo||storeSettings.logoUrl||storeSettings.storeLogo))||"").trim();
+    if(!ownLogo && /^[A-Za-z0-9_-]{1,150}$/.test(String(activeStoreId||""))) ownLogo="./logos/"+activeStoreId+".webp";
     if(lg){
-      if(ownLogo){ lg.src=ownLogo; lg.style.display=""; }
-      else { lg.removeAttribute("src"); lg.style.display="none"; }
+      if(ownLogo){
+        lg.style.display="";
+        lg.style.borderRadius="50%"; lg.style.objectFit="cover"; lg.style.background="#fff";
+        lg.onerror=function(){ lg.style.display="none"; };
+        lg.src=ownLogo;
+      } else { lg.removeAttribute("src"); lg.style.display="none"; }
     }
     if(ownLogo){
       try{
@@ -4950,6 +4955,16 @@ function noorTenantTextSweep(){
         og.setAttribute("content",ownLogo);
       }catch(_){}
     }
+    /* الصفات كمان: alt و title و aria-label و placeholder */
+    try{
+      document.querySelectorAll("[alt],[title],[aria-label],[placeholder]").forEach(function(el){
+        ["alt","title","aria-label","placeholder"].forEach(function(at){
+          const v=el.getAttribute(at);
+          if(v && v.indexOf("متجر النور")>=0) el.setAttribute(at, v.split("متجر النور").join(nm));
+        });
+      });
+      document.querySelectorAll('meta[name="apple-mobile-web-app-title"]').forEach(function(m){ m.setAttribute("content", nm); });
+    }catch(_){}
     const walker=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
     let node, guard=0;
     while((node=walker.nextNode()) && guard<8000){
