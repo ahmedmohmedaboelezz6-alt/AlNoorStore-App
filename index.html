@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v113";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v114";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2712,6 +2712,10 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 #chatMessages img,.chat-sticker-msg{max-width:220px!important;max-height:220px!important;width:auto!important;height:auto!important;object-fit:contain}
 .noor-chat-prod img{max-width:52px!important;max-height:52px!important}
 .noor-img-fail{display:inline-flex;align-items:center;gap:6px;max-width:200px;padding:7px 10px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;color:#64748b;font-size:11px;font-weight:700}
+</style>
+
+<style id="noor-card-desc-fix-v114">
+#productsGrid.products-grid>.product-card .product-desc{display:none!important}
 </style>
 </head>
 
@@ -9136,13 +9140,10 @@ function init(){
         if(!cached||!Array.isArray(cached.list)||!cached.list.length) return;
         if(Number(cached.v)!==4 || cached.build!==window.NOOR_BUILD){ localStorage.removeItem("noor_products_cache_v1"); return; }
         if(Date.now()-(cached.at||0)>86400000) return;
-        noorCachedShown=cached.list.length;
-        products=cached.list.map(p=>Object.assign({},p,{
-            createdAt:p.createdAt?new Date(p.createdAt):null,
-            image:p.imageThumb||""
-        }));
-        filteredProducts=[...products];
-        noorProductsApply();
+        /* الأسعار لا تُرسم من نسخة محفوظة: الكاش للصور والأسماء فقط، وأي سعر لازم ييجي من قراءة حالية */
+        localStorage.removeItem("noor_products_cache_v1");
+        noorCachedShown=0;
+        return;
     }catch(_){}
 })();
 
@@ -10266,7 +10267,7 @@ function noorSearchIndex(){
 /* --- ستايل العناصر الجديدة --- */
 (function noorV67Styles(){
   const style=document.createElement("style");
-  style.id="noor-v113-styles";
+  style.id="noor-v114-styles";
   style.textContent=`
 .noor-cats-summary{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 2px 10px;border-bottom:1px solid rgba(23,19,16,.10);margin-bottom:10px}
 .noor-cats-summary strong{font-size:17px}
