@@ -4764,7 +4764,11 @@ function applySeasonTheme(theme){
         const bg=value==="ramadan"?"#065f46":(value==="eid"?"#0f766e":"#ffffff");
         const fg=value==="normal"?"#065f46":"#ffffff";
         const bd=value==="ramadan"?"#fbbf24":(value==="eid"?"#facc15":"rgba(0,0,0,.10)");
-        badge.style.cssText="display:inline-flex;align-items:center;gap:6px;font-family:Cairo,Tajawal,system-ui,sans-serif;font-weight:900;font-size:13px;line-height:1;padding:6px 13px;border-radius:999px;white-space:nowrap;letter-spacing:0;background:"+bg+";color:"+fg+";border:1px solid "+bd+";box-shadow:0 2px 10px rgba(0,0,0,.22);cursor:pointer";
+        badge.style.cssText="display:inline-flex;align-items:center;gap:5px;position:absolute;left:10px;top:50%;transform:translateY(-50%);font-family:Cairo,Tajawal,system-ui,sans-serif;font-weight:900;font-size:11px;line-height:1;padding:4px 9px;border-radius:999px;white-space:nowrap;letter-spacing:0;background:"+bg+";color:"+fg+";border:1px solid "+bd+";box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;z-index:5";
+        try{
+            const topBar=document.querySelector(".top-bar");
+            if(topBar && badge.parentElement!==topBar){ topBar.style.position=topBar.style.position||"relative"; topBar.appendChild(badge); }
+        }catch(_){}
         badge.style.cursor="pointer";
         badge.onclick=()=>{ try{ toast(messages[value]||""); }catch(_){ badge.title=messages[value]||""; } };
     }
