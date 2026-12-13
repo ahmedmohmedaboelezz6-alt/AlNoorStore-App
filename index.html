@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v158";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v159";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -6942,6 +6942,18 @@ function calculateSubtotal(){
 }
 
 
+function noorUpdateDeliveryEstimate(){
+  try{
+    const btn=document.getElementById("checkoutButton");
+    if(!btn||!btn.parentNode) return;
+    const mins=Number((storeSettings&&storeSettings.deliveryMinutes)||0);
+    let el=document.getElementById("noorDeliveryEstimate");
+    if(!(mins>0)){ if(el) el.remove(); return; }
+    if(!el){ el=document.createElement("div"); el.id="noorDeliveryEstimate"; el.style.cssText="font-size:11px;color:#94a3b8;text-align:center;margin:6px 0 2px"; btn.parentNode.insertBefore(el,btn.nextSibling); }
+    el.textContent="التوصيل حوالي "+mins+" دقيقة من وقت تأكيد الطلب.";
+  }catch(_){}
+}
+
 function renderCart(){
 
     const container = document.getElementById("cartItems");
@@ -7274,6 +7286,7 @@ window.applyDiscount = async function(){
 };
 
 
+    try{ noorUpdateDeliveryEstimate(); }catch(_){}
 function showDiscountMessage(message,type){
 
     const el =
@@ -10053,6 +10066,19 @@ try{
 const originalCheckout=window.checkout;
 window.checkout=async function(){
  if(noorCheckoutInProgress)return;
+ /* أقل قيمة للطلب: بتتقرأ من إعدادات المتجر، ولو مش متظبطة مفيش أي تغيير */
+ try{
+  const min=Number((storeSettings&&storeSettings.minOrder)||0);
+  if(min>0){
+   const rows=getCartDetails()||[];
+   const sub=rows.reduce((sum,i)=>sum+(Number(i.price)||0)*(Number(i.qty||i.quantity)||1),0);
+   if(Math.round(sub*100)/100+0.001<min){
+    const left=Math.round((min-sub)*100)/100;
+    toast('أقل قيمة للطلب '+min+' ج.م. ناقص '+left+' ج.م عشان تكمل الطلب.','error');
+    return;
+   }
+  }
+ }catch(_){}
  if(!noorShippingZonesLoaded){toast('جاري تحميل مناطق الشحن، حاول مرة أخرى بعد لحظات','error');return;}
  const sel=document.getElementById('noorShippingZone');
  const zone=noorShippingZones.find(z=>z.id===sel?.value);
