@@ -10761,16 +10761,21 @@ function noorOfferCoverDataURL(title,type,value){
       var v=Number(value||0);
       if(v>0){
         var word='خصم';
-        var numTxt=noorArabicDigits(v)+(String(type)==='percent'?'٪':' ج.م');
+        var digits=noorArabicDigits(v);
+        var suffix=(String(type)==='percent')?'٪':' ج.م';
         x.font='700 58px "Tajawal","Cairo",system-ui,sans-serif';
         x.direction='rtl'; var w1=x.measureText(word).width;
-        x.direction='ltr'; var w2=x.measureText(numTxt).width;
-        var total=w1+w2+20, bw=Math.max(total+110,300), bh=104, by=430, r=26;
+        x.direction='ltr'; var wd=x.measureText(digits).width, ws=x.measureText(suffix).width;
+        var total=w1+wd+ws+30, bw=Math.max(total+110,300), bh=104, by=430, r=26;
         x.fillStyle='#8c2220';
         x.beginPath(); x.moveTo(W/2-bw/2+r,by); x.arcTo(W/2+bw/2,by,W/2+bw/2,by+bh,r); x.arcTo(W/2+bw/2,by+bh,W/2-bw/2,by+bh,r); x.arcTo(W/2-bw/2,by+bh,W/2-bw/2,by,r); x.arcTo(W/2-bw/2,by,W/2+bw/2,by,r); x.closePath(); x.fill();
         x.fillStyle='#fff8e7';
         x.direction='rtl'; x.fillText(word,W/2+total/2-w1/2,by+bh/2+2);
-        x.direction='ltr'; x.fillText(numTxt,W/2-total/2+w2/2,by+bh/2+2);
+        x.direction='ltr';
+        var left=W/2-total/2;
+        x.fillText(suffix,left+ws/2,by+bh/2+2);
+        var cx=left+ws+14;
+        for(var di=0;di<digits.length;di++){ var ch=digits[di]; var cw=x.measureText(ch).width; x.fillText(ch,cx+cw/2,by+bh/2+2); cx+=cw; }
         x.direction='rtl';
       } else {
         x.fillStyle='#6b5b45'; x.font='500 30px system-ui,sans-serif'; x.fillText('عروض مختارة من متجر النور',W/2,500);
