@@ -4700,6 +4700,7 @@ function subscribeStoreSettings(){
 
             const data=snap.data();
             storeSettings={...storeSettings,...data};
+            try{ if(window.noorDhikrSync) window.noorDhikrSync(data.dhikrCard); }catch(_){}
             if(typeof noorApplyStoreMusic==="function") noorApplyStoreMusic(data.musicUrl);
             publicChatPinnedMessage=data.publicChatPinnedMessage||null;
             if(typeof renderPublicChatDock==="function")renderPublicChatDock(window.__noorPublicChatLatestMessages||[]);
@@ -5483,6 +5484,14 @@ async function noorNavLoadOrders(){
   if(!customer||!customer.id){ noorNavPoints=0; noorNavPendingPoints=0; noorNavRenderAccount(); return; }
   host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`+noorNavSignOutMarkup();
   noorNavLoadPoints();
+  /* من غير تسجيل دخول بجوجل مفيش قراءة للطلبات، فمنسألش أصلًا */
+  let authUser=null;
+  try{ authUser=auth&&auth.currentUser; }catch(_){ authUser=null; }
+  if(!authUser){
+    noorNavOrders=[];
+    host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">طلباتك بتظهر بعد تسجيل الدخول بجوجل. سجّل دخولك وهتلاقي طلباتك هنا على طول.</div><button type="button" class="noor-nav-primary" data-noor-orders-signin="1">تسجيل الدخول بجوجل</button></div>`+noorNavSignOutMarkup();
+    return;
+  }
   let snap=null, failure=null;
   try{
     /* ما فيش انتظار لا نهائي: لو الاستعلام ما حسمش خلال 8 ثواني بنعرض خطأ وزرار إعادة محاولة */
@@ -11403,6 +11412,59 @@ window.noorOpenProductVideo=function(id){
     <div class="nv-guide-body"></div>
   </div>
 </div>
+
+
+/* ===== بطاقة الذكر: تظهر كل 5 دقائق وتختفي لوحدها، وتتحكم فيها من لوحة الإعلانات ===== */
+(function(){
+  var ADHKAR=["سبحان الله","الحمد لله","لا إله إلا الله","الله أكبر","أستغفر الله","لا حول ولا قوة إلا بالله","اللهم بارك لنا في رجب وشعبان وبلغنا رمضان"];
+  var enabled=false, idx=0, cycleTimer=null, hideTimer=null, started=false;
+  var FIRST_DELAY=20000, EVERY=5*60*1000, VISIBLE=14000;
+  function reduce(){ try{ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(_){ return false; } }
+  function checkoutOpen(){
+    try{
+      var cart=document.getElementById("cart");
+      if(!cart) return false;
+      if(cart.classList.contains("open")) return true;
+      return cart.classList.contains("noor-cart-fullpage") && getComputedStyle(cart).display!=="none";
+    }catch(_){ return false; }
+  }
+  function removeCard(){ var el=document.getElementById("noorDhikrCard"); if(el) el.remove(); }
+  function hideCard(){
+    var el=document.getElementById("noorDhikrCard");
+    if(!el) return;
+    if(reduce()){ removeCard(); return; }
+    el.style.opacity="0"; el.style.transform="translateX(-50%) translateY(8px)";
+    setTimeout(removeCard,260);
+  }
+  function showCard(){
+    if(!enabled || checkoutOpen() || document.getElementById("noorDhikrCard")) return;
+    var text=ADHKAR[idx % ADHKAR.length]; idx++;
+    var el=document.createElement("div");
+    el.id="noorDhikrCard"; el.setAttribute("role","status"); el.setAttribute("dir","rtl");
+    el.style.cssText="position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom,0px));transform:translateX(-50%)"+(reduce()?"":" translateY(8px)")+";z-index:19000;width:min(340px,calc(100vw - 28px));background:linear-gradient(160deg,#1b2233,#0b0f18 72%);border:1px solid rgba(201,162,39,.75);border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.45);padding:14px 40px 14px 14px;text-align:center;opacity:"+(reduce()?"1":"0")+";transition:opacity .26s ease,transform .26s ease";
+    el.innerHTML='<button type="button" aria-label="إغلاق" style="position:absolute;top:6px;inset-inline-start:8px;border:0;background:rgba(255,255,255,.08);color:#f3e7c8;width:26px;height:26px;border-radius:50%;font-size:14px;line-height:1;cursor:pointer">✕</button><div style="font-size:11px;letter-spacing:1px;color:rgba(232,199,102,.85);font-weight:800;margin-bottom:6px">ذكر</div><div style="font-family:Cairo,sans-serif;font-size:17px;font-weight:800;color:#f8f2e4;line-height:1.8">'+text+'</div>';
+    el.querySelector("button").addEventListener("click", function(){ hideCard(); });
+    document.body.appendChild(el);
+    if(!reduce()) requestAnimationFrame(function(){ el.style.opacity="1"; el.style.transform="translateX(-50%) translateY(0)"; });
+    clearTimeout(hideTimer);
+    hideTimer=setTimeout(hideCard, VISIBLE);
+  }
+  function start(){
+    if(started) return; started=true;
+    clearTimeout(cycleTimer);
+    cycleTimer=setTimeout(function(){ showCard(); cycleTimer=setInterval(showCard, EVERY); }, FIRST_DELAY);
+  }
+  function stop(){ started=false; clearTimeout(cycleTimer); clearTimeout(hideTimer); cycleTimer=null; hideTimer=null; removeCard(); }
+  window.noorDhikrSync=function(cfg){
+    var on = !(cfg && cfg.enabled === false);
+    if(on===enabled && (on ? started : !started)) return;
+    enabled=on;
+    if(on) start(); else stop();
+  };
+  document.addEventListener("click", function(ev){
+    try{ if(ev.target && ev.target.closest && ev.target.closest("#cart") && document.getElementById("noorDhikrCard")) hideCard(); }catch(_){}
+  }, true);
+})();
 
 <!-- ===== storefront opening: his animation (video + logo), once per session ===== -->
 <style id="noorVideoIntroStyles">
