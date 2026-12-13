@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v163";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v164";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7553,6 +7553,90 @@ function noorDashboardGuard(){
 }
 setTimeout(noorDashboardGuard, 9000);
 setTimeout(noorDashboardGuard, 20000);
+
+
+/* ===== إعدادات المطعم: مواعيد العمل، أقل قيمة للطلب، وقت التوصيل ===== */
+const NOOR_RH_DAYS=[["sun","الأحد"],["mon","الاثنين"],["tue","الثلاثاء"],["wed","الأربعاء"],["thu","الخميس"],["fri","الجمعة"],["sat","السبت"]];
+const noorRhEsc=(t)=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function noorRhMount(){
+  try{
+    const page=document.getElementById("page-settings");
+    if(!page || document.getElementById("noorRhCard")) return;
+    const card=document.createElement("div");
+    card.id="noorRhCard";
+    card.className="panel";
+    card.style.marginBottom="18px";
+    const rows=NOOR_RH_DAYS.map(([k,label])=>
+      '<div class="noor-rh-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid rgba(148,163,184,.15)">'
+      +'<label style="min-width:80px;font-weight:700">'+label+'</label>'
+      +'<label style="display:flex;align-items:center;gap:5px;font-size:12px"><input type="checkbox" data-rh-open="'+k+'" checked> مفتوح</label>'
+      +'<input type="time" data-rh-from="'+k+'" value="10:00" style="padding:6px;border-radius:8px;border:1px solid rgba(148,163,184,.4);background:#0f172a;color:#e2e8f0">'
+      +'<span style="color:#94a3b8">إلى</span>'
+      +'<input type="time" data-rh-to="'+k+'" value="23:00" style="padding:6px;border-radius:8px;border:1px solid rgba(148,163,184,.4);background:#0f172a;color:#e2e8f0">'
+      +'</div>').join("");
+    card.innerHTML='<div class="panel-header"><div><div class="panel-title">إعدادات المطعم</div>'
+      +'<div class="panel-subtitle">مواعيد العمل وأقل قيمة للطلب ووقت التوصيل — المتجر بيقفل ويفتح لوحده على المواعيد دي</div></div></div>'
+      +'<div class="panel-body"><div id="noorRhDays">'+rows+'</div>'
+      +'<div class="noor-admin-grid" style="margin-top:14px">'
+      +'<div><label>أقل قيمة للطلب (ج.م)</label><input id="noorRhMin" type="number" min="0" step="1" placeholder="مثال: 50"></div>'
+      +'<div><label>وقت التوصيل المتوقع (دقيقة)</label><input id="noorRhDelivery" type="number" min="0" step="1" placeholder="مثال: 45"></div>'
+      +'</div>'
+      +'<button type="button" class="btn btn-primary" id="noorRhSave" style="margin-top:12px">حفظ إعدادات المطعم</button>'
+      +'<div id="noorRhStatus" style="margin-top:8px;font-size:12px;color:#94a3b8"></div></div>';
+    page.insertBefore(card, page.firstChild);
+    document.getElementById("noorRhSave").addEventListener("click", noorRhSave);
+    noorRhLoad();
+  }catch(e){ console.warn("rh mount", e); }
+}
+async function noorRhLoad(){
+  try{
+    const snap=await getDoc(doc(db,"settings","store"));
+    const d=snap&&snap.exists()?snap.data():{};
+    const h=(d&&d.hours&&typeof d.hours==="object")?d.hours:null;
+    if(h){
+      NOOR_RH_DAYS.forEach(([k])=>{
+        const row=h[k]; if(!row) return;
+        const cb=document.querySelector('[data-rh-open="'+k+'"]');
+        if(cb) cb.checked = row.open!==false;
+        const f=document.querySelector('[data-rh-from="'+k+'"]');
+        const t=document.querySelector('[data-rh-to="'+k+'"]');
+        if(f&&row.from) f.value=row.from;
+        if(t&&row.to) t.value=row.to;
+      });
+    }
+    const minEl=document.getElementById("noorRhMin"), delEl=document.getElementById("noorRhDelivery");
+    if(minEl && Number(d.minOrder)>0) minEl.value=String(Number(d.minOrder));
+    if(delEl && Number(d.deliveryMinutes)>0) delEl.value=String(Number(d.deliveryMinutes));
+    const st=document.getElementById("noorRhStatus"); if(st) st.textContent="";
+  }catch(e){
+    const st=document.getElementById("noorRhStatus");
+    if(st) st.textContent="تعذر تحميل الإعدادات الحالية: "+String((e&&(e.code||e.message))||e).slice(0,90);
+  }
+}
+async function noorRhSave(){
+  const btn=document.getElementById("noorRhSave"), st=document.getElementById("noorRhStatus");
+  const hours={};
+  NOOR_RH_DAYS.forEach(([k])=>{
+    const cb=document.querySelector('[data-rh-open="'+k+'"]');
+    const f=document.querySelector('[data-rh-from="'+k+'"]');
+    const t=document.querySelector('[data-rh-to="'+k+'"]');
+    hours[k]={open:cb?!!cb.checked:true, from:f?f.value:"10:00", to:t?t.value:"23:00"};
+  });
+  const minOrder=Math.max(0,Number((document.getElementById("noorRhMin")||{}).value)||0);
+  const deliveryMinutes=Math.max(0,Number((document.getElementById("noorRhDelivery")||{}).value)||0);
+  if(btn){ btn.disabled=true; btn.textContent="جاري الحفظ..."; }
+  try{
+    await setDoc(doc(db,"settings","store"),{hours, minOrder, deliveryMinutes, updatedAt:serverTimestamp()},{merge:true});
+    if(st){ st.style.color="#34d399"; st.textContent="تم حفظ إعدادات المطعم."; }
+    try{ if(typeof toast==="function") toast("تم حفظ إعدادات المطعم"); }catch(_){}
+  }catch(e){
+    if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,100); }
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent="حفظ إعدادات المطعم"; }
+  }
+}
+setTimeout(noorRhMount, 1500);
+setTimeout(noorRhMount, 5000);
 
 function notificationPayload(title,message,type,targetType,storeId){
     return {
