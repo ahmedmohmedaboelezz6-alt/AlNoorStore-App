@@ -6019,7 +6019,7 @@ function renderAdminMessages(messages){
         messages.map(message=>{
 
             const admin =
-                message.sender==="admin";
+                message.sender==="admin" || message.auto===true;
 
             let contentHTML = "";
             if(message.type === "sticker" && message.stickerUrl) {
