@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v128";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v129";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8708,6 +8708,7 @@ function noorVoiceSay(text){
     return out;
 }
 let noorArVoiceCache=null;
+let noorVoicePending=null;   /* رد مستني أصوات الجهاز تتحمّل */
 function noorLoadVoices(){
     try{
         if(!window.speechSynthesis) return;
@@ -8715,6 +8716,10 @@ function noorLoadVoices(){
         if(!vs.length) return;
         const ar=vs.filter(v=>/^ar/i.test(String(v.lang||"")));
         noorArVoiceCache = ar.find(v=>/ar[-_]EG/i.test(v.lang)) || ar.find(v=>/egypt|مصر/i.test(v.name||"")) || ar.find(v=>/ar[-_]SA/i.test(v.lang)) || ar[0] || null;
+        if(noorArVoiceCache && noorVoicePending){
+            const p=noorVoicePending; noorVoicePending=null;
+            if(Date.now()-p.at<60000) { try{ noorSpeakStoreText(p.text,p.id); }catch(_){} }
+        }
     }catch(_){}
 }
 function noorPickArVoice(){
@@ -8784,8 +8789,12 @@ function noorVoiceMaybeAutoSpeak(msgs){
         if(ts && Date.now()-ts>90000) return;
         const w=document.getElementById("chatWindow");
         if(!w||!w.classList.contains("open")) return;
-        if(!noorPickArVoice()) return;
-        setTimeout(()=>{ try{ noorSpeakStoreText(last.text,id); }catch(_){} },350);
+        setTimeout(()=>{
+            try{
+                if(!noorPickArVoice()){ noorVoicePending={text:last.text,id,at:Date.now()}; return; }
+                noorSpeakStoreText(last.text,id);
+            }catch(_){}
+        },350);
     }catch(_){}
 }
 window.noorVoiceSay=noorVoiceSay;
