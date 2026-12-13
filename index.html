@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v165";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v166";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4933,8 +4933,23 @@ function noorTenantTextSweep(){
     if(activeStoreId==="main") return;
     const nm=String((storeSettings&&storeSettings.name)||"").trim();
     if(!nm) return;
+    /* اللوجو بتاع المتجر نفسه: لو عنده لوجو بنعرضه، ولو مفيش بنعرض الاسم مش لوجو متجر تاني */
     const lg=document.getElementById("storeLogo");
-    if(lg) lg.style.display="none";
+    const ownLogo=String((storeSettings&&(storeSettings.logo||storeSettings.logoUrl||storeSettings.storeLogo))||"").trim();
+    if(lg){
+      if(ownLogo){ lg.src=ownLogo; lg.style.display=""; }
+      else { lg.removeAttribute("src"); lg.style.display="none"; }
+    }
+    if(ownLogo){
+      try{
+        let ic=document.querySelector('link[rel="icon"]');
+        if(!ic){ ic=document.createElement("link"); ic.rel="icon"; document.head.appendChild(ic); }
+        ic.href=ownLogo;
+        let og=document.querySelector('meta[property="og:image"]');
+        if(!og){ og=document.createElement("meta"); og.setAttribute("property","og:image"); document.head.appendChild(og); }
+        og.setAttribute("content",ownLogo);
+      }catch(_){}
+    }
     const walker=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
     let node, guard=0;
     while((node=walker.nextNode()) && guard<8000){
