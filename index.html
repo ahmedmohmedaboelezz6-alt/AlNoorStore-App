@@ -11398,23 +11398,8 @@ window.noorOpenProductVideo=function(id){
   v.src=p.videoUrl;
   v.play().catch(function(){});
 };
-</script>
-<div class="nv-sheet" id="nvSheet" role="dialog" aria-modal="true" aria-label="اختار اللون والمقاس">
-  <div class="nv-sheet-box">
-    <div class="nv-sheet-head"><strong class="nv-sheet-title">اختار التفاصيل</strong><button type="button" class="nv-sheet-close" data-nv-sheet-close="1" aria-label="إغلاق">✕</button></div>
-    <div class="nv-sheet-body"></div>
-    <button type="button" class="nv-sheet-add" id="nvSheetAdd" disabled>اختار اللون الأول</button>
-  </div>
-</div>
-<div class="nv-sheet" id="nvGuideSheet" role="dialog" aria-modal="true" aria-label="دليل المقاسات">
-  <div class="nv-sheet-box">
-    <div class="nv-sheet-head"><strong>دليل المقاسات</strong><button type="button" class="nv-sheet-close" data-nv-guide-close="1" aria-label="إغلاق">✕</button></div>
-    <div class="nv-guide-body"></div>
-  </div>
-</div>
 
-
-/* ===== بطاقة الذكر: تظهر كل 5 دقائق وتختفي لوحدها، وتتحكم فيها من لوحة الإعلانات ===== */
+/* ===== بطاقة الذكر: تظهر كل 5 دقائق وتختفي لوحدها، والتحكم من لوحة الإعلانات ===== */
 (function(){
   var ADHKAR=["سبحان الله","الحمد لله","لا إله إلا الله","الله أكبر","أستغفر الله","لا حول ولا قوة إلا بالله","اللهم بارك لنا في رجب وشعبان وبلغنا رمضان"];
   var enabled=false, idx=0, cycleTimer=null, hideTimer=null, started=false;
@@ -11465,6 +11450,21 @@ window.noorOpenProductVideo=function(id){
     try{ if(ev.target && ev.target.closest && ev.target.closest("#cart") && document.getElementById("noorDhikrCard")) hideCard(); }catch(_){}
   }, true);
 })();
+
+</script>
+<div class="nv-sheet" id="nvSheet" role="dialog" aria-modal="true" aria-label="اختار اللون والمقاس">
+  <div class="nv-sheet-box">
+    <div class="nv-sheet-head"><strong class="nv-sheet-title">اختار التفاصيل</strong><button type="button" class="nv-sheet-close" data-nv-sheet-close="1" aria-label="إغلاق">✕</button></div>
+    <div class="nv-sheet-body"></div>
+    <button type="button" class="nv-sheet-add" id="nvSheetAdd" disabled>اختار اللون الأول</button>
+  </div>
+</div>
+<div class="nv-sheet" id="nvGuideSheet" role="dialog" aria-modal="true" aria-label="دليل المقاسات">
+  <div class="nv-sheet-box">
+    <div class="nv-sheet-head"><strong>دليل المقاسات</strong><button type="button" class="nv-sheet-close" data-nv-guide-close="1" aria-label="إغلاق">✕</button></div>
+    <div class="nv-guide-body"></div>
+  </div>
+</div>
 
 <!-- ===== storefront opening: his animation (video + logo), once per session ===== -->
 <style id="noorVideoIntroStyles">
