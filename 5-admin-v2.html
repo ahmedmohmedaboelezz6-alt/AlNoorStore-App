@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v180";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v181";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7654,6 +7654,89 @@ setTimeout(noorRhMount, 1500);
 setTimeout(noorRhMount, 5000);
 /* إعدادات المتجر لازم تكون متاحة لمولّد الإعلانات حتى لو كارت المطعم مش ظاهر */
 try{ getDoc(doc(db,"settings","store")).then(function(sn){ if(sn&&sn.exists()) window.__noorAdminStoreSettings=sn.data(); }).catch(function(){}); }catch(_){}
+
+
+/* ===== صور إضافية للمنتج (حتى صورتين زيادة): مستند منفصل عن المنتج ===== */
+let noorExtraImgs=[];
+function noorExtraMount(){
+  try{
+    const form=document.querySelector('#page-products .form-grid') || document.querySelector('#page-products form');
+    if(!form || document.getElementById('noorExtraCard')) return;
+    const card=document.createElement('div');
+    card.id='noorExtraCard';
+    card.className='panel';
+    card.style.margin='14px 0';
+    card.innerHTML='<div class="panel-header"><div><div class="panel-title">صور إضافية للمنتج</div>'
+      +'<div class="panel-subtitle">لحد صورتين زيادة غير الصورة الأساسية. بتتحفظ لوحدها وتظهر في صفحة المنتج بس، عشان المتجر يفضل سريع.</div></div></div>'
+      +'<div class="panel-body"><div id="noorExtraSlots" style="display:flex;gap:10px;flex-wrap:wrap"></div>'
+      +'<input type="file" id="noorExtraInput" accept="image/*" multiple style="display:none">'
+      +'<button type="button" class="btn btn-secondary" id="noorExtraAdd" style="margin-top:10px">إضافة صورة</button> '
+      +'<button type="button" class="btn btn-primary" id="noorExtraSave" style="margin-top:10px">حفظ الصور الإضافية</button>'
+      +'<div id="noorExtraMsg" style="margin-top:8px;font-size:12px;color:#94a3b8"></div></div>';
+    form.parentNode.insertBefore(card, form.nextSibling);
+    document.getElementById('noorExtraAdd').addEventListener('click',function(){ document.getElementById('noorExtraInput').click(); });
+    document.getElementById('noorExtraInput').addEventListener('change',noorExtraPick);
+    document.getElementById('noorExtraSave').addEventListener('click',noorExtraSave);
+    noorExtraPaint();
+  }catch(e){ console.warn('extra mount',e); }
+}
+function noorExtraPaint(){
+  const host=document.getElementById('noorExtraSlots'); if(!host) return;
+  host.innerHTML=noorExtraImgs.length?noorExtraImgs.map(function(src,i){
+    return '<div style="border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:8px;text-align:center">'
+      +'<img src="'+src+'" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px">'
+      +'<div style="display:flex;gap:4px;margin-top:6px;justify-content:center">'
+      +'<button type="button" class="btn btn-secondary btn-sm" onclick="noorExtraMove('+i+',-1)">قدّم</button>'
+      +'<button type="button" class="btn btn-secondary btn-sm" onclick="noorExtraMove('+i+',1)">أخّر</button>'
+      +'<button type="button" class="btn btn-danger btn-sm" onclick="noorExtraRemove('+i+')">حذف</button>'
+      +'</div></div>';
+  }).join(''):'<div style="color:#94a3b8;font-size:12px">مفيش صور إضافية.</div>';
+}
+window.noorExtraRemove=function(i){ noorExtraImgs.splice(i,1); noorExtraPaint(); };
+window.noorExtraMove=function(i,dir){ const j=i+dir; if(j<0||j>=noorExtraImgs.length) return; const t=noorExtraImgs[i]; noorExtraImgs[i]=noorExtraImgs[j]; noorExtraImgs[j]=t; noorExtraPaint(); };
+async function noorExtraPick(ev){
+  const msg=document.getElementById('noorExtraMsg');
+  const files=[...(ev.target.files||[])];
+  ev.target.value='';
+  for(const f of files){
+    if(noorExtraImgs.length>=2){ if(msg) msg.textContent='الحد صورتين زيادة.'; break; }
+    try{
+      const {blob}=await noorCompressImageFile(f,600,80*1024);
+      const dataUrl=await noorBlobToDataUrl(blob);
+      noorExtraImgs.push(dataUrl);
+    }catch(e){ if(msg) msg.textContent='تعذر ضغط الصورة: '+((e&&e.message)||''); }
+  }
+  noorExtraPaint();
+}
+async function noorExtraSave(){
+  const msg=document.getElementById('noorExtraMsg');
+  const id=String((document.getElementById('productId')||{}).value||'').trim();
+  if(!id){ if(msg) msg.textContent='افتح منتج موجود الأول (الصور الإضافية بتتحفظ على منتج محفوظ).'; return; }
+  try{
+    if(noorExtraImgs.length) await setDoc(doc(db,'products',id,'gallery','main'),{images:noorExtraImgs,updatedAt:serverTimestamp()},{merge:true});
+    else await deleteDoc(doc(db,'products',id,'gallery','main'));
+    if(msg){ msg.style.color='#34d399'; msg.textContent='تم حفظ الصور الإضافية.'; }
+  }catch(e){ if(msg){ msg.style.color='#fca5a5'; msg.textContent='تعذر الحفظ: '+String((e&&(e.code||e.message))||e).slice(0,90); } }
+}
+async function noorExtraLoad(){
+  try{
+    const id=String((document.getElementById('productId')||{}).value||'').trim();
+    noorExtraImgs=[];
+    if(id){
+      const snap=await getDoc(doc(db,'products',id,'gallery','main'));
+      if(snap&&snap.exists()&&Array.isArray(snap.data().images)) noorExtraImgs=snap.data().images.slice(0,2);
+    }
+    noorExtraPaint();
+  }catch(_){ noorExtraPaint(); }
+}
+setTimeout(noorExtraMount,1800);
+setTimeout(noorExtraMount,5000);
+document.addEventListener('click',function(ev){
+  const t=ev.target;
+  if(t && (t.id==='productId' || t.closest && t.closest('#page-products'))){
+    setTimeout(function(){ try{ noorExtraLoad(); }catch(_){} }, 600);
+  }
+},true);
 
 function notificationPayload(title,message,type,targetType,storeId){
     return {
