@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v146";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v147";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -9728,17 +9728,38 @@ updateInstallButton();
 if("serviceWorker" in navigator && (location.protocol==="https:" || location.hostname==="localhost")){
     /* عامل الخدمة بياخد النسخة الجديدة لوحده (skipWaiting + clients.claim في sw.js)،
        وأول ما يسيطر بنعمل تحديث واحد للصفحة — من غير ما حد يحتاج يعمل تحديث قسري. */
-    const noorSwReloadOnce = ()=>{
-        /* تحديث تلقائي والصفحة بتعرض الأنيميشن كان بيقطعه في النص. بنأجّله لما يخلص. */
-        try{ if(window.__noorIntroRunning){ window.__noorPendingSwReload=true; return; } }catch(_){}
+    /* مفيش تحديث فوري للصفحة: ده كان بيقطع الأنيميشن، وبيقطع عميل وسط الدفع.
+       بنعلّم إن فيه نسخة جديدة، وبنجيبها لما الصفحة تبقى مخفية أو العميل يبقى مشغول بحاجة تانية. */
+    let noorSwPendingReload = false, noorSwLastActivity = Date.now();
+    const noorSwBusy = ()=>{
+        try{
+            if(window.__noorIntroRunning) return true;
+            if(document.querySelector(".modal.show, .cart-drawer.open, .chat-window.open, .noor-ic-sheet.open, #checkoutModal.show")) return true;
+            const a=document.activeElement;
+            if(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && String(a.value||"").length>0) return true;
+        }catch(_){}
+        return false;
+    };
+    const noorSwTakeUpdate = ()=>{
+        if(!noorSwPendingReload) return;
+        let hidden=false;
+        try{ hidden = document.visibilityState==="hidden"; }catch(_){}
+        const idle = (Date.now()-noorSwLastActivity) > 45000;
+        if(!hidden && !(idle && !noorSwBusy())){ setTimeout(noorSwTakeUpdate, 5000); return; }
         try{
             const last=parseInt(sessionStorage.getItem("noor_sw_reload_at")||"0",10);
-            if(Date.now()-last < 15000) return;
+            if(Date.now()-last < 15000){ setTimeout(noorSwTakeUpdate, 5000); return; }
             sessionStorage.setItem("noor_sw_reload_at", String(Date.now()));
         }catch(_){}
         location.reload();
     };
-    navigator.serviceWorker.addEventListener("controllerchange", ()=>{ setTimeout(noorSwReloadOnce, 60); });
+    ["click","keydown","touchstart","scroll","pointerdown"].forEach(function(ev){
+        document.addEventListener(ev, function(){ noorSwLastActivity = Date.now(); }, {passive:true});
+    });
+    navigator.serviceWorker.addEventListener("controllerchange", ()=>{
+        noorSwPendingReload = true;
+        setTimeout(noorSwTakeUpdate, 5000);
+    });
     const registerNoorWorker = () => navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(registration=>{
         registration.update().catch(()=>undefined);
         try{ if(registration.waiting) registration.waiting.postMessage({type:"SKIP_WAITING"}); }catch(_){}
