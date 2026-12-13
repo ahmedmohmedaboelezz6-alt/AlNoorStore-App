@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v163";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v164";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4874,6 +4874,21 @@ window.noorApplyStoreMusic=noorApplyStoreMusic;
 function noorWithinWorkingHours(){
     try{
         const st=storeSettings||{};
+        const nowD=new Date();
+        const nowMin=nowD.getHours()*60+nowD.getMinutes();
+        const toMin=(t)=>{ const a=String(t||"").split(":"); return (Number(a[0])||0)*60+(Number(a[1])||0); };
+        const inRange=(f,t)=>{ if(f===t) return true; return f<t ? (nowMin>=f&&nowMin<t) : (nowMin>=f||nowMin<t); };
+        /* مواعيد لكل يوم من لوحة التحكم: { sun:{open,from,to}, ... } */
+        const hoursMap=(st.hours&&typeof st.hours==="object")?st.hours:null;
+        if(hoursMap){
+            const keys=["sun","mon","tue","wed","thu","fri","sat"];
+            const day=hoursMap[keys[nowD.getDay()]];
+            if(day && day.open===false) return false;
+            if(day && /^\d{1,2}:\d{2}$/.test(String(day.from||"")) && /^\d{1,2}:\d{2}$/.test(String(day.to||""))){
+                return inRange(toMin(day.from), toMin(day.to));
+            }
+            return true;
+        }
         const from=String(st.openFrom||"").trim(), to=String(st.openTo||"").trim();
         if(!/^\d{1,2}:\d{2}$/.test(from) || !/^\d{1,2}:\d{2}$/.test(to)) return true;
         const now=new Date();
