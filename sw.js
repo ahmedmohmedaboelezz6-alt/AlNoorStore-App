@@ -3,13 +3,15 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v76";
+const VERSION = "noor-v77";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
 /* أقصى وقت نستنى فيه الشبكة قبل ما نعرض النسخة المحفوظة.
    على نت ضعيف الصفحة بتبقى محفوظة عند المستخدم، فمش منطقي نستنى تحميل كامل. */
-const NAV_TIMEOUT_MS = 3000;
+/* شبكة أولًا: لو النت شغال بنجيب أحدث HTML دايمًا، والكاش يخدم بس لما الشبكة تفشل.
+   الرقم ده أقصى وقت نستنى فيه الشبكة قبل ما نعتبرها فشلت. */
+const NAV_TIMEOUT_MS = 12000;
 
 const SHELL = [
     "./",
@@ -41,6 +43,10 @@ self.addEventListener("install", event => {
             )))
             .then(() => self.skipWaiting())
     );
+});
+
+self.addEventListener("message", event => {
+    if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", event => {
@@ -95,14 +101,20 @@ async function networkFirstNavigation(request) {
         return response;
     }).catch(() => undefined);
 
-    if (!cached) {
-        const response = await network;
-        return response || offlinePage();
-    }
-
     const timeout = new Promise(resolve => setTimeout(() => resolve(undefined), NAV_TIMEOUT_MS));
     const winner = await Promise.race([network, timeout]);
-    return winner || cached;
+
+    /* لو الشبكة رجعت أي رد — حتى لو اتأخر — بنعرضه، عشان ما يفضلش على بناء قديم */
+    if (winner) return winner;
+
+    if (cached) {
+        /* بنعرض المحفوظ بس عشان الصفحة تفتح، وبنجيب الجديد في الخلفية عشان الزيارة الجاية */
+        network.then(fresh => {
+            if (fresh && self.registration) self.registration.update().catch(() => undefined);
+        }).catch(() => undefined);
+        return cached;
+    }
+    return offlinePage();
 }
 
 async function cacheFirst(request) {
