@@ -8157,6 +8157,92 @@ window.handleChatKey = function(event){
 
 
 // إرسال رسالة نصية عادية
+/* ===== الرد التلقائي في محادثة المتجر ===== */
+let noorAutoAnswerOn = true;
+let noorAutoAnswerBusy = false;
+const NOOR_AA_STOP = new Set(["في","من","علي","على","هل","عندكم","عندك","موجود","موجوده","متوفر","متوفره","بكام","سعر","كام","السعر","لون","الوان","مقاس","مقاسات","ايه","يا","لو","سمحت","ممكن","عايز","عاوز","محتاج","اريد","منتج","ده","دي","هو","هي","و","او","ب","ال","عن","مع","كمان","برضو","بس","عايزه","محتاجه"]);
+function noorAaNorm(text){
+  return String(text||"")
+    .replace(/[\u064B-\u0652\u0670\u0640]/g,"")
+    .replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").replace(/ة/g,"ه")
+    .replace(/[^\w\u0600-\u06FF\s]/g," ")
+    .replace(/\s+/g," ").trim().toLowerCase();
+}
+function noorAaMatch(question){
+  const q = noorAaNorm(question);
+  if(!q) return null;
+  const qTokens = q.split(" ").filter(t=>t.length>1 && !NOOR_AA_STOP.has(t));
+  if(!qTokens.length) return null;
+  const list = (noorCatalog()||[]).filter(p=>p && p.active!==false && p.hidden!==true);
+  let best=null, bestScore=0;
+  list.forEach(p=>{
+    const name = noorAaNorm(p.name||"");
+    if(!name) return;
+    let score = 0;
+    if(name.length>2 && q.indexOf(name)>=0) score += 6;
+    name.split(" ").filter(t=>t.length>1).forEach(nt=>{
+      qTokens.forEach(qt=>{
+        if(qt===nt) score += 3;
+        else if(qt.length>3 && nt.length>3 && (nt.indexOf(qt)===0 || qt.indexOf(nt)===0)) score += 2;
+      });
+    });
+    if(score>bestScore){ bestScore=score; best=p; }
+  });
+  return bestScore>=2 ? best : null;
+}
+function noorAaAnswer(p, question){
+  const q = noorAaNorm(question);
+  const money = n => Number(n||0).toLocaleString("ar-EG") + " جنيه";
+  const stock = Number(p.stock);
+  if(Number.isFinite(stock) && stock===0){
+    return "أهلًا بك 🙏 " + p.name + " خلص من عندنا حاليًا. تحب نبلغك أول ما يرجع؟";
+  }
+  const parts = ["أيوه، " + p.name + " متوفر عندنا."];
+  if(Number(p.price)>0) parts.push("سعره " + money(p.price) + ".");
+  if(Number.isFinite(stock) && stock>0 && stock<=3) parts.push("فاضل منه " + stock + " بس.");
+  if(/مقاس|مقاسات/.test(q) && Array.isArray(p.sizes) && p.sizes.length) parts.push("المقاسات المتاحة: " + p.sizes.join(" / ") + ".");
+  if(/لون|الوان/.test(q) && Array.isArray(p.colors) && p.colors.length) parts.push("الألوان المتاحة: " + p.colors.join(" / ") + ".");
+  parts.push("تحب أضيفه لك في السلة؟");
+  return parts.join(" ");
+}
+function subscribeNoorAutoAnswer(){
+  try{
+    const ref = activeStoreId==="main" ? doc(db,"settings","store") : doc(db,"stores",activeStoreId,"settings","store");
+    onSnapshot(ref, snap=>{
+      const d = snap.exists() ? snap.data() : {};
+      noorAutoAnswerOn = d.autoAnswer !== false;
+    }, ()=>{ noorAutoAnswerOn = true; });
+  }catch(_){ noorAutoAnswerOn = true; }
+}
+async function noorMaybeAutoAnswer(text){
+  if(!noorAutoAnswerOn || noorAutoAnswerBusy) return;
+  const raw = String(text||"").trim();
+  if(raw.length<3) return;
+  if(!customer || !customer.id) return;
+  noorAutoAnswerBusy = true;
+  try{
+    await new Promise(r=>setTimeout(r,800));
+    const hit = noorAaMatch(raw);
+    const reply = hit ? noorAaAnswer(hit, raw) : "وصلتنا رسالتك 🙏 حد من فريق المتجر هيرد عليك في أقرب وقت.";
+    await addDoc(collection(db,"customers",customer.id,"messages"),{
+      sender:"admin",
+      auto:true,
+      needsHuman: !hit,
+      customerId:customer.id,
+      text:reply,
+      type:"text",
+      readByCustomer:false,
+      createdAt:serverTimestamp()
+    });
+    try{ await setDoc(doc(db,"customers",customer.id),{lastMessage:reply,lastMessageAt:serverTimestamp()},{merge:true}); }catch(_){}
+  }catch(error){
+    console.warn("auto answer:",error);
+  }finally{
+    noorAutoAnswerBusy = false;
+  }
+}
+window.noorMaybeAutoAnswer = noorMaybeAutoAnswer;
+
 window.sendMessage = async function(){
 
     if(currentCustomerChatMode==="public"){await sendPublicChatMessage();return;}
@@ -8179,6 +8265,7 @@ window.sendMessage = async function(){
             type: "text"
         });
         input.value = "";
+        noorMaybeAutoAnswer(text).catch(()=>{});
     }catch(error){
         input.value = text;
     }
@@ -8732,6 +8819,7 @@ subscribeProducts();
     subscribeAds();
     subscribeStoreSettings();
     subscribeStoreBanner();
+    subscribeNoorAutoAnswer();
     subscribeActiveStoreStatus();
     subscribeNoorWheel();
     subscribePublicChatDock();
