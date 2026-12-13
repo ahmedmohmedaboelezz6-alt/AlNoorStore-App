@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v122";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v123";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -12120,6 +12120,29 @@ html.noor-vintro-on body{overflow:hidden}
         },200);
         setTimeout(function(){ clearInterval(keepGuard); },8000);
         var vid=host.querySelector('#noorVIntroVideo'), startBox=host.querySelector('.noor-vintro-start');
+        /* تشخيص: بنسجّل كل حاجة بتحصل للأنيميشن مع وقتها، عشان لو اتقطع نعرف اللي قطعه */
+        var ILOG=[]; window.__noorIntroLog=ILOG;
+        function LOG(ev,extra){ try{ ILOG.push({ms:Math.round(performance.now()), t:vid?Math.round((vid.currentTime||0)*100)/100:null, ev:ev, x:extra===undefined?null:extra }); if(ILOG.length>300) ILOG.shift(); }catch(_){} }
+        LOG('boot', {build:window.NOOR_BUILD, vis:document.visibilityState});
+        ['play','playing','pause','waiting','stalled','ended','durationchange','abort','emptied','suspend'].forEach(function(ev){
+          try{ vid.addEventListener(ev,function(){ LOG('video:'+ev, ev==='error'&&vid.error?vid.error.code:undefined); }); }catch(_){}
+        });
+        try{ vid.addEventListener('error',function(){ LOG('video:error-code', vid.error?vid.error.code:null); }); }catch(_){}
+        try{
+          var mo=new MutationObserver(function(recs){
+            for(var i=0;i<recs.length;i++){
+              var r=recs[i];
+              for(var j=0;j<(r.removedNodes||[]).length;j++){
+                var n=r.removedNodes[j];
+                if(n===host) LOG('host-removed', {vis:document.visibilityState, cls:document.documentElement.className});
+              }
+            }
+          });
+          mo.observe(document.body,{childList:true});
+          LOG('observer-on');
+        }catch(e){ LOG('observer-fail', String(e&&e.message||e)); }
+        try{ document.addEventListener('visibilitychange',function(){ LOG('visibility', document.visibilityState); }); window.addEventListener('pagehide',function(){ LOG('pagehide'); }); }catch(_){}
+        try{ setInterval(function(){ if(!closing && vid && !vid.paused) LOG('tick'); },1000); }catch(_){}
         var brand=host.querySelector('#noorVIntroBrand'), btn=host.querySelector('#noorVIntroBtn'), skip=host.querySelector('#noorVIntroSkip');
         var shown=false, closing=false;
         function done(){
