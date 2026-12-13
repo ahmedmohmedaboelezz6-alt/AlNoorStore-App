@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v137";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v138";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -3852,7 +3852,7 @@ function noorApplyBanner(value, size){
 <script type="module">
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 
 import {
@@ -3898,6 +3898,31 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+/* ===== دخول مجهول: عشان الزائر اللي مش داخل بجوجل يقدر يفتح الشات ويبعت ===== */
+async function noorAnonSignIn(){
+  try{
+    if(auth.currentUser) return auth.currentUser;
+    const cred = await signInAnonymously(auth);
+    return (cred && cred.user) || null;
+  }catch(e){ console.warn("noor anon sign-in", e && e.code); return null; }
+}
+async function noorLinkCustomerUid(){
+  try{
+    const u = await noorAnonSignIn();
+    if(!u) return null;
+    if(typeof customer==="undefined" || !customer || !customer.id) return u;
+    if(customer.uid === u.uid) return u;
+    await setDoc(doc(db,"customers",customer.id),{
+      uid: u.uid,
+      authProvider: customer.authProvider || (u.isAnonymous ? "anonymous" : "google")
+    },{merge:true});
+    customer.uid = u.uid;
+    return u;
+  }catch(e){ console.warn("noor link uid", e && e.code); return null; }
+}
+window.noorAnonSignIn = noorAnonSignIn;
+window.noorLinkCustomerUid = noorLinkCustomerUid;
 const googleProvider = new GoogleAuthProvider();
 
 // ذاكرة محلية دائمة لتقليل انتظار البيانات عند تكرار زيارة المتجر.
@@ -4567,6 +4592,8 @@ window.noorGateContinueWithName=function(){
     if(name.length<2){ toast("اكتب اسمك الأول","error"); return; }
     customer={id:createCustomerId(), name, phone:"", authProvider:"guest", createdAt:Date.now()};
     persistCustomer(customer);
+    /* الزائر بياخد حساب مجهول عشان الشات يشتغل من غير جوجل */
+    noorLinkCustomerUid().catch(function(){});
     document.getElementById("nameModal")?.classList.remove("show");
     try{ window.noorGateFinish(); }catch(_){}
     toast("أهلاً " + name + " ❤️");
@@ -10276,6 +10303,17 @@ function noorInlineChatStart(){
   }
   noorIcTries=0;
   window.noorChatDiag.custId=cust.id; window.noorChatDiag.stage="subscribing";
+  /* من غير تسجيل دخول مفيش قراءة ولا كتابة: بنسجّل الزائر مجهول مرة واحدة ونربط مستنده */
+  if(!auth.currentUser){
+    if(!window.__noorAnonTrying){
+      window.__noorAnonTrying=true;
+      noorLinkCustomerUid().then(function(){ window.__noorAnonTrying=false; try{ window.noorInlineChatStart(); }catch(_){}; })
+        .catch(function(){ window.__noorAnonTrying=false; });
+      return;
+    }
+  }else if(cust && cust.id && cust.uid!==auth.currentUser.uid){
+    noorLinkCustomerUid().catch(function(){});
+  }
   try{ noorChatUnifyOldInbox(cust.id); }catch(_){}
   try{
     const icQuery=query(collection(db,...noorChatMsgsPath(cust.id)),orderBy("createdAt","desc"),limit(100));
