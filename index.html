@@ -11378,7 +11378,17 @@ html.noor-vintro-on body{overflow:hidden}
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
           +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
         document.documentElement.classList.add('noor-vintro-on');
+        host.style.setProperty('display','flex','important');
+        host.style.setProperty('z-index','2147483600','important');
         document.body.appendChild(host);
+        /* الحارس: لو أي سكربت في صفحة اختيار المتجر شال العنصر، نرجّعه فورًا */
+        var keepGuard=setInterval(function(){
+            try{
+                if(closing) { clearInterval(keepGuard); return; }
+                if(!host.isConnected){ document.documentElement.classList.add('noor-vintro-on'); document.body.appendChild(host); }
+            }catch(_){ clearInterval(keepGuard); }
+        },200);
+        setTimeout(function(){ clearInterval(keepGuard); },8000);
         var vid=host.querySelector('#noorVIntroVideo'), startBox=host.querySelector('.noor-vintro-start');
         var brand=host.querySelector('#noorVIntroBrand'), btn=host.querySelector('#noorVIntroBtn'), skip=host.querySelector('#noorVIntroSkip');
         var shown=false, closing=false;
