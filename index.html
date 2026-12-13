@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v119";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v120";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -12102,7 +12102,7 @@ html.noor-vintro-on body{overflow:hidden}
       try{
         if(document.getElementById('noorVIntro')) return;
         var host=document.createElement('div'); host.id='noorVIntro';
-        host.innerHTML='<video id="noorVIntroVideo" playsinline webkit-playsinline preload="metadata" src="'+VIDEO+'"></video>'
+        host.innerHTML='<video id="noorVIntroVideo" playsinline webkit-playsinline preload="auto" src="'+VIDEO+'"></video>'
           +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
           +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
@@ -12140,6 +12140,20 @@ html.noor-vintro-on body{overflow:hidden}
         vid.addEventListener('timeupdate',function(){
           if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; brand.classList.add('show'); }
         });
+        /* حارس التشغيل: لو الفيديو وقف في النص (شبكة بطيئة أو مقاطعة صوت) نكمّل من نفس المكان
+           بدل ما الشاشة تقفل من غير ما الأنيميشن يخلص */
+        var __lastT=-1, __stalls=0;
+        var __watch=setInterval(function(){
+          try{
+            if(closing){ clearInterval(__watch); return; }
+            if(vid.ended) return;
+            if(!vid.paused && vid.currentTime>0 && vid.currentTime===__lastT){
+              __stalls++;
+              if(__stalls>=2){ __stalls=0; try{ vid.play().catch(function(){}); }catch(_){} }
+            } else { __stalls=0; }
+            __lastT=vid.currentTime;
+          }catch(_){ clearInterval(__watch); }
+        },1200);
         vid.addEventListener('ended',function(){
           if(!shown){ shown=true; brand.classList.add('show'); }
           setTimeout(function(){ brand.classList.add('pulse'); },1050);
