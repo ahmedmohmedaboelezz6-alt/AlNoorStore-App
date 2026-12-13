@@ -5432,17 +5432,44 @@ function noorNavOrderCard(order){
 function noorNavRenderAccount(){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
+  const signedIn=!!(customer && (customer.id || customer.uid));
   const name=(customer&&customer.name)||"زائر";
   const phone=(customer&&customer.phone)||"";
   const head=`<div class="noor-nav-account-head"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div><strong>${escapeHTML(name)}</strong>${phone?`<div class="noor-nav-note">${escapeHTML(phone)}</div>`:""}</div></div>`;
-  const pointsBox=`<div class="noor-nav-points"><div><span>نقاط الولاء</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`;
+  const pointsBox=signedIn?`<div class="noor-nav-points"><div><span>نقاط الولاء</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
   const profile=noorNavProfileForm();
+  const signOutBox=signedIn?`<div class="noor-nav-signout"><button type="button" class="noor-nav-signout-btn" data-noor-signout-ask="1"><i class="fa-solid fa-right-from-bracket"></i> تسجيل الخروج</button><div class="noor-nav-signout-confirm" id="noorNavSignOutConfirm" hidden><p>تسجيل الخروج من حسابك؟ السلة والمفضلة هتفضل زي ما هي على الجهاز.</p><div class="noor-nav-signout-actions"><button type="button" class="noor-nav-primary" data-noor-signout-yes="1">تأكيد الخروج</button><button type="button" class="noor-nav-signout-cancel" data-noor-signout-no="1">إلغاء</button></div></div></div>`:"";
+  const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل الدخول بجوجل عشان طلباتك ومفضلتك يفضلوا معاك على أي جهاز. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
+  const tail=signOutBox+signedOutBox;
   if(!noorNavOrders.length){
-    host.innerHTML=head+pointsBox+profile+`<div class="noor-nav-sub">طلباتي</div><div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`;
+    host.innerHTML=head+pointsBox+profile+`<div class="noor-nav-sub">طلباتي</div><div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`+tail;
     return;
   }
-  host.innerHTML=head+pointsBox+profile+`<div class="noor-nav-sub">طلباتي (${noorNavOrders.length})</div>`+noorNavOrders.map(noorNavOrderCard).join("");
+  host.innerHTML=head+pointsBox+profile+`<div class="noor-nav-sub">طلباتي (${noorNavOrders.length})</div>`+noorNavOrders.map(noorNavOrderCard).join("")+tail;
 }
+/* تسجيل الخروج من صفحة حسابي: تأكيد داخلي ثم خروج نظيف والسلة تفضل زي ما هي */
+window.noorNavSignOut=async function(){
+  const btn=document.querySelector("[data-noor-signout-yes]");
+  if(btn){ btn.disabled=true; btn.textContent="جاري تسجيل الخروج…"; }
+  try{ await signOut(auth); }catch(error){ console.warn("Sign out failed:",error); }
+  try{ persistCustomer(null); }catch(_){}
+  noorNavOrders=[]; noorNavPoints=0; noorNavPendingPoints=0;
+  try{ const label=document.getElementById("accountLabel"); if(label) label.textContent="حسابي"; }catch(_){}
+  try{ noorNavRenderAccount(); }catch(_){}
+  try{ toast("تم تسجيل الخروج. السلة والمفضلة زي ما هي"); }catch(_){}
+};
+document.addEventListener("click", function(ev){
+  const t=ev.target;
+  if(!t||!t.closest) return;
+  const ask=t.closest("[data-noor-signout-ask]");
+  const yes=t.closest("[data-noor-signout-yes]");
+  const no=t.closest("[data-noor-signout-no]");
+  const signin=t.closest("[data-noor-signin-ask]");
+  if(ask){ ev.preventDefault(); const box=document.getElementById("noorNavSignOutConfirm"); if(box){ box.hidden=false; ask.style.display="none"; } return; }
+  if(no){ ev.preventDefault(); const box=document.getElementById("noorNavSignOutConfirm"); const back=document.querySelector("[data-noor-signout-ask]"); if(box) box.hidden=true; if(back) back.style.display="flex"; return; }
+  if(yes){ ev.preventDefault(); window.noorNavSignOut(); return; }
+  if(signin){ ev.preventDefault(); try{ window.noorOpenAccount(); }catch(_){} return; }
+}, false);
 async function noorNavLoadOrders(){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
@@ -9659,6 +9686,16 @@ function noorSearchIndex(){
 .noor-nav-points strong{font-size:20px;color:var(--accent-deep)}
 .noor-nav-points small{font-size:11px;color:var(--muted)}
 .noor-nav-profile{background:var(--paper);border:1px solid rgba(23,19,16,.10);border-radius:16px;padding:12px 14px;margin:10px 0}
+.noor-nav-signout{grid-column:1 / -1;margin:14px 0 4px;background:var(--paper);border:1px solid rgba(185,28,28,.26);border-radius:16px;padding:14px}
+.noor-nav-signout-btn{width:100%;border:1px solid rgba(185,28,28,.45);background:rgba(185,28,28,.06);color:#b91c1c;border-radius:12px;padding:12px;font-family:inherit;font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.noor-nav-signout-confirm{margin-top:10px}
+.noor-nav-signout-confirm p{margin:0 0 10px;font-size:13px;line-height:1.8;color:var(--ink-soft);font-weight:700}
+.noor-nav-signout-actions{display:flex;gap:8px}
+.noor-nav-signout-actions .noor-nav-primary{margin-top:0;background:#b91c1c}
+.noor-nav-signout-cancel{flex:0 0 auto;border:1px solid rgba(15,23,42,.16);background:#fff;color:#334155;border-radius:12px;padding:12px 18px;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.noor-nav-signedout{grid-column:1 / -1;background:var(--paper);border:1px dashed rgba(23,19,16,.22);border-radius:16px;padding:16px;text-align:center}
+.noor-nav-signedout strong{display:block;font-size:15px;margin-bottom:6px}
+.noor-nav-signedout span{display:block;font-size:12px;color:var(--muted);line-height:1.8;margin-bottom:12px}
 .noor-nav-profile label{display:block;font-size:12px;font-weight:800;margin:8px 0 4px;color:var(--ink-soft)}
 .noor-nav-profile input,.noor-nav-profile textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
