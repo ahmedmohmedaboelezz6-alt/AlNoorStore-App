@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v123";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v124";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -12141,10 +12141,16 @@ html.noor-vintro-on body{overflow:hidden}
           mo.observe(document.body,{childList:true});
           LOG('observer-on');
         }catch(e){ LOG('observer-fail', String(e&&e.message||e)); }
-        try{ document.addEventListener('visibilitychange',function(){ LOG('visibility', document.visibilityState); }); window.addEventListener('pagehide',function(){ LOG('pagehide'); }); }catch(_){}
+        try{
+          document.addEventListener('visibilitychange',function(){
+            LOG('visibility', document.visibilityState);
+            try{ if(document.visibilityState==='visible' && started && !closing && !vid.ended && vid.paused){ resumes++; vid.play().catch(function(){}); LOG('resume-visible'); } }catch(_){}
+          });
+          window.addEventListener('pagehide',function(){ LOG('pagehide'); });
+        }catch(_){}
         try{ setInterval(function(){ if(!closing && vid && !vid.paused) LOG('tick'); },1000); }catch(_){}
         var brand=host.querySelector('#noorVIntroBrand'), btn=host.querySelector('#noorVIntroBtn'), skip=host.querySelector('#noorVIntroSkip');
-        var shown=false, closing=false;
+        var shown=false, closing=false, started=false, resumes=0;
         function done(){
           if(closing) return; closing=true;
           window.__noorIntroRunning=false;
@@ -12158,7 +12164,7 @@ html.noor-vintro-on body{overflow:hidden}
         skip.addEventListener('click',done);
         btn.addEventListener('click',async function(){
           startBox.style.display='none';
-          try{ vid.currentTime=0; await vid.play(); }catch(e){ startBox.style.display='flex'; btn.textContent='اضغط للتشغيل مرة أخرى'; }
+          try{ vid.currentTime=0; await vid.play(); started=true; }catch(e){ startBox.style.display='flex'; btn.textContent='اضغط للتشغيل مرة أخرى'; }
         });
         vid.addEventListener('timeupdate',function(){
           if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; brand.classList.add('show'); }
@@ -12170,7 +12176,12 @@ html.noor-vintro-on body{overflow:hidden}
           try{
             if(closing){ clearInterval(__watch); return; }
             if(vid.ended) return;
-            if(!vid.paused && vid.currentTime>0 && vid.currentTime===__lastT){
+            if(started && vid.paused && resumes<12){
+              /* اتوقف من برّه (قفل الشاشة، مكالمة، تبديل تطبيق) — نكمّل من نفس المكان بدل ما يفضل واقف */
+              resumes++;
+              LOG('resume-attempt', resumes);
+              try{ vid.play().then(function(){ LOG('resumed'); }).catch(function(){}); }catch(_){}
+            } else if(!vid.paused && vid.currentTime>0 && vid.currentTime===__lastT){
               __stalls++;
               if(__stalls>=2){ __stalls=0; try{ vid.play().catch(function(){}); }catch(_){} }
             } else { __stalls=0; }
