@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v106";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v107";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8288,27 +8288,25 @@ function noorAaNorm(text){
     .replace(/[^\w\u0600-\u06FF\s]/g," ")
     .replace(/\s+/g," ").trim().toLowerCase();
 }
-function noorAaMatch(question){
+function noorAaMatch(question, liveList){
   const q = noorAaNorm(question);
   if(!q) return null;
-  const qTokens = q.split(" ").filter(t=>t.length>1 && !NOOR_AA_STOP.has(t));
-  if(!qTokens.length) return null;
-  const list = (noorCatalog()||[]).filter(p=>p && p.active!==false && p.hidden!==true);
+  const items = (Array.isArray(liveList) && liveList.length) ? liveList : (noorCatalog()||[]);
+  const qWords = q.split(" ").filter(Boolean);
   let best=null, bestScore=0;
-  list.forEach(p=>{
+  items.forEach(p=>{
+    if(!p || p.active===false || p.hidden===true) return;
     const name = noorAaNorm(p.name||"");
-    if(!name) return;
+    if(name.length<3) return;
     let score = 0;
-    if(name.length>2 && q.indexOf(name)>=0) score += 6;
-    name.split(" ").filter(t=>t.length>1).forEach(nt=>{
-      qTokens.forEach(qt=>{
-        if(qt===nt) score += 3;
-        else if(qt.length>3 && nt.length>3 && (nt.indexOf(qt)===0 || qt.indexOf(nt)===0)) score += 2;
-      });
-    });
+    if(q.indexOf(name)>=0) score = 10;                       /* اسم المنتج كامل في الرسالة */
+    else {
+      const tokens = name.split(" ").filter(t=>t.length>1);
+      if(tokens.length && tokens.every(t=>qWords.indexOf(t)>=0)) score = 6;  /* كل كلمات الاسم موجودة */
+    }
     if(score>bestScore){ bestScore=score; best=p; }
   });
-  return bestScore>=2 ? best : null;
+  return bestScore>=6 ? best : null;
 }
 function noorAaAnswer(p, question){
   const q = noorAaNorm(question);
@@ -8478,6 +8476,17 @@ function subscribeNoorAutoAnswer(){
     }
   }catch(e){ console.warn("season layer", e); }
 })();
+const NOOR_AA_HOLD = "وصلتنا رسالتك 🙏 حد من فريق المتجر هيرد عليك في أقرب وقت.";
+async function noorAaLiveProducts(){
+  /* السعر بيتقري من منتجات المتجر الحالية نفسها، مش من نسخة محفوظة */
+  try{
+    if(typeof products!=="undefined" && Array.isArray(products) && products.length) return products;
+  }catch(e){}
+  try{
+    const snap = await getDocs(collection(db,"products"));
+    return snap.docs.map(d=>({id:d.id, ...d.data()}));
+  }catch(e){ console.warn("aa live products", e); return []; }
+}
 async function noorMaybeAutoAnswer(text){
   if(!noorAutoAnswerOn || noorAutoAnswerBusy) return;
   const raw = String(text||"").trim();
@@ -8486,8 +8495,11 @@ async function noorMaybeAutoAnswer(text){
   noorAutoAnswerBusy = true;
   try{
     await new Promise(r=>setTimeout(r,800));
-    const hit = noorAaMatch(raw);
-    const reply = hit ? noorAaAnswer(hit, raw) : "وصلتنا رسالتك 🙏 حد من فريق المتجر هيرد عليك في أقرب وقت.";
+    const live = await noorAaLiveProducts();
+    const hit = noorAaMatch(raw, live);
+    const priceOk = hit && Number(hit.price)>0;
+    const reply = (hit && priceOk) ? noorAaAnswer(hit, raw)
+                : (hit ? ("أيوه، " + hit.name + " متوفر عندنا. هبعتلك السعر حالًا.") : NOOR_AA_HOLD);
     await addDoc(collection(db,"customers",customer.id,"messages"),{
       sender:"customer",
       auto:true,
@@ -10211,7 +10223,7 @@ function noorSearchIndex(){
 /* --- ستايل العناصر الجديدة --- */
 (function noorV67Styles(){
   const style=document.createElement("style");
-  style.id="noor-v106-styles";
+  style.id="noor-v107-styles";
   style.textContent=`
 .noor-cats-summary{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 2px 10px;border-bottom:1px solid rgba(23,19,16,.10);margin-bottom:10px}
 .noor-cats-summary strong{font-size:17px}
