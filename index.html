@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v191";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v192";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -5200,6 +5200,23 @@ function subscribeStoreBanner(){
     }catch(_){ try{ noorApplyBanner(""); }catch(__){} }
 }
 
+/* لو كتابة إعدادات المتجر في مستند الإعدادات مرفوضة، بنقرا نسخة على مستند المتجر نفسه */
+async function noorLoadStoreDocSettings(){
+    try{
+        const sid=String(typeof activeStoreId!=="undefined"?activeStoreId:"main");
+        if(!sid||sid==="main") return;
+        const snap=await getDoc(firestoreDoc(db,"stores",sid));
+        if(!snap||!snap.exists()) return;
+        const d=snap.data()||{};
+        const extra=(d.settings&&typeof d.settings==="object")?d.settings:null;
+        if(!extra) return;
+        storeSettings={...storeSettings,...extra};
+        try{ noorApplyFeatureSwitches(); }catch(_){}
+        try{ noorApplyStoreNameBranding(); }catch(_){}
+        try{ renderCart(); }catch(_){}
+    }catch(_){}
+}
+window.noorLoadStoreDocSettings=noorLoadStoreDocSettings;
 function subscribeStoreSettings(){
     if(storeSettingsUnsubscribe) storeSettingsUnsubscribe();
 
@@ -5229,6 +5246,7 @@ function subscribeStoreSettings(){
             try{ noorApplyFeatureSwitches(); }catch(_){}
             try{ noorApplyStoreNameBranding(); }catch(_){}
             try{ noorBrandClosedScreen(); }catch(_){}
+            try{ noorLoadStoreDocSettings(); }catch(_){}
             try{ noorApplyTenantBranding(); }catch(_){}
             /* إعدادات المتجر بتوصل بعد أول رسم للسلة: بنعيد بناء أجزاء المطعم بعدها */
             try{ renderCart(); }catch(_){}
