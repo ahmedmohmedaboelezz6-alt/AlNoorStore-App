@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v182";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v183";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4386,6 +4386,39 @@ let storeIsOpen = (() => {
     }
 })();
 let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"", facebook:"", faqText:"", returnPolicy:"", shippingPolicy:"", seasonTheme:"normal", publicChatEnabled:true, musicUrl:"" };
+
+/* ===== مفاتيح مميزات المتجر (features) — غياب المفتاح = الميزة مفعّلة ===== */
+const NOOR_FEATURE_KEYS=["wheel","ads","photoQuotes","loyalty","instalments","publicChat","serviceMode","scheduledOrders","reservations","coupons","returns","complaints"];
+function noorFeatureOn(key){
+  try{
+    const f=(storeSettings&&storeSettings.features);
+    if(!f||typeof f!=="object") return true;                 /* مفيش خريطة = كله شغال */
+    if(!Object.prototype.hasOwnProperty.call(f,key)) return true; /* المفتاح غايب = شغال */
+    const v=f[key];
+    return !(v===false||v==="false"||v===0||v==="0"||v==="off"||v==="no");
+  }catch(_){ return true; }
+}
+window.noorFeatureOn=noorFeatureOn;
+/* الميزة المقفولة بتتشال من الصفحة قبل ما تتبني، مش بتتخفي بالـCSS */
+function noorApplyFeatureSwitches(){
+  try{
+    const off=NOOR_FEATURE_KEYS.filter(function(k){ return !noorFeatureOn(k); });
+    window.__noorFeaturesOff=off;
+    try{ document.documentElement.setAttribute("data-features-off",off.join(",")); }catch(_){}
+    function drop(sel){ try{ document.querySelectorAll(sel).forEach(function(n){ n.remove(); }); }catch(_){} }
+    if(!noorFeatureOn("wheel")) drop("#noorWheelSection");
+    if(!noorFeatureOn("ads")) drop("#adsSection");
+    if(!noorFeatureOn("photoQuotes")) drop("#imageQuoteSection");
+    if(!noorFeatureOn("loyalty")) drop("#cartLoyalty,.noor-nav-points");
+    if(!noorFeatureOn("instalments")){
+      drop(".cart-installment-panel");
+      try{ document.querySelectorAll('option[value^="installment-"]').forEach(function(o){ o.remove(); }); }catch(_){}
+    }
+    if(!noorFeatureOn("publicChat")) drop(".public-chat-dock,.public-chat-widget");
+    try{ noorUpdateServiceMode(); }catch(_){}
+  }catch(_){}
+}
+window.noorApplyFeatureSwitches=noorApplyFeatureSwitches;
 let currentReviewProductId = null;
 let currentReviewUnsubscribe = null;
 
@@ -5117,6 +5150,7 @@ function subscribeStoreSettings(){
 
             const data=snap.data();
             storeSettings={...storeSettings,...data};
+            try{ noorApplyFeatureSwitches(); }catch(_){}
             try{ noorApplyTenantBranding(); }catch(_){}
             /* إعدادات المتجر بتوصل بعد أول رسم للسلة: بنعيد بناء أجزاء المطعم بعدها */
             try{ renderCart(); }catch(_){}
@@ -5867,7 +5901,7 @@ function noorNavRenderAccount(){
   const name=(customer&&customer.name)||"زائر";
   const phone=(customer&&customer.phone)||"";
   const head=`<div class="noor-nav-account-head"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div><strong>${escapeHTML(name)}</strong>${phone?`<div class="noor-nav-note">${escapeHTML(phone)}</div>`:""}</div></div>`;
-  const pointsBox=signedIn?`<div class="noor-nav-points"><div><span>نقاط الولاء</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
+  const pointsBox=(signedIn&&noorFeatureOn("loyalty"))?`<div class="noor-nav-points"><div><span>نقاط الولاء</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
   const profile=noorNavProfileForm();
   const signOutBox=noorNavSignOutMarkup();
   const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل الدخول بجوجل عشان طلباتك ومفضلتك يفضلوا معاك على أي جهاز. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
@@ -7107,13 +7141,13 @@ function noorUpdateServiceMode(){
   try{
     const btn=document.getElementById("checkoutButton");
     if(!btn||!btn.parentNode) return;
+    const svcOn=noorFeatureOn("serviceMode"), whenOn=noorFeatureOn("scheduledOrders");
     let box=document.getElementById("noorServiceMode");
-    if(!noorIsRestaurant()){
-      if(box) box.remove();
-      const w=document.getElementById("noorOrderWhen"); if(w) w.remove();
-      return;
-    }
-    if(!box){
+    let when=document.getElementById("noorOrderWhen");
+    if(!noorIsRestaurant()||!svcOn){ if(box){ box.remove(); box=null; } }
+    if(!noorIsRestaurant()||!whenOn){ if(when){ when.remove(); when=null; } }
+    if(!noorIsRestaurant()||(!svcOn&&!whenOn)) return;
+    if(svcOn&&!box){
       box=document.createElement("div");
       box.id="noorServiceMode";
       box.style.cssText="display:flex;gap:6px;justify-content:center;margin:8px 0 2px;flex-wrap:wrap";
@@ -7123,8 +7157,7 @@ function noorUpdateServiceMode(){
       btn.parentNode.insertBefore(box, btn);
       box.querySelectorAll("[data-svc]").forEach(function(b){ b.addEventListener("click",function(){ noorServiceMode=b.getAttribute("data-svc"); noorPaintServiceMode(); }); });
     }
-    let when=document.getElementById("noorOrderWhen");
-    if(!when){
+    if(whenOn&&!when){
       when=document.createElement("div");
       when.id="noorOrderWhen";
       when.style.cssText="display:flex;gap:6px;justify-content:center;align-items:center;margin:6px 0 2px;flex-wrap:wrap;font-size:12px";
@@ -7135,8 +7168,8 @@ function noorUpdateServiceMode(){
       btn.parentNode.insertBefore(when, btn);
       when.querySelectorAll("[data-when]").forEach(function(b){ b.addEventListener("click",function(){ window.__noorWhenMode=b.getAttribute("data-when"); noorPaintWhen(); }); });
     }
-    noorPaintWhen();
-    noorPaintServiceMode();
+    if(whenOn) noorPaintWhen();
+    if(svcOn) noorPaintServiceMode();
   }catch(_){}
 }
 function noorPaintWhen(){
@@ -7153,6 +7186,7 @@ function noorPaintWhen(){
 function noorScheduledForValue(){
   try{
     if(!noorIsRestaurant()) return null;
+    if(!noorFeatureOn("scheduledOrders")) return null;
     if((window.__noorWhenMode||"now")!=="later") return null;
     const at=document.getElementById("noorOrderWhenAt");
     const v=at&&at.value?String(at.value):"";
@@ -7641,6 +7675,7 @@ let activeInstallmentSignature = "";
 let installmentRequestUnsubscribe = null;
 
 function installmentMonthsFromSelection(value){
+    if(!noorFeatureOn("instalments")) return 0;
     if(value === "installment-1") return 1;
     if(value === "installment-2") return 2;
     return 0;
@@ -8047,7 +8082,7 @@ window.checkout = async function(){
                 storeId:activeStoreId,
                 inventoryHandled:false,
                 itemCount:orderItemCount,
-                serviceMode:(noorIsRestaurant()?noorServiceMode:null),
+                serviceMode:(noorIsRestaurant()&&noorFeatureOn("serviceMode")?noorServiceMode:null),
                 scheduledFor:(noorIsRestaurant()?(noorScheduledForValue()||null):null),
                 cutPerItem:orderCutPerItem,
                 platformCut:markupTotal,
@@ -8217,6 +8252,7 @@ window.scrollAds = function(direction){
 };
 
 function renderAds(ads){
+    if(!noorFeatureOn("ads")){ try{ const sec=document.getElementById("adsSection"); if(sec) sec.remove(); }catch(_){} return; }
     window.noorRememberStoreOffers?.(ads);
     ads=ads.filter(a=>a.kind!=="offerCollection"||(a.active===true&&Array.isArray(a.productIds)&&a.productIds.length));
     const container = document.getElementById("adsContainer");
@@ -8371,6 +8407,7 @@ function publicChatSortTime(value){
     try{return value?.toDate?value.toDate().getTime():(value instanceof Date?value.getTime():Date.parse(value||"")||0);}catch(e){return 0;}
 }
 function renderPublicChatDock(messages){
+    if(!noorFeatureOn("publicChat")){ try{ document.querySelectorAll(".public-chat-dock,.public-chat-widget").forEach(function(n){ n.remove(); }); }catch(_){} return; }
     const lines=document.getElementById("publicChatDockLines");
     if(!lines) return;
     if(!messages.length){
@@ -9044,6 +9081,7 @@ function noorResvPhone(v){
 }
 const NOOR_RESV_YES = ["ايوه","أيوه","اه","آه","تمام","ماشي","موافق","احجز","احجزه","عايز","عاوز","اكيد","أكيد","يلا","طبعا","أكيد"];
 async function noorResvReply(text, cust){
+  if(!noorFeatureOn("reservations")) return null;
   const st = noorResvState(cust.id);
   if(!st) return null;
   const t = String(text||"").trim();
@@ -9127,7 +9165,7 @@ async function noorMaybeAutoAnswer(text){
     let reply = resvReply !== null ? resvReply
               : (hit && priceOk && !outOfStock) ? noorAaAnswer(hit, raw)
               : (hit && !outOfStock ? ("أيوه، " + hit.name + " متوفر عندنا. هبعتلك السعر حالًا.") : NOOR_AA_HOLD);
-    if(resvReply === null && (!hit || outOfStock)){
+    if(noorFeatureOn("reservations") && resvReply === null && (!hit || outOfStock)){
       noorResvSet(customer.id, {stage:"ask", productId: hit ? String(hit.id) : "", productName: hit ? String(hit.name) : String(raw).slice(0,120), asked: String(raw).slice(0,200), at: Date.now()});
       reply = outOfStock
         ? ("«" + hit.name + "» مش متوفر دلوقتي. تحب أحجزه لك وأبلغك أول ما يوصل؟")
@@ -9832,6 +9870,7 @@ function drawNoorWheel(){
     ctx.beginPath();ctx.arc(cx,cy,52,0,Math.PI*2);ctx.fillStyle="#111827";ctx.fill();ctx.strokeStyle="#fbbf24";ctx.lineWidth=8;ctx.stroke();ctx.fillStyle="#fbbf24";ctx.font="bold 22px Cairo";ctx.textAlign="center";ctx.fillText("النور",cx,cy+8);
 }
 function updateNoorWheelUI(){
+  if(!noorFeatureOn("wheel")){ try{ const w=document.getElementById("noorWheelSection"); if(w) w.remove(); }catch(_){} return; }
     const section=document.getElementById("noorWheelSection");if(!section)return;
     section.hidden=!(noorWheelSettings.wheelEnabled===true || !!noorWheelSettings.wheelWinner);
     const gift=document.getElementById("noorWheelGift"),img=document.getElementById("noorWheelGiftImg");
