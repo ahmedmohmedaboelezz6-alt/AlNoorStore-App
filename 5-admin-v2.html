@@ -10346,10 +10346,12 @@ function noorSoundUnlock(){
 }
 
 /* نغمة قصيرة هادئة: نوتتين، مش مقطوعة من أي ملف، ومفيش تكرار */
+window.noorNotifSoundStats = window.noorNotifSoundStats || {rings:0, blockedNoGesture:0, muted:0};
 window.noorPlayNotifSound = function(){
-    if(!noorSoundState.enabled) return false;
+    if(!noorSoundState.enabled){ window.noorNotifSoundStats.muted++; return false; }
     if(!noorSoundState.unlocked){
         /* مفيش تفاعل حقيقي من المستخدم لسه — مندّعيش إن الصوت اشتغل */
+        window.noorNotifSoundStats.blockedNoGesture++;
         return false;
     }
     const ctx=noorSoundState.ctx;
@@ -10374,6 +10376,7 @@ window.noorPlayNotifSound = function(){
         osc.start(now+start); osc.stop(now+start+dur+0.02);
     });
     setTimeout(()=>{ noorSoundState.ringing=false; }, 600);
+    window.noorNotifSoundStats.rings++;
     return true;
 };
 
