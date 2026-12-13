@@ -4370,7 +4370,7 @@ window.optimizeExistingProductImages=async function(limit){
        فبنضغطها ونكتب النسخة الأصغر في نفس الحقل. مفيش استبدال بصورة أكبر، ومفيش كتابة لو مش هتكسب. */
     const all=products.filter(p=>typeof p.image==="string"&&p.image.startsWith("data:image/"));
     if(!all.length)return toast("مفيش صور محفوظة داخل مستندات المنتجات تحتاج ضغط");
-    const targets = (typeof limit==="number" && limit>0) ? all.slice(0,limit) : all;
+    const targets = Array.isArray(limit) ? all.filter(p=>limit.indexOf(p.id)>=0) : ((typeof limit==="number" && limit>0) ? all.slice(0,limit) : all);
     const progress=document.getElementById("productImageOptimizeStatus"),button=document.getElementById("optimizeProductImagesBtn");
     if(!limit && !confirm(`هيتم ضغط ${targets.length} صورة داخل مستندات المنتجات (نسخة أصغر في نفس الحقل). الأصل محفوظ عندي كملف احتياطي. هل تريد المتابعة؟`))return;
     if(button)button.disabled=true;
