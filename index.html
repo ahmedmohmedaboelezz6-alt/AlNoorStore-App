@@ -2656,16 +2656,16 @@ html[data-noor-season="ramadan"] #noorSeasonLayer,html[data-noor-season="eid"] #
 .nsl-lantern{width:24px;height:34px;border-radius:50% 50% 45% 45%/40% 40% 60% 60%;background:radial-gradient(circle at 50% 28%,#fff3c4,#f59e0b 62%,#b45309);box-shadow:0 0 13px 3px rgba(245,158,11,.5);position:relative;opacity:.95}
 .nsl-lantern:before{content:"";position:absolute;left:50%;top:-13px;width:1px;height:13px;background:rgba(245,158,11,.55);transform:translateX(-50%)}
 .nsl-lantern:after{content:"";position:absolute;left:50%;bottom:-6px;width:5px;height:6px;background:#b45309;border-radius:0 0 3px 3px;transform:translateX(-50%)}
-.nsl-sheep{width:32px;height:22px;position:relative}
-.nsl-sheep:before{content:"";position:absolute;left:0;top:4px;width:24px;height:16px;border-radius:50%;background:#f8fafc;box-shadow:0 0 0 2px rgba(15,23,42,.1)}
-.nsl-sheep:after{content:"";position:absolute;right:0;top:0;width:11px;height:11px;border-radius:55% 60% 45% 55%;background:#334155}
+.nsl-sheep{width:34px;height:24px;position:relative;filter:drop-shadow(0 1px 2px rgba(15,23,42,.18))}
+.nsl-sheep:before{content:"";position:absolute;left:0;top:5px;width:25px;height:17px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(15,23,42,.14),inset 0 -3px 0 rgba(148,163,184,.35)}
+.nsl-sheep:after{content:"";position:absolute;right:0;top:1px;width:12px;height:12px;border-radius:55% 60% 45% 55%;background:#1e293b;box-shadow:-3px -3px 0 -1px #fff}
 html[data-noor-season="ramadan"] .nsl-sheep{display:none}
 html[data-noor-season="eid"] .nsl-lantern{display:none}
 #noorSeasonLayer .nsl-trim{position:absolute;left:0;right:0;height:22px;background-image:radial-gradient(circle,var(--nsl-b,#fbbf24) 3px,transparent 3.5px);background-size:17px 17px;opacity:.45}
 #noorSeasonLayer .nsl-trim.top{top:0}#noorSeasonLayer .nsl-trim.bottom{bottom:0}
 html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{justify-content:flex-end;gap:26px;padding-bottom:132px}
-html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.35);transform-origin:center}
-@media(max-width:700px){#noorSeasonLayer .nsl-side{width:30px;padding:70px 0 86px}.nsl-lantern{width:18px;height:26px}html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{padding-bottom:120px}html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.25)}}
+html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.9);transform-origin:center;opacity:.95}
+@media(max-width:700px){#noorSeasonLayer .nsl-side{width:30px;padding:70px 0 86px}.nsl-lantern{width:18px;height:26px}html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{padding-bottom:120px}html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.75)}}
 </style>
 </head>
 
