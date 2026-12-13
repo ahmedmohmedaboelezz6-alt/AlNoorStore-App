@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v135";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v134";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8414,64 +8414,25 @@ function noorAaWordScore(nw,qw){
   if(d===2 && mn>=6) return 1;                            /* غلطتين في كلمة طويلة */
   return 0;
 }
-const NOOR_AA_GENERIC = new Set(["الوان","لون","كبير","كبيره","صغير","صغيره","جديد","جديده","طقم","عرض","قطعه","قطع","عدد","مقاس","مقاسات","صنف","منتج","اصلي","اصليه","جميل","جميله","هديه","بيت","البيت"]);
-function noorAaNameWords(name){
-  return noorAaNorm(name||"").split(" ").filter(w=>w && w!=="ال");
-}
-/* كل كلمة مفتاحية بتظهر في اسم منتج واحد بس تعتبر مميزة ليه */
-function noorAaWordIndex(items){
-  const counts=new Map();
-  (Array.isArray(items)?items:[]).forEach(p=>{
-    if(!p || p.active===false || p.hidden===true) return;
-    const seen=new Set();
-    noorAaNameWords(p.name).forEach(w=>{
-      if(NOOR_AA_GENERIC.has(w)) return;
-      if(seen.has(w)) return;
-      seen.add(w);
-      counts.set(w,(counts.get(w)||0)+1);
-    });
-  });
-  return counts;
-}
 function noorAaMatch(question, liveList){
   const q = noorAaNorm(question);
   if(!q) return null;
   const items = (Array.isArray(liveList) && liveList.length) ? liveList : (noorCatalog()||[]);
-  const qWords = q.split(" ").filter(w=>w && w!=="ال");
-  if(!qWords.length) return null;
-  const qJoined = " " + qWords.join(" ") + " ";
-  const wordIndex = noorAaWordIndex(items);
-  let best=null, bestTier=0, bestScore=0, secondTier=0;
+  const qWords = q.split(" ").filter(Boolean);
+  let best=null, bestScore=0;
   items.forEach(p=>{
     if(!p || p.active===false || p.hidden===true) return;
-    const nameWords = noorAaNameWords(p.name);
-    if(!nameWords.length || noorAaNorm(p.name).length<3) return;
-    let tier=0, score=0;
-    if(qJoined.indexOf(" " + nameWords.join(" ") + " ")>=0){
-      tier=3; score=10;                                   /* اسم المنتج كامل كلمة بكلمة */
-    }else{
-      let total=0, matched=0, okAll=true, distinctive=false;
-      for(const nw of nameWords){
-        let w=0;
-        for(const qw of qWords){ const sc=noorAaWordScore(nw,qw); if(sc>w) w=sc; }
-        if(!w){ okAll=false; continue; }
-        matched++; total+=w;
-        if((wordIndex.get(nw)||0)===1 && nw.length>=4 && !NOOR_AA_GENERIC.has(nw)) distinctive=true;
-      }
-      if(okAll && matched){
-        tier=2; score=6+Math.min(1,(total/nameWords.length)-1);        /* كل كلمات الاسم موجودة */
-      }else if(distinctive && matched){
-        tier=1; score=5+Math.min(1, matched/nameWords.length);         /* كلمة مميزة للمنتج */
-      }
+    const name = noorAaNorm(p.name||"");
+    if(name.length<3) return;
+    let score = 0;
+    if(q.indexOf(name)>=0) score = 10;                       /* اسم المنتج كامل في الرسالة */
+    else {
+      const tokens = name.split(" ").filter(t=>t.length>1);
+      if(tokens.length && tokens.every(t=>qWords.indexOf(t)>=0)) score = 6;  /* كل كلمات الاسم موجودة */
     }
-    if(tier>bestTier || (tier===bestTier && score>bestScore)){
-      secondTier=bestTier; bestTier=tier; bestScore=score; best=p;
-    }else if(tier>secondTier){ secondTier=tier; }
+    if(score>bestScore){ bestScore=score; best=p; }
   });
-  if(bestTier<1) return null;
-  /* لو اتنين منتجات محتملين بنفس القوة: رسالة الانتظار أحسن من سعر منتج غلط */
-  if(secondTier>=bestTier) return null;
-  return best;
+  return bestScore>=6 ? best : null;
 }
 function noorAaAnswer(p, question){
   const q = noorAaNorm(question);
