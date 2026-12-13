@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v149";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v150";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -7781,9 +7781,17 @@ window.checkout = async function(){
             // السعر يُعاد حسابه من مستندات المنتجات: لو الصفحة اختلفت عن السيرفر نرفض بدل ما نحصّل رقم غلط.
             if(Math.abs(verifiedSubtotal-subtotal)>0.01) throw new Error("PRICE_CHANGED");
             // لا نخصم المخزون عند إنشاء الطلب؛ الخصم يتم مرة واحدة عند الشحن أو التسليم من لوحة التحكم.
+            const orderCutPerItem = (noorStoreMarkup && noorStoreMarkup.type==="fixed") ? (Number(noorStoreMarkup.value)||0) : 0;
+            const orderItemCount = verifiedItems.reduce((n,i)=>n+(Number(i.quantity)||1),0);
             const orderData={
                 storeId:activeStoreId,
                 inventoryHandled:false,
+                itemCount:orderItemCount,
+                cutPerItem:orderCutPerItem,
+                platformCut:markupTotal,
+                markupTotal:markupTotal,
+                storeMarkup:{type:(noorStoreMarkup&&noorStoreMarkup.type)||"none",value:Number((noorStoreMarkup&&noorStoreMarkup.value)||0)},
+                baseSubtotal:Math.round((verifiedSubtotal-markupTotal)*100)/100,
                 customerId:customer.id,
                 customerName:checkoutName,
                 items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),
