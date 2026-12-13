@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v181";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v182";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7584,7 +7584,13 @@ function noorRhMount(){
       +'<div class="panel-subtitle">مواعيد العمل وأقل قيمة للطلب ووقت التوصيل — المتجر بيقفل ويفتح لوحده على المواعيد دي</div></div></div>'
       +'<div class="panel-body"><div id="noorRhDays">'+rows+'</div>'
       +'<div class="noor-admin-grid" style="margin-top:14px">'
-      +'<div><label>لوجو المتجر (رابط صورة)</label><input id="noorRhLogo" type="url" placeholder="https://.../logo.png" style="width:100%"></div>'
+      +'<div><label>لوجو المتجر</label><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
+      +'<img id="noorRhLogoPrev" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;background:#0f172a;display:none">'
+      +'<input type="file" id="noorRhLogoFile" accept="image/*" style="display:none">'
+      +'<button type="button" class="btn btn-secondary btn-sm" id="noorRhLogoPick">اختار صورة</button>'
+      +'<button type="button" class="btn btn-danger btn-sm" id="noorRhLogoClear">حذف</button>'
+      +'<input type="hidden" id="noorRhLogo" value="">'
+      +'</div><div style="font-size:11px;color:#94a3b8;margin-top:4px">صورة مربعة أفضل. بتتصغّر لـ256 بكسل وتتحفظ مع إعدادات المتجر.</div></div>'
       +'<div><label>نوع المتجر</label><select id="noorRhVertical" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(148,163,184,.4);background:#0f172a;color:#e2e8f0"><option value="">متجر عادي</option><option value="restaurant">مطعم</option></select></div>'
       +'<div><label>أقل قيمة للطلب (ج.م)</label><input id="noorRhMin" type="number" min="0" step="1" placeholder="مثال: 50"></div>'
       +'<div><label>وقت التوصيل المتوقع (دقيقة)</label><input id="noorRhDelivery" type="number" min="0" step="1" placeholder="مثال: 45"></div>'
@@ -7616,6 +7622,7 @@ async function noorRhLoad(){
     const minEl=document.getElementById("noorRhMin"), delEl=document.getElementById("noorRhDelivery");
     const logoEl2=document.getElementById("noorRhLogo");
     if(logoEl2) logoEl2.value=String(d.logoUrl||d.logo||"");
+    noorRhPaintLogo();
     const vEl=document.getElementById("noorRhVertical");
     if(vEl) vEl.value = String(d.vertical||"");
     if(minEl && Number(d.minOrder)>0) minEl.value=String(Number(d.minOrder));
@@ -7650,6 +7657,36 @@ async function noorRhSave(){
     if(btn){ btn.disabled=false; btn.textContent="حفظ إعدادات المطعم"; }
   }
 }
+function noorRhPaintLogo(){
+  try{
+    const v=String((document.getElementById("noorRhLogo")||{}).value||"");
+    const prev=document.getElementById("noorRhLogoPrev");
+    if(!prev) return;
+    if(v){ prev.src=v; prev.style.display=""; } else { prev.removeAttribute("src"); prev.style.display="none"; }
+  }catch(_){}
+}
+function noorRhWireLogo(){
+  try{
+    const pick=document.getElementById("noorRhLogoPick"), file=document.getElementById("noorRhLogoFile"), clear=document.getElementById("noorRhLogoClear");
+    if(!pick||!file||pick.__wired) return;
+    pick.__wired=true;
+    pick.addEventListener("click",function(){ file.click(); });
+    file.addEventListener("change",async function(ev){
+      const f=(ev.target.files||[])[0]; ev.target.value="";
+      if(!f) return;
+      try{
+        const {blob}=await noorCompressImageFile(f,256,30*1024);
+        const dataUrl=await noorBlobToDataUrl(blob);
+        document.getElementById("noorRhLogo").value=dataUrl;
+        noorRhPaintLogo();
+        const st=document.getElementById("noorRhStatus"); if(st){ st.style.color="#94a3b8"; st.textContent="الصورة جاهزة. اضغط «حفظ إعدادات المطعم»."; }
+      }catch(e){ const st=document.getElementById("noorRhStatus"); if(st){ st.style.color="#fca5a5"; st.textContent="تعذر تجهيز الصورة: "+((e&&e.message)||""); } }
+    });
+    if(clear) clear.addEventListener("click",function(){ document.getElementById("noorRhLogo").value=""; noorRhPaintLogo(); });
+  }catch(_){}
+}
+setTimeout(noorRhWireLogo,1600);
+setTimeout(noorRhWireLogo,5200);
 setTimeout(noorRhMount, 1500);
 setTimeout(noorRhMount, 5000);
 /* إعدادات المتجر لازم تكون متاحة لمولّد الإعلانات حتى لو كارت المطعم مش ظاهر */
