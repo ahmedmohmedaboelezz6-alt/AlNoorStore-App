@@ -11481,10 +11481,13 @@ html.noor-vintro-on #noorIntro{display:none!important}
           try{ vid.currentTime=0; await vid.play(); }catch(e){ startBox.style.display='flex'; btn.textContent='اضغط للتشغيل مرة أخرى'; }
         });
         vid.addEventListener('timeupdate',function(){
-          if(vid.currentTime>=8.15 && !shown){ shown=true; brand.classList.add('show'); setTimeout(function(){ brand.classList.add('pulse'); },1050); }
-          if(vid.currentTime<7.9 && shown){ shown=false; brand.className='noor-vintro-brand'; }
+          if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; brand.classList.add('show'); }
         });
-        vid.addEventListener('ended',function(){ brand.classList.remove('pulse'); done(); });
+        vid.addEventListener('ended',function(){
+          if(!shown){ shown=true; brand.classList.add('show'); }
+          setTimeout(function(){ brand.classList.add('pulse'); },1050);
+          setTimeout(done,2600);
+        });
         vid.addEventListener('error',function(){ try{ document.documentElement.classList.remove('noor-vintro-on'); host.remove(); }catch(_){} });
       }catch(_){ try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }
     }
