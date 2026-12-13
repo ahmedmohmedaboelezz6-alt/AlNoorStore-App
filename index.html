@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v134";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v135";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -10266,6 +10266,7 @@ function noorInlineChatStart(){
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
       if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
       noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
+      try{ noorAutoAnswerFromSnapshot(msgs); }catch(_){}
     },function(err){
       if(window.noorChatDiag){ window.noorChatDiag.stage="error"; window.noorChatDiag.err=(err&&err.code)+":"+(err&&err.message); }
       console.error("noorInlineChat snapshot failed",err&&err.code,err&&err.message,"customerId:",cust&&cust.id);
@@ -10378,6 +10379,8 @@ window.noorInlineChatSend=async function(){
     try{
       await setDoc(firestoreDoc(db,"customers",cust.id),{name:cust.name||"",customerId:cust.id,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
     }catch(_){}
+    /* شات صفحة «خدمة العملاء» كان بيبعت الرسالة ومش بيشغّل الرد التلقائي خالص */
+    try{ noorMaybeAutoAnswer(text).catch(function(){}); }catch(_){}
     try{ await window.noorInlineChatRefresh(); }catch(_){}
   }catch(e){ toast("تعذر إرسال الرسالة","error"); input.value=text; }
 };
