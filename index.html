@@ -2650,10 +2650,10 @@ html[data-noor-season="ramadan"] #noorSeasonLayer,html[data-noor-season="eid"] #
  linear-gradient(90deg,color-mix(in srgb,var(--nsl-a,#f59e0b) 60%,transparent),transparent 13%),
  linear-gradient(270deg,color-mix(in srgb,var(--nsl-b,#fbbf24) 60%,transparent),transparent 13%),
  linear-gradient(0deg,color-mix(in srgb,var(--nsl-a,#f59e0b) 42%,transparent),transparent 11%),
- linear-gradient(180deg,color-mix(in srgb,var(--nsl-b,#fbbf24) 34%,transparent),transparent 9%);opacity:.55}
+ linear-gradient(180deg,color-mix(in srgb,var(--nsl-b,#fbbf24) 42%,transparent),transparent 9%);opacity:.72}
 #noorSeasonLayer .nsl-side{position:absolute;top:0;bottom:0;width:42px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;padding:76px 0 96px}
 #noorSeasonLayer .nsl-side.left{left:0}#noorSeasonLayer .nsl-side.right{right:0}
-.nsl-lantern{width:24px;height:34px;border-radius:50% 50% 45% 45%/40% 40% 60% 60%;background:radial-gradient(circle at 50% 28%,#fff3c4,#f59e0b 62%,#b45309);box-shadow:0 0 13px 3px rgba(245,158,11,.5);position:relative;opacity:.95}
+.nsl-lantern{width:28px;height:40px;border-radius:50% 50% 45% 45%/40% 40% 60% 60%;background:radial-gradient(circle at 50% 28%,#fff3c4,#f59e0b 62%,#b45309);box-shadow:0 0 13px 3px rgba(245,158,11,.5);position:relative;opacity:.95}
 .nsl-lantern:before{content:"";position:absolute;left:50%;top:-13px;width:1px;height:13px;background:rgba(245,158,11,.55);transform:translateX(-50%)}
 .nsl-lantern:after{content:"";position:absolute;left:50%;bottom:-6px;width:5px;height:6px;background:#b45309;border-radius:0 0 3px 3px;transform:translateX(-50%)}
 .nsl-sheep{width:34px;height:24px;position:relative;filter:drop-shadow(0 1px 2px rgba(15,23,42,.18))}
@@ -2665,7 +2665,7 @@ html[data-noor-season="eid"] .nsl-lantern{display:none}
 #noorSeasonLayer .nsl-trim.top{top:0}#noorSeasonLayer .nsl-trim.bottom{bottom:0}
 html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{justify-content:flex-end;gap:26px;padding-bottom:132px}
 html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.9);transform-origin:center;opacity:.95}
-@media(max-width:700px){#noorSeasonLayer .nsl-side{width:30px;padding:70px 0 86px}.nsl-lantern{width:18px;height:26px}html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{padding-bottom:120px}html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.75)}}
+@media(max-width:700px){#noorSeasonLayer .nsl-side{width:34px;padding:70px 0 86px}.nsl-lantern{width:22px;height:32px}html[data-noor-season="eid"] #noorSeasonLayer .nsl-side{padding-bottom:120px}html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.75)}}
 </style>
 </head>
 
@@ -4753,10 +4753,14 @@ function applySeasonTheme(theme){
     if(themeMeta) themeMeta.setAttribute("content",value==="ramadan"?"#059669":value==="eid"?"#0d9488":"#f97316");
     const badge=document.getElementById("seasonThemeBadge");
     if(badge){
-        const labels={normal:"",ramadan:"🌙 رمضان كريم",eid:"🎉 عيد سعيد"};
+        const labels={normal:"☀️ المظهر العادي",ramadan:"🌙 رمضان كريم",eid:"🎉 عيد سعيد"};
+        const messages={normal:"المتجر بمظهره العادي ☀️",ramadan:"رمضان كريم من متجر النور 🌙",eid:"عيد سعيد من متجر النور 🎉"};
         badge.textContent=labels[value]||"";
-        badge.hidden=value==="normal";
+        badge.hidden=false;
+        badge.style.cursor="pointer";
+        badge.onclick=()=>{ try{ toast(messages[value]||""); }catch(_){ badge.title=messages[value]||""; } };
     }
+    try{ if(window.noorApplySeason) window.noorApplySeason(value); }catch(_){}
 }
 
 function updatePublicChatAvailability(){
