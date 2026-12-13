@@ -8780,21 +8780,26 @@ updateInstallButton();
 
 // تسجيل Service Worker للكاش في الزيارات القادمة، على HTTPS أو localhost فقط.
 if("serviceWorker" in navigator && (location.protocol==="https:" || location.hostname==="localhost")){
-    let noorReloadingForBuild=false;
-    const hadController=!!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener("controllerchange",()=>{
-        // عامل خدمة جديد أخد السيطرة: نعمل تحديث واحد فقط عشان يشوف أحدث بناء
-        if(!hadController || noorReloadingForBuild) return;
-        noorReloadingForBuild=true;
+    /* عامل الخدمة بياخد النسخة الجديدة لوحده (skipWaiting + clients.claim في sw.js)،
+       وأول ما يسيطر بنعمل تحديث واحد للصفحة — من غير ما حد يحتاج يعمل تحديث قسري. */
+    const noorSwReloadOnce = ()=>{
+        try{
+            const last=parseInt(sessionStorage.getItem("noor_sw_reload_at")||"0",10);
+            if(Date.now()-last < 15000) return;
+            sessionStorage.setItem("noor_sw_reload_at", String(Date.now()));
+        }catch(_){}
         location.reload();
-    });
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", ()=>{ setTimeout(noorSwReloadOnce, 60); });
     const registerNoorWorker = () => navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(registration=>{
         registration.update().catch(()=>undefined);
+        try{ if(registration.waiting) registration.waiting.postMessage({type:"SKIP_WAITING"}); }catch(_){}
         document.addEventListener("visibilitychange", ()=>{
             if(document.visibilityState === "visible" && navigator.onLine){
                 registration.update().catch(()=>undefined);
             }
         });
+        setInterval(()=>{ if(navigator.onLine) registration.update().catch(()=>undefined); }, 300000);
         return registration;
     }).catch(err=>console.warn("Service worker registration failed",err));
     if(document.readyState === "complete") registerNoorWorker();
