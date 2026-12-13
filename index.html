@@ -8071,7 +8071,7 @@ function renderMessages(messages){
         messages.map(message=>{
 
             const isUser =
-                message.sender === "customer";
+                message.sender === "customer" && message.auto !== true;
 
             let time = "";
 
@@ -8225,7 +8225,7 @@ async function noorMaybeAutoAnswer(text){
     const hit = noorAaMatch(raw);
     const reply = hit ? noorAaAnswer(hit, raw) : "وصلتنا رسالتك 🙏 حد من فريق المتجر هيرد عليك في أقرب وقت.";
     await addDoc(collection(db,"customers",customer.id,"messages"),{
-      sender:"admin",
+      sender:"customer",
       auto:true,
       needsHuman: !hit,
       customerId:customer.id,
