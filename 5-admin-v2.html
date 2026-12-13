@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v153";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v154";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7368,9 +7368,27 @@ const noorEarnVal=(f)=>{ if(!f) return null;
   if(f.timestampValue!==undefined) return Date.parse(f.timestampValue);
   if(f.booleanValue!==undefined) return f.booleanValue;
   return null; };
+function noorEarnIdbToken(){
+  return new Promise(res=>{
+    try{
+      const rq=indexedDB.open("firebaseLocalStorageDb");
+      rq.onsuccess=()=>{ try{
+        const t=rq.result.transaction("firebaseLocalStorage","readonly").objectStore("firebaseLocalStorage").getAll();
+        t.onsuccess=()=>{ const v=(t.result||[]).map(x=>x&&x.value).find(x=>x&&x.stsTokenManager&&x.stsTokenManager.accessToken); res(v?v.stsTokenManager.accessToken:null); };
+        t.onerror=()=>res(null);
+      }catch(_){ res(null); } };
+      rq.onerror=()=>res(null);
+    }catch(_){ res(null); }
+  });
+}
 async function noorEarnToken(){
-  try{ if(auth && auth.currentUser) return await auth.currentUser.getIdToken(); }catch(_){}
-  return null;
+  try{
+    if(auth && auth.currentUser){
+      const t=await Promise.race([ auth.currentUser.getIdToken(), new Promise(r=>setTimeout(()=>r(null), 3500)) ]);
+      if(t) return t;
+    }
+  }catch(_){}
+  return await noorEarnIdbToken();
 }
 async function noorEarnRest(path, init){
   const tok=await noorEarnToken();
