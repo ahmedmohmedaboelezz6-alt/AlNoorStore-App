@@ -4365,38 +4365,49 @@ window.handleProductImageUpload = async function(event) {
     }
 };
 
-window.optimizeExistingProductImages=async function(){
-    const targets=products.filter(p=>typeof p.image==="string"&&p.image.startsWith("data:image/"));
-    if(!targets.length)return toast("كل صور المنتجات محفوظة بروابط أو لا تحتاج إلى تحسين");
-    if(!confirm(`سيتم ضغط ونقل صور ${targets.length} منتجًا إلى Firebase Storage ثم تحديث رابط الصورة في سجل المنتج. احتفظ بنسخة احتياطية من Firebase قبل البدء. هل تريد المتابعة؟`))return;
+window.optimizeExistingProductImages=async function(limit){
+    /* ضغط داخل المتصفح: الصورة محفوظة كـ data URL جوّه مستند المنتج، مفيش Storage في المشروع،
+       فبنضغطها ونكتب النسخة الأصغر في نفس الحقل. مفيش استبدال بصورة أكبر، ومفيش كتابة لو مش هتكسب. */
+    const all=products.filter(p=>typeof p.image==="string"&&p.image.startsWith("data:image/"));
+    if(!all.length)return toast("مفيش صور محفوظة داخل مستندات المنتجات تحتاج ضغط");
+    const targets = (typeof limit==="number" && limit>0) ? all.slice(0,limit) : all;
     const progress=document.getElementById("productImageOptimizeStatus"),button=document.getElementById("optimizeProductImagesBtn");
-    if(button)button.disabled=true;let done=0,failed=0;let pendingUpdates=[];
-    const commitUpdates=async()=>{
-        if(!pendingUpdates.length)return;
+    if(!limit && !confirm(`هيتم ضغط ${targets.length} صورة داخل مستندات المنتجات (نسخة أصغر في نفس الحقل). الأصل محفوظ عندي كملف احتياطي. هل تريد المتابعة؟`))return;
+    if(button)button.disabled=true;
+    let done=0,skipped=0,failed=0,beforeTotal=0,afterTotal=0;
+    let pending=[];
+    const commit=async()=>{
+        if(!pending.length)return;
         const batch=writeBatch(db);
-        pendingUpdates.forEach(item=>batch.update(doc(db,"products",item.id),{image:item.url,imageStoragePath:item.path,imageOptimizedAt:serverTimestamp()}));
+        pending.forEach(item=>batch.update(doc(db,"products",item.id),{image:item.dataUrl,imageCompressedAt:serverTimestamp()}));
         await batch.commit();
-        pendingUpdates.forEach(item=>{const local=products.find(p=>p.id===item.id);if(local){local.image=item.url;local.imageStoragePath=item.path;}});
-        pendingUpdates=[];
+        pending.forEach(item=>{const local=products.find(p=>p.id===item.id);if(local)local.image=item.dataUrl;});
+        pending=[];
     };
     for(let i=0;i<targets.length;i++){
         const product=targets[i];
         try{
-            const blobSource=await (async()=>{const res=await fetch(product.image);return await res.blob();})();
-            const {blob}=await noorCompressImageFile(blobSource,1100,220*1024);
-            const path=`productImages/optimized/${encodeURIComponent(product.id)}_${Date.now()}.jpg`;
-            const uploaded=await uploadBytes(adminStorageRef(path),blob,{contentType:"image/jpeg",customMetadata:{optimized:"true",migrated:"true"}});
-            const url=await getDownloadURL(uploaded.ref);
-            pendingUpdates.push({id:product.id,url,path});done++;
-            if(pendingUpdates.length>=15||i===targets.length-1)await commitUpdates();
-        }catch(error){failed++;console.warn("Image optimization skipped",product.id,error);}
-        if(progress)progress.textContent=`تم تجهيز ${done} من ${targets.length} · تعذر ${failed}`;
-        await new Promise(resolve=>setTimeout(resolve,20));
+            const res=await fetch(product.image);
+            const blob=await res.blob();
+            const before=blob.size;
+            const compressed=await noorCompressImageFile(new File([blob],"p.jpg",{type:"image/jpeg"}),1100,100*1024);
+            const after=compressed.blob.size;
+            if(after>=before*0.92){skipped++;beforeTotal+=before;afterTotal+=before;}
+            else{
+                const dataUrl=await noorBlobToDataUrl(compressed.blob);
+                if(dataUrl.length>350000){skipped++;beforeTotal+=before;afterTotal+=before;}
+                else{pending.push({id:product.id,dataUrl});done++;beforeTotal+=before;afterTotal+=after;}
+            }
+            if(pending.length>=10)await commit();
+        }catch(error){failed++;console.warn("Image compression skipped",product.id,error);}
+        if(progress)progress.textContent=`تم ${done} · متخطاة ${skipped} · فشلت ${failed} من ${targets.length}`;
+        await new Promise(resolve=>setTimeout(resolve,10));
     }
-    try{await commitUpdates();}catch(error){failed+=pendingUpdates.length;console.error("Image URL batch update failed",error);}
+    try{await commit();}catch(error){failed+=pending.length;pending=[];console.error("Image update failed",error);}
     if(button)button.disabled=false;
-    renderProductsTable();
-    toast(`انتهى تحسين الصور: ${Math.max(0,done-failed)} ناجحة · ${failed} لم تكتمل`,failed?"error":"success");
+    try{renderProductsTable();}catch(_){}
+    const saved=Math.max(0,Math.round((beforeTotal-afterTotal)/1024));
+    toast(`انتهى الضغط: ${done} محسّنة · ${skipped} مش هتكسب حاجة · ${failed} فشلت — توفير ${saved} كيلوبايت`,failed?"error":"success");
 };
 
 window.handleAdImageUpload = async function(event) {
