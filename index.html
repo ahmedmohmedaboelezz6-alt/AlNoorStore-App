@@ -5474,6 +5474,7 @@ document.addEventListener("click", function(ev){
   if(no){ ev.preventDefault(); const box=document.getElementById("noorNavSignOutConfirm"); const back=document.querySelector("[data-noor-signout-ask]"); if(box) box.hidden=true; if(back) back.style.display="flex"; return; }
   if(yes){ ev.preventDefault(); window.noorNavSignOut(); return; }
   if(signin){ ev.preventDefault(); try{ window.noorOpenAccount(); }catch(_){} return; }
+  if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(); return; }
 }, false);
 async function noorNavLoadOrders(){
   const host=document.getElementById("noorNavAccountBody");
@@ -5481,20 +5482,32 @@ async function noorNavLoadOrders(){
   if(!customer||!customer.id){ noorNavPoints=0; noorNavPendingPoints=0; noorNavRenderAccount(); return; }
   host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`+noorNavSignOutMarkup();
   noorNavLoadPoints();
+  let snap=null, failure=null;
   try{
-    const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",customer.id)));
-    noorNavOrders=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
+    /* ما فيش انتظار لا نهائي: لو الاستعلام ما حسمش خلال 8 ثواني بنعرض خطأ وزرار إعادة محاولة */
+    const timeout=new Promise((_,reject)=>setTimeout(()=>{ const e=new Error("ORDERS_TIMEOUT"); e.code="timeout"; reject(e); },8000));
+    snap=await Promise.race([getDocs(query(collection(db,"orders"),where("customerId","==",customer.id))), timeout]);
+  }catch(error){
+    failure=error;
+  }
+  if(!failure){
+    noorNavOrders=(snap?snap.docs:[]).map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
       const ta=a.createdAt&&a.createdAt.toMillis?a.createdAt.toMillis():0;
       const tb=b.createdAt&&b.createdAt.toMillis?b.createdAt.toMillis():0;
       return tb-ta;
     });
-  }catch(error){
-    console.warn("Account orders:",error);
-    noorNavOrders=[];
-    host.innerHTML=`<div class="noor-nav-note">تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة.</div>`+noorNavSignOutMarkup();
+    noorNavRenderAccount();
     return;
   }
-  noorNavRenderAccount();
+  console.warn("Account orders:",failure);
+  noorNavOrders=[];
+  const code=String((failure&&(failure.code||failure.message))||"");
+  const denied=code.indexOf("permission-denied")>=0||code.indexOf("insufficient")>=0;
+  const timedOut=code.indexOf("timeout")>=0||code.indexOf("unavailable")>=0||code.indexOf("offline")>=0;
+  const msg=denied
+    ? "مش مسموح نعرض طلباتك من هنا حاليًا. طلباتك محفوظة عند المتجر ومش ضايعة."
+    : (timedOut ? "الشبكة بطيئة والطلبات ما وصلتش في الوقت. جرّب تاني." : "تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة.");
+  host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(msg)}</div><button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button></div>`+noorNavSignOutMarkup();
 }
 let noorCatsSelected="";
 function noorCatsMap(){
@@ -9691,6 +9704,8 @@ function noorSearchIndex(){
 .noor-nav-points strong{font-size:20px;color:var(--accent-deep)}
 .noor-nav-points small{font-size:11px;color:var(--muted)}
 .noor-nav-profile{background:var(--paper);border:1px solid rgba(23,19,16,.10);border-radius:16px;padding:12px 14px;margin:10px 0}
+.noor-nav-orders-error{grid-column:1 / -1;background:var(--paper);border:1px solid rgba(185,28,28,.22);border-radius:16px;padding:14px;text-align:center}
+.noor-nav-orders-error .noor-nav-primary{background:#b91c1c}
 .noor-nav-signout{grid-column:1 / -1;margin:14px 0 4px;background:var(--paper);border:1px solid rgba(185,28,28,.26);border-radius:16px;padding:14px}
 .noor-nav-signout-btn{width:100%;border:1px solid rgba(185,28,28,.45);background:rgba(185,28,28,.06);color:#b91c1c;border-radius:12px;padding:12px;font-family:inherit;font-weight:900;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
 .noor-nav-signout-confirm{margin-top:10px}
