@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v178";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v179";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -7251,6 +7251,9 @@ function renderCart(){
     const floatingCart=document.getElementById("floatingCartWidget");
     if(floatingCart) floatingCart.setAttribute("aria-label",count?`السلة وبها ${count} قطعة`:"سلة المشتريات فارغة");
 
+    /* أجزاء المطعم في السلة: بتترسم بعد ما السلة تتحدث فعليًا */
+    try{ noorUpdateDeliveryEstimate(); }catch(_){}
+    try{ noorUpdateServiceMode(); }catch(_){}
 }
 
 
@@ -7491,8 +7494,6 @@ window.applyDiscount = async function(){
 };
 
 
-    try{ noorUpdateDeliveryEstimate(); }catch(_){}
-    try{ noorUpdateServiceMode(); }catch(_){}
 function showDiscountMessage(message,type){
 
     const el =
