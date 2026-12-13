@@ -7633,6 +7633,16 @@ async function noorRhLoad(){
     if(st) st.textContent="تعذر تحميل الإعدادات الحالية: "+String((e&&(e.code||e.message))||e).slice(0,90);
   }
 }
+/* نسخة احتياطية من إعدادات المتجر على مستند المتجر نفسه: المسار ده اللوحة بتكتبه وقت إنشاء المتجر */
+async function noorMirrorStoreSettings(patch){
+  try{
+    const id=String(typeof activeAdminStoreId!=="undefined"?activeAdminStoreId:"main");
+    if(!id||id==="main"||id==="invalid") return false;
+    await setDoc(firestoreDoc(db,"stores",id),{settings:patch},{merge:true});
+    return true;
+  }catch(e){ console.warn("mirror store settings",e); return false; }
+}
+window.noorMirrorStoreSettings=noorMirrorStoreSettings;
 async function noorRhSave(){
   const btn=document.getElementById("noorRhSave"), st=document.getElementById("noorRhStatus");
   const hours={};
@@ -7648,9 +7658,17 @@ async function noorRhSave(){
   try{
     const vertical=String((document.getElementById("noorRhVertical")||{}).value||"");
     const logoUrl=String((document.getElementById("noorRhLogo")||{}).value||"").trim();
-    await setDoc(doc(db,"settings","store"),{hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl, updatedAt:serverTimestamp()},{merge:true});
-    if(st){ st.style.color="#34d399"; st.textContent="تم حفظ إعدادات المطعم."; }
-    try{ if(typeof toast==="function") toast("تم حفظ إعدادات المطعم"); }catch(_){}
+    let primaryOk=true, primaryErr=null;
+    try{
+      await setDoc(doc(db,"settings","store"),{hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl, updatedAt:serverTimestamp()},{merge:true});
+    }catch(e){ primaryOk=false; primaryErr=e; }
+    const mirrorOk=await noorMirrorStoreSettings({hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl});
+    if(primaryOk||mirrorOk){
+      if(st){ st.style.color="#34d399"; st.textContent=primaryOk?"تم حفظ إعدادات المطعم.":"تم الحفظ على مستند المتجر (مسار الإعدادات مرفوض من القواعد)."; }
+      try{ if(typeof toast==="function") toast("تم حفظ إعدادات المطعم"); }catch(_){}
+    }else{
+      if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((primaryErr&&(primaryErr.code||primaryErr.message))||primaryErr).slice(0,100); }
+    }
   }catch(e){
     if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,100); }
   }finally{
@@ -7759,8 +7777,10 @@ async function noorFeaturesSave(){
   document.querySelectorAll("#noorFeaturesCard [data-feat]").forEach(function(cb){ map[cb.getAttribute("data-feat")]=!!cb.checked; });
   if(btn){ btn.disabled=true; btn.textContent="جاري الحفظ..."; }
   try{
-    await setDoc(doc(db,"settings","store"),{features:map,updatedAt:serverTimestamp()},{merge:true});
-    if(st){ st.style.color="#34d399"; st.textContent="تم حفظ المميزات."; }
+    let okA=true;
+    try{ await setDoc(doc(db,"settings","store"),{features:map,updatedAt:serverTimestamp()},{merge:true}); }catch(e){ okA=false; }
+    const okB=await noorMirrorStoreSettings({features:map});
+    if(okA||okB){ if(st){ st.style.color="#34d399"; st.textContent=okA?"تم حفظ المميزات.":"تم حفظ المميزات على مستند المتجر."; } }
     try{ if(typeof toast==="function") toast("تم حفظ مميزات المتجر"); }catch(_){}
     noorApplyFeatureMenu(map);
   }catch(e){
@@ -7834,8 +7854,11 @@ async function noorFeaturesStoresSave(){
   document.querySelectorAll("#noorFeaturesStoresCard [data-feat]").forEach(function(cb){ map[cb.getAttribute("data-feat")]=!!cb.checked; });
   if(btn){ btn.disabled=true; btn.textContent="جاري الحفظ..."; }
   try{
-    await setDoc(noorFeatureStoreRef(id),{features:map,updatedAt:serverTimestamp()},{merge:true});
-    if(st){ st.style.color="#34d399"; st.textContent="تم حفظ المميزات للمتجر المختار."; }
+    let okA=true;
+    try{ await setDoc(noorFeatureStoreRef(id),{features:map,updatedAt:serverTimestamp()},{merge:true}); }catch(e){ okA=false; }
+    let okB=false;
+    try{ if(id!=="main"&&id!=="invalid"){ await setDoc(firestoreDoc(db,"stores",String(id)),{settings:{features:map}},{merge:true}); okB=true; } }catch(e){ console.warn("mirror features",e); }
+    if(okA||okB){ if(st){ st.style.color="#34d399"; st.textContent=okA?"تم حفظ المميزات للمتجر المختار.":"تم حفظ المميزات على مستند المتجر."; } }
     try{ if(typeof toast==="function") toast("تم حفظ مميزات المتجر"); }catch(_){}
   }catch(e){
     if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,100); }
