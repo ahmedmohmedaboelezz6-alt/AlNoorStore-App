@@ -6487,62 +6487,97 @@ function noorAdLogo(){
     return img;
 }
 
-/* يرسم الإعلان كصورة واحدة: الخلفية واللوجو والنص كله جوّه الصورة، مش نص عائم فوق سكرين شوت */
+/* يرسم الإعلان كصورة واحدة: خلفية كريمي، اللوجو، والكلام محروق جوّه الصورة بلون المارون والخط الذهبي */
+function noorAdWrap(ctx, text, maxw){
+    const words = String(text||"").split(/\s+/).filter(Boolean);
+    if(!words.length) return [];
+    const lines=[]; let cur="";
+    words.forEach(w=>{
+        const cand = cur ? cur+" "+w : w;
+        if(ctx.measureText(cand).width <= maxw || !cur) cur=cand;
+        else { lines.push(cur); cur=w; }
+    });
+    if(cur) lines.push(cur);
+    return lines;
+}
+
+function noorAdWrapBalanced(ctx, text, maxw){
+    const words = String(text||"").split(/\s+/).filter(Boolean);
+    if(words.length < 3) return noorAdWrap(ctx, text, maxw);
+    let best=null;
+    for(let i=1;i<words.length;i++){
+        const a=words.slice(0,i).join(" "), b=words.slice(i).join(" ");
+        const wa=ctx.measureText(a).width, wb=ctx.measureText(b).width;
+        if(wa>maxw || wb>maxw) continue;
+        const score=Math.abs(wa-wb);
+        if(!best || score<best.score) best={score,lines:[a,b]};
+    }
+    return best ? best.lines : noorAdWrap(ctx, text, maxw);
+}
+
 function noorDrawAdCreative(canvas, format){
     const square = format !== "1080x1920";
     const W = 1080, H = square ? 1080 : 1920;
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d");
-    const title = noorAdCreativeText(document.getElementById("adTitle").value) || "غدا بداية";
+    const title = noorAdCreativeText(document.getElementById("adTitle").value);
     const message = noorAdCreativeText(document.getElementById("adMessage").value);
-    const eyebrow = "إعلان متجر النور";
-    const tagline = "تفكيك هي نورنا .. تسوقوا معنا";
-    const footer = "متجر النور · AL-NOOR STORE";
-    const url = "ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App";
     ctx.clearRect(0,0,W,H);
     const bg = ctx.createLinearGradient(0,0,0,H);
-    bg.addColorStop(0,"#131b28"); bg.addColorStop(1,"#070a10");
+    bg.addColorStop(0,"#f7f1e4"); bg.addColorStop(1,"#f0e7d5");
     ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
-    const glow = ctx.createRadialGradient(W/2, H*(square?0.22:0.20), 10, W/2, H*(square?0.22:0.20), W*0.62);
-    glow.addColorStop(0,"rgba(150,86,14,.42)"); glow.addColorStop(1,"rgba(150,86,14,0)");
-    ctx.fillStyle = glow; ctx.fillRect(0,0,W,H);
-    const m = Math.round(W*0.042);
-    ctx.strokeStyle = "rgba(245,158,11,.85)"; ctx.lineWidth = 3;
-    const r = Math.round(W*0.028);
-    ctx.beginPath();
-    ctx.moveTo(m+r,m); ctx.lineTo(W-m-r,m); ctx.quadraticCurveTo(W-m,m,W-m,m+r);
-    ctx.lineTo(W-m,H-m-r); ctx.quadraticCurveTo(W-m,H-m,W-m-r,H-m);
-    ctx.lineTo(m+r,H-m); ctx.quadraticCurveTo(m,H-m,m,H-m-r);
-    ctx.lineTo(m,m+r); ctx.quadraticCurveTo(m,m,m+r,m); ctx.closePath(); ctx.stroke();
+    const m = Math.round(W*0.035);
+    ctx.strokeStyle = "#c9a227"; ctx.lineWidth = 4;
+    const r = Math.round(W*0.02);
+    const rr = (x,y,w,hh,rad)=>{ ctx.beginPath(); ctx.moveTo(x+rad,y); ctx.lineTo(x+w-rad,y); ctx.quadraticCurveTo(x+w,y,x+w,y+rad);
+        ctx.lineTo(x+w,y+hh-rad); ctx.quadraticCurveTo(x+w,y+hh,x+w-rad,y+hh); ctx.lineTo(x+rad,y+hh);
+        ctx.quadraticCurveTo(x,y+hh,x,y+hh-rad); ctx.lineTo(x,y+rad); ctx.quadraticCurveTo(x,y,x+rad,y); ctx.closePath(); };
+    rr(m,m,W-2*m,H-2*m,r); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(201,162,39,.55)";
+    const m2 = Math.round(W*0.052);
+    rr(m2,m2,W-2*m2,H-2*m2,Math.round(W*0.016)); ctx.stroke();
     const logo = noorAdLogo();
-    const lw = Math.round(W*(square?0.235:0.30));
+    const lw = Math.round(W*(square?0.26:0.32));
     const lh = logo.naturalWidth ? Math.round(logo.naturalHeight*lw/logo.naturalWidth) : lw;
-    const ly = Math.round(H*(square?0.075:0.085));
-    if(logo.complete && logo.naturalWidth) ctx.drawImage(logo, (W-lw)/2, ly, lw, lh);
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.direction = "rtl";
-    let y = ly + (lh||lw) + Math.round(H*(square?0.050:0.045));
-    ctx.fillStyle = "#e2ba74"; ctx.font = "600 "+Math.round(W*0.034)+"px Cairo, sans-serif";
-    ctx.fillText(eyebrow, W/2, y);
-    const headSize = Math.round(W*(square?0.135:0.145));
-    ctx.font = "900 "+headSize+"px Cairo, sans-serif";
-    const grad = ctx.createLinearGradient(W*0.18,0,W*0.82,0);
-    grad.addColorStop(0,"#f97316"); grad.addColorStop(1,"#f59e0b");
-    ctx.fillStyle = grad;
-    const hy = Math.round(H*(square?0.485:0.445));
-    ctx.fillText(title, W/2, hy);
-    const dy = Math.round(H*(square?0.610:0.560));
-    ctx.fillStyle = "#f59e0b";
-    ctx.fillRect(W/2 - W*0.055, dy, W*0.11, 4);
-    ctx.fillStyle = "#e2e8f0"; ctx.font = "500 "+Math.round(W*(square?0.038:0.040))+"px Cairo, sans-serif";
-    ctx.fillText(message || "توصيل داخل المحلة والغربية · الدفع عند الاستلام", W/2, Math.round(H*(square?0.668:0.612)));
-    ctx.fillStyle = "#d6a860"; ctx.font = "600 "+Math.round(W*(square?0.030:0.032))+"px Cairo, sans-serif";
-    ctx.fillText(tagline, W/2, Math.round(H*(square?0.730:0.690)));
-    const fy = Math.round(H*(square?0.865:0.875));
-    ctx.fillStyle = "#f8fafc"; ctx.font = "700 "+Math.round(W*(square?0.038:0.040))+"px Cairo, sans-serif";
-    ctx.fillText(footer, W/2, fy);
-    ctx.fillStyle = "#94a3b8"; ctx.font = "400 "+Math.round(W*(square?0.024:0.025))+"px Cairo, sans-serif";
-    ctx.direction = "ltr";
-    ctx.fillText(url, W/2, fy + Math.round(H*(square?0.045:0.032)));
+    const ly = Math.round(H*(square?0.105:0.185));
+    if(logo.complete && logo.naturalWidth) ctx.drawImage(logo,(W-lw)/2,ly,lw,lh);
+    ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.direction="rtl";
+    const maxw = W*0.80;
+    let sizeH = Math.round(W*(square?0.100:0.104));
+    let lines = title ? [title] : [];
+    while(sizeH > Math.round(W*0.040)){
+        ctx.font = "900 "+sizeH+"px Cairo, sans-serif";
+        lines = title ? noorAdWrapBalanced(ctx, title, maxw) : [];
+        const widest = lines.length ? Math.max(...lines.map(l=>ctx.measureText(l).width)) : 0;
+        if(lines.length<=2 && widest<=maxw) break;
+        sizeH -= 4;
+    }
+    ctx.font = "900 "+sizeH+"px Cairo, sans-serif";
+    lines = title ? noorAdWrapBalanced(ctx, title, maxw) : [];
+    const sizeS = Math.round(W*(square?0.050:0.052));
+    ctx.font = "600 "+sizeS+"px Cairo, sans-serif";
+    const lines2 = message ? noorAdWrap(ctx, message, maxw) : [];
+    const lh1 = Math.round(sizeH*1.40), lh2 = Math.round(sizeS*1.55);
+    const gap1 = Math.round(H*(square?0.030:0.026));
+    const gap2 = Math.round(H*(square?0.042:0.036));
+    const gap3 = Math.round(H*(square?0.030:0.026));
+    const top = ly + (lh||lw) + Math.round(H*(square?0.050:0.045));
+    const bottom = H - m - Math.round(H*(square?0.050:0.045));
+    const total = 5+gap1+lines.length*lh1+gap2+4+gap3+lines2.length*lh2;
+    let y = top + Math.max(0, Math.round((bottom-top-total)/2));
+    ctx.fillStyle = "#c9a227";
+    ctx.fillRect(W/2-W*0.09, y, W*0.18, 5);
+    y += 5+gap1;
+    ctx.fillStyle = "#6e1a26";
+    ctx.font = "900 "+sizeH+"px Cairo, sans-serif";
+    lines.forEach(l=>{ ctx.fillText(l, W/2, y+lh1/2); y+=lh1; });
+    y += gap2;
+    ctx.fillStyle = "#c9a227";
+    ctx.fillRect(W/2-W*0.05, y, W*0.10, 4);
+    y += 4+gap3;
+    ctx.fillStyle = "#8a4a3a";
+    ctx.font = "600 "+sizeS+"px Cairo, sans-serif";
+    lines2.forEach(l=>{ ctx.fillText(l, W/2, y+lh2/2); y+=lh2; });
 }
 
 function updateAdPreview(){
