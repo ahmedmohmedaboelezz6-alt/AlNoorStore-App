@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v176";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v177";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -6357,6 +6357,24 @@ function orderStatusLabel(status){
     return map[status]||"تم تحديث حالة الطلب";
 }
 
+/* إعادة طلب: نفس الأصناف ترجع للسلة بالكميات، ولو حاجة خلصت بنقولها */
+function noorReorder(list){
+  try{
+    const rows=Array.isArray(list)?list:[];
+    if(!rows.length){ toast("مفيش أصناف محفوظة في الطلب ده","error"); return; }
+    let added=0, missing=[];
+    rows.forEach(function(it){
+      const id=String(it.id||"");
+      const ok=id ? window.addToCart(id) : false;
+      if(ok===false||ok===undefined){ if(!id || !products.some(p=>p.id===id)) missing.push(String(it.name||id||"صنف")); }
+      else added++;
+    });
+    if(added){ toast("تمت إضافة "+added+" صنف للسلة. راجع السلة وأكمل الطلب."); try{ openCart(); }catch(_){} }
+    if(missing.length) toast("مش متاح دلوقتي: "+missing.slice(0,3).join("، "),"error");
+  }catch(e){ toast("تعذر إعادة الطلب دلوقتي","error"); }
+}
+window.noorReorder=noorReorder;
+
 function renderTrackedOrder(order){
     const status=order.status||"new";
     const food=noorIsRestaurant();
@@ -6367,7 +6385,7 @@ function renderTrackedOrder(order){
     const timeline=status==="cancelled"?'<div class="shop-note" style="color:#fca5a5">هذا الطلب ملغي. تواصل مع خدمة العملاء إذا كنت تحتاج توضيحًا.</div>':`<div class="track-timeline">${steps.map((label,i)=>`<div class="track-step ${i<=current?"done":""}">${label}</div>`).join("")}</div>`;
     const date=order.createdAt?.toDate?order.createdAt.toDate().toLocaleString("ar-EG"):(order.createdAt?new Date(order.createdAt).toLocaleString("ar-EG"):"-");
     const items=Array.isArray(order.items)?order.items.map(x=>`${escapeHTML(x.name||"منتج")} × ${Number(x.quantity||x.qty||1)}`).join("، "):"";
-    return `<article class="track-order-card"><div class="track-order-top"><div><strong>طلب رقم: ${escapeHTML(order.id)}</strong><div class="shop-note">تاريخ الطلب: ${escapeHTML(date)}</div></div><span class="track-status">${orderStatusLabel(status)}</span></div><div class="shop-note" style="margin-top:8px">${items}</div><div style="margin-top:9px;font-weight:900">الإجمالي: ${money(order.total||0)}</div>${timeline}</article>`;
+    return `<article class="track-order-card"><div class="track-order-top"><div><strong>طلب رقم: ${escapeHTML(order.id)}</strong><div class="shop-note">تاريخ الطلب: ${escapeHTML(date)}</div></div><span class="track-status">${orderStatusLabel(status)}</span></div><div class="shop-note" style="margin-top:8px">${items}</div><div style="margin-top:9px;font-weight:900">الإجمالي: ${money(order.total||0)}</div>${timeline}<div style="margin-top:10px"><button type="button" class="primary-btn" style="min-height:40px;font-size:13px" onclick='noorReorder(${JSON.stringify(Array.isArray(order.items)?order.items:[])})'><i class="fa-solid fa-rotate-right"></i> اطلب تاني</button></div></article>`;
 }
 
 window.trackMyOrders=async function(){
@@ -8063,7 +8081,8 @@ window.checkout = async function(){
         });
         try{
             const statusItemsCount=items.reduce((sum,it)=>sum+Math.max(1,Math.round(Number(it.quantity||it.qty||1))),0);
-            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),serviceMode:(noorIsRestaurant()?noorServiceMode:null),scheduledFor:(noorIsRestaurant()?(noorScheduledForValue()||null):null),updatedAt:serverTimestamp()});
+            const statusItems=items.slice(0,40).map(it=>({id:String(it.id||it.productId||""),name:String(it.name||"").slice(0,80),qty:Math.max(1,Math.round(Number(it.quantity||it.qty||1)))}));
+            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),items:statusItems,serviceMode:(noorIsRestaurant()?noorServiceMode:null),scheduledFor:(noorIsRestaurant()?(noorScheduledForValue()||null):null),updatedAt:serverTimestamp()});
         }catch(statusError){console.warn("orderStatus write failed",statusError);}
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
