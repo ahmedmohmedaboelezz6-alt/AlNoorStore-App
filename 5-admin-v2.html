@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v150";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v151";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7360,24 +7360,60 @@ function noorEarnStoreName(id){
   if(noorEarnNames[k]) return noorEarnNames[k];
   return k==="main" ? "المتجر الرئيسي" : ("متجر "+k.slice(0,6));
 }
+const NOOR_EARN_BASE="https://firestore.googleapis.com/v1/projects/al-amair/databases/(default)/documents";
+const noorEarnVal=(f)=>{ if(!f) return null;
+  if(f.integerValue!==undefined) return Number(f.integerValue);
+  if(f.doubleValue!==undefined) return Number(f.doubleValue);
+  if(f.stringValue!==undefined) return f.stringValue;
+  if(f.timestampValue!==undefined) return Date.parse(f.timestampValue);
+  if(f.booleanValue!==undefined) return f.booleanValue;
+  return null; };
+async function noorEarnToken(){
+  try{ if(auth && auth.currentUser) return await auth.currentUser.getIdToken(); }catch(_){}
+  return null;
+}
+async function noorEarnRest(path, init){
+  const tok=await noorEarnToken();
+  if(!tok) throw new Error("NO_AUTH");
+  const ctl=new AbortController();
+  const t=setTimeout(()=>ctl.abort(), 15000);
+  try{
+    const r=await fetch(NOOR_EARN_BASE+path, Object.assign({}, init, {headers:Object.assign({"Authorization":"Bearer "+tok,"Content-Type":"application/json"}, (init&&init.headers)||{}), signal:ctl.signal}));
+    const txt=await r.text();
+    if(!r.ok) throw new Error("HTTP "+r.status+" "+(txt||"").slice(0,120));
+    return txt?JSON.parse(txt):null;
+  } finally { clearTimeout(t); }
+}
 async function noorEarnLoadStores(){
   try{
-    const ss=await getDocs(collection(db,"stores"));
-    ss.forEach(d=>{ const v=d.data()||{}; if(v.name) noorEarnNames[d.id]=String(v.name); });
-  }catch(_){}
+    const j=await noorEarnRest("/stores?pageSize=100");
+    ((j&&j.documents)||[]).forEach(d=>{
+      const id=String(d.name||"").split("/").pop();
+      const nm=noorEarnVal((d.fields||{}).name);
+      if(id && nm) noorEarnNames[id]=String(nm);
+    });
+  }catch(e){ noorEarnLog("stores "+String(e&&e.message||e).slice(0,80)); }
 }
 async function noorEarnLoadOrders(){
-  const snap=await getDocs(query(collectionGroup(db,"orders"), limit(1000)));
+  const body={structuredQuery:{from:[{collectionId:"orders",allDescendants:true}],limit:1000}};
+  const res=await noorEarnRest(":runQuery",{method:"POST",body:JSON.stringify(body)});
   const rows=[];
-  snap.forEach(d=>{
-    const v=d.data()||{};
-    let sid=String(v.storeId||"main");
-    try{ const par=d.ref.parent.parent; if(par&&par.id&&!v.storeId) sid=String(par.id); }catch(_){}
-    rows.push({id:d.id,storeId:sid,at:noorEarnToMs(v.createdAt),items:noorEarnItemsOf(v),cut:noorEarnCutOf(v),total:Number(v.total)||0,name:String(v.customerName||"")});
+  (Array.isArray(res)?res:[]).forEach(entry=>{
+    const d=entry&&entry.document; if(!d) return;
+    const f=d.fields||{};
+    const parts=String(d.name||"").split("/documents/")[1]||"";
+    const seg=parts.split("/");
+    let sid=String(noorEarnVal(f.storeId)||"main");
+    if(!noorEarnVal(f.storeId) && seg[0]==="stores" && seg[1]) sid=seg[1];
+    rows.push({id:seg[seg.length-1], storeId:sid, at:Number(noorEarnVal(f.createdAt))||0,
+      items:Number(noorEarnVal(f.itemCount))||((Array.isArray(f.items)?0:0)),
+      cut:Number(noorEarnVal(f.platformCut))||Number(noorEarnVal(f.markupTotal))||0,
+      total:Number(noorEarnVal(f.total))||0, name:String(noorEarnVal(f.customerName)||"")});
   });
   rows.sort((a,b)=>b.at-a.at);
   return rows;
 }
+function noorEarnLog(m){ try{ console.info("[نصيبي] "+m); }catch(_){} }
 function noorEarnPaint(rows){
   const box=document.getElementById("noorEarnBody");
   if(!box) return;
