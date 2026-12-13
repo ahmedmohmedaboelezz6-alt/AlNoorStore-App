@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v152";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v153";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7447,9 +7447,18 @@ window.noorEarnRender=function(force){
   if(!box) return;
   if(noorEarnCache && !force){ noorEarnPaint(noorEarnCache); return; }
   box.textContent="جاري الحساب…";
-  Promise.all([noorEarnLoadStores(), noorEarnLoadOrders()])
-    .then(([,rows])=>{ noorEarnCache=rows; noorEarnPaint(rows); })
-    .catch(e=>{ box.textContent="تعذر قراءة الطلبات: "+String((e&&(e.code||e.message))||e).slice(0,140); });
+  let settled=false, tries=0;
+  const fail=(e)=>{ if(tries<2){ tries++; setTimeout(()=>attempt(), 2000); return; }
+    box.textContent="تعذر قراءة الطلبات: "+String((e&&(e.code||e.message))||e||"").slice(0,140)+" — جرّب زر تحديث."; };
+  const attempt=()=>{
+    tries++;
+    let done=false;
+    Promise.all([noorEarnLoadStores(), noorEarnLoadOrders()])
+      .then(([,rows])=>{ done=true; settled=true; noorEarnCache=rows; noorEarnPaint(rows); })
+      .catch(e=>{ done=true; fail(e); });
+    setTimeout(()=>{ if(!done && !settled && tries<3) attempt(); }, 9000);
+  };
+  attempt();
 };
 window.noorEarnRange=function(r){ noorEarnRange=String(r||"all");
   document.querySelectorAll("[data-earn-range]").forEach(b=>{ b.style.background = b.getAttribute("data-earn-range")===noorEarnRange ? "#0f766e" : "transparent"; b.style.color = b.getAttribute("data-earn-range")===noorEarnRange ? "#fff" : "#cbd5e1"; });
