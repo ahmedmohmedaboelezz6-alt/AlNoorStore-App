@@ -7648,7 +7648,7 @@ async function noorRhSave(){
   try{
     const vertical=String((document.getElementById("noorRhVertical")||{}).value||"");
     const logoUrl=String((document.getElementById("noorRhLogo")||{}).value||"").trim();
-    await setDoc(doc(db,"settings","store"),{hours, minOrder, deliveryMinutes, vertical, logoUrl, updatedAt:serverTimestamp()},{merge:true});
+    await setDoc(doc(db,"settings","store"),{hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl, updatedAt:serverTimestamp()},{merge:true});
     if(st){ st.style.color="#34d399"; st.textContent="تم حفظ إعدادات المطعم."; }
     try{ if(typeof toast==="function") toast("تم حفظ إعدادات المطعم"); }catch(_){}
   }catch(e){
