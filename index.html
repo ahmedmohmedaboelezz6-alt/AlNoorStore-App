@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v107";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v108";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8529,7 +8529,13 @@ function noorAutoAnswerFromSnapshot(msgs){
     const text = typeof last.text==="string" ? last.text.trim() : "";
     if(text.length<3) return;
     noorAutoAnsweredIds.add(last.id);
-    setTimeout(()=>{ noorMaybeAutoAnswer(text).catch(()=>{}); }, 600);
+    const attempt = (n)=>{
+      try{
+        if(noorAutoAnswerBusy && n<6){ setTimeout(()=>attempt(n+1), 2000); return; }
+        noorMaybeAutoAnswer(text).catch(()=>{});
+      }catch(e){}
+    };
+    setTimeout(()=>attempt(0), 700);
   }catch(e){}
 }
 window.noorAutoAnswerFromSnapshot = noorAutoAnswerFromSnapshot;
@@ -10223,7 +10229,7 @@ function noorSearchIndex(){
 /* --- ستايل العناصر الجديدة --- */
 (function noorV67Styles(){
   const style=document.createElement("style");
-  style.id="noor-v107-styles";
+  style.id="noor-v108-styles";
   style.textContent=`
 .noor-cats-summary{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 2px 10px;border-bottom:1px solid rgba(23,19,16,.10);margin-bottom:10px}
 .noor-cats-summary strong{font-size:17px}
