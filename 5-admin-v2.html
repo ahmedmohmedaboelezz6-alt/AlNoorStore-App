@@ -7667,7 +7667,13 @@ async function noorRhSave(){
       if(st){ st.style.color="#34d399"; st.textContent=primaryOk?"تم حفظ إعدادات المطعم.":"تم الحفظ على مستند المتجر (مسار الإعدادات مرفوض من القواعد)."; }
       try{ if(typeof toast==="function") toast("تم حفظ إعدادات المطعم"); }catch(_){}
     }else{
-      if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((primaryErr&&(primaryErr.code||primaryErr.message))||primaryErr).slice(0,100); }
+      if(st){
+        let who="غير مسجّل";
+        try{ const u=(window.firebase&&firebase.auth&&firebase.auth().currentUser)||null; who=u?(u.uid+" / "+(u.email||"")):"غير مسجّل"; }catch(_){}
+        let where="?"; try{ where=doc(db,"settings","store").path; }catch(_){}
+        st.style.color="#fca5a5";
+        st.textContent="تعذر الحفظ: "+String((primaryErr&&(primaryErr.code||primaryErr.message))||primaryErr).slice(0,80)+" — الحساب: "+who+" — المسار: "+where;
+      }
     }
   }catch(e){
     if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,100); }
