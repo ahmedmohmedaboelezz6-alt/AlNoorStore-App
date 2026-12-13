@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v198";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v199";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7082,6 +7082,52 @@ else document.addEventListener("DOMContentLoaded", ()=>setTimeout(updateAdPrevie
 
 /* ================= COUPONS ================= */
 
+/* نسخة الكود العامة: تُقرأ بالكود نفسه كمستند (get) وممنوع تعدادها (list).
+   بدونها المتجر مش هيقدر يتحقق من أي كود، لأن coupons مقفولة على المدير. */
+function noorCouponMirrorPayload(c){
+    try{
+        const code=String((c&&c.code)||"").trim().toUpperCase();
+        if(!code) return null;
+        return {
+            code:code,
+            type:String(c.type||"fixed"),
+            value:Number(c.value)||0,
+            minOrder:Number(c.minOrder)||0,
+            maxDiscount:(c.maxDiscount==null?null:(Number(c.maxDiscount)||0)),
+            active:c.active!==false,
+            customerId:c.customerId||null,
+            startDate:c.startDate||null,
+            endDate:c.endDate||null,
+            usageLimit:Number(c.usageLimit)||0,
+            usedCount:Number(c.usedCount)||0,
+            updatedAt:serverTimestamp()
+        };
+    }catch(_){ return null; }
+}
+async function noorMirrorCoupon(c){
+    try{
+        const p=noorCouponMirrorPayload(c);
+        if(!p) return false;
+        await setDoc(doc(db,"couponCodes",p.code),p,{merge:true});
+        return true;
+    }catch(e){ console.warn("coupon mirror",e&&(e.code||e.message)); return false; }
+}
+async function noorUnmirrorCoupon(c){
+    try{
+        const code=String((c&&c.code)||"").trim().toUpperCase();
+        if(!code) return false;
+        await deleteDoc(doc(db,"couponCodes",code));
+        return true;
+    }catch(e){ console.warn("coupon unmirror",e&&(e.code||e.message)); return false; }
+}
+function noorCouponMirrorBackfill(list){
+    try{
+        if(window.__noorCouponMirrorDone) return;
+        window.__noorCouponMirrorDone=true;
+        (list||[]).forEach(function(c){ noorMirrorCoupon(c); });
+    }catch(_){}
+}
+
 function subscribeCoupons(){
 
     onSnapshot(
@@ -7097,6 +7143,7 @@ function subscribeCoupons(){
                 );
 
             renderCoupons();
+            noorCouponMirrorBackfill(coupons);
 
         }
     );
@@ -7197,6 +7244,8 @@ document
                 collection(db,"coupons"),
                 data
             );
+
+            await noorMirrorCoupon(data);
 
             toast(
                 "تم إنشاء كود الخصم"
@@ -7330,6 +7379,8 @@ window.deleteCoupon = async function(id){
         await deleteDoc(
             doc(db,"coupons",id)
         );
+
+        try{ const gone=(coupons||[]).find(function(c){ return c.id===id; }); if(gone) await noorUnmirrorCoupon(gone); }catch(_){}
 
         toast(
             "تم حذف كود الخصم"
@@ -10418,6 +10469,7 @@ window.noorEditCustomerCoupon=async function(couponId){
             maxDiscount=Number(maxInput);if(!Number.isFinite(maxDiscount)||maxDiscount<0)return toast('أقصى خصم غير صحيح','error');if(maxDiscount===0)maxDiscount=null;
         }
         await updateDoc(ref,{type,value,minOrder,maxDiscount,updatedAt:serverTimestamp()});
+        try{ await noorMirrorCoupon(Object.assign({},c,{type:type,value:value,minOrder:minOrder,maxDiscount:maxDiscount})); }catch(_){}
         toast('تم تعديل كود الخصم');
         const customerId=c.customerId||currentCustomerProfileId;if(customerId)await noorLoadCustomerDiscountPanel(customerId);
     }catch(error){console.error(error);toast('تعذر تعديل كود الخصم','error');}
@@ -10426,6 +10478,7 @@ window.noorEditCustomerCoupon=async function(couponId){
 window.noorToggleCustomerCoupon=async function(couponId,currentlyActive){
     try{
         await updateDoc(doc(db,'coupons',couponId),{active:!currentlyActive,updatedAt:serverTimestamp()});
+        try{ const s=await getDoc(doc(db,'coupons',couponId)); if(s.exists()) await noorMirrorCoupon(s.data()); }catch(_){}
         toast(currentlyActive?'تم إيقاف كود الخصم':'تم تفعيل كود الخصم');
         if(currentCustomerProfileId)await noorLoadCustomerDiscountPanel(currentCustomerProfileId);
     }catch(error){console.error(error);toast('تعذر تغيير حالة الكود','error');}
@@ -10438,6 +10491,7 @@ window.noorDeleteCustomerCoupon=async function(couponId){
         if(!snap.exists())return toast('كود الخصم غير موجود','error');
         const customerId=snap.data().customerId||currentCustomerProfileId;
         await deleteDoc(ref);
+        try{ await noorUnmirrorCoupon(snap.data()); }catch(_){}
         toast('تم حذف كود الخصم من حساب العميل');
         if(customerId)await noorLoadCustomerDiscountPanel(customerId);
     }catch(error){console.error(error);toast('تعذر حذف كود الخصم','error');}
