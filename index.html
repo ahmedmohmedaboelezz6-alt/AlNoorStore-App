@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v143";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v144";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8829,7 +8829,7 @@ async function noorMaybeAutoAnswer(text){
               : (hit && priceOk && !outOfStock) ? noorAaAnswer(hit, raw)
               : (hit && !outOfStock ? ("أيوه، " + hit.name + " متوفر عندنا. هبعتلك السعر حالًا.") : NOOR_AA_HOLD);
     if(resvReply === null && (!hit || outOfStock)){
-      noorResvSet(customer.id, {stage:"ask", productId: hit ? String(hit.id) : "", productName: hit ? String(hit.name) : "", at: Date.now()});
+      noorResvSet(customer.id, {stage:"ask", productId: hit ? String(hit.id) : "", productName: hit ? String(hit.name) : String(raw).slice(0,120), asked: String(raw).slice(0,200), at: Date.now()});
       reply = outOfStock
         ? ("«" + hit.name + "» مش متوفر دلوقتي. تحب أحجزه لك وأبلغك أول ما يوصل؟")
         : (NOOR_AA_HOLD + " ولو الصنف اللي بتدور عليه مش موجود، أقدر أحجزه لك.");
