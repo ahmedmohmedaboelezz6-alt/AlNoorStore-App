@@ -4878,6 +4878,7 @@ function subscribeProducts(){
     noorCatsAll = null;
     noorProductsLastDoc = null;
     noorProductsDone = false;
+    noorAutoRestScheduled = false;
     noorLoadProductsPage();
 }
 
@@ -4887,6 +4888,8 @@ const NOOR_PRODUCTS_PAGE_FIRST = 8;
 let noorProductsLastDoc = null;
 let noorProductsDone = false;
 let noorProductsLoading = false;
+let noorProductsQuiet = false;
+let noorAutoRestScheduled = false;
 
 let noorPricesFresh=false, noorCachedShown=0, noorStaleGuardBound=false;
 function noorPricesFreshUpdate(){
@@ -4930,6 +4933,26 @@ async function noorLoadOfferDiscounts(){
   }catch(_){ window.__noorOfferDiscounts=window.__noorOfferDiscounts||{}; window.__noorWeights=window.__noorWeights||{}; }
 }
 
+function noorProductsPersistAndApply(){
+    try{
+        const slim=products.map(p=>({id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,
+            category:p.category,stock:p.stock,rating:p.rating,badge:p.badge,soldCount:p.soldCount,
+            featured:p.featured,createdAt:(p.createdAt&&p.createdAt.toMillis)?p.createdAt.toMillis():p.createdAt,
+            imageThumb:p.imageThumb||null,
+            colors:Array.isArray(p.colors)?p.colors:null,
+            sizes:Array.isArray(p.sizes)?p.sizes:null,
+            sizeStock:(p.sizeStock&&typeof p.sizeStock==="object")?p.sizeStock:null,
+            fabric:p.fabric||null,
+            care:p.care||null}));
+        const cacheStr=JSON.stringify({v:4,build:window.NOOR_BUILD,at:Date.now(),list:slim});
+        if(cacheStr.length<3800000){
+            localStorage.setItem("noor_products_cache_v1",cacheStr);
+            noorPricesFresh=true; noorCachedShown=0; noorPricesFreshUpdate();
+        }
+    }catch(_){}
+    noorProductsApply();
+}
+
 async function noorLoadProductsPage(){
     if(noorProductsLoading || noorProductsDone) return;
     try{ await noorLoadOfferDiscounts(); }catch(_){ }
@@ -4953,29 +4976,17 @@ async function noorLoadProductsPage(){
             products.push({ id:item.id, ...data, basePrice, price:noorMarkupPrice(basePrice) });
         });
         if(snap.docs.length) noorProductsLastDoc = snap.docs[snap.docs.length-1];
-        if(snap.docs.length < pageSize) noorProductsDone = true;
-        try{
-            const slim=products.map(p=>({id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,
-                category:p.category,stock:p.stock,rating:p.rating,badge:p.badge,soldCount:p.soldCount,
-                featured:p.featured,createdAt:(p.createdAt&&p.createdAt.toMillis)?p.createdAt.toMillis():p.createdAt,
-                imageThumb:p.imageThumb||null,
-                colors:Array.isArray(p.colors)?p.colors:null,
-                sizes:Array.isArray(p.sizes)?p.sizes:null,
-                sizeStock:(p.sizeStock&&typeof p.sizeStock==="object")?p.sizeStock:null,
-                fabric:p.fabric||null,
-                care:p.care||null}));
-            const cacheStr=JSON.stringify({v:4,build:window.NOOR_BUILD,at:Date.now(),list:slim});
-            if(cacheStr.length<3800000){
-                localStorage.setItem("noor_products_cache_v1",cacheStr);
-                noorPricesFresh=true; noorCachedShown=0; noorPricesFreshUpdate();
-            }
-        }catch(_){}
-        noorProductsApply();
+        if(snap.docs.length === 0) noorProductsDone = true;
+        if(!noorProductsQuiet) noorProductsPersistAndApply();
     }catch(error){
         console.error(error);
         toast("تعذر تحميل المنتجات من Firebase","error");
     }finally{
         noorProductsLoading = false;
+        if(!noorProductsQuiet && !noorProductsDone && !noorAutoRestScheduled){
+            noorAutoRestScheduled = true;
+            setTimeout(function(){ noorAutoLoadRest(); }, 500);
+        }
     }
 }
 
@@ -4996,6 +5007,21 @@ function noorProductsUpdateMore(){
     wrap.style.display = noorProductsDone ? "none" : "block";
 }
 
+async function noorAutoLoadRest(){
+    if(noorProductsQuiet || noorProductsDone) return;
+    noorProductsQuiet = true;
+    try{
+        while(!noorProductsDone){
+            const before = noorProductsLastDoc;
+            await noorLoadProductsPage();
+            if(noorProductsLastDoc === before) break;
+        }
+    }catch(_){}
+    finally{
+        noorProductsQuiet = false;
+        try{ noorProductsPersistAndApply(); }catch(_){}
+    }
+}
 window.noorLoadMoreProducts = function(){ return noorLoadProductsPage(); };
 window.noorLoadAllProducts = noorLoadAllProducts;
 try{
