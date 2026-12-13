@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v182";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v188";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7769,6 +7769,52 @@ async function noorFeaturesSave(){
 }
 setTimeout(noorFeaturesMount,1600);
 setTimeout(noorFeaturesMount,5200);
+
+/* ===== اسم المتجر في هيكل اللوحة: القائمة والعنوان والرأس بياخدوا اسم المتجر نفسه ===== */
+let noorAdminNameCache="";
+async function noorAdminStoreNameResolve(){
+  try{
+    if(activeAdminStoreId==="main") return "متجر النور";
+    if(noorAdminNameCache) return noorAdminNameCache;
+    const row=(window.__managedStoreRows||[]).find(function(x){ return String(x.id)===String(activeAdminStoreId); });
+    if(row&&row.name){ noorAdminNameCache=String(row.name); return noorAdminNameCache; }
+    const nm=String((storeSettings&&storeSettings.name)||"").trim();
+    if(nm&&nm!=="متجر النور"){ noorAdminNameCache=nm; return nm; }
+    const snap=await getDoc(firestoreDoc(db,"stores",String(activeAdminStoreId)));
+    if(snap&&snap.exists()){ const d=snap.data()||{}; if(d.name){ noorAdminNameCache=String(d.name); } }
+  }catch(_){}
+  return noorAdminNameCache||String((storeSettings&&storeSettings.name)||"").trim()||"المتجر";
+}
+function noorAdminStoreNameSync(){ return noorAdminNameCache||String((storeSettings&&storeSettings.name)||"").trim()||"المتجر"; }
+window.noorAdminStoreName=noorAdminStoreNameSync;
+async function noorAdminApplyStoreNameBranding(){
+  try{
+    if(activeAdminStoreId==="main") return;
+    const name=await noorAdminStoreNameResolve();
+    if(!name||name==="متجر النور") return;
+    const bare=name.replace(/^متجر\s+/,"").trim()||name;
+    const fix=function(t){ return String(t).split("متجر النور").join(name).split("النور").join(bare); };
+    const skip={SCRIPT:1,STYLE:1,NOSCRIPT:1,TEXTAREA:1};
+    const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null);
+    const nodes=[]; let n; while((n=w.nextNode())) nodes.push(n);
+    nodes.forEach(function(node){
+      const p=node.parentNode; if(!p||skip[p.nodeName]) return;
+      const v=node.nodeValue; if(!v||v.indexOf("النور")<0) return;
+      const nv=fix(v); if(nv!==v) node.nodeValue=nv;
+    });
+    document.querySelectorAll("[alt],[title],[aria-label],[placeholder]").forEach(function(el){
+      ["alt","title","aria-label","placeholder"].forEach(function(a){
+        const v=el.getAttribute(a); if(!v||v.length>200||v.indexOf("النور")<0) return;
+        el.setAttribute(a,fix(v));
+      });
+    });
+    if(document.title.indexOf("النور")>=0) document.title=fix(document.title);
+  }catch(_){}
+}
+window.noorAdminApplyStoreNameBranding=noorAdminApplyStoreNameBranding;
+setTimeout(noorAdminApplyStoreNameBranding,1200);
+setTimeout(noorAdminApplyStoreNameBranding,3000);
+setTimeout(noorAdminApplyStoreNameBranding,6000);
 /* إعدادات المتجر لازم تكون متاحة لمولّد الإعلانات حتى لو كارت المطعم مش ظاهر */
 try{ getDoc(doc(db,"settings","store")).then(function(sn){ if(sn&&sn.exists()) window.__noorAdminStoreSettings=sn.data(); }).catch(function(){}); }catch(_){}
 
