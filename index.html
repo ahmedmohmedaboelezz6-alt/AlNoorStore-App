@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v164";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v165";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -7003,6 +7003,37 @@ function calculateSubtotal(){
 }
 
 
+/* نوع الخدمة: بيظهر للمطاعم بس، والمتاجر العادية زي ما هي */
+let noorServiceMode="delivery";
+function noorIsRestaurant(){ try{ return String((storeSettings&&storeSettings.vertical)||"")==="restaurant"; }catch(_){ return false; } }
+function noorUpdateServiceMode(){
+  try{
+    const btn=document.getElementById("checkoutButton");
+    if(!btn||!btn.parentNode) return;
+    let box=document.getElementById("noorServiceMode");
+    if(!noorIsRestaurant()){ if(box) box.remove(); return; }
+    if(!box){
+      box=document.createElement("div");
+      box.id="noorServiceMode";
+      box.style.cssText="display:flex;gap:6px;justify-content:center;margin:8px 0 2px;flex-wrap:wrap";
+      box.innerHTML='<button type="button" data-svc="delivery" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:7px 12px;font-size:12px">توصيل</button>'
+        +'<button type="button" data-svc="pickup" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:7px 12px;font-size:12px">استلام من الفرع</button>'
+        +'<button type="button" data-svc="dinein" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:7px 12px;font-size:12px">داخل المطعم</button>';
+      btn.parentNode.insertBefore(box, btn);
+      box.querySelectorAll("[data-svc]").forEach(function(b){ b.addEventListener("click",function(){ noorServiceMode=b.getAttribute("data-svc"); noorPaintServiceMode(); }); });
+    }
+    noorPaintServiceMode();
+  }catch(_){}
+}
+function noorPaintServiceMode(){
+  try{
+    document.querySelectorAll("#noorServiceMode [data-svc]").forEach(function(b){
+      const on=b.getAttribute("data-svc")===noorServiceMode;
+      b.style.background=on?"#0f766e":"transparent"; b.style.color=on?"#fff":"#cbd5e1"; b.style.fontWeight=on?"800":"600";
+    });
+  }catch(_){}
+}
+
 function noorUpdateDeliveryEstimate(){
   try{
     const btn=document.getElementById("checkoutButton");
@@ -7348,6 +7379,7 @@ window.applyDiscount = async function(){
 
 
     try{ noorUpdateDeliveryEstimate(); }catch(_){}
+    try{ noorUpdateServiceMode(); }catch(_){}
 function showDiscountMessage(message,type){
 
     const el =
@@ -7877,6 +7909,7 @@ window.checkout = async function(){
                 storeId:activeStoreId,
                 inventoryHandled:false,
                 itemCount:orderItemCount,
+                serviceMode:(noorIsRestaurant()?noorServiceMode:null),
                 cutPerItem:orderCutPerItem,
                 platformCut:markupTotal,
                 markupTotal:markupTotal,
@@ -10140,10 +10173,14 @@ window.checkout=async function(){
    }
   }
  }catch(_){}
- if(!noorShippingZonesLoaded){toast('جاري تحميل مناطق الشحن، حاول مرة أخرى بعد لحظات','error');return;}
+ const __isRest=noorIsRestaurant();
+ if(__isRest && noorServiceMode!=="delivery"){
+   window.__noorCheckoutZone={id:null,name:(noorServiceMode==="pickup"?"استلام من الفرع":"داخل المطعم"),fee:0};
+ }
+ if(!noorShippingZonesLoaded && !(__isRest && noorServiceMode!=="delivery")){toast('جاري تحميل مناطق الشحن، حاول مرة أخرى بعد لحظات','error');return;}
  const sel=document.getElementById('noorShippingZone');
  const zone=noorShippingZones.find(z=>z.id===sel?.value);
- if(noorShippingZones.length&&!zone){toast('اختر منطقة التوصيل أولًا حتى يظهر السعر النهائي','error');sel?.focus();return;}
+ if(noorShippingZones.length&&!zone&&!(noorIsRestaurant()&&noorServiceMode!=="delivery")){toast('اختر منطقة التوصيل أولًا حتى يظهر السعر النهائي','error');sel?.focus();return;}
  window.__noorCheckoutZone=zone?{id:zone.id,name:zone.name,fee:Math.max(0,Number(zone.fee)||0)}:null;
  noorCheckoutInProgress=true;
  const button=document.getElementById('checkoutButton');
