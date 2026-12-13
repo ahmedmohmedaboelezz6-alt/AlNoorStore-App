@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v136";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v137";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8364,6 +8364,7 @@ let noorAutoAnswerOn = true;
 let noorAutoAnswerBusy = false;
 let noorAutoAnswerBusySince = 0;
 let noorAaAnsweredText = "", noorAaAnsweredAt = 0;
+let noorAaInFlightText = "";
 const noorAALog = [];
 window.__noorAALog = noorAALog;
 function noorAaLog(step, extra){
@@ -8648,12 +8649,16 @@ async function noorMaybeAutoAnswer(text){
   const raw = String(text||"").trim();
   /* لو الرد اتقال لنفس النص من لحظة الإرسال، مش هنكرره لما قائمة الرسائل تتحدّث */
   if(noorAaRecentlyAnswered(raw)){ noorAaLog('skip-recent', raw.slice(0,40)); return; }
+  /* أكتر من مستمع (شات الصفحة + الشات العايم + الإرسال) بينادوا في نفس اللحظة:
+     قفل واحد للنص ده يمنع ردين متكررين */
+  if(raw && noorAaInFlightText===raw){ noorAaLog('skip-inflight', raw.slice(0,40)); return; }
   if(!noorAutoAnswerOn){ noorAaLog('off'); return; }
   /* الـbusy ميقفلش الرد للأبد: لو عدّى 20 ثانية بنعتبره متعلّق ونكمل */
   if(noorAutoAnswerBusy && (Date.now()-noorAutoAnswerBusySince)<20000){ noorAaLog('busy'); return; }
   if(raw.length<3) return;
   if(!customer || !customer.id){ noorAaLog('no-customer'); return; }
   noorAutoAnswerBusy = true; noorAutoAnswerBusySince = Date.now();
+  noorAaInFlightText = raw;
   noorAaLog('start', raw.slice(0,40));
   try{
     await new Promise(r=>setTimeout(r,800));
@@ -8680,6 +8685,7 @@ async function noorMaybeAutoAnswer(text){
     noorAaLog('write-failed', String(error && (error.code||error.message) || error).slice(0,120));
   }finally{
     noorAutoAnswerBusy = false;
+    if(noorAaInFlightText===raw) noorAaInFlightText = "";
   }
 }
 window.noorMaybeAutoAnswer = noorMaybeAutoAnswer;
