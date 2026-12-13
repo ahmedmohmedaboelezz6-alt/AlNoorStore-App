@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v186";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v187";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4462,15 +4462,15 @@ function noorBrandClosedScreen(){
     if(!card){
       card=document.createElement("div");
       card.id="noorClosedBrand";
-      card.style.cssText="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:26px 18px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);text-align:center;min-height:180px";
+      card.style.cssText="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:26px 18px;border-radius:18px;background:rgba(23,19,16,.035);border:1px solid rgba(23,19,16,.10);text-align:center;min-height:180px";
       visual.appendChild(card);
     }
     const name=noorStoreDisplayName();
     const logo=String((storeSettings&&(storeSettings.logoUrl||storeSettings.logo))||"");
     const safeName=name.replace(/[<>&]/g,"");
     card.innerHTML='<img alt="'+safeName+'" src="'+(logo||("./logos/"+String(activeStoreId)+".webp"))+'" style="width:88px;height:88px;border-radius:50%;object-fit:cover;background:#0b111b" onerror="this.style.visibility=\'hidden\'">'
-      +'<strong style="font-size:19px;color:#fff">'+safeName+'</strong>'
-      +'<span style="font-size:12px;color:#cbd5e1">المتجر مغلق حاليًا</span>';
+      +'<strong style="font-size:19px;color:var(--ink,#171310)">'+safeName+'</strong>'
+      +'<span style="font-size:12px;color:var(--ink-soft,#4a4038)">المتجر مغلق حاليًا</span>';
   }catch(_){}
 }
 window.noorBrandClosedScreen=noorBrandClosedScreen;
