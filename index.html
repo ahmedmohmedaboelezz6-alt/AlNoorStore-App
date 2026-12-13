@@ -2904,6 +2904,9 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
 .noor-ad-banner[data-size="medium"] img{max-width:440px}
 .noor-ad-banner[data-size="large"] img{max-width:760px}
 @media(max-width:420px){.noor-ad-banner{padding:0 10px;margin:12px auto 8px}.noor-ad-banner img{border-radius:13px}.noor-ad-banner[data-size="small"] img{max-width:62%}.noor-ad-banner[data-size="medium"] img{max-width:82%}.noor-ad-banner[data-size="large"] img{max-width:100%}}
+.chat-msg-del{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border:0;border-radius:50%;background:#b91c1c;color:#fff;font-size:10px;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.message{position:relative}
+.message.user .chat-msg-del{display:inline-flex}
 </style>
 <script>
 /* البانر: بيقرأ الصورة من إعدادات المتجر. مفيش إعداد = البانر الافتراضي،
@@ -8111,7 +8114,12 @@ function renderMessages(messages){
                     : d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"});
             }
 
-            return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${isUser?"user":"admin"}">${contentHTML}<span class="message-time">${time}${isUser?" · تم الإرسال":""}</span></div>`;
+            /* حذف رسالتي أنا، زي المحادثة العامة: دقيقتين من وقت الإرسال */
+            const sentAt = message.createdAt?.toDate ? message.createdAt.toDate().getTime() : 0;
+            const canDelete = isUser && !!message.id && sentAt>0 && (Date.now()-sentAt) < PRIVATE_CHAT_DELETE_WINDOW_MS;
+            const delBtn = canDelete ? `<button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="deleteOwnCustomerChatMessage('${escapeHTML(String(message.id))}')"><i class="fa-solid fa-trash"></i></button>` : "";
+
+            return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${isUser?"user":"admin"}">${delBtn}${contentHTML}<span class="message-time">${time}${isUser?" · تم الإرسال":""}</span></div>`;
 
         })
         .join("");
@@ -8331,6 +8339,27 @@ window.toggleVoiceRecording = async function(){
 
 
 // حفظ الرسالة في فايبربيس
+const PRIVATE_CHAT_DELETE_WINDOW_MS = 2*60*1000;
+
+window.deleteOwnCustomerChatMessage = async function(messageId){
+    if(!ensureCustomer()) return;
+    if(!confirm("حذف رسالتك من المحادثة؟")) return;
+    try{
+        const ref=doc(db,"customers",customer.id,"messages",String(messageId));
+        const snap=await getDoc(ref);
+        if(!snap.exists()) return toast("الرسالة غير موجودة","error");
+        const data=snap.data();
+        if(data.sender!=="customer" || data.customerId!==customer.id) return toast("يمكنك حذف رسائلك أنت فقط","error");
+        const sentAt = data.createdAt?.toDate ? data.createdAt.toDate().getTime() : 0;
+        if(!sentAt || (Date.now()-sentAt) > PRIVATE_CHAT_DELETE_WINDOW_MS) return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
+        await deleteDoc(ref);
+        toast("تم حذف رسالتك");
+    }catch(error){
+        console.error("Delete own chat message:",error);
+        toast("تعذر حذف الرسالة","error");
+    }
+};
+
 async function saveMessageToFirestore(messageData){
     if(!await verifyCustomerAllowed()) return;
     try{
