@@ -10904,9 +10904,10 @@ body::before,body::after{ display:none !important; }
     border:1px solid var(--line-soft);
     border-radius:20px;
     box-shadow:none;
-    animation:none !important;
 }
-.ad-card::before,.ad-card::after{ display:none !important; }
+/* الزينة/التوهج بس هو اللي بيستخدم الطبقات دي، فمش بنخفيها لما الإعلان له تأثير */
+.ad-card:not(.ad-effect--aurora):not(.ad-effect--glow):not(.ad-effect--shimmer)::before,
+.ad-card:not(.ad-effect--aurora):not(.ad-effect--glow):not(.ad-effect--shimmer)::after{ display:none !important; }
 .ad-content small{ color:var(--accent); }
 .ad-content h3{ color:var(--ink); }
 .ad-content p{ color:var(--muted); }
