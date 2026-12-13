@@ -3682,16 +3682,13 @@ window.applyDiscount = async function(){
 
     try{
 
-        const couponQuery =
-            query(
-                collection(db,"coupons"),
-                where("code","==",code)
+        /* الكوبون يُقرأ بالكود نفسه كمستند: مفيش قائمة، فمحدش يقدر يعدّد الأكواد */
+        const couponSnap =
+            await getDoc(
+                doc(db,"couponCodes",code)
             );
 
-        const snapshot =
-            await getDocs(couponQuery);
-
-        if(snapshot.empty){
+        if(!couponSnap.exists()){
 
             appliedCoupon = null;
 
@@ -3706,10 +3703,10 @@ window.applyDiscount = async function(){
         }
 
         const couponDoc =
-            snapshot.docs[0];
+            couponSnap;
 
         const coupon =
-            couponDoc.data();
+            couponSnap.data();
 
         if(coupon.customerId && coupon.customerId !== customer?.id){
             showDiscountMessage("كود الخصم ده مخصص لحساب عميل آخر", "error");
