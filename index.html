@@ -2882,10 +2882,10 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
 </section>
 
 <style>
-/* بانر الإعلان: صورة مربعة النص محروق جوّاها، بتكبر مع عرض الموبايل من غير قص */
-.noor-ad-banner{margin:16px auto 10px;padding:0 12px;max-width:720px}
-.noor-ad-banner img{display:block;width:100%;height:auto;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.3);background:#f7f1e4}
-@media(max-width:420px){.noor-ad-banner{padding:0 10px;margin:12px auto 8px}.noor-ad-banner img{border-radius:14px}}
+/* بانر الإعلان: شريط صغير متمركز، النص محروق جوّا الصورة، والمنتجات تفضل ظاهرة تحته */
+.noor-ad-banner{margin:14px auto 10px;padding:0 12px;max-width:720px;position:relative;z-index:1}
+.noor-ad-banner img{display:block;width:auto;height:auto;max-width:100%;max-height:300px;margin:0 auto;border-radius:16px;box-shadow:0 6px 16px rgba(0,0,0,.10);background:#f7f1e4}
+@media(max-width:420px){.noor-ad-banner{padding:0 10px;margin:12px auto 8px}.noor-ad-banner img{max-height:215px;border-radius:13px}}
 </style>
 <section class="noor-ad-banner" id="noorAdBanner" aria-label="إعلان متجر النور">
   <img src="ad-square-1080.jpg" alt="إعلان متجر النور: غداً يبدأ البيع على المتجر — سيتم إضافة المنتجات اليوم" width="1080" height="1080" decoding="async" onerror="var s=document.getElementById('noorAdBanner'); if(s) s.remove();">
