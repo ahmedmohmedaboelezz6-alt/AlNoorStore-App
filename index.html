@@ -2087,24 +2087,26 @@ body::after{right:-180px;bottom:5%;background:#f59e0b;animation-delay:-7s}
 @media(max-width:700px){
   .section{padding-inline:14px}.section-head{align-items:center}.section-title{font-size:23px}.ads-container{gap:11px}.ad-card{flex-basis:88vw;width:88vw;height:205px;border-radius:17px}.ad-card--square{flex-basis:78vw;width:78vw;height:225px}.ad-card--portrait{flex-basis:67vw;width:67vw;height:285px}.ad-content{padding:15px}.ad-content h3{font-size:18px}.ad-content p{font-size:11px}
   .products-header-tools{gap:8px}.product-batch-controls button,.ads-nav-controls button{width:34px;height:34px}.product-batch-controls span{min-width:70px;font-size:10px}
-  /* كروت الإعلانات: الارتفاع بييجي من الصورة نفسها، مفيش قص */
-  #adsSection[data-size] .ad-card{height:auto;min-height:0}
-  #adsSection[data-size] .ad-poster-link{position:relative;inset:auto;height:auto;display:block}
-  #adsSection[data-size] .ad-image{position:relative;inset:auto;width:100%;height:auto;object-fit:contain;display:block;background:#0b1220}
-  #adsSection[data-size] .ad-content{position:relative;inset:auto}
-  #adsSection[data-size="small"] .ad-card{flex-basis:62vw;width:62vw}
-  #adsSection[data-size="medium"] .ad-card{flex-basis:80vw;width:80vw}
-  #adsSection[data-size="large"] .ad-card{flex-basis:94vw;width:94vw}
-  @media(min-width:701px){
-    #adsSection[data-size="small"] .ad-card{flex-basis:250px;width:250px}
-    #adsSection[data-size="medium"] .ad-card{flex-basis:370px;width:370px}
-    #adsSection[data-size="large"] .ad-card{flex-basis:520px;width:520px}
-  }
+
   #productsGrid.products-grid{gap:11px;padding-bottom:13px}
   #productsGrid.products-grid>.product-card{flex:0 0 min(86vw,370px);width:min(86vw,370px);min-width:min(86vw,370px);}
   .cart{width:100vw;right:-100vw;border:0;border-radius:0}.cart.open{right:0}.cart-empty-state{min-height:300px}.cart-empty-state h3{font-size:19px}.cart-empty-illustration{width:100px;height:100px;border-radius:30px}.cart-empty-illustration i{font-size:47px}
 }
 @media(prefers-reduced-motion:reduce){.ad-image{transition:none}.ad-card:hover .ad-image{transform:none}}
+
+/* كروت الإعلانات: الارتفاع بييجي من الصورة نفسها، مفيش قص */
+#adsSection[data-size] .ad-card{height:auto;min-height:0}
+#adsSection[data-size] .ad-poster-link{position:relative;inset:auto;height:auto;display:block}
+#adsSection[data-size] .ad-image{position:relative;inset:auto;width:100%;height:auto;object-fit:contain;display:block;background:#0b1220}
+#adsSection[data-size] .ad-content{position:relative;inset:auto}
+#adsSection[data-size="small"] .ad-card{flex-basis:62vw;width:62vw}
+#adsSection[data-size="medium"] .ad-card{flex-basis:80vw;width:80vw}
+#adsSection[data-size="large"] .ad-card{flex-basis:94vw;width:94vw}
+@media(min-width:701px){
+#adsSection[data-size="small"] .ad-card{flex-basis:250px;width:250px}
+#adsSection[data-size="medium"] .ad-card{flex-basis:370px;width:370px}
+#adsSection[data-size="large"] .ad-card{flex-basis:520px;width:520px}
+}
 </style>
 
 
