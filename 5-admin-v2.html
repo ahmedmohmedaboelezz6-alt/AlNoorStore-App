@@ -10287,6 +10287,35 @@ window.noorApplyVariantsCapability=noorApplyVariantsCapability;
   setTimeout(function(){ try{ noorApplyVariantsCapability(); }catch(_){} },3000);
 })();
 
+/* ---------- بطاقة الذكر: مفتاح تشغيل/إيقاف في لوحة الإعلانات ---------- */
+(function noorDhikrAdmin(){
+  function init(){
+    try{
+      var form=document.getElementById("adForm");
+      if(!form||document.getElementById("noorDhikrToggleCard")) return;
+      var host=form.parentElement;
+      if(!host) return;
+      var card=document.createElement("div");
+      card.id="noorDhikrToggleCard";
+      card.style.cssText="border:1px solid rgba(15,23,42,.12);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:#fff";
+      card.innerHTML='<label class="check-row" style="display:flex;gap:8px;align-items:center;font-weight:800"><input type="checkbox" id="noorDhikrEnabled"> بطاقة الذكر في المتجر</label><small style="color:var(--muted);display:block;margin-top:6px">تظهر كل 5 دقائق فوق المتجر وتختفي لوحدها بعد ثواني. مش بتظهر أثناء إتمام الطلب.</small>';
+      host.insertBefore(card, form);
+      var cb=document.getElementById("noorDhikrEnabled");
+      cb.checked = !(typeof storeSettings!=="undefined" && storeSettings && storeSettings.dhikrCard && storeSettings.dhikrCard.enabled===false);
+      cb.addEventListener("change", async function(){
+        var on=cb.checked;
+        try{
+          await setDoc(doc(db,"settings","store"),{dhikrCard:{enabled:on},updatedAt:serverTimestamp()},{merge:true});
+          try{ storeSettings={...storeSettings,dhikrCard:{enabled:on}}; }catch(_){}
+          toast(on?"بطاقة الذكر اتفعّلت في المتجر":"بطاقة الذكر اتقفلت");
+        }catch(error){ console.error(error); cb.checked=!on; toast("تعذر حفظ إعداد بطاقة الذكر","error"); }
+      });
+    }catch(error){ console.warn("dhikr toggle:",error); }
+  }
+  setTimeout(init,2500);
+  setTimeout(init,6000);
+})();
+
 /* ---------- 1) قسم المنتج: اختيار من الموجود أو اسم جديد ---------- */
 const NOOR_AR_DIACRITICS=/[\u064B-\u0652\u0670\u0640]/g;
 function noorCategoryKey(value){
