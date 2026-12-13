@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v142";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v143";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8522,7 +8522,8 @@ function noorAaMatch(question, liveList){
         if((wordIndex.get(nw)||0)===1 && nw.length>=4 && !NOOR_AA_GENERIC.has(nw)) distinctive=true;
       }
       if(okAll && matched){ tier=2; score=6+Math.min(1,(total/nameWords.length)-1); }
-      else if(distinctive && matched){ tier=1; score=5+Math.min(1, matched/nameWords.length); }
+      /* كلمة واحدة ضعيفة مش كفاية: لازم كلمتين متطابقتين على الأقل عشان منعرضش منتج غلط */
+      else if(distinctive && matched>=2){ tier=1; score=5+Math.min(1, matched/nameWords.length); }
     }
     if(tier>bestTier || (tier===bestTier && score>bestScore)){
       secondTier=bestTier; bestTier=tier; bestScore=score; best=p;
