@@ -3158,6 +3158,7 @@ textarea.form-control{
         </div>
         <div id="noorOfferWeightRows" style="margin-top:10px;display:flex;flex-direction:column;gap:6px"></div>
       </div>
+      <div class="form-group full"><label>غلاف المجموعة (بيتعمل تلقائي من الاسم والخصم)</label><img id="noorOfferCoverPreview" alt="غلاف المجموعة" style="width:100%;max-width:420px;border-radius:12px;border:1px solid var(--border);display:none"></div>
       <div class="form-group full"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" type="submit" id="noorOfferSave">حفظ كمسودة</button><button class="btn btn-primary" type="button" id="noorOfferPublish">حفظ ونشر الإعلان</button><button class="btn btn-secondary" type="button" id="noorOfferNew">مجموعة جديدة</button></div><p id="noorOfferStatus" role="status" style="margin:8px 0 0"></p></div>
     </form>
   </div>
@@ -10735,6 +10736,44 @@ setTimeout(()=>{
 },4000);
 
 onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
+
+function noorArabicDigits(s){ return String(s).replace(/[0-9]/g,function(d){ return "٠١٢٣٤٥٦٧٨٩"[Number(d)]; }); }
+function noorOfferCoverDataURL(title,type,value){
+  return new Promise(function(resolve){
+    try{
+      var W=1200,H=630,c=document.createElement('canvas'); c.width=W; c.height=H;
+      var x=c.getContext('2d');
+      x.fillStyle='#f8f2e4'; x.fillRect(0,0,W,H);
+      var g=x.createRadialGradient(W/2,H/2,120,W/2,H/2,780); g.addColorStop(0,'rgba(255,255,255,.55)'); g.addColorStop(1,'rgba(230,215,182,.65)'); x.fillStyle=g; x.fillRect(0,0,W,H);
+      x.strokeStyle='#c9a227'; x.lineWidth=10; x.strokeRect(26,26,W-52,H-52);
+      x.lineWidth=2; x.strokeRect(48,48,W-96,H-96);
+      x.textAlign='center'; x.textBaseline='middle'; x.direction='rtl';
+      x.fillStyle='#8c2220'; x.font='700 46px "Tajawal","Cairo",system-ui,sans-serif'; x.fillText('متجر النور',W/2,112);
+      x.fillStyle='#b08d2e'; x.font='400 24px system-ui,sans-serif'; x.fillText('أدوات منزلية ومتزلية',W/2,158);
+      x.strokeStyle='#d8c48a'; x.lineWidth=2; x.beginPath(); x.moveTo(W/2-170,192); x.lineTo(W/2+170,192); x.stroke();
+      var t=String(title||'مجموعة عروض').trim()||'مجموعة عروض';
+      x.fillStyle='#2b2118'; x.font='700 70px "Tajawal","Cairo",system-ui,sans-serif';
+      var maxW=W-260, words=t.split(/\s+/), lines=[], cur='';
+      words.forEach(function(w){ var test=cur?cur+' '+w:w; if(x.measureText(test).width>maxW && cur){ lines.push(cur); cur=w; } else { cur=test; } });
+      if(cur) lines.push(cur);
+      var shown=lines.slice(0,2), startY=300-(shown.length-1)*45;
+      shown.forEach(function(ln,i){ x.fillText(ln,W/2,startY+i*90); });
+      var v=Number(value||0);
+      if(v>0){
+        var label = (String(type)==='percent') ? ('خصم '+noorArabicDigits(v)+'٪') : ('خصم '+noorArabicDigits(v)+' ج.م');
+        x.font='700 58px "Tajawal","Cairo",system-ui,sans-serif';
+        var tw=x.measureText(label).width, bw=Math.max(tw+110,300), bh=104, by=486, r=26;
+        x.fillStyle='#8c2220';
+        x.beginPath(); x.moveTo(W/2-bw/2+r,by); x.arcTo(W/2+bw/2,by,W/2+bw/2,by+bh,r); x.arcTo(W/2+bw/2,by+bh,W/2-bw/2,by+bh,r); x.arcTo(W/2-bw/2,by+bh,W/2-bw/2,by,r); x.arcTo(W/2-bw/2,by,W/2+bw/2,by,r); x.closePath(); x.fill();
+        x.fillStyle='#fff8e7'; x.fillText(label,W/2,by+bh/2+2);
+      } else {
+        x.fillStyle='#6b5b45'; x.font='500 30px system-ui,sans-serif'; x.fillText('عروض مختارة من متجر النور',W/2,500);
+      }
+      resolve(c.toDataURL('image/png'));
+    }catch(e){ resolve(''); }
+  });
+}
+
 (function noorOfferAdmin(){
   const $=id=>document.getElementById(id);
   const host=$('noorOfferManager'); if(!host) return;
@@ -10767,6 +10806,11 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   }
   wChk.addEventListener('change',()=>{ wKilo.disabled=busy||!wChk.checked; renderWeightRows(); });
   wKilo.addEventListener('input',wPaint);
+  let coverTimer=null;
+  async function coverPaint(){ try{ const img=$('noorOfferCoverPreview'); if(!img) return; const url=await noorOfferCoverDataURL(title.value.trim(),String(discType.value||''),Number(discValue.value||0)); if(url){ img.src=url; img.style.display='block'; } }catch(_){} }
+  function coverSoon(){ clearTimeout(coverTimer); coverTimer=setTimeout(coverPaint,350); }
+  title.addEventListener('input',coverSoon); discType.addEventListener('change',coverPaint); discValue.addEventListener('input',coverSoon);
+  setTimeout(coverPaint,800);
   function discPaint(){ const t=String(discType.value||''); const v=Number(discValue.value||0); discValue.disabled=busy||!t; if(!t){discHint.textContent='';return;} if(!(v>0)){discHint.textContent='اكتب قيمة الخصم';return;} discHint.textContent = t==='percent' ? ('هيتخصم '+v+'% من سعر كل منتج في المجموعة') : ('هيتخصم '+v+' جنيه من سعر كل منتج في المجموعة'); }
   discType.addEventListener('change',discPaint); discValue.addEventListener('input',discPaint);
   let selected=new Set(), editing='', editVersion=null, pendingId='', current=[], catalog=[], busy=false, loaded=false, readError=false, productsError=false;
@@ -10864,7 +10908,9 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       if(!(kiloNum>0)){message('اكتب سعر الكيلو الأول.',true);wKilo.focus();return;}
       for(const id of ids){ const e=wData[id]||{}; const grams=Number(e.grams||0)*(e.unit==='kg'?1000:1); if(!(grams>0)){message('اكتب وزن كل منتج مختار.',true);return;} const k=Number(e.kilo||0); weightsOut[id]=(k>0)?{grams:grams,kiloPrice:k}:{grams:grams}; }
     } else { kiloNum=0; }
-    const payload={kind:'offerCollection',title:name,productIds:ids,active,discountType:dt,discountValue:dv,sellByWeight:byWeight,kiloPrice:kiloNum,weights:weightsOut,updatedAt:serverTimestamp()};
+    let cover='';
+    try{ cover=await noorOfferCoverDataURL(name,dt,dv); }catch(_){ cover=''; }
+    const payload={kind:'offerCollection',title:name,productIds:ids,active,discountType:dt,discountValue:dv,sellByWeight:byWeight,kiloPrice:kiloNum,weights:weightsOut,coverImage:cover,updatedAt:serverTimestamp()};
     lock(true);message('جاري الحفظ…');
     try{
       const ref=existing?doc(db,'ads',existing.id):(pendingId?doc(db,'ads',pendingId):doc(collection(db,'ads')));
@@ -10878,7 +10924,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         else tx.set(ref,{...payload,createdAt:serverTimestamp(),buttonText:'عرض المنتجات',layout:'wide',showText:true,effect:'none'});
       });
       const snap=await getDoc(ref), saved=snap.exists()?snap.data():null;
-      if(!saved||saved.active!==active||saved.title!==name||JSON.stringify(saved.productIds)!==JSON.stringify(ids)||String(saved.discountType||'')!==dt||Number(saved.discountValue||0)!==dv||(saved.sellByWeight===true)!==byWeight||Number(saved.kiloPrice||0)!==kiloNum)throw Error('verify');
+      if(!saved||saved.active!==active||saved.title!==name||JSON.stringify(saved.productIds)!==JSON.stringify(ids)||String(saved.discountType||'')!==dt||Number(saved.discountValue||0)!==dv||(saved.sellByWeight===true)!==byWeight||Number(saved.kiloPrice||0)!==kiloNum||(saved.coverImage||'')!==cover)throw Error('verify');
       const previous=current.findIndex(x=>x.id===ref.id);const row={...saved,id:ref.id};
       if(previous>=0)current[previous]=row;else current.unshift(row);editing=ref.id;editVersion=saved.updatedAt||null;pendingId='';renderList();message(active?'اتنشر الإعلان.':'اتحفظت المجموعة كمسودة.');
     }catch(e){console.warn('Offer save',e);message('ماقدرناش نأكد الحفظ. افتح الإعدادات من جديد قبل ما تعيد المحاولة.',true);}
