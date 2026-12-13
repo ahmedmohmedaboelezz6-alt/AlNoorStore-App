@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v159";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v160";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4885,6 +4885,22 @@ function noorWithinWorkingHours(){
         return mins>=f || mins<t2; /* معاد بيلف على نص الليل */
     }catch(_){ return true; }
 }
+/* اسم المتجر ووصفه في الواجهة: المتجر المستقل ما يعرضش اسم متجر النور ولا وصفه */
+function noorApplyTenantBranding(){
+  try{
+    if(activeStoreId==="main") return;
+    const nm=String((storeSettings&&storeSettings.name)||document.title.split("|")[0]||"").trim();
+    const sub=String((storeSettings&&(storeSettings.subtitle||storeSettings.description))||"").trim();
+    const eyebrow=document.querySelector(".hero-eyebrow");
+    if(eyebrow && nm) eyebrow.innerHTML='<span class="hero-dot"></span> '+nm.replace(/[<>&]/g,"")+(sub?(" · "+sub.replace(/[<>&]/g,"")):"");
+    const lede=document.querySelector(".hero-lede");
+    if(lede && sub) lede.textContent=sub;
+    const h1=document.querySelector(".hero h1");
+    if(h1 && nm) h1.innerHTML='أهلاً بك في <span class="accent-word">'+nm.replace(/[<>&]/g,"")+'</span>';
+    document.title=nm? (nm+" | متجر مستقل") : document.title;
+  }catch(_){}
+}
+
 function applyStoreVisibility(){
     const screen=document.getElementById("storeClosedScreen");
     if(!screen) return;
@@ -5010,6 +5026,7 @@ function subscribeStoreSettings(){
 
             const data=snap.data();
             storeSettings={...storeSettings,...data};
+            try{ noorApplyTenantBranding(); }catch(_){}
             try{ if(window.noorDhikrSync) window.noorDhikrSync(data.dhikrCard); }catch(_){}
             try{ if(activeStoreId==="main"){ noorApplyBanner(data.bannerImage, data.bannerSize); noorApplyAdsSize(data.adsStripSize); } }catch(_){}
             if(typeof noorApplyStoreMusic==="function") noorApplyStoreMusic(data.musicUrl);
@@ -12684,6 +12701,12 @@ html.noor-vintro-on body{overflow:hidden}
 (function(){
   try{
     if(window.__noorVIntroInit) return; window.__noorVIntroInit=true;
+    /* أنيميشن متجر النور بتاعه هو: أي متجر تاني بيفتح على طول من غير أنيميشن متجر تاني */
+    try{
+      var __p=new URLSearchParams(location.search);
+      var __sid=String(__p.get("store")||__p.get("storeId")||"main");
+      if(__sid && __sid!=="main") return;
+    }catch(_){}
     /* الأنيميشن كان بيقطع في النص (تحديث تلقائي للصفحة) وما كانش بيرجع تاني لأن الزيارة اتسجلت.
        بقى بيسجّل إنه بدأ، ولو الصفحة اتعملها تحميل وهو شغال بيرجع يكمّل من الأول. */
     try{
