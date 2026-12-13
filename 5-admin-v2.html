@@ -7692,6 +7692,42 @@ if(document.readyState === "loading"){
 }else{
     setTimeout(noorMountAutoAnswerBar, 1200);
 }
+/* مظهر المتجر (المناسبات) — لكل متجر، بيحفظ في إعدادات المتجر */
+window.noorSetSeason=async function(v){
+  try{
+    const id=String((typeof activeAdminStoreId!=="undefined" && activeAdminStoreId) || "main");
+    const ref = id==="main" ? firestoreDoc(db,"settings","store") : firestoreDoc(db,"stores",id,"settings","store");
+    await setDoc(ref,{seasonTheme:v,updatedAt:serverTimestamp()},{merge:true});
+    document.querySelectorAll("#noorSeasonBar button").forEach(b=>b.classList.toggle("btn-secondary", b.dataset.v!==v));
+    toast(v==="ramadan"?"تم تفعيل زينة رمضان":(v==="eid"?"تم تفعيل زينة العيد":"تم الرجوع للمظهر العادي"));
+  }catch(e){ console.error(e); toast("تعذر حفظ المظهر. راجع صلاحيات Firebase","error"); }
+};
+function noorMountSeasonBar(){
+  const host=document.getElementById("page-settings");
+  if(!host || document.getElementById("noorSeasonBar")) return;
+  const bar=document.createElement("div");
+  bar.id="noorSeasonBar"; bar.className="panel";
+  bar.style.cssText="margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px";
+  bar.innerHTML='<div><strong>مظهر المتجر (المناسبات)</strong><div style="font-size:12px;color:var(--muted);line-height:1.7">زينة بس: مش بتغيّر المنتجات ولا الأسعار ولا المحادثات، وبتتحفظ لكل متجر لوحده.</div></div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
+    +'<button type="button" class="btn btn-secondary" data-v="normal" onclick="noorSetSeason(\'normal\')">عادي</button>'
+    +'<button type="button" class="btn btn-secondary" data-v="ramadan" onclick="noorSetSeason(\'ramadan\')">رمضان</button>'
+    +'<button type="button" class="btn btn-secondary" data-v="eid" onclick="noorSetSeason(\'eid\')">العيد</button></div>';
+  host.insertBefore(bar, host.firstChild);
+  try{
+    const id=String((typeof activeAdminStoreId!=="undefined" && activeAdminStoreId) || "main");
+    const ref = id==="main" ? firestoreDoc(db,"settings","store") : firestoreDoc(db,"stores",id,"settings","store");
+    onSnapshot(ref, snap=>{
+      const v = (snap.exists() && snap.data().seasonTheme) || "normal";
+      document.querySelectorAll("#noorSeasonBar button").forEach(b=>b.classList.toggle("btn-secondary", b.dataset.v!==v));
+    }, ()=>{});
+  }catch(_){}
+}
+if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", ()=>setTimeout(noorMountSeasonBar, 1300));
+}else{
+    setTimeout(noorMountSeasonBar, 1300);
+}
 window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
 
 /* ================= STORE SETTINGS ================= */
