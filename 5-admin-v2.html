@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v156";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v157";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7487,6 +7487,7 @@ window.noorEarnRender=function(force){
   }, 18000);
 };
 window.noorEarnRange=function(r){ noorEarnRange=String(r||"all");
+  if(!noorEarnCache){ try{ window.noorEarnRender(true); }catch(_){} }
   document.querySelectorAll("[data-earn-range]").forEach(b=>{ b.style.background = b.getAttribute("data-earn-range")===noorEarnRange ? "#0f766e" : "transparent"; b.style.color = b.getAttribute("data-earn-range")===noorEarnRange ? "#fff" : "#cbd5e1"; });
   if(noorEarnCache) noorEarnPaint(noorEarnCache);
 };
@@ -7509,7 +7510,12 @@ function noorEarnMount(){
     noorEarnRange("all");
     /* أول ثواني الصفحة الـSDK والتوكن مش جاهزين، والنداء بيفضل معلّق. بنعيد المحاولة على مهل
        وبعد آخر محاولة بنعرض خطأ واضح وزر تحديث، مش لودينج للأبد. */
-    [1500, 6000, 12000, 25000].forEach(function(ms){ setTimeout(function(){ try{ window.noorEarnRender(true); }catch(_){} }, ms); });
+    /* مبنحسبش لوحدنا وقت التحميل: أول ثواني الصفحة الحساب بيفضل معلّق فيطلع لودينج كدّاب.
+       الحساب بيبدأ بضغطة، والنتيجة اللي بتظهر هي اللي اتأكدنا منها. */
+    try{
+      const bx=document.getElementById("noorEarnBody");
+      if(bx) bx.innerHTML='<div style="color:#94a3b8;padding:6px 0 10px">اضغط لعرض نصيبك من الطلبات.</div><button type="button" onclick="noorEarnRender(true)" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:8px 14px;font-size:13px;background:#0f766e;color:#fff">احسب نصيبي</button>';
+    }catch(_){}
     setTimeout(function(){
       try{
         const bx=document.getElementById("noorEarnBody");
