@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v155";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v156";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7369,7 +7369,8 @@ const noorEarnVal=(f)=>{ if(!f) return null;
   if(f.booleanValue!==undefined) return f.booleanValue;
   return null; };
 function noorEarnIdbToken(){
-  return new Promise(res=>{
+  const hard = new Promise(res=>setTimeout(()=>res(null), 3000));
+  return Promise.race([hard, new Promise(res=>{
     try{
       const rq=indexedDB.open("firebaseLocalStorageDb");
       rq.onsuccess=()=>{ try{
@@ -7379,7 +7380,7 @@ function noorEarnIdbToken(){
       }catch(_){ res(null); } };
       rq.onerror=()=>res(null);
     }catch(_){ res(null); }
-  });
+  })]);
 }
 async function noorEarnToken(){
   try{
@@ -7477,6 +7478,13 @@ window.noorEarnRender=function(force){
     setTimeout(()=>{ if(!done && !settled && tries<3) attempt(); }, 9000);
   };
   attempt();
+  setTimeout(function(){
+    try{
+      if(!settled && box && /جاري الحساب/.test(String(box.textContent||""))){
+        box.innerHTML='<div style="color:#94a3b8;padding:8px 0">تعذر تحميل الأرقام دلوقتي.</div><button type="button" onclick="noorEarnRender(true)" style="margin-top:8px;border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:7px 12px;font-size:12px;background:#1e293b;color:#e2e8f0">جرّب تاني</button>';
+      }
+    }catch(_){}
+  }, 18000);
 };
 window.noorEarnRange=function(r){ noorEarnRange=String(r||"all");
   document.querySelectorAll("[data-earn-range]").forEach(b=>{ b.style.background = b.getAttribute("data-earn-range")===noorEarnRange ? "#0f766e" : "transparent"; b.style.color = b.getAttribute("data-earn-range")===noorEarnRange ? "#fff" : "#cbd5e1"; });
