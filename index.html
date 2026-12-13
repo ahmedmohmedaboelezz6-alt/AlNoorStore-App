@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v135";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v136";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -10223,7 +10223,29 @@ function noorChatBubbles(list,messages){
 let noorInlineChatUnsub=null;
 let noorIcTries=0;
 function noorChatStoreId(){ try{ return (typeof activeStoreId!=="undefined"&&activeStoreId)?String(activeStoreId):"main"; }catch(_){ return "main"; } }
-function noorChatMsgsPath(uid){ return ["stores",noorChatStoreId(),"customers",uid,"messages"]; }
+/* مسار واحد لكل الشاتات: نفس اللي لوحة التحكم والشات العايم بيستخدموه.
+   قبل كده شات صفحة خدمة العملاء كان بيكتب في stores/{id}/customers/{uid}/messages،
+   فالرسايل ما كانتش بتوصل للوحة ولا الردود كانت بتوصل للعميل. */
+function noorChatMsgsPath(uid){ return ["customers",uid,"messages"]; }
+/* نسخ رسايل الشات القديم لصندوق واحد. بنستخدم نفس معرّف المستند (mig_<oldId>) عشان التكرار مستحيل */
+async function noorChatUnifyOldInbox(custId){
+  try{
+    if(!custId) return;
+    const flag="noor_chat_unified_v1_"+custId;
+    if(localStorage.getItem(flag)==="1") return;
+    const oldPath=["stores",noorChatStoreId(),"customers",custId,"messages"];
+    const snap=await getDocs(firestoreCollection(db,...oldPath));
+    let copied=0;
+    for(const d of snap.docs){
+      try{
+        await setDoc(doc(db,"customers",custId,"messages","mig_"+d.id), d.data(), {merge:true});
+        copied++;
+      }catch(_){}
+    }
+    localStorage.setItem(flag,"1");
+    if(copied) console.info("noor chat unified: copied",copied,"messages");
+  }catch(e){ console.warn("noor chat unify failed", e&&e.code||e); }
+}
 function noorInlineChatStart(){
   window.noorChatDiag=window.noorChatDiag||{startCalls:0,stage:"init",custId:null,docs:null,err:null};
   const D=window.noorChatDiag; D.startCalls++; D.stage="start";
@@ -10248,8 +10270,9 @@ function noorInlineChatStart(){
   }
   noorIcTries=0;
   window.noorChatDiag.custId=cust.id; window.noorChatDiag.stage="subscribing";
+  try{ noorChatUnifyOldInbox(cust.id); }catch(_){}
   try{
-    const icQuery=query(firestoreCollection(db,...noorChatMsgsPath(cust.id)),orderBy("createdAt","desc"),limit(100));
+    const icQuery=query(collection(db,...noorChatMsgsPath(cust.id)),orderBy("createdAt","desc"),limit(100));
     const icRender=function(snap){
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
       if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
@@ -10284,7 +10307,7 @@ window.noorInlineChatRefresh=async function(){
   const cust=(typeof customer!=="undefined"&&customer&&customer.id)?customer:(function(){try{const c=JSON.parse(localStorage.getItem("noor_customer")||"null");return (c&&c.id)?c:null;}catch(_){return null;}})();
   if(!cust||!cust.id) return;
   try{
-    const q=query(firestoreCollection(db,...noorChatMsgsPath(cust.id)),orderBy("createdAt","desc"),limit(100));
+    const q=query(collection(db,...noorChatMsgsPath(cust.id)),orderBy("createdAt","desc"),limit(100));
     const snap=await getDocs(q);
     const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
     if(window.noorChatDiag){ window.noorChatDiag.stage="refresh"; window.noorChatDiag.docs=msgs.length; }
@@ -10310,7 +10333,7 @@ window.noorInlineChatSendSticker=async function(emoji){
   if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
   const p=document.getElementById("noorInlineChatStickers"); if(p) p.hidden=true;
   try{
-    await addDoc(firestoreCollection(db,...noorChatMsgsPath(cust.id)),{
+    await addDoc(collection(db,...noorChatMsgsPath(cust.id)),{
       type:"sticker", text:emoji, sticker:emoji,
       sender:"customer", customerId:cust.id, customerName:cust.name||"",
       createdAt:serverTimestamp(), readByAdmin:false
@@ -10344,7 +10367,7 @@ window.noorInlineChatImage=async function(ev){
     }catch(e){
       console.warn("chat image storage upload failed, inline fallback:",e&&e.code,e&&e.message);
     }
-    await addDoc(firestoreCollection(db,...noorChatMsgsPath(cust.id)),{
+    await addDoc(collection(db,...noorChatMsgsPath(cust.id)),{
       type:"image", text:"[صورة]",
       imageUrl:imageUrl||"",
       mediaUrl:imageUrl?"":dataUrl,
@@ -10372,12 +10395,12 @@ window.noorInlineChatSend=async function(){
   if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
   input.value="";
   try{
-    await addDoc(firestoreCollection(db,...noorChatMsgsPath(cust.id)),{
+    await addDoc(collection(db,...noorChatMsgsPath(cust.id)),{
       type:"text",text:text,sender:"customer",customerId:cust.id,customerName:cust.name||"",
       createdAt:serverTimestamp(),readByAdmin:false
     });
     try{
-      await setDoc(firestoreDoc(db,"customers",cust.id),{name:cust.name||"",customerId:cust.id,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
+      await setDoc(doc(db,"customers",cust.id),{name:cust.name||"",customerId:cust.id,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
     }catch(_){}
     /* شات صفحة «خدمة العملاء» كان بيبعت الرسالة ومش بيشغّل الرد التلقائي خالص */
     try{ noorMaybeAutoAnswer(text).catch(function(){}); }catch(_){}
