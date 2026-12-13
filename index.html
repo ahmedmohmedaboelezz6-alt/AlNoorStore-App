@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v147";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v148";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8429,6 +8429,9 @@ let noorAutoAnswerBusy = false;
 let noorAutoAnswerBusySince = 0;
 let noorAaAnsweredText = "", noorAaAnsweredAt = 0;
 let noorAaInFlightText = "";
+/* نص الرسالة → آخر وقت اترد عليه: تكرار نفس النص من نفس العميل جوه ٢٠ ثانية بيتجاوب مرة واحدة */
+const noorAaAnsweredMap = new Map();
+const NOOR_AA_REPEAT_MS = 20000;
 const noorAALog = [];
 window.__noorAALog = noorAALog;
 function noorAaLog(step, extra){
@@ -8437,8 +8440,15 @@ function noorAaLog(step, extra){
     if(noorAALog.length>80) noorAALog.shift();
   }catch(_){}
 }
+function noorAaNormText(text){ return String(text||"").replace(/\s+/g," ").trim(); }
 function noorAaRecentlyAnswered(text){
-  try{ return !!noorAaAnsweredText && text===noorAaAnsweredText && (Date.now()-noorAaAnsweredAt)<30000; }catch(_){ return false; }
+  try{
+    const k = noorAaNormText(text);
+    if(!k) return false;
+    const at = noorAaAnsweredMap.get(k) || 0;
+    if(at && (Date.now()-at) < NOOR_AA_REPEAT_MS) return true;
+    return !!noorAaAnsweredText && k===noorAaNormText(noorAaAnsweredText) && (Date.now()-noorAaAnsweredAt)<NOOR_AA_REPEAT_MS;
+  }catch(_){ return false; }
 }
 const NOOR_AA_STOP = new Set(["في","من","علي","على","هل","عندكم","عندك","موجود","موجوده","متوفر","متوفره","بكام","سعر","كام","السعر","لون","الوان","مقاس","مقاسات","ايه","يا","لو","سمحت","ممكن","عايز","عاوز","محتاج","اريد","منتج","ده","دي","هو","هي","و","او","ب","ال","عن","مع","كمان","برضو","بس","عايزه","محتاجه"]);
 function noorAaNorm(text){
@@ -8832,6 +8842,10 @@ async function noorMaybeAutoAnswer(text){
   noorAaInFlightText = raw;
   /* بنعلّم إن النص ده اترد عليه قبل الكتابة نفسها، فمهما كان المستمعين مفيش رد تاني */
   noorAaAnsweredText = raw; noorAaAnsweredAt = Date.now();
+  try{
+    noorAaAnsweredMap.set(noorAaNormText(raw), Date.now());
+    if(noorAaAnsweredMap.size > 40){ noorAaAnsweredMap.forEach(function(v,k){ if(Date.now()-v > 120000) noorAaAnsweredMap.delete(k); }); }
+  }catch(_){}
   noorAaLog('start', raw.slice(0,40));
   try{
     const resvReply = await noorResvReply(raw, customer);
