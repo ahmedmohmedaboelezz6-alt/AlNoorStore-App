@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v139";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v140";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8764,8 +8764,10 @@ async function noorMaybeAutoAnswer(text){
       try{
         await addDoc(collection(db,"customers",customer.id,"messages"),{
           sender:"customer", auto:true, type:"product",
+          text:String(hit.name||"منتج"),
           productId:String(hit.id), name:String(hit.name||""), price:Number(hit.price)||0,
-          customerId:customer.id, readByCustomer:false, createdAt:serverTimestamp()
+          customerId:customer.id, customerName:customer.name||"",
+          readByCustomer:false, readByAdmin:false, createdAt:serverTimestamp()
         });
         noorAaLog('product-card', {id:String(hit.id)});
       }catch(e){ noorAaLog('product-card-failed', String(e && e.code || e).slice(0,80)); }
