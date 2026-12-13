@@ -2122,12 +2122,12 @@ body::after{right:-180px;bottom:5%;background:#f59e0b;animation-delay:-7s}
   animation:adGlowBreathe var(--ad-speed-duration,3.2s) ease-in-out infinite alternate;
 }
 .ad-card.ad-effect--glow .ad-poster-link::before{inset:-14%;filter:blur(7px)}
-.ad-card.ad-effect--aurora,.ad-card.ad-effect--glow{box-shadow:0 0 0 rgba(0,0,0,0)}
+.ad-card.ad-effect--aurora,.ad-card.ad-effect--glow{box-shadow:0 0 0 3px color-mix(in srgb,var(--ad-color-one) 88%,transparent),0 0 30px 10px color-mix(in srgb,var(--ad-color-two) 72%,transparent)}
 @keyframes adGlowBreathe{
   from{opacity:.45;transform:scale(1)}
   to{opacity:1;transform:scale(1.06)}
 }
-@media(prefers-reduced-motion:reduce){.ad-card .ad-poster-link::before{animation:none;opacity:.7}}
+@media(prefers-reduced-motion:reduce){.ad-card .ad-poster-link::before{animation:none;opacity:.7}.ad-card.ad-effect--aurora,.ad-card.ad-effect--glow{animation:none!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ad-color-one) 88%,transparent),0 0 30px 10px color-mix(in srgb,var(--ad-color-two) 72%,transparent)}}
 /* توهج داخلي فوق الصورة: ظاهر مهما كان مقاس صورة الإعلان */
 .ad-card.ad-effect--aurora::after,
 .ad-card.ad-effect--glow::after{
