@@ -3045,6 +3045,11 @@ textarea.form-control{
                     <input type="file" id="noorBannerFile" accept="image/*" style="display:none">
                 </label>
 
+                <button type="button" class="btn btn-secondary" id="noorBannerDefault" style="flex:1;min-width:140px" onclick="noorBannerUseDefault()">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    البانر الافتراضي
+                </button>
+
                 <button type="button" class="btn btn-secondary" id="noorBannerRemove" style="flex:1;min-width:140px" onclick="noorRemoveBanner()">
                     <i class="fa-solid fa-trash"></i>
                     إزالة البانر
@@ -6598,6 +6603,18 @@ window.noorSaveBannerFile = async function(file){
         console.error("Banner save:",error);
         if(status) status.textContent="";
         toast(error && error.message==="BANNER_TOO_BIG" ? "الصورة كبيرة جدًا بعد الضغط، جرّب صورة أبسط" : "تعذر حفظ البانر","error");
+    }
+};
+
+window.noorBannerUseDefault = async function(){
+    try{
+        await setDoc(firestoreDoc(db,"settings","store"),{bannerImage:"ad-square-1080.jpg",updatedAt:serverTimestamp()},{merge:true});
+        noorBannerValue="ad-square-1080.jpg";
+        noorRenderBannerPanel();
+        toast("تم الرجوع للبانر الافتراضي");
+    }catch(error){
+        console.error("Banner default:",error);
+        toast("تعذر الرجوع للبانر الافتراضي","error");
     }
 };
 
