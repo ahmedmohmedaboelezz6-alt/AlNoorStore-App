@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v175";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v176";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -6349,15 +6349,21 @@ function renderStoreInformation(){
 }
 
 function orderStatusLabel(status){
+    if(noorIsRestaurant()){
+        const food={new:"جديد",processing:"بيتجهز",ready:"جاهز",shipping:"في الطريق",out_for_delivery:"في الطريق",completed:"تم",delivered:"تم",cancelled:"ملغي"};
+        return food[status]||"تم تحديث حالة الطلب";
+    }
     const map={new:"تم استلام الطلب",processing:"قيد التجهيز",shipping:"تم الشحن",completed:"تم التسليم",delivered:"تم التسليم",cancelled:"تم إلغاء الطلب"};
     return map[status]||"تم تحديث حالة الطلب";
 }
 
 function renderTrackedOrder(order){
     const status=order.status||"new";
-    const stages=["new","processing","shipping","completed"];
-    const current=status==="delivered"?3:stages.indexOf(status);
-    const steps=["استلام الطلب","قيد التجهيز","تم الشحن","تم التسليم"];
+    const food=noorIsRestaurant();
+    const stages=food?["new","processing","shipping","completed"]:["new","processing","shipping","completed"];
+    const current=(status==="delivered"||status==="completed")?3:(status==="ready"?2:(status==="out_for_delivery"?2:stages.indexOf(status)));
+    const pickup=(String(order.serviceMode||"")==="pickup"||String(order.serviceMode||"")==="dinein");
+    const steps=food?["جديد","بيتجهز",(pickup?"جاهز":"في الطريق"),"تم"]:["استلام الطلب","قيد التجهيز","تم الشحن","تم التسليم"];
     const timeline=status==="cancelled"?'<div class="shop-note" style="color:#fca5a5">هذا الطلب ملغي. تواصل مع خدمة العملاء إذا كنت تحتاج توضيحًا.</div>':`<div class="track-timeline">${steps.map((label,i)=>`<div class="track-step ${i<=current?"done":""}">${label}</div>`).join("")}</div>`;
     const date=order.createdAt?.toDate?order.createdAt.toDate().toLocaleString("ar-EG"):(order.createdAt?new Date(order.createdAt).toLocaleString("ar-EG"):"-");
     const items=Array.isArray(order.items)?order.items.map(x=>`${escapeHTML(x.name||"منتج")} × ${Number(x.quantity||x.qty||1)}`).join("، "):"";
@@ -8057,7 +8063,7 @@ window.checkout = async function(){
         });
         try{
             const statusItemsCount=items.reduce((sum,it)=>sum+Math.max(1,Math.round(Number(it.quantity||it.qty||1))),0);
-            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),updatedAt:serverTimestamp()});
+            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),serviceMode:(noorIsRestaurant()?noorServiceMode:null),scheduledFor:(noorIsRestaurant()?(noorScheduledForValue()||null):null),updatedAt:serverTimestamp()});
         }catch(statusError){console.warn("orderStatus write failed",statusError);}
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
