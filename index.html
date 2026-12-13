@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v104";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v105";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2698,6 +2698,12 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 .noor-chat-prod-info strong{display:block;font-size:12px;font-weight:900;line-height:1.5}
 .noor-chat-prod-info span{font-size:11.5px;font-weight:800;color:#b91c1c}
 .noor-chat-prod-btn{border:0;background:#065f46;color:#fff;border-radius:9px;padding:6px 10px;font-size:11px;font-weight:800;font-family:inherit;cursor:pointer}
+</style>
+
+<style id="noor-chat-safety-v105">
+#chatMessages img,.chat-sticker-msg{max-width:220px!important;max-height:220px!important;width:auto!important;height:auto!important;object-fit:contain}
+.noor-chat-prod img{max-width:52px!important;max-height:52px!important}
+.noor-img-fail{display:inline-flex;align-items:center;gap:6px;max-width:200px;padding:7px 10px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;color:#64748b;font-size:11px;font-weight:700}
 </style>
 </head>
 
@@ -8129,6 +8135,7 @@ function subscribeChat(){
 
                 const msgs=snapshot.docs.map(d=>({id:d.id,...d.data()})).reverse();
                 renderMessages(msgs);
+                try{ noorAutoAnswerFromSnapshot(msgs); }catch(e){}
                 const synthetic=msgs.filter(m=>m.sender==="admin").slice(-20).map(m=>({id:"chat_"+m.id,title:"رسالة جديدة من متجر النور",message:m.text||(m.type==="image"?"أرسل لك صورة":"أرسل لك محتوى جديد"),createdAt:m.createdAt,readByCustomer:m.readByCustomer===true,syntheticChat:true}));
                 mergeNotifications(synthetic);
 
@@ -8198,14 +8205,14 @@ function renderMessages(messages){
             let contentHTML = "";
 
             if(message.type === "image"){
-                contentHTML = `<div class="chat-media-wrap"><img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-img-msg" onclick="window.open(this.src, '_blank')"><a class="download-btn" href="${escapeHTML(message.mediaUrl)}" download="noor-chat-image"><i class="fa-solid fa-download"></i> تحميل الصورة</a></div>`;
+                contentHTML = `<div class="chat-media-wrap"><img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-img-msg" onerror="noorChatImgFail(this)" onclick="window.open(this.src, '_blank')"><a class="download-btn" href="${escapeHTML(message.mediaUrl)}" download="noor-chat-image"><i class="fa-solid fa-download"></i> تحميل الصورة</a></div>`;
             } else if(message.type === "sticker"){
-                contentHTML = `<img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-sticker-msg">`;
+                contentHTML = `<img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-sticker-msg" onerror="noorChatImgFail(this)">`;
             } else if(message.type === "voice"){
                 contentHTML = `<div class="chat-media-wrap"><audio controls preload="metadata" src="${escapeHTML(message.mediaUrl || message.audioUrl || "")}" class="chat-audio-msg"></audio></div>`;
             } else if(message.type === "product"){
                 const pImg = message.image || message.imageUrl || "";
-                contentHTML = `<div class="noor-chat-prod">${pImg?`<img decoding="async" src="${escapeHTML(pImg)}" alt="">`:""}<div class="noor-chat-prod-info"><strong>${escapeHTML(message.name||message.text||"منتج")}</strong>${Number(message.price)>0?`<span>${Number(message.price).toLocaleString("ar-EG")} جنيه</span>`:""}</div><button type="button" class="noor-chat-prod-btn" onclick="noorOpenChatProduct('${escapeHTML(String(message.productId||""))}')">عرض المنتج</button></div>`;
+                contentHTML = `<div class="noor-chat-prod">${pImg?`<img decoding="async" src="${escapeHTML(pImg)}" alt="" onerror="noorChatImgFail(this)">`:""}<div class="noor-chat-prod-info"><strong>${escapeHTML(message.name||message.text||"منتج")}</strong>${Number(message.price)>0?`<span>${Number(message.price).toLocaleString("ar-EG")} جنيه</span>`:""}</div><button type="button" class="noor-chat-prod-btn" onclick="noorOpenChatProduct('${escapeHTML(String(message.productId||""))}')">عرض المنتج</button></div>`;
             } else if(message.type === "rating"){
                 contentHTML = `<div>تقييم المحادثة: ${message.rating==="down"?"👎":"👍"}</div>`;
             } else {
@@ -8398,6 +8405,16 @@ window.noorRateChat = async function(v){
     if(state) state.textContent = "شكرًا لتقييمك 🙏";
   }catch(e){ if(state) state.textContent = "تعذر إرسال التقييم"; }
 };
+window.noorChatImgFail = function(img){
+  try{
+    if(!img || img.dataset.noorFailed==="1") return;
+    img.dataset.noorFailed="1";
+    const span=document.createElement("span");
+    span.className="noor-img-fail";
+    span.innerHTML='<i class="fa-regular fa-image"></i> صورة غير متاحة';
+    if(img.parentNode) img.parentNode.replaceChild(span, img);
+  }catch(e){}
+};
 window.noorCopyMsg = async function(btn){
   const txt = btn && btn.getAttribute("data-copy") || "";
   try{
@@ -8489,6 +8506,21 @@ async function noorMaybeAutoAnswer(text){
   }
 }
 window.noorMaybeAutoAnswer = noorMaybeAutoAnswer;
+/* الرد التلقائي بيتشغّل من قائمة الرسائل نفسها، مش من زر الإرسال بس */
+const noorAutoAnsweredIds = new Set();
+function noorAutoAnswerFromSnapshot(msgs){
+  try{
+    if(!Array.isArray(msgs) || !msgs.length) return;
+    const last = msgs[msgs.length-1];
+    if(!last || last.sender!=="customer" || last.auto===true) return;
+    if(!last.id || noorAutoAnsweredIds.has(last.id)) return;
+    const text = typeof last.text==="string" ? last.text.trim() : "";
+    if(text.length<3) return;
+    noorAutoAnsweredIds.add(last.id);
+    setTimeout(()=>{ noorMaybeAutoAnswer(text).catch(()=>{}); }, 600);
+  }catch(e){}
+}
+window.noorAutoAnswerFromSnapshot = noorAutoAnswerFromSnapshot;
 
 window.sendMessage = async function(){
 
@@ -10179,7 +10211,7 @@ function noorSearchIndex(){
 /* --- ستايل العناصر الجديدة --- */
 (function noorV67Styles(){
   const style=document.createElement("style");
-  style.id="noor-v104-styles";
+  style.id="noor-v105-styles";
   style.textContent=`
 .noor-cats-summary{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 2px 10px;border-bottom:1px solid rgba(23,19,16,.10);margin-bottom:10px}
 .noor-cats-summary strong{font-size:17px}
