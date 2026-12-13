@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v184";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v185";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -1880,7 +1880,8 @@ body::after{right:-180px;bottom:5%;background:#f59e0b;animation-delay:-7s}
 .shop-action-btn:hover{transform:translateY(-2px);border-color:#f59e0b;color:#fbbf24}
 .shop-action-btn .count{background:#f59e0b;color:#111827;border-radius:999px;min-width:21px;height:21px;display:inline-grid;place-items:center;font-size:11px;padding:0 5px}
 .shop-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0 18px}
-.shop-toolbar .input,.shop-toolbar select{min-width:0;width:100%;padding:11px 12px;border-radius:12px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.72);color:inherit}
+.shop-toolbar .input,.shop-toolbar select{min-width:0;width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line,rgba(148,163,184,.25));background:var(--paper,rgba(15,23,42,.72));color:var(--ink,inherit);font:inherit;font-size:13px}
+.shop-toolbar select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink-soft,#94a3b8) 50%),linear-gradient(135deg,var(--ink-soft,#94a3b8) 50%,transparent 50%);background-position:calc(0% + 14px) calc(50% - 2px),calc(0% + 19px) calc(50% - 2px);background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-left:30px}
 .shop-mini-section{margin:20px auto 28px;max-width:1280px;padding:0 18px}
 .shop-mini-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .shop-mini-head h2{font-size:clamp(19px,3vw,25px);margin:0;font-weight:900}
@@ -4419,6 +4420,35 @@ function noorApplyFeatureSwitches(){
   }catch(_){}
 }
 window.noorApplyFeatureSwitches=noorApplyFeatureSwitches;
+/* ===== اسم المتجر في كل نص ثابت: «متجر النور» و«النور» بيتبدلوا باسم المتجر الحالي ===== */
+function noorStoreDisplayName(){
+  try{ const n=String((storeSettings&&storeSettings.name)||"").trim(); if(n) return n; }catch(_){}
+  return "متجر النور";
+}
+function noorApplyStoreNameBranding(){
+  try{
+    const name=noorStoreDisplayName();
+    const bare=name.replace(/^متجر\s+/,"").trim()||name;
+    if(name==="متجر النور" && bare==="النور") return; /* المتجر الرئيسي: مفيش تغيير */
+    const fix=function(t){ return String(t).split("متجر النور").join(name).split("النور").join(bare); };
+    const skip={SCRIPT:1,STYLE:1,NOSCRIPT:1,TEXTAREA:1};
+    const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null);
+    const nodes=[]; let n; while((n=walker.nextNode())) nodes.push(n);
+    nodes.forEach(function(node){
+      const p=node.parentNode; if(!p||skip[p.nodeName]) return;
+      const v=node.nodeValue; if(!v||v.indexOf("النور")<0) return;
+      const nv=fix(v); if(nv!==v) node.nodeValue=nv;
+    });
+    document.querySelectorAll("[alt],[title],[aria-label],[placeholder]").forEach(function(el){
+      ["alt","title","aria-label","placeholder"].forEach(function(a){
+        const v=el.getAttribute(a);
+        if(!v||v.length>200||v.indexOf("النور")<0) return;
+        el.setAttribute(a,fix(v));
+      });
+    });
+  }catch(_){}
+}
+window.noorApplyStoreNameBranding=noorApplyStoreNameBranding;
 let currentReviewProductId = null;
 let currentReviewUnsubscribe = null;
 
@@ -5151,6 +5181,7 @@ function subscribeStoreSettings(){
             const data=snap.data();
             storeSettings={...storeSettings,...data};
             try{ noorApplyFeatureSwitches(); }catch(_){}
+            try{ noorApplyStoreNameBranding(); }catch(_){}
             try{ noorApplyTenantBranding(); }catch(_){}
             /* إعدادات المتجر بتوصل بعد أول رسم للسلة: بنعيد بناء أجزاء المطعم بعدها */
             try{ renderCart(); }catch(_){}
