@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v108";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v109";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -8065,8 +8065,16 @@ if(document.readyState === "loading"){
   };
   window.noorSendProductCard = async function(pid){
     if(!selectedCustomer) return;
-    const p = (window.__noorProdPickList||[]).find(x=>x.id===pid);
+    let p = (window.__noorProdPickList||[]).find(x=>x.id===pid);
     if(!p) return;
+    /* السعر بيتقري من مستند المنتج الحالي قبل الإرسال، مش من نسخة اللوحة */
+    try{
+      const live = await getDoc(firestoreDoc(db,"products",pid));
+      if(live.exists()){
+        const d = live.data()||{};
+        p = Object.assign({}, p, {name: d.name||p.name, price: (d.price!==undefined? Number(d.price) : p.price), image: d.image||p.image});
+      }
+    }catch(e){ console.warn("product live price", e); }
     const text = (p.name||"منتج") + (Number(p.price)>0 ? " - " + Number(p.price).toLocaleString("ar-EG") + " جنيه" : "");
     try{
       await addDoc(collection(db,"customers",selectedCustomer.id,"messages"), {
