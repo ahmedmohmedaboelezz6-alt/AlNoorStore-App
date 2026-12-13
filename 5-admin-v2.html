@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v154";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v155";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7499,7 +7499,18 @@ function noorEarnMount(){
       +'<div id="noorEarnBody" style="color:#e2e8f0">جاري الحساب…</div><div id="noorEarnNotice" style="margin-top:14px;font-size:13px;color:#cbd5e1"></div></div>';
     dash.appendChild(card);
     noorEarnRange("all");
-    noorEarnRender(true);
+    /* أول ثواني الصفحة الـSDK والتوكن مش جاهزين، والنداء بيفضل معلّق. بنعيد المحاولة على مهل
+       وبعد آخر محاولة بنعرض خطأ واضح وزر تحديث، مش لودينج للأبد. */
+    [1500, 6000, 12000, 25000].forEach(function(ms){ setTimeout(function(){ try{ window.noorEarnRender(true); }catch(_){} }, ms); });
+    setTimeout(function(){
+      try{
+        const bx=document.getElementById("noorEarnBody");
+        if(bx && /جاري الحساب/.test(String(bx.textContent||""))){
+          bx.innerHTML='<div style="color:#94a3b8;padding:8px 0">تعذر تحميل الأرقام دلوقتي.</div><button type="button" onclick="noorEarnRender(true)" style="margin-top:8px;border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:7px 12px;font-size:12px;background:#1e293b;color:#e2e8f0">جرّب تاني</button>';
+        }
+      }catch(_){}
+    }, 40000);
+    try{ document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="visible"){ try{ window.noorEarnRender(false); }catch(_){} } }); }catch(_){}
   }catch(e){ console.warn("earn mount", e); }
 }
 setTimeout(noorEarnMount, 1200);
