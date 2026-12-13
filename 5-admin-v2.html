@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v151";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v152";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7477,6 +7477,30 @@ function noorEarnMount(){
 }
 setTimeout(noorEarnMount, 1200);
 setTimeout(noorEarnMount, 4000);
+/* كل كارت في الرئيسية لازم يوصل لحالة واضحة: يا بيانات، يا رسالة خطأ وزر محاولة تانية. مفيش لودينج للأبد. */
+window.noorRetryDashboard=function(){
+  try{ if(typeof noorLoadProducts==="function") noorLoadProducts(); }catch(_){}
+  try{ renderLowStockAlerts(); }catch(_){}
+  try{ window.noorEarnRender(true); }catch(_){}
+  try{ renderMonthlySalesChart(); }catch(_){}
+};
+function noorDashboardGuard(){
+  try{
+    const ls=document.getElementById("lowStockAlerts");
+    if(ls && /جاري فحص المخزون/.test(String(ls.textContent||""))){
+      if(Array.isArray(products) && products.length){ renderLowStockAlerts(); }
+      else{
+        ls.innerHTML='<div class="chart-placeholder"><div>تعذر تحميل المنتجات، فمش قادرين نعرض تنبيهات المخزون دلوقتي.</div><button class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="noorRetryDashboard()">جرّب تاني</button></div>';
+      }
+    }
+    const mc=document.getElementById("monthlySalesChart");
+    if(mc && !String(mc.textContent||"").trim()){
+      mc.innerHTML='<div class="chart-placeholder"><div>تعذر تحميل المبيعات.</div><button class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="noorRetryDashboard()">جرّب تاني</button></div>';
+    }
+  }catch(_){}
+}
+setTimeout(noorDashboardGuard, 9000);
+setTimeout(noorDashboardGuard, 20000);
 
 function notificationPayload(title,message,type,targetType,storeId){
     return {
