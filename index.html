@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v140";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v141";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8655,8 +8655,8 @@ window.noorChatAddToCart = function(id){
   try{
     const fn = window.addToCart;
     if(typeof fn !== "function"){ try{ toast("افتح المنتج من صفحة المنتجات","error"); }catch(_){} return; }
-    const ok = fn(String(id||""));
-    if(ok !== false){ try{ toast("تمت الإضافة للسلة 🛒"); }catch(_){} }
+    /* addToCart نفسه بيطلّع توست النجاح — مش بنكرره هنا */
+    fn(String(id||""));
   }catch(e){ try{ toast("تعذر الإضافة للسلة","error"); }catch(_){} }
 };
 window.noorOpenChatProduct = function(id){
