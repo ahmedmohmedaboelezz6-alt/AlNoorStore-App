@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v112";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v113";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -208,7 +208,15 @@ a{
 
 .brand-text{
     line-height:1.1;
+    display:flex;
+    flex-direction:column;
+    align-items:flex-start;
+    gap:1px;
+    min-width:0;
+    max-width:160px;
+    overflow:hidden;
 }
+.brand-text small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 
 .brand-text strong{
     display:block;
@@ -1742,7 +1750,7 @@ body.store-is-closed > *:not(#storeClosedScreen){display:none!important}
     .store-closed-visual{width:100%;border-radius:18px}
     .store-closed-content{margin-top:-20px;padding:15px 14px}
 }
-.store-status-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:20px;font-size:10px;font-weight:800;margin-top:9px}.store-status-badge.open{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.25)}.store-status-badge.closed{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.25)}
+.store-status-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:9px;font-weight:800;margin-top:3px;line-height:1.5;white-space:nowrap;max-width:100%}.store-status-badge.open{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.25)}.store-status-badge.closed{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.25)}
 .stock-line{font-size:11px;margin:7px 0;color:#94a3b8}.stock-line strong{color:#fbbf24}.stock-line.out{color:#f87171;font-weight:800}.add-cart:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(1)}
 .review-area{margin-top:25px;padding-top:20px;border-top:1px solid var(--border)}.review-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.review-head h3{font-size:18px}.review-form{display:grid;gap:9px;background:rgba(255,255,255,.025);border:1px solid var(--border);padding:14px;border-radius:16px;margin-bottom:15px}.review-form textarea{min-height:90px;resize:vertical;padding:12px!important}.review-stars{display:flex;gap:5px;direction:rtl;justify-content:flex-start}.review-stars button{border:0;background:none;color:#475569;font-size:22px;padding:2px}.review-stars button.active,.review-stars button:hover{color:#fbbf24}.review-item{padding:12px 0;border-bottom:1px solid var(--border)}.review-item:last-child{border-bottom:0}.review-item-top{display:flex;justify-content:space-between;gap:10px}.review-item-name{font-weight:800;font-size:13px}.review-item-date{font-size:9px;color:#64748b}.review-comment{font-size:12px;color:#cbd5e1;line-height:1.8;margin-top:5px}.product-rating-summary{color:#fbbf24;font-size:11px}
 
@@ -8413,6 +8421,29 @@ window.noorChatImgFail = function(img){
     if(img.parentNode) img.parentNode.replaceChild(span, img);
   }catch(e){}
 };
+/* الضغط على كارت المنتج يفتح المنتج نفسه */
+(function noorCardTap(){
+  const openFromCard = (card)=>{
+    try{
+      const id = card && (card.dataset.nvProduct || card.getAttribute("data-product-id") || card.getAttribute("data-id"));
+      if(!id) return false;
+      if(typeof window.openProduct === "function"){ window.openProduct(id); return true; }
+      return false;
+    }catch(e){ return false; }
+  };
+  document.addEventListener("click", (ev)=>{
+    const card = ev.target && ev.target.closest ? ev.target.closest(".product-card, [data-nv-product]") : null;
+    if(!card) return;
+    if(ev.target.closest("button, a, input, select, textarea, .qty, .add-to-cart")) return;
+    openFromCard(card);
+  }, true);
+  document.addEventListener("keydown", (ev)=>{
+    if(ev.key!=="Enter" && ev.key!==" ") return;
+    const card = ev.target && ev.target.closest ? ev.target.closest(".product-card") : null;
+    if(card && ev.target===card) openFromCard(card);
+  });
+  window.noorOpenCard = openFromCard;
+})();
 window.noorPlayIntro = function(){
   try{
     Object.keys(localStorage).forEach(k=>{ if(/intro/i.test(k)) localStorage.removeItem(k); });
@@ -10235,7 +10266,7 @@ function noorSearchIndex(){
 /* --- ستايل العناصر الجديدة --- */
 (function noorV67Styles(){
   const style=document.createElement("style");
-  style.id="noor-v112-styles";
+  style.id="noor-v113-styles";
   style.textContent=`
 .noor-cats-summary{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 2px 10px;border-bottom:1px solid rgba(23,19,16,.10);margin-bottom:10px}
 .noor-cats-summary strong{font-size:17px}
