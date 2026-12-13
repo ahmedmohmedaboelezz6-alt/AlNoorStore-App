@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v162";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v163";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -9900,7 +9900,7 @@ const auth = getAuth(app);
     document.head.appendChild(style);
     const ov=document.createElement('div');
     ov.id='noorAuthGate';
-    ov.innerHTML='<div class="g-card"><h2>لوحة تحكم متجر النور</h2><p id="noorGateMsg">جارٍ التحقق من صلاحيتك…</p><div id="noorGateBtn"></div><div class="g-err" id="noorGateErr"></div></div>';
+    ov.innerHTML='<div class="g-card"><h2>'+(activeAdminStoreId==="main"?"لوحة تحكم متجر النور":(document.title||"لوحة تحكم المتجر"))+'</h2><p id="noorGateMsg">جارٍ التحقق من صلاحيتك…</p><div id="noorGateBtn"></div><div class="g-err" id="noorGateErr"></div></div>';
     const mount=()=>{ if(!document.body.contains(ov)) document.body.appendChild(ov); };
     if(document.body) mount(); else document.addEventListener('DOMContentLoaded',mount);
     const q=id=>document.getElementById(id);
