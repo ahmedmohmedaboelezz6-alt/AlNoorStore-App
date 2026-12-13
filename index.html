@@ -5475,6 +5475,7 @@ document.addEventListener("click", function(ev){
   if(yes){ ev.preventDefault(); window.noorNavSignOut(); return; }
   if(signin){ ev.preventDefault(); try{ window.noorOpenAccount(); }catch(_){} return; }
   if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(); return; }
+  if(t.closest("[data-noor-orders-signin]")){ ev.preventDefault(); try{ window.signInWithGoogle(); }catch(_){} return; }
 }, false);
 async function noorNavLoadOrders(){
   const host=document.getElementById("noorNavAccountBody");
@@ -5505,9 +5506,12 @@ async function noorNavLoadOrders(){
   const denied=code.indexOf("permission-denied")>=0||code.indexOf("insufficient")>=0;
   const timedOut=code.indexOf("timeout")>=0||code.indexOf("unavailable")>=0||code.indexOf("offline")>=0;
   const msg=denied
-    ? "مش مسموح نعرض طلباتك من هنا حاليًا. طلباتك محفوظة عند المتجر ومش ضايعة."
+    ? "طلباتك بتظهر بعد تسجيل الدخول بجوجل. سجّل دخولك وهتلاقي طلباتك هنا على طول."
     : (timedOut ? "الشبكة بطيئة والطلبات ما وصلتش في الوقت. جرّب تاني." : "تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة.");
-  host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(msg)}</div><button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button></div>`+noorNavSignOutMarkup();
+  const action=denied
+    ? `<button type="button" class="noor-nav-primary" data-noor-orders-signin="1">تسجيل الدخول بجوجل</button>`
+    : `<button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button>`;
+  host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(msg)}</div>${action}</div>`+noorNavSignOutMarkup();
 }
 let noorCatsSelected="";
 function noorCatsMap(){
