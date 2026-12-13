@@ -2061,6 +2061,18 @@ textarea.form-control{
 
         <button
             class="header-button"
+            id="noorSoundToggle"
+            type="button"
+            onclick="noorToggleNotifSound()"
+            aria-pressed="true"
+            title="صوت الإشعارات">
+
+            <i class="fa-solid fa-volume-high" id="noorSoundToggleIcon"></i>
+
+        </button>
+
+        <button
+            class="header-button"
             onclick="visitStore()">
 
             <i class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -10301,10 +10313,102 @@ window.noorIslandTap=function(){
     }
     showPage(target==="chat" ? "chat" : target);
 };
+/* ===== صوت الإشعارات ===== */
+const noorSoundState={
+    ctx:null,
+    unlocked:false,
+    enabled:localStorage.getItem("noor_notif_sound")!=="off",
+    baselined:new Set(),
+    ringing:false
+};
+
+function noorSoundRenderToggle(){
+    const btn=document.getElementById("noorSoundToggle");
+    const icon=document.getElementById("noorSoundToggleIcon");
+    if(!btn||!icon) return;
+    btn.setAttribute("aria-pressed", noorSoundState.enabled ? "true" : "false");
+    icon.className = noorSoundState.enabled ? "fa-solid fa-volume-high" : "fa-solid fa-volume-xmark";
+    btn.style.opacity = noorSoundState.enabled ? "1" : ".55";
+    btn.title = noorSoundState.enabled ? "صوت الإشعارات: مفتوح" : "صوت الإشعارات: مقفول";
+}
+
+function noorSoundUnlock(){
+    if(noorSoundState.unlocked) return;
+    try{
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if(!Ctx) return;
+        if(!noorSoundState.ctx) noorSoundState.ctx = new Ctx();
+        const ctx=noorSoundState.ctx;
+        if(ctx.state==="suspended") ctx.resume();
+        /* نعتبره مفتوح بعد ما السياق يشتغل فعلاً، مش بمجرد إنشاءه */
+        if(ctx.state==="running") noorSoundState.unlocked=true;
+    }catch(error){ console.warn("Notification sound unlock failed", error); }
+}
+
+/* نغمة قصيرة هادئة: نوتتين، مش مقطوعة من أي ملف، ومفيش تكرار */
+window.noorPlayNotifSound = function(){
+    if(!noorSoundState.enabled) return false;
+    if(!noorSoundState.unlocked){
+        /* مفيش تفاعل حقيقي من المستخدم لسه — مندّعيش إن الصوت اشتغل */
+        return false;
+    }
+    const ctx=noorSoundState.ctx;
+    if(!ctx || ctx.state!=="running") return false;
+    if(noorSoundState.ringing) return false;
+    noorSoundState.ringing=true;
+    const now=ctx.currentTime;
+    const master=ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.075, now+0.03);
+    master.gain.exponentialRampToValueAtTime(0.0001, now+0.42);
+    master.connect(ctx.destination);
+    [ [880,0,0.20], [1174.66,0.12,0.30] ].forEach(([freq,start,dur])=>{
+        const osc=ctx.createOscillator();
+        const g=ctx.createGain();
+        osc.type="sine";
+        osc.frequency.setValueAtTime(freq, now+start);
+        g.gain.setValueAtTime(0.0001, now+start);
+        g.gain.exponentialRampToValueAtTime(1, now+start+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now+start+dur);
+        osc.connect(g); g.connect(master);
+        osc.start(now+start); osc.stop(now+start+dur+0.02);
+    });
+    setTimeout(()=>{ noorSoundState.ringing=false; }, 600);
+    return true;
+};
+
+window.noorToggleNotifSound = function(){
+    noorSoundState.enabled = !noorSoundState.enabled;
+    try{ localStorage.setItem("noor_notif_sound", noorSoundState.enabled ? "on" : "off"); }catch(_){}
+    noorSoundRenderToggle();
+    if(noorSoundState.enabled){
+        noorSoundUnlock();
+        if(!noorPlayNotifSound()) toast("الصوت مفتوح — هيشتغل مع أول إشعار جديد");
+    }else{
+        toast("تم قفل صوت الإشعارات");
+    }
+};
+
+["pointerdown","keydown","touchstart"].forEach(evt=>{
+    window.addEventListener(evt, ()=>{
+        noorSoundUnlock();
+    }, {passive:true, once:false});
+});
+document.addEventListener("visibilitychange", ()=>{
+    if(!document.hidden) noorSoundUnlock();
+});
+setTimeout(()=>{ noorSoundRenderToggle(); }, 600);
+
 function noorIslandBump(key,label,page,count){
     const prev=noorIslandState[key];
     noorIslandState[key]=count;
     if(count>prev) noorIslandExpand(label,page);
+    /* أول لقطة من كل مصدر بتحط الأساس بس — مفيش رن على الإشعارات القديمة */
+    if(!noorSoundState.baselined.has(key)){
+        noorSoundState.baselined.add(key);
+    }else if(count>prev){
+        noorPlayNotifSound();
+    }
     noorIslandRender();
 }
 function startNoorIsland(){
