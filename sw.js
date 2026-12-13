@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v77";
+const VERSION = "noor-v78";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -13,10 +13,9 @@ const ASSET_CACHE = VERSION + "-assets";
    الرقم ده أقصى وقت نستنى فيه الشبكة قبل ما نعتبرها فشلت. */
 const NAV_TIMEOUT_MS = 12000;
 
+/* صفحات HTML مش هنا عن قصد: بتتجاب من الشبكة أول ما تفتح وبتتحفظ وقتها.
+   تحميل صفحات كاملة وقت التثبيت كان بيعلّق التثبيت أحيانًا، فالعامل ما كانش بيكمل. */
 const SHELL = [
-    "./",
-    "./index.html",
-    "./index.html?store=main",
     "./manifest.json",
     "./icon-180.png",
     "./icon-192.png",
@@ -24,6 +23,20 @@ const SHELL = [
     "./icon-maskable-512.png",
     "./ad-square-1080.jpg"
 ];
+
+/* أي تحميل بياخد وقت أكتر من كده بنسيبه ونكمل، عشان التثبيت ما يعلّقش أبدًا */
+const INSTALL_FETCH_TIMEOUT_MS = 8000;
+
+function addWithTimeout(cache, url) {
+    return new Promise(resolve => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        const timer = setTimeout(finish, INSTALL_FETCH_TIMEOUT_MS);
+        cache.add(new Request(url, { cache: "reload" }))
+            .then(() => { clearTimeout(timer); finish(); })
+            .catch(() => { clearTimeout(timer); finish(); });
+    });
+}
 
 /* مكتبات Firebase بتيجي من www.gstatic.com على مسار ثابت فيه رقم النسخة،
    فبنخزنها بكاش أول مرة وبنقدمها من الكاش بعد كده — كده التطبيق بيفتح أوفلاين
@@ -38,10 +51,9 @@ const ASSET_HOSTS = [
 self.addEventListener("install", event => {
     event.waitUntil(
         caches.open(SHELL_CACHE)
-            .then(cache => Promise.all(SHELL.map(url =>
-                cache.add(new Request(url, { cache: "reload" })).catch(() => undefined)
-            )))
+            .then(cache => Promise.all(SHELL.map(url => addWithTimeout(cache, url))))
             .then(() => self.skipWaiting())
+            .catch(() => self.skipWaiting())
     );
 });
 
