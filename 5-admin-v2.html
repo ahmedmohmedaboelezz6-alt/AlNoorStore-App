@@ -3039,10 +3039,10 @@ textarea.form-control{
 
             <div style="display:flex;gap:8px;flex-wrap:wrap">
 
-                <label class="btn btn-primary" style="flex:1;min-width:160px;cursor:pointer;justify-content:center;display:flex;align-items:center;gap:8px">
+                <label class="btn btn-primary" style="flex:1;min-width:160px;cursor:pointer;justify-content:center;display:flex;align-items:center;gap:8px;position:relative;overflow:hidden">
                     <i class="fa-solid fa-upload"></i>
                     <span>اختيار صورة ورفعها</span>
-                    <input type="file" id="noorBannerFile" accept="image/*" style="display:none">
+                    <input type="file" id="noorBannerFile" accept="image/*" aria-label="رفع صورة بانر المتجر" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer">
                 </label>
 
                 <button type="button" class="btn btn-secondary" id="noorBannerDefault" style="flex:1;min-width:140px" onclick="noorBannerUseDefault()">
