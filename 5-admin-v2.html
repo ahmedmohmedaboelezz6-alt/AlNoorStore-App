@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v141";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v142";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -1944,6 +1944,11 @@ textarea.form-control{
         </button>
 
 
+        <button class="menu-item" data-page="reservations">
+            <span class="menu-icon">🔖</span>
+            <span>الحجوزات</span>
+            <span class="menu-badge" id="reservationsBadge" hidden>0</span>
+        </button>
         <button class="menu-item" data-page="quotes">
             <i class="fa-solid fa-tags"></i>
             طلبات تسعير الصور
@@ -2605,7 +2610,24 @@ textarea.form-control{
 
 
 <!-- ================= PRODUCT QUOTE REQUESTS ================= -->
-<section class="page" id="page-quotes">
+<section class="page" id="page-reservations">
+        <div class="card">
+            <div class="card-head">
+                <h3>الحجوزات — مين مستني إيه</h3>
+                <div class="row-actions">
+                    <button class="btn btn-secondary btn-sm" data-resv-filter="new">جديد</button>
+                    <button class="btn btn-secondary btn-sm" data-resv-filter="told">اتكلمنا معاه</button>
+                    <button class="btn btn-secondary btn-sm" data-resv-filter="done">تم</button>
+                    <button class="btn btn-secondary btn-sm" data-resv-filter="all">الكل</button>
+                </div>
+            </div>
+            <div id="reservationsList" class="admin-list">
+                <div class="empty-note">جاري تحميل الحجوزات...</div>
+            </div>
+        </div>
+    </section>
+
+    <section class="page" id="page-quotes">
     <div class="panel">
         <div class="panel-header">
             <div>
@@ -4794,6 +4816,7 @@ window.showPage = async function(page){
     if(page === "orders" && !lazySectionsLoaded.orders){ lazySectionsLoaded.orders = true; subscribeOrders(); }
     if(page === "customers" && !lazySectionsLoaded.customers){ lazySectionsLoaded.customers = true; if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} }
     if(page === "installments" && !lazySectionsLoaded.installments){ lazySectionsLoaded.installments = true; subscribeInstallmentRequests(); subscribeInstallmentAccounts(); }
+    if(page === "reservations" && !lazySectionsLoaded.reservations){ lazySectionsLoaded.reservations = true; subscribeReservations(); }
     if(page === "quotes" && !lazySectionsLoaded.quotes){ lazySectionsLoaded.quotes = true; subscribeQuoteRequests(); }
 
     document.getElementById("pageTitle")
@@ -9179,6 +9202,70 @@ window.startNoorAdminLiveBroadcast=async function(){const start=document.getElem
 window.stopNoorAdminLiveBroadcast=async function(){const stop=document.getElementById("noorAdminLiveStop"),start=document.getElementById("noorAdminLiveStart"),preview=document.getElementById("noorAdminLivePreview");if(stop)stop.disabled=true;try{await setDoc(doc(db,"liveBroadcasts","current"),{isLive:false,status:"ended",endedAt:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});const snap=await getDocs(collection(db,"liveBroadcasts","current","viewers"));await Promise.all(snap.docs.map(d=>updateDoc(d.ref,{status:"ended",endedAt:serverTimestamp()}).catch(()=>{})));const speakers=await getDocs(collection(db,"liveBroadcasts","current","speakerRequests"));await Promise.all(speakers.docs.map(d=>updateDoc(d.ref,{status:"ended",endedAt:serverTimestamp()}).catch(()=>{})));}catch(error){console.error("Stop broadcast",error);toast("تعذر تحديث حالة البث في Firebase","error");}if(noorAdminLiveHeartbeatTimer){clearInterval(noorAdminLiveHeartbeatTimer);noorAdminLiveHeartbeatTimer=null;}for(const id of [...noorAdminLivePeers.keys()])noorAdminLiveClosePeer(id);for(const id of [...noorAdminLiveSpeakerPeers.keys()])noorAdminLiveCloseSpeaker(id);if(noorAdminLiveStream){noorAdminLiveStream.getTracks().forEach(t=>t.stop());noorAdminLiveStream=null;}await noorAdminLiveCleanupOutput();if(preview)preview.srcObject=null;if(start)start.disabled=false;if(stop)stop.disabled=true;noorAdminLiveSetStatus("تم إنهاء البث.");toast("تم إنهاء البث المباشر");};
 
 /* ================= PRODUCT QUOTE REQUESTS ================= */
+/* ===== الحجوزات: كل حجز من الشات بيظهر هنا ===== */
+let noorReservationsCache = [];
+let noorResvFilter = "new";
+function noorResvFmt(ts){
+    try{
+        const d = ts && ts.toDate ? ts.toDate() : (ts ? new Date(ts) : null);
+        if(!d || isNaN(d)) return "";
+        return d.toLocaleString("ar-EG",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+    }catch(_){ return ""; }
+}
+function noorResvWa(phone){
+    const n = String(phone||"").replace(/\D/g,"").replace(/^0/,"20");
+    return "https://wa.me/" + n;
+}
+function renderReservations(){
+    const box = document.getElementById("reservationsList");
+    if(!box) return;
+    const all = noorReservationsCache;
+    const fresh = all.filter(function(r){ return (r.status||"new") === "new"; });
+    const badge = document.getElementById("reservationsBadge");
+    if(badge){ badge.hidden = fresh.length === 0; badge.textContent = String(fresh.length); }
+    const list = noorResvFilter === "all" ? all : all.filter(function(r){ return (r.status||"new") === noorResvFilter; });
+    if(!list.length){ box.innerHTML = '<div class="empty-note">مفيش حجوزات في القسم ده.</div>'; return; }
+    box.innerHTML = list.map(function(r){
+        const st = r.status || "new";
+        const stLabel = st === "new" ? "جديد" : st === "told" ? "اتكلمنا معاه" : st === "done" ? "تم" : st === "cancelled" ? "ملغي" : st;
+        const phone = String(r.phone||"");
+        return '<div class="admin-row resv-row" data-resv-id="'+r.id+'">'
+            + '<div class="resv-main"><strong>'+ (r.customerName||"عميل") +'</strong>'
+            + ' <span class="resv-prod">'+ (r.productName||"صنف غير محدد") +'</span></div>'
+            + '<div class="resv-meta"><span class="resv-st resv-st-'+st+'">'+stLabel+'</span>'
+            + ' <span class="muted">'+ noorResvFmt(r.createdAt) +'</span></div>'
+            + '<div class="resv-actions">'
+            + '<a class="btn btn-secondary btn-sm" href="tel:'+phone+'">اتصال</a>'
+            + '<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener" href="'+noorResvWa(phone)+'">واتساب</a>'
+            + (st === "new" ? '<button class="btn btn-secondary btn-sm" data-resv-set="told" data-resv-id="'+r.id+'">اتكلمنا معاه</button>' : '')
+            + (st !== "done" && st !== "cancelled" ? '<button class="btn btn-primary btn-sm" data-resv-set="done" data-resv-id="'+r.id+'">تم</button>' : '')
+            + (st !== "cancelled" ? '<button class="btn btn-secondary btn-sm" data-resv-set="cancelled" data-resv-id="'+r.id+'">إلغاء</button>' : '')
+            + '</div></div>';
+    }).join("");
+    box.querySelectorAll("[data-resv-set]").forEach(function(b){
+        b.addEventListener("click", function(){ setReservationStatus(b.getAttribute("data-resv-id"), b.getAttribute("data-resv-set")); });
+    });
+}
+async function setReservationStatus(id, status){
+    try{
+        await updateDoc(doc(db,"reservations",id),{ status: status, handledAt: serverTimestamp(), handledBy: (auth.currentUser && auth.currentUser.email) || "" });
+    }catch(e){ alert("تعذر تحديث الحجز: " + (e && (e.code||e.message))); }
+}
+function subscribeReservations(){
+    try{
+        onSnapshot(collection(db,"reservations"), snapshot=>{
+            noorReservationsCache = snapshot.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); })
+                .sort(function(a,b){ const ta=a.createdAt&&a.createdAt.toMillis?a.createdAt.toMillis():0; const tb=b.createdAt&&b.createdAt.toMillis?b.createdAt.toMillis():0; return tb-ta; });
+            renderReservations();
+        }, function(err){
+            const box = document.getElementById("reservationsList");
+            if(box) box.innerHTML = '<div class="empty-note">تعذر تحميل الحجوزات: '+ (err && (err.code||err.message)) +'</div>';
+        });
+        document.querySelectorAll("[data-resv-filter]").forEach(function(b){
+            b.addEventListener("click", function(){ noorResvFilter = b.getAttribute("data-resv-filter"); renderReservations(); });
+        });
+    }catch(e){ console.warn("subscribeReservations", e); }
+}
 function subscribeQuoteRequests(){
     onSnapshot(collection(db,"quoteRequests"), snapshot=>{
         quoteRequests=snapshot.docs.map(d=>({id:d.id,...d.data()}));
