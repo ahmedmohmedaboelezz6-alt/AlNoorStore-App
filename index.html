@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v189";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v190";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8563,6 +8563,25 @@ window.deleteOwnPublicChatMessage=async function(id){
         toast("تم حذف رسالتك");
     }catch(error){console.error("Delete public message:",error);toast("تعذر حذف الرسالة. تحقق من صلاحيات Firebase.","error");}
 };
+
+/* ===== الشات: مستمع بيموت بعد خطأ صلاحيات/انقطاع لازم يرجع لوحده بدل ما يحتاج ريفريش ===== */
+function noorChatRetrySchedule(kind){
+  try{
+    window.__noorChatRetry=window.__noorChatRetry||{};
+    const n=(window.__noorChatRetry[kind]||0)+1;
+    window.__noorChatRetry[kind]=n;
+    if(n>6) return;
+    setTimeout(function(){
+      try{
+        if(kind==="public"){
+          publicChatUnsubscribe=null;
+          if(typeof subscribePublicChat==="function") subscribePublicChat();
+        }
+      }catch(_){}
+    }, Math.min(20000, 3000*n));
+  }catch(_){}
+}
+window.noorChatRetrySchedule=noorChatRetrySchedule;
 function subscribePublicChat(){
     // One persistent listener feeds the room, compact dock, and verified-member badges.
     if(!publicChatUnsubscribe){
@@ -8572,6 +8591,7 @@ function subscribePublicChat(){
             renderPublicChatMessages(messages);
         },error=>{
             console.error("Public chat listener:",error);
+            publicChatUnsubscribe=null; noorChatRetrySchedule("public");
             const box=document.getElementById("publicChatMessages");
             const lines=document.getElementById("publicChatDockLines");
             if(box)box.innerHTML='<div class="notification-empty">تعذر تحميل المحادثة العامة. راجع صلاحيات Firebase.</div>';
@@ -9797,7 +9817,7 @@ function subscribePublicChatDock(){
 }
 
 subscribePublicChat = function(){
-    if(!publicChatUnsubscribe){publicChatUnsubscribe=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(100)),snap=>{const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>publicChatSortTime(x.createdAt)-publicChatSortTime(y.createdAt));window.__noorPublicChatLatestMessages=rows;renderPublicChatMessages(rows);},err=>{console.error("Public chat listener",err);const el=document.getElementById("publicRoomMessages");if(el)el.innerHTML='<div class="public-room-empty">تعذر تحميل الرسائل. راجع صلاحيات Firestore.</div>';});}
+    if(!publicChatUnsubscribe){publicChatUnsubscribe=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(100)),snap=>{const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>publicChatSortTime(x.createdAt)-publicChatSortTime(y.createdAt));window.__noorPublicChatLatestMessages=rows;renderPublicChatMessages(rows);},err=>{console.error("Public chat listener",err);publicChatUnsubscribe=null;noorChatRetrySchedule("public");const el=document.getElementById("publicRoomMessages");if(el)el.innerHTML='<div class="public-room-empty">تعذر تحميل الرسائل. راجع صلاحيات Firestore.</div>';});}
     if(!publicChatVerifiedUnsubscribe){publicChatVerifiedUnsubscribe=onSnapshot(collection(db,"publicChatVerifiedMembers"),snap=>{publicChatVerifiedMembers=new Map(snap.docs.filter(d=>d.data()?.verified===true).map(d=>[d.id,{id:d.id,...d.data()}]));renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);},err=>console.warn("Verified badge listener",err));}
     if(!publicChatReactionUnsubscribe){publicChatReactionUnsubscribe=onSnapshot(query(collection(db,"publicChatReactions"),orderBy("updatedAt","desc"),limit(180)),snap=>{publicChatReactionRows=snap.docs.map(d=>({id:d.id,...d.data()}));renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);},err=>console.warn("Public reactions listener",err));}
     if(!publicChatProfilesUnsubscribe){publicChatProfilesUnsubscribe=onSnapshot(query(collection(db,"publicChatProfiles"),orderBy("updatedAt","desc"),limit(100)),snap=>{publicChatProfiles=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]));renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);},err=>console.warn("Public profiles listener",err));}
