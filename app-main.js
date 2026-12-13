@@ -553,6 +553,18 @@ function noorApplyFeatureSwitches(){
       try{ document.querySelectorAll('option[value^="installment-"]').forEach(function(o){ o.remove(); }); }catch(_){}
     }
     if(!noorFeatureOn("publicChat")) drop(".public-chat-dock,.public-chat-widget");
+    if(!noorFeatureOn("coupons")){
+      drop(".discount-area");
+      try{ appliedCoupon=null; }catch(_){}
+      try{ updateCartSummary(); }catch(_){}
+    }
+    if(!noorFeatureOn("returns")){
+      try{
+        const rp=document.getElementById("storeReturnPolicy");
+        const card=(rp&&rp.closest)?rp.closest(".info-card"):null;
+        if(card) card.remove();
+      }catch(_){}
+    }
     try{ noorUpdateServiceMode(); }catch(_){}
   }catch(_){}
 }
@@ -3630,6 +3642,11 @@ window.closeCart = function(){
 /* ================= COUPONS ================= */
 
 window.applyDiscount = async function(){
+
+    if(!noorFeatureOn("coupons")){
+        try{ toast("الكوبونات غير متاحة في هذا المتجر","error"); }catch(_){}
+        return;
+    }
 
     const input =
         document
