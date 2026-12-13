@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v175";
+const VERSION = "noor-v176";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
