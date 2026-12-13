@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v104";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v105";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -1834,6 +1834,17 @@ textarea.form-control{
 .noor-prod-row .nm{flex:1;font-size:12px;font-weight:800;color:#0f172a}
 .noor-prod-row .pr{font-size:11.5px;font-weight:800;color:#b91c1c}
 </style>
+
+<style id="noor-chat-safety-v105">
+.chat-action-btn{min-width:40px;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:15px}
+#adminChatMessages img,.noor-chat-photo{max-width:220px!important;max-height:220px!important;width:auto!important;height:auto!important;object-fit:cover;border-radius:10px}
+#adminChatMessages img.noor-sticker{max-width:120px!important;max-height:120px!important}
+.noor-img-fail{display:inline-flex;align-items:center;gap:6px;max-width:220px;padding:7px 10px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;color:#64748b;font-size:11px;font-weight:700}
+.noor-rec-pill{position:fixed;inset-block-start:14px;inset-inline-start:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:8px;background:#111827;color:#fff;border-radius:999px;padding:9px 16px;font-size:12px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.noor-rec-pill .dot{width:9px;height:9px;border-radius:50%;background:#ef4444;animation:noorRecPulse 1s infinite}
+.noor-rec-pill small{font-weight:600;opacity:.75;font-size:10px}
+@keyframes noorRecPulse{0%,100%{opacity:1}50%{opacity:.25}}
+</style>
 </head>
 
 <body>
@@ -2374,7 +2385,7 @@ textarea.form-control{
                 </div>
                 <span class="toolbar-summary" id="inventorySummary">المخزون: جاري الحساب...</span>
                 <button class="btn btn-secondary" type="button" onclick="exportProductsCSV()"><i class="fa-solid fa-file-csv"></i> تصدير المنتجات</button>
-                <button class="btn btn-warning" type="button" id="optimizeProductImagesBtn" onclick="optimizeExistingProductImages()"><i class="fa-solid fa-gauge-high"></i> تحسين صور المنتجات القديمة</button>
+                
                 <small id="productImageOptimizeStatus" style="display:block;width:100%;color:var(--muted)">تحسين الصور القديمة اختياري — شغّله بعد أخذ نسخة احتياطية.</small>
             </div>
 
@@ -6052,13 +6063,13 @@ function renderAdminMessages(messages){
                 message.sender==="admin" || message.auto===true;
 
             let contentHTML = "";
-            if(message.type === "sticker" && message.stickerUrl) {
-                contentHTML = `<img src="${escapeHTML(message.stickerUrl)}" style="max-width:120px; border-radius:8px;" alt="Sticker">`;
+            if(message.type === "sticker" && (message.stickerUrl || message.mediaUrl)) {
+                contentHTML = `<img src="${escapeHTML(message.stickerUrl || message.mediaUrl)}" class="noor-sticker" alt="Sticker" onerror="noorChatImgFail(this)">`;
             } else if(message.type === "voice" && (message.audioUrl || message.mediaUrl)) {
                 contentHTML = `<audio controls src="${escapeHTML(message.audioUrl || message.mediaUrl)}" style="max-width:100%;width:100%;height:36px;display:block;"></audio>`;
             } else if((message.type === "image" || message.mediaUrl) && (message.mediaUrl || message.imageUrl)) {
                 const src = message.mediaUrl || message.imageUrl;
-                contentHTML = `<img src="${escapeHTML(src)}" class="noor-chat-photo" alt="صورة من العميل" loading="lazy" onclick="noorOpenChatPhoto(this.src)">`;
+                contentHTML = `<img src="${escapeHTML(src)}" class="noor-chat-photo" alt="صورة من العميل" loading="lazy" onerror="noorChatImgFail(this)" onclick="noorOpenChatPhoto(this.src)">`;
             } else {
                 contentHTML = escapeHTML(message.text || "");
             }
@@ -6221,6 +6232,7 @@ window.toggleVoiceRecording = async function() {
     if(!isRecording) {
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            noorRecStartUI();
             mediaRecorder = new MediaRecorder(stream);
             audioChunks = [];
 
@@ -6229,6 +6241,7 @@ window.toggleVoiceRecording = async function() {
             };
 
             mediaRecorder.onstop = async () => {
+                noorRecStopUI();
                 const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
                 const reader = new FileReader();
                 reader.onloadend = async function() {
@@ -8090,6 +8103,46 @@ if(document.readyState === "loading"){
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", ()=>setTimeout(boot,1400), {once:true});
   else setTimeout(boot,1400);
   setTimeout(boot,2600);
+})();
+
+
+/* ===== noor chat safety v105: image caps, broken-image fallback, recording state ===== */
+(function(){
+  window.noorChatImgFail = function(img){
+    try{
+      if(!img || img.dataset.noorFailed==="1") return;
+      img.dataset.noorFailed="1";
+      const span=document.createElement("span");
+      span.className="noor-img-fail";
+      span.innerHTML='<i class="fa-regular fa-image"></i> صورة غير متاحة';
+      if(img.parentNode) img.parentNode.replaceChild(span, img);
+    }catch(e){}
+  };
+  let recTimer=null, recPill=null, recSecs=0;
+  window.noorRecStartUI = function(){
+    noorRecStopUI();
+    recSecs=0;
+    recPill=document.createElement("div");
+    recPill.className="noor-rec-pill";
+    recPill.innerHTML='<span class="dot"></span> جاري التسجيل <b id="noorRecSecs">0</b> ثانية <small>اضغط المايك تاني للإرسال</small>';
+    document.body.appendChild(recPill);
+    recTimer=setInterval(function(){
+      recSecs++;
+      const el=document.getElementById("noorRecSecs");
+      if(el) el.textContent=String(recSecs);
+      if(recSecs>=35){
+        noorRecStopUI();
+        try{ toast("تم إيقاف التسجيل عند 35 ثانية (حد حجم الرسالة)","notification"); }catch(e){}
+        const btn=document.getElementById("voiceRecordBtn");
+        if(btn) btn.click();
+      }
+    },1000);
+  };
+  window.noorRecStopUI = function(){
+    if(recTimer){ clearInterval(recTimer); recTimer=null; }
+    if(recPill && recPill.parentNode) recPill.parentNode.removeChild(recPill);
+    recPill=null;
+  };
 })();
 
 window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
