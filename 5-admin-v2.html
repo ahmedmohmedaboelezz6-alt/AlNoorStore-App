@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v166";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v167";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -6718,12 +6718,17 @@ function noorAdCreativeText(v){
     return (v||"").toString().replace(/\s+/g," ").trim();
 }
 
-let noorAdLogoCache=null;
+let noorAdLogoCache=null, noorAdLogoKey="";
+/* اللوجو في مولّد الإعلانات بقى بتاع المتجر اللي بنعمل له الإعلان، مش لوجو متجر النور دايمًا */
 function noorAdLogo(){
-    if(noorAdLogoCache) return noorAdLogoCache;
+    const key=String(activeAdminStoreId||"main");
+    if(noorAdLogoCache && noorAdLogoKey===key) return noorAdLogoCache;
+    const own=String(((window.__noorAdminStoreSettings||{}).logoUrl||(window.__noorAdminStoreSettings||{}).logo||"")).trim();
     const img=new Image();
-    img.src="intro-logo.webp";
-    noorAdLogoCache=img;
+    if(own) img.src=own;
+    else if(key==="main") img.src="intro-logo.webp";
+    /* متجر من غير لوجو: مفيش صورة خالص، والاسم هو اللي بيتكتب */
+    noorAdLogoKey=key; noorAdLogoCache=img;
     return img;
 }
 
@@ -7594,6 +7599,7 @@ async function noorRhLoad(){
   try{
     const snap=await getDoc(doc(db,"settings","store"));
     const d=snap&&snap.exists()?snap.data():{};
+    window.__noorAdminStoreSettings=d;
     const h=(d&&d.hours&&typeof d.hours==="object")?d.hours:null;
     if(h){
       NOOR_RH_DAYS.forEach(([k])=>{
@@ -7645,6 +7651,8 @@ async function noorRhSave(){
 }
 setTimeout(noorRhMount, 1500);
 setTimeout(noorRhMount, 5000);
+/* إعدادات المتجر لازم تكون متاحة لمولّد الإعلانات حتى لو كارت المطعم مش ظاهر */
+try{ getDoc(doc(db,"settings","store")).then(function(sn){ if(sn&&sn.exists()) window.__noorAdminStoreSettings=sn.data(); }).catch(function(){}); }catch(_){}
 
 function notificationPayload(title,message,type,targetType,storeId){
     return {
