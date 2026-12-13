@@ -6033,7 +6033,7 @@ function renderAdminMessages(messages){
                 contentHTML = escapeHTML(message.text || "");
             }
 
-            return `<div class="chat-msg ${admin?"admin":"customer"}"><button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="noorDeleteChatMessage('${escapeHTML(String(message.id||""))}')"><i class="fa-solid fa-trash"></i></button>${contentHTML}<small>${message.createdAt?.toDate ? message.createdAt.toDate().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""}</small></div>`;
+            return `<div class="chat-msg ${admin?"admin":"customer"}">${message.auto?`<span style="display:inline-block;margin:0 0 6px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,.16);color:#38bdf8;font-size:10px;font-weight:800">رد تلقائي</span>`:""}<button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="noorDeleteChatMessage('${escapeHTML(String(message.id||""))}')"><i class="fa-solid fa-trash"></i></button>${contentHTML}<small>${message.createdAt?.toDate ? message.createdAt.toDate().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""}</small></div>`;
 
         })
         .join("");
@@ -7640,6 +7640,58 @@ window.editNotification=async function(id){
     const ref=doc(db,"notifications",id);try{const snap=await getDoc(ref);if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const title=prompt("تعديل عنوان الإشعار:",n.title||"");if(title===null)return;const message=prompt("تعديل محتوى الإشعار:",n.message||"");if(message===null)return;if(!title.trim()||!message.trim())return toast("العنوان والمحتوى مطلوبان","error");await updateDoc(ref,{title:title.trim(),message:message.trim(),updatedAt:serverTimestamp(),editedBy:"admin"});toast("تم تعديل الإشعار");}catch(e){console.error(e);toast("تعذر تعديل الإشعار","error");}
 };
 window.deleteNotification=async function(id){if(!confirm("هل تريد حذف هذا الإشعار من سجل المتجر؟"))return;try{await deleteDoc(doc(db,"notifications",id));toast("تم حذف الإشعار");}catch(e){console.error(e);toast("تعذر حذف الإشعار","error");}};
+
+
+/* ===== مفتاح الرد التلقائي في محادثة المتجر ===== */
+function noorAutoAnswerDocRef(){
+    return activeAdminStoreId === "main"
+        ? doc(db,"settings","store")
+        : doc(db,"stores",String(activeAdminStoreId),"settings","store");
+}
+let noorAutoAnswerValue = true;
+function noorRenderAutoAnswerBtn(){
+    const btn = document.getElementById("noorAutoAnswerBtn");
+    if(!btn) return;
+    btn.textContent = noorAutoAnswerValue ? "الرد التلقائي: مفعّل" : "الرد التلقائي: متوقف";
+    btn.className = "btn " + (noorAutoAnswerValue ? "btn-success" : "btn-secondary");
+    btn.disabled = false;
+}
+window.noorToggleAutoAnswer = async function(){
+    const btn = document.getElementById("noorAutoAnswerBtn");
+    if(btn) btn.disabled = true;
+    try{
+        const next = !noorAutoAnswerValue;
+        await setDoc(noorAutoAnswerDocRef(), { autoAnswer: next }, { merge:true });
+        noorAutoAnswerValue = next;
+        toast(next ? "الرد التلقائي اتفعّل" : "الرد التلقائي اتوقف");
+    }catch(e){
+        console.error(e);
+        toast("تعذر حفظ الإعداد","error");
+    }
+    noorRenderAutoAnswerBtn();
+};
+function noorMountAutoAnswerBar(){
+    const host = document.getElementById("page-chat");
+    if(!host || document.getElementById("noorAutoAnswerBar")) return;
+    const bar = document.createElement("div");
+    bar.id = "noorAutoAnswerBar";
+    bar.className = "panel";
+    bar.style.cssText = "margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px";
+    bar.innerHTML = '<div><strong>الرد التلقائي في محادثة المتجر</strong><div style="font-size:12px;color:var(--muted);line-height:1.7">لو العميل سأل عن منتج، المحادثة بترد من بيانات المتجر الحقيقية. أي سؤال تاني بيوصلك هنا وبياخد رد انتظار.</div></div><button type="button" id="noorAutoAnswerBtn" class="btn btn-secondary" onclick="noorToggleAutoAnswer()">جاري التحميل...</button>';
+    host.insertBefore(bar, host.firstChild);
+    try{
+        onSnapshot(noorAutoAnswerDocRef(), snap=>{
+            const d = snap.exists() ? snap.data() : {};
+            noorAutoAnswerValue = d.autoAnswer !== false;
+            noorRenderAutoAnswerBtn();
+        }, ()=>{ noorAutoAnswerValue = true; noorRenderAutoAnswerBtn(); });
+    }catch(_){ noorAutoAnswerValue = true; noorRenderAutoAnswerBtn(); }
+}
+if(document.readyState === "loading"){
+    document.addEventListener("DOMContentLoaded", ()=>setTimeout(noorMountAutoAnswerBar, 1200));
+}else{
+    setTimeout(noorMountAutoAnswerBar, 1200);
+}
 window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
 
 /* ================= STORE SETTINGS ================= */
