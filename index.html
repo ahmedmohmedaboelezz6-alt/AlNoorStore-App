@@ -11366,6 +11366,7 @@ html.noor-vintro-on body{overflow:hidden}
 (function(){
   try{
     if(window.__noorVIntroInit) return; window.__noorVIntroInit=true;
+    try{ if(sessionStorage.getItem('noor_vintro_visit')==='1') return; sessionStorage.setItem('noor_vintro_visit','1'); }catch(_){}
     var KEY='noor_video_intro_seen';
     var VIDEO='intro-v2.mp4', LOGO='intro-logo.webp';
     function boot(){
