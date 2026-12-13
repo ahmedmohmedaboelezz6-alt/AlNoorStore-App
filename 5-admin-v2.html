@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v149";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v150";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -7346,6 +7346,101 @@ window.deleteCoupon = async function(id){
 /* ================= NOTIFICATIONS ================= */
 
 let notificationScope = "store";
+
+
+/* ===== نصيبي: نصيب صاحب المتجر من كل متجر — في لوحة الإدارة الرئيسية فقط ===== */
+const noorEarnEsc=(t)=>String(t==null?"":t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const noorEarnMoney=(n)=>{ const v=Math.round((Number(n)||0)*100)/100; return v.toLocaleString("en-EG")+" ج.م"; };
+const noorEarnToMs=(v)=>{ try{ if(!v) return 0; if(typeof v==="number") return v; if(v.toMillis) return v.toMillis(); if(v.seconds) return v.seconds*1000; }catch(_){} return 0; };
+const noorEarnItemsOf=(o)=>{ if(Number.isFinite(Number(o.itemCount))) return Number(o.itemCount); try{ return (Array.isArray(o.items)?o.items:[]).reduce((s,i)=>s+(Number(i.quantity||i.qty)||1),0); }catch(_){ return 0; } };
+const noorEarnCutOf=(o)=>{ if(Number.isFinite(Number(o.platformCut))) return Number(o.platformCut); if(Number.isFinite(Number(o.markupTotal))) return Number(o.markupTotal); try{ return (Array.isArray(o.items)?o.items:[]).reduce((s,i)=>s+((Number(i.markup)||0)*(Number(i.quantity||i.qty)||1)),0); }catch(_){ return 0; } };
+let noorEarnRange="all", noorEarnCache=null, noorEarnNames={};
+function noorEarnStoreName(id){
+  const k=String(id||"main");
+  if(noorEarnNames[k]) return noorEarnNames[k];
+  return k==="main" ? "المتجر الرئيسي" : ("متجر "+k.slice(0,6));
+}
+async function noorEarnLoadStores(){
+  try{
+    const ss=await getDocs(collection(db,"stores"));
+    ss.forEach(d=>{ const v=d.data()||{}; if(v.name) noorEarnNames[d.id]=String(v.name); });
+  }catch(_){}
+}
+async function noorEarnLoadOrders(){
+  const snap=await getDocs(query(collectionGroup(db,"orders"), limit(1000)));
+  const rows=[];
+  snap.forEach(d=>{
+    const v=d.data()||{};
+    let sid=String(v.storeId||"main");
+    try{ const par=d.ref.parent.parent; if(par&&par.id&&!v.storeId) sid=String(par.id); }catch(_){}
+    rows.push({id:d.id,storeId:sid,at:noorEarnToMs(v.createdAt),items:noorEarnItemsOf(v),cut:noorEarnCutOf(v),total:Number(v.total)||0,name:String(v.customerName||"")});
+  });
+  rows.sort((a,b)=>b.at-a.at);
+  return rows;
+}
+function noorEarnPaint(rows){
+  const box=document.getElementById("noorEarnBody");
+  if(!box) return;
+  const now=Date.now();
+  const from = noorEarnRange==="today" ? new Date(new Date().setHours(0,0,0,0)).getTime()
+             : noorEarnRange==="week" ? now-7*86400000
+             : noorEarnRange==="month" ? now-30*86400000 : 0;
+  const picked=rows.filter(r=>r.at>=from);
+  const by={};
+  picked.forEach(r=>{ const k=r.storeId; by[k]=by[k]||{orders:0,items:0,cut:0}; by[k].orders++; by[k].items+=r.items; by[k].cut+=r.cut; });
+  const keys=Object.keys(by).sort((a,b)=>by[b].cut-by[a].cut);
+  let tO=0,tI=0,tC=0;
+  let html='<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:right;color:#94a3b8"><th style="padding:6px">المتجر</th><th style="padding:6px">الطلبات</th><th style="padding:6px">الأصناف</th><th style="padding:6px">نصيبك</th></tr></thead><tbody>';
+  keys.forEach(k=>{ const r=by[k]; tO+=r.orders; tI+=r.items; tC+=r.cut;
+    html+='<tr style="border-top:1px solid rgba(148,163,184,.2)"><td style="padding:6px">'+noorEarnEsc(noorEarnStoreName(k))+'</td><td style="padding:6px">'+r.orders+'</td><td style="padding:6px">'+r.items+'</td><td style="padding:6px;font-weight:700">'+noorEarnEsc(noorEarnMoney(r.cut))+'</td></tr>';
+  });
+  if(!keys.length) html+='<tr><td colspan="4" style="padding:10px;color:#94a3b8">مفيش طلبات في الفترة دي.</td></tr>';
+  html+='</tbody><tfoot><tr style="border-top:2px solid rgba(148,163,184,.45);font-weight:800"><td style="padding:6px">الإجمالي</td><td style="padding:6px">'+tO+'</td><td style="padding:6px">'+tI+'</td><td style="padding:6px">'+noorEarnEsc(noorEarnMoney(tC))+'</td></tr></tfoot></table>';
+  box.innerHTML=html;
+  const note=document.getElementById("noorEarnNotice");
+  if(note){
+    const day=picked.filter(r=>r.at>=now-86400000 && r.cut>0);
+    if(!day.length){ note.innerHTML='<div style="color:#94a3b8">مفيش مبيعات في آخر ٢٤ ساعة.</div>'; }
+    else{
+      note.innerHTML=day.slice(0,20).map(r=>'<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,.18)">باع <strong>'+noorEarnEsc(noorEarnStoreName(r.storeId))+'</strong> — '+r.items+' صنف — نصيبك <strong>'+noorEarnEsc(noorEarnMoney(r.cut))+'</strong></div>').join("");
+    }
+  }
+}
+window.noorEarnRender=function(force){
+  const box=document.getElementById("noorEarnBody");
+  if(!box) return;
+  if(noorEarnCache && !force){ noorEarnPaint(noorEarnCache); return; }
+  box.textContent="جاري الحساب…";
+  Promise.all([noorEarnLoadStores(), noorEarnLoadOrders()])
+    .then(([,rows])=>{ noorEarnCache=rows; noorEarnPaint(rows); })
+    .catch(e=>{ box.textContent="تعذر قراءة الطلبات: "+String((e&&(e.code||e.message))||e).slice(0,140); });
+};
+window.noorEarnRange=function(r){ noorEarnRange=String(r||"all");
+  document.querySelectorAll("[data-earn-range]").forEach(b=>{ b.style.background = b.getAttribute("data-earn-range")===noorEarnRange ? "#0f766e" : "transparent"; b.style.color = b.getAttribute("data-earn-range")===noorEarnRange ? "#fff" : "#cbd5e1"; });
+  if(noorEarnCache) noorEarnPaint(noorEarnCache);
+};
+function noorEarnMount(){
+  try{
+    const dash=document.getElementById("page-dashboard");
+    if(!dash || document.getElementById("noorEarnCard")) return;
+    const card=document.createElement("div");
+    card.id="noorEarnCard";
+    card.className="panel";
+    card.style.marginTop="18px";
+    card.innerHTML='<div class="panel-header"><div><div class="panel-title">نصيبي من المتاجر</div><div class="panel-subtitle">نصيبك على كل صنف اتباع، محسوب من الطلبات نفسها ومحفوظ مع كل طلب وقت البيع</div></div></div><div class="panel-body"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'
+      +'<button type="button" data-earn-range="today" onclick="noorEarnRange(\'today\')" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:6px 12px;font-size:12px;background:transparent;color:#cbd5e1">النهارده</button>'
+      +'<button type="button" data-earn-range="week" onclick="noorEarnRange(\'week\')" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:6px 12px;font-size:12px;background:transparent;color:#cbd5e1">الأسبوع</button>'
+      +'<button type="button" data-earn-range="month" onclick="noorEarnRange(\'month\')" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:6px 12px;font-size:12px;background:transparent;color:#cbd5e1">الشهر</button>'
+      +'<button type="button" data-earn-range="all" onclick="noorEarnRange(\'all\')" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:6px 12px;font-size:12px;background:transparent;color:#cbd5e1">الكل</button>'
+      +'<button type="button" onclick="noorEarnRender(true)" style="border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:6px 12px;font-size:12px;background:#1e293b;color:#e2e8f0">تحديث</button></div>'
+      +'<div id="noorEarnBody" style="color:#e2e8f0">جاري الحساب…</div><div id="noorEarnNotice" style="margin-top:14px;font-size:13px;color:#cbd5e1"></div></div>';
+    dash.appendChild(card);
+    noorEarnRange("all");
+    noorEarnRender(true);
+  }catch(e){ console.warn("earn mount", e); }
+}
+setTimeout(noorEarnMount, 1200);
+setTimeout(noorEarnMount, 4000);
 
 function notificationPayload(title,message,type,targetType,storeId){
     return {
