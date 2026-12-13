@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v129";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v130";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8685,6 +8685,8 @@ function noorVoiceSay(text){
     let s=String(text||"");
     s=s.replace(/<[^>]*>/g," ");
     s=s.replace(/https?:\/\/\S+/g," ");
+    /* الأرقام العربية الهندية (٤٥) تتحول لأرقام عادية قبل ما تتكتب بالكلام */
+    s=s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g,ch=>String(ch.charCodeAt(0)&0xF));
     s=s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{2B00}-\u{2BFF}]/gu," ");
     s=s.replace(/(\d+(?:\.\d+)?)\s*(?:ج\.?\s?م|جنيه|جنية|EGP|LE)/gi,(m,num)=>noorArWords(Math.round(Number(num)))+" جنيه");
     s=s.replace(/(\d+(?:\.\d+)?)\s*%/g,(m,num)=>noorArWords(Math.round(Number(num)))+" في المية");
