@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v179";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v180";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -6806,6 +6806,28 @@ window.updateInstallmentSummary=function(){
     amount.textContent=`حوالي ${money(monthly)} ${months===1?"لمدة شهر واحد":"شهريًا لمدة شهرين"}`;
 };
 
+let noorExtraImagesCache={};
+async function noorLoadExtraProductImages(product){
+  try{
+    const id=String(product&&product.id||"");
+    if(!id) return;
+    let list=noorExtraImagesCache[id];
+    if(!list){
+      const snap=await getDoc(doc(db,"products",id,"gallery","main"));
+      list=(snap&&snap.exists()&&Array.isArray(snap.data().images))?snap.data().images.filter(function(u){return typeof u==="string"&&u;}):[];
+      noorExtraImagesCache[id]=list;
+    }
+    if(!list.length) return;
+    if(!window.currentProductGallery || String(window.currentProductGallery.__pid||"")!==id){
+      /* لو المستخدم فتح منتج تاني بسرعة، منخلطش الصور */
+    }
+    const have=(window.currentProductGallery||[]).map(function(x){return x.url;});
+    const add=list.filter(function(u){return have.indexOf(u)===-1;}).map(function(u){return {type:/^data:video|\.(mp4|webm|ogg)(\?|$)/i.test(u)?"video":"image",url:u};});
+    if(!add.length) return;
+    window.currentProductGallery=[...(window.currentProductGallery||[]),...add];
+    renderProductGallery();
+  }catch(e){}
+}
 window.openProduct = function(id){
     const product=products.map(normalizeProduct).find(p=>p.id===id)||noorCartExtraStore().get(String(id));
     if(!product) return;
@@ -6813,6 +6835,8 @@ window.openProduct = function(id){
     window.currentReviewRating=5;
     const galleryItems=[{type:"image",url:product.image},...(product.gallery||[]).map(item=>typeof item==="string"?{type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(item)?"video":"image",url:item}:{type:item.type||(item.video||item.url&&/\\.(mp4|webm|ogg)(\\?|$)/i.test(item.url)?"video":"image"),url:item.url||item.src||item.video}).filter(item=>item.url),...(product.videoUrl?[{type:"video",url:product.videoUrl}]:[])];
     window.currentProductGallery=galleryItems; window.currentGalleryIndex=0; renderProductGallery();
+    /* صور إضافية للمنتج: مستند منفصل بيتحمّل وقت فتح المنتج بس، فقوايم المتجر تفضل خفيفة */
+    noorLoadExtraProductImages(product);
     document.getElementById("detailName").textContent=product.name;
     document.getElementById("detailCategory").textContent=product.category;
     document.getElementById("detailDescription").textContent=product.description;
