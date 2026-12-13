@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v114";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v116";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -2716,6 +2716,16 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 
 <style id="noor-card-desc-fix-v114">
 #productsGrid.products-grid>.product-card .product-desc{display:none!important}
+</style>
+
+<style id="noor-photo-footer-crop-v116">
+/* Every catalogue photo carries a baked-in gold footer line ("دفع عند الاستلام - توصيل داخل القرية").
+   At card size only the top half of those glyphs showed under the image, which is the illegible micro-text.
+   Zoom the photo 10% from its top edge so the footer falls outside the card frame: nothing is added, the strip is simply not shown. */
+#productsGrid.products-grid>.product-card>.product-image img.product-img,
+#productsGrid.products-grid>.product-card>.product-image img,
+.cart-empty-suggestion-grid>.product-card .product-image img,
+.product-card .product-image img.product-img{transform:scale(1.1);transform-origin:50% 0;object-position:50% 0}
 </style>
 
 <style id="noor-price-legible-v115">
