@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v110";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v111";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -5712,11 +5712,29 @@ function subscribeCustomers(){
             updateStats();
 
             renderDashboardCustomers();
+            window.__noorCustomersErr = null;
 
+        },
+        err=>{
+            window.__noorCustomersErr = String(err && err.code || err) + " :: " + String(err && err.message || "");
+            console.error("noor customers snapshot", err);
+            const box = document.getElementById("chatCustomersList");
+            if(box) box.innerHTML = '<div class="empty" style="padding:14px 8px"><small>تعذر تحميل قائمة العملاء: '+String(err && err.code || "خطأ")+'</small></div>';
         }
     );
 
 }
+/* تشخيص: قائمة العملاء كما وصلت، ومقارنة أسعار المنتجات الحالية */
+window.__noorDiag = async function(){
+  const out = {customersInMemory: (typeof customers!=="undefined"?customers.length:null), err: window.__noorCustomersErr||null};
+  try{ const snap = await getDocs(collection(db,"customers")); out.freshCustomers = snap.size; }catch(e){ out.freshErr = String(e.code||e); }
+  try{ const snap = await getDocs(collection(db,"products")); out.freshProducts = snap.size;
+       const list = snap.docs.map(d=>({id:d.id,...d.data()}));
+       out.sample = list.slice(0,3).map(x=>({name:x.name, price:x.price, stock:x.stock}));
+       window.__noorFreshProducts = list;
+  }catch(e){ out.freshProdErr = String(e.code||e); }
+  return out;
+};
 
 
 function renderCustomers(){
