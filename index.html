@@ -5478,12 +5478,42 @@ document.addEventListener("click", function(ev){
   if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(); return; }
   if(t.closest("[data-noor-orders-signin]")){ ev.preventDefault(); try{ window.signInWithGoogle(); }catch(_){} return; }
 }, false);
+/* استعلام واحد للطلبات: لو اتعمل مرة ولسه شغال، إعادة المحاولة بتستناه بدل ما تفتح واحد تاني */
+let noorOrdersInFlight=null;
+let noorOrdersPrefetched=null;
+function noorOrdersQuery(){
+  if(!customer||!customer.id) return Promise.resolve(null);
+  if(noorOrdersInFlight) return noorOrdersInFlight;
+  noorOrdersInFlight=getDocs(query(collection(db,"orders"),where("customerId","==",customer.id)))
+    .then(snap=>{
+      noorOrdersInFlight=null;
+      noorOrdersPrefetched={snap:snap, at:Date.now()};
+      return snap;
+    })
+    .catch(error=>{
+      noorOrdersInFlight=null;
+      throw error;
+    });
+  return noorOrdersInFlight;
+}
+function noorOrdersFromSnap(snap){
+  return (snap?snap.docs:[]).map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
+    const ta=a.createdAt&&a.createdAt.toMillis?a.createdAt.toMillis():0;
+    const tb=b.createdAt&&b.createdAt.toMillis?b.createdAt.toMillis():0;
+    return tb-ta;
+  });
+}
+function noorNavOrdersSlowNotice(){
+  const host=document.getElementById("noorNavAccountBody");
+  if(!host) return;
+  if(!host.querySelector("[data-noor-orders-slow]")){
+    host.innerHTML=`<div class="noor-nav-orders-error" data-noor-orders-slow="1"><div class="noor-nav-note">الطلبات لسه بتيجي — الشبكة بطيئة شوية. منقفلش الصفحة، هتظهر لوحدها.</div><button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button></div>`+noorNavSignOutMarkup();
+  }
+}
 async function noorNavLoadOrders(){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
   if(!customer||!customer.id){ noorNavPoints=0; noorNavPendingPoints=0; noorNavRenderAccount(); return; }
-  host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`+noorNavSignOutMarkup();
-  noorNavLoadPoints();
   /* من غير تسجيل دخول بجوجل مفيش قراءة للطلبات، فمنسألش أصلًا */
   let authUser=null;
   try{ authUser=auth&&auth.currentUser; }catch(_){ authUser=null; }
@@ -5492,36 +5522,49 @@ async function noorNavLoadOrders(){
     host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">طلباتك بتظهر بعد تسجيل الدخول بجوجل. سجّل دخولك وهتلاقي طلباتك هنا على طول.</div><button type="button" class="noor-nav-primary" data-noor-orders-signin="1">تسجيل الدخول بجوجل</button></div>`+noorNavSignOutMarkup();
     return;
   }
-  let snap=null, failure=null;
-  try{
-    /* ما فيش انتظار لا نهائي: لو الاستعلام ما حسمش خلال 8 ثواني بنعرض خطأ وزرار إعادة محاولة */
-    const timeout=new Promise((_,reject)=>setTimeout(()=>{ const e=new Error("ORDERS_TIMEOUT"); e.code="timeout"; reject(e); },8000));
-    snap=await Promise.race([getDocs(query(collection(db,"orders"),where("customerId","==",customer.id))), timeout]);
-  }catch(error){
-    failure=error;
-  }
-  if(!failure){
-    noorNavOrders=(snap?snap.docs:[]).map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
-      const ta=a.createdAt&&a.createdAt.toMillis?a.createdAt.toMillis():0;
-      const tb=b.createdAt&&b.createdAt.toMillis?b.createdAt.toMillis():0;
-      return tb-ta;
-    });
+  /* نتيجة جاهزة من نفس الجلسة بتتعرض فورًا من غير انتظار */
+  if(noorOrdersPrefetched&&Date.now()-noorOrdersPrefetched.at<120000){
+    noorNavOrders=noorOrdersFromSnap(noorOrdersPrefetched.snap);
+    noorNavLoadPoints();
     noorNavRenderAccount();
     return;
   }
-  console.warn("Account orders:",failure);
-  noorNavOrders=[];
-  const code=String((failure&&(failure.code||failure.message))||"");
-  const denied=code.indexOf("permission-denied")>=0||code.indexOf("insufficient")>=0;
-  const timedOut=code.indexOf("timeout")>=0||code.indexOf("unavailable")>=0||code.indexOf("offline")>=0;
-  const msg=denied
-    ? "طلباتك بتظهر بعد تسجيل الدخول بجوجل. سجّل دخولك وهتلاقي طلباتك هنا على طول."
-    : (timedOut ? "الشبكة بطيئة والطلبات ما وصلتش في الوقت. جرّب تاني." : "تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة.");
-  const action=denied
-    ? `<button type="button" class="noor-nav-primary" data-noor-orders-signin="1">تسجيل الدخول بجوجل</button>`
-    : `<button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button>`;
-  host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(msg)}</div>${action}</div>`+noorNavSignOutMarkup();
+  host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`+noorNavSignOutMarkup();
+  noorNavLoadPoints();
+  let settled=false;
+  /* بعد 6 ثواني بنقول الحقيقة: لسه بتيجي. الاستعلام نفسه بيكمل لحد ما يوصل،
+     فالشبكة البطيئة بتنتهي بطلبات ظاهرة، مش برسالة خطأ */
+  const slowTimer=setTimeout(()=>{ if(!settled) noorNavOrdersSlowNotice(); },6000);
+  try{
+    const snap=await noorOrdersQuery();
+    settled=true;
+    clearTimeout(slowTimer);
+    noorNavOrders=noorOrdersFromSnap(snap);
+    noorNavRenderAccount();
+    return;
+  }catch(error){
+    settled=true;
+    clearTimeout(slowTimer);
+    console.warn("Account orders:",error);
+    noorNavOrders=[];
+    const code=String((error&&(error.code||error.message))||"");
+    const denied=code.indexOf("permission-denied")>=0||code.indexOf("insufficient")>=0;
+    const msg=denied
+      ? "طلباتك بتظهر بعد تسجيل الدخول بجوجل. سجّل دخولك وهتلاقي طلباتك هنا على طول."
+      : "تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة.";
+    const action=denied
+      ? `<button type="button" class="noor-nav-primary" data-noor-orders-signin="1">تسجيل الدخول بجوجل</button>`
+      : `<button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button>`;
+    host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(msg)}</div>${action}</div>`+noorNavSignOutMarkup();
+  }
 }
+/* تسخين الاستعلام بدري: أول ما الجلسة تبقى جاهزة، بنجيب الطلبات في الخلفية
+   عشان لما يفتح «حسابي» تكون النتيجة موجودة */
+setTimeout(()=>{
+  try{
+    if(customer&&customer.id&&auth&&auth.currentUser){ noorOrdersQuery().catch(()=>{}); }
+  }catch(_){}
+},2500);
 let noorCatsSelected="";
 function noorCatsMap(){
   const map={};
