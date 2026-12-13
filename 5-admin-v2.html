@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v127";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v128";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -5050,18 +5050,20 @@ document
                 ),
 
             oldPrice:
+                Math.max(0,
                 Number(
                     document
                     .getElementById("productOldPrice")
                     .value
-                ),
+                )||0),
 
             stock:
+                Math.max(0,Math.floor(
                 Number(
                     document
                     .getElementById("productStock")
                     .value
-                ),
+                )||0)),
 
             rating:
                 Number(
@@ -7094,6 +7096,11 @@ document
             document.getElementById("couponValue")?.focus();
             return;
         }
+        if(document.getElementById("couponType")?.value==="percent" && __cpv>100){
+            noorInlineError("couponForm","نسبة الخصم لازم تكون من 1 إلى 100");
+            document.getElementById("couponValue")?.focus();
+            return;
+        }
 
         const data = {
 
@@ -7112,18 +7119,20 @@ document
                 ),
 
             minOrder:
+                Math.max(0,
                 Number(
                     document
                     .getElementById("couponMinOrder")
                     .value
-                ),
+                )||0),
 
             maxDiscount:
+                Math.max(0,
                 Number(
                     document
                     .getElementById("couponMaxDiscount")
                     .value
-                ),
+                )||0),
 
             active:
                 document
@@ -8383,6 +8392,10 @@ document.getElementById("storeOpen")?.addEventListener("change",updateStoreStatu
 document.getElementById("storeSettingsForm")?.addEventListener("submit",async e=>{
     e.preventDefault();
     try{
+        if(document.getElementById("wheelEnabled").value==="true"){
+            const wheelErr=noorWheelPrizesError();
+            if(wheelErr){ noorInlineError("storeSettingsForm",wheelErr); document.getElementById("wheelPrizes")?.focus(); return; }
+        }
         const data={
             open:document.getElementById("storeOpen").value === "true",
             name:document.getElementById("storeName").value.trim() || "متجر النور",
@@ -8424,7 +8437,14 @@ function parseWheelPrizes(){
         const parts=line.split("|");const name=(parts[0]||"").trim();const weight=Math.max(0.01,Number((parts[1]||"1").trim())||1);
         return name?{name:name.slice(0,50),weight}:null;
     }).filter(Boolean);
-    return rows.length?rows:[{name:"هدية مجانية",weight:1}];
+    return rows;
+}
+function noorWheelPrizesError(){
+    try{
+        const raw=String(document.getElementById("wheelPrizes")?.value||"");
+        const any=raw.split(/\r?\n/).some(l=>l.split("|")[0].trim());
+        return any?"":"اكتب جائزة واحدة على الأقل في خانة الجوائز";
+    }catch(_){ return ""; }
 }
 function renderWheelGiftImagePreview(src){
     const el=document.getElementById("wheelGiftImagePreview");if(!el)return;
@@ -8437,6 +8457,10 @@ document.getElementById("wheelGiftImageFile")?.addEventListener("change",e=>{
 });
 async function saveWheelSettingsOnly(){
     try{
+        if(document.getElementById("wheelEnabled").value==="true"){
+            const wheelErr=noorWheelPrizesError();
+            if(wheelErr){ toast(wheelErr,"error"); document.getElementById("wheelPrizes")?.focus(); return; }
+        }
         const data={wheelEnabled:document.getElementById("wheelEnabled").value==="true",wheelRegistrationOpen:document.getElementById("wheelEnabled").value==="true",wheelShowNames:document.getElementById("wheelShowNames").value==="true",wheelMaxEntries:Math.max(0,Number(document.getElementById("wheelMaxEntries").value)||0),wheelEndsAt:document.getElementById("wheelEndsAt").value?new Date(document.getElementById("wheelEndsAt").value).getTime():null,wheelPrizes:parseWheelPrizes(),wheelGiftImage:storeSettings.wheelGiftImage||"",updatedAt:serverTimestamp()};
         await setDoc(doc(db,"settings","store"),data,{merge:true});storeSettings={...storeSettings,...data};toast("تم حفظ إعدادات عجلة الحظ");
     }catch(e){console.error(e);toast("تعذر حفظ إعدادات العجلة","error");}
@@ -8470,7 +8494,8 @@ window.adminSpinWheel=async function(){
     try{
         const snap=await getDocs(collection(db,"wheelEntries"));const entries=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.active!==false);
         if(!entries.length){toast("لا يوجد مشاركون حتى الآن","error");return;}
-        const prizes=parseWheelPrizes(),total=prizes.reduce((n,p)=>n+p.weight,0);let roll=Math.random()*total,prizeIndex=0;
+        const prizes=parseWheelPrizes(),total=prizes.reduce((n,p)=>n+p.weight,0);
+        if(!prizes.length||!(total>0)){toast("اكتب جائزة واحدة على الأقل في إعدادات العجلة قبل السحب","error");return;}let roll=Math.random()*total,prizeIndex=0;
         for(let i=0;i<prizes.length;i++){roll-=prizes[i].weight;if(roll<=0){prizeIndex=i;break;}}
         const prize=prizes[prizeIndex],winner=entries[Math.floor(Math.random()*entries.length)];
         let before=0;for(let i=0;i<prizeIndex;i++)before+=prizes[i].weight;
