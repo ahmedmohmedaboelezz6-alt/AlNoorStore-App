@@ -2642,6 +2642,29 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
   };
 })();
 </script>
+<style id="noor-season-v91">
+/* زينة المواسم: طبقة ديكورية فقط — مش بتلمس منتجات ولا أسعار ولا شات */
+#noorSeasonLayer{position:fixed;inset:0;pointer-events:none;z-index:3;display:none;overflow:hidden}
+html[data-noor-season="ramadan"] #noorSeasonLayer,html[data-noor-season="eid"] #noorSeasonLayer{display:block}
+#noorSeasonLayer .nsl-glow{position:absolute;inset:0;background:
+ linear-gradient(90deg,color-mix(in srgb,var(--nsl-a,#f59e0b) 60%,transparent),transparent 13%),
+ linear-gradient(270deg,color-mix(in srgb,var(--nsl-b,#fbbf24) 60%,transparent),transparent 13%),
+ linear-gradient(0deg,color-mix(in srgb,var(--nsl-a,#f59e0b) 42%,transparent),transparent 11%),
+ linear-gradient(180deg,color-mix(in srgb,var(--nsl-b,#fbbf24) 34%,transparent),transparent 9%);opacity:.55}
+#noorSeasonLayer .nsl-side{position:absolute;top:0;bottom:0;width:42px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;padding:76px 0 96px}
+#noorSeasonLayer .nsl-side.left{left:0}#noorSeasonLayer .nsl-side.right{right:0}
+.nsl-lantern{width:24px;height:34px;border-radius:50% 50% 45% 45%/40% 40% 60% 60%;background:radial-gradient(circle at 50% 28%,#fff3c4,#f59e0b 62%,#b45309);box-shadow:0 0 13px 3px rgba(245,158,11,.5);position:relative;opacity:.95}
+.nsl-lantern:before{content:"";position:absolute;left:50%;top:-13px;width:1px;height:13px;background:rgba(245,158,11,.55);transform:translateX(-50%)}
+.nsl-lantern:after{content:"";position:absolute;left:50%;bottom:-6px;width:5px;height:6px;background:#b45309;border-radius:0 0 3px 3px;transform:translateX(-50%)}
+.nsl-sheep{width:32px;height:22px;position:relative}
+.nsl-sheep:before{content:"";position:absolute;left:0;top:4px;width:24px;height:16px;border-radius:50%;background:#f8fafc;box-shadow:0 0 0 2px rgba(15,23,42,.1)}
+.nsl-sheep:after{content:"";position:absolute;right:0;top:0;width:11px;height:11px;border-radius:55% 60% 45% 55%;background:#334155}
+html[data-noor-season="ramadan"] .nsl-sheep{display:none}
+html[data-noor-season="eid"] .nsl-lantern{display:none}
+#noorSeasonLayer .nsl-trim{position:absolute;left:0;right:0;height:22px;background-image:radial-gradient(circle,var(--nsl-b,#fbbf24) 3px,transparent 3.5px);background-size:17px 17px;opacity:.45}
+#noorSeasonLayer .nsl-trim.top{top:0}#noorSeasonLayer .nsl-trim.bottom{bottom:0}
+@media(max-width:700px){#noorSeasonLayer .nsl-side{width:30px;padding:70px 0 86px}.nsl-lantern{width:18px;height:26px}.nsl-sheep{transform:scale(.8)}}
+</style>
 </head>
 
 
@@ -8249,6 +8272,31 @@ function subscribeNoorAutoAnswer(){
     }, ()=>{ noorAutoAnswerOn = true; });
   }catch(_){ noorAutoAnswerOn = true; }
 }
+/* مواسم المتجر: زينة فقط، بتتقري من إعدادات المتجر */
+(function noorSeasonLayer(){
+  const layer=document.createElement("div");
+  layer.id="noorSeasonLayer"; layer.setAttribute("aria-hidden","true");
+  layer.innerHTML='<div class="nsl-glow"></div>'
+    +'<div class="nsl-side left"><i class="nsl-lantern"></i><i class="nsl-sheep"></i><i class="nsl-lantern"></i></div>'
+    +'<div class="nsl-side right"><i class="nsl-lantern"></i><i class="nsl-sheep"></i><i class="nsl-lantern"></i></div>'
+    +'<div class="nsl-trim top"></div><div class="nsl-trim bottom"></div>';
+  const mount=()=>{ if(!document.getElementById("noorSeasonLayer") && document.body) document.body.appendChild(layer); };
+  if(document.body) mount(); else document.addEventListener("DOMContentLoaded", mount, {once:true});
+  const apply=(v)=>{
+    const t=(v==="ramadan"||v==="eid")?v:"normal";
+    const h=document.documentElement;
+    if(t==="ramadan"){ h.style.setProperty("--nsl-a","#f59e0b"); h.style.setProperty("--nsl-b","#fbbf24"); }
+    else if(t==="eid"){ h.style.setProperty("--nsl-a","#22c55e"); h.style.setProperty("--nsl-b","#fbbf24"); }
+    if(h.dataset.noorSeason!==t) h.dataset.noorSeason=t;
+  };
+  window.noorApplySeason=apply;
+  try{
+    onSnapshot(doc(db,"settings","store"), snap=>{ if(snap.exists() && snap.data().seasonTheme!==undefined) apply(snap.data().seasonTheme); }, ()=>{});
+    if(typeof activeStoreId!=="undefined" && activeStoreId && activeStoreId!=="main"){
+      onSnapshot(doc(db,"stores",String(activeStoreId),"settings","store"), snap=>{ if(snap.exists() && snap.data().seasonTheme!==undefined) apply(snap.data().seasonTheme); }, ()=>{});
+    }
+  }catch(e){ console.warn("season layer", e); }
+})();
 async function noorMaybeAutoAnswer(text){
   if(!noorAutoAnswerOn || noorAutoAnswerBusy) return;
   const raw = String(text||"").trim();
