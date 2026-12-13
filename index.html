@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v133";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v134";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8362,6 +8362,19 @@ window.handleChatKey = function(event){
 /* ===== الرد التلقائي في محادثة المتجر ===== */
 let noorAutoAnswerOn = true;
 let noorAutoAnswerBusy = false;
+let noorAutoAnswerBusySince = 0;
+let noorAaAnsweredText = "", noorAaAnsweredAt = 0;
+const noorAALog = [];
+window.__noorAALog = noorAALog;
+function noorAaLog(step, extra){
+  try{
+    noorAALog.push({ms:Math.round(performance.now()), at:new Date().toISOString(), step:step, x:extra===undefined?null:extra});
+    if(noorAALog.length>80) noorAALog.shift();
+  }catch(_){}
+}
+function noorAaRecentlyAnswered(text){
+  try{ return !!noorAaAnsweredText && text===noorAaAnsweredText && (Date.now()-noorAaAnsweredAt)<12000; }catch(_){ return false; }
+}
 const NOOR_AA_STOP = new Set(["في","من","علي","على","هل","عندكم","عندك","موجود","موجوده","متوفر","متوفره","بكام","سعر","كام","السعر","لون","الوان","مقاس","مقاسات","ايه","يا","لو","سمحت","ممكن","عايز","عاوز","محتاج","اريد","منتج","ده","دي","هو","هي","و","او","ب","ال","عن","مع","كمان","برضو","بس","عايزه","محتاجه"]);
 function noorAaNorm(text){
   return String(text||"")
@@ -8671,11 +8684,16 @@ async function noorAaLiveProducts(){
   }catch(e){ console.warn("aa live products", e); return []; }
 }
 async function noorMaybeAutoAnswer(text){
-  if(!noorAutoAnswerOn || noorAutoAnswerBusy) return;
   const raw = String(text||"").trim();
+  /* لو الرد اتقال لنفس النص من لحظة الإرسال، مش هنكرره لما قائمة الرسائل تتحدّث */
+  if(noorAaRecentlyAnswered(raw)){ noorAaLog('skip-recent', raw.slice(0,40)); return; }
+  if(!noorAutoAnswerOn){ noorAaLog('off'); return; }
+  /* الـbusy ميقفلش الرد للأبد: لو عدّى 20 ثانية بنعتبره متعلّق ونكمل */
+  if(noorAutoAnswerBusy && (Date.now()-noorAutoAnswerBusySince)<20000){ noorAaLog('busy'); return; }
   if(raw.length<3) return;
-  if(!customer || !customer.id) return;
-  noorAutoAnswerBusy = true;
+  if(!customer || !customer.id){ noorAaLog('no-customer'); return; }
+  noorAutoAnswerBusy = true; noorAutoAnswerBusySince = Date.now();
+  noorAaLog('start', raw.slice(0,40));
   try{
     await new Promise(r=>setTimeout(r,800));
     const live = await noorAaLiveProducts();
@@ -8693,9 +8711,12 @@ async function noorMaybeAutoAnswer(text){
       readByCustomer:false,
       createdAt:serverTimestamp()
     });
+    noorAaAnsweredText = raw; noorAaAnsweredAt = Date.now();
+    noorAaLog('answered', {hit: hit ? String(hit.name||"") : null, price: hit ? Number(hit.price)||0 : null});
     try{ await setDoc(doc(db,"customers",customer.id),{lastMessage:reply,lastMessageAt:serverTimestamp()},{merge:true}); }catch(_){}
   }catch(error){
     console.warn("auto answer:",error);
+    noorAaLog('write-failed', String(error && (error.code||error.message) || error).slice(0,120));
   }finally{
     noorAutoAnswerBusy = false;
   }
@@ -8715,7 +8736,7 @@ function noorAutoAnswerFromSnapshot(msgs){
     const attempt = (n)=>{
       try{
         if(noorAutoAnswerBusy && n<6){ setTimeout(()=>attempt(n+1), 2000); return; }
-        noorMaybeAutoAnswer(text).catch(()=>{});
+        noorMaybeAutoAnswer(text).catch(()=>{ setTimeout(()=>{ try{ noorMaybeAutoAnswer(text).catch(()=>{}); }catch(_){} },3000); });
       }catch(e){}
     };
     setTimeout(()=>attempt(0), 700);
@@ -8909,6 +8930,8 @@ window.sendMessage = async function(){
             text,
             type: "text"
         });
+        /* الرد التلقائي بيبدأ من هنا على طول، مش مستني تحديث قائمة الرسائل */
+        try{ noorMaybeAutoAnswer(text).catch(function(){}); }catch(_){}
     }catch(error){
         input.value = text;
         console.warn("noor send failed", error);
