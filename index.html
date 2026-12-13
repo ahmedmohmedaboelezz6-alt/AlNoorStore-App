@@ -11432,6 +11432,8 @@ window.noorOpenProductVideo=function(id){
 <!-- ===== storefront opening: his animation (video + logo), once per session ===== -->
 <style id="noorVideoIntroStyles">
 html.noor-vintro-on #noorIntro{display:none!important}
+html.noor-vintro-on{overflow:hidden}
+html.noor-vintro-on body{overflow:hidden}
 #noorVIntro{position:fixed;inset:0;z-index:2147483600;background:radial-gradient(ellipse at 50% 45%,#241a13 0%,#180f0b 60%,#0c0806 100%);display:flex;align-items:center;justify-content:center;overflow:hidden;transition:opacity .55s ease}
 #noorVIntro.noor-vintro-out{opacity:0;pointer-events:none}
 #noorVIntro video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0c0806}
@@ -11453,7 +11455,6 @@ html.noor-vintro-on #noorIntro{display:none!important}
   try{
     if(window.__noorVIntroInit) return; window.__noorVIntroInit=true;
     var KEY='noor_video_intro_seen';
-    try{ if(sessionStorage.getItem(KEY)==='1') return; }catch(_){}
     var VIDEO='intro.mp4', LOGO='intro-logo.webp';
     function boot(){
       try{
@@ -11470,7 +11471,6 @@ html.noor-vintro-on #noorIntro{display:none!important}
         var shown=false, closing=false;
         function done(){
           if(closing) return; closing=true;
-          try{ sessionStorage.setItem(KEY,'1'); }catch(_){}
           try{ vid.pause(); }catch(_){}
           host.classList.add('noor-vintro-out');
           setTimeout(function(){ try{ host.remove(); }catch(_){}; try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 620);
