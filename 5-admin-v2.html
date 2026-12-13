@@ -10435,8 +10435,34 @@ const auth = getAuth(app);
             }
         }catch(_){}
     },1200);
+    /* طلب انضمام تلقائي: أي حد بيسجل دخول على اللوحة الرئيسية ومش أدمن ومش صاحب متجر */
+    async function noorMaybeAutoJoin(user){
+        try{
+            if(!user || !user.uid) return;
+            if(String(activeAdminStoreId||'')!=='main') return;   /* اللوحة الرئيسية بس */
+            const uid=String(user.uid);
+            let adminSnap=null;
+            try{ adminSnap=await getDoc(firestoreDoc(db,'admins',uid)); }catch(_){ adminSnap=null; }
+            if(adminSnap && adminSnap.exists()) return;            /* صاحب المنصة نفسه: مفيش طلب */
+            const ref=firestoreDoc(db,'storeJoinRequests','auto_'+uid);
+            let existing=null;
+            try{ const s=await getDoc(ref); existing=s.exists()?s.data():null; }catch(_){ existing=null; }
+            if(existing) return;                                    /* مفيش تكرار: pending/approved/rejected كلهم بيمنعوا */
+            await setDoc(ref,{
+                uid:uid,
+                email:String(user.email||''),
+                name:String(user.displayName||''),
+                storeId:'',
+                status:'pending',
+                source:'auto',
+                createdAt:serverTimestamp()
+            });
+        }catch(e){ console.warn('auto join request', e && (e.code||e.message)); }
+    }
+    window.noorMaybeAutoJoin=noorMaybeAutoJoin;
     onAuthStateChanged(auth, async user=>{
         if(!user){ showSignIn(); return; }
+        try{ await noorMaybeAutoJoin(user); }catch(_){}
         const readAdminDoc=()=>getDoc(firestoreDoc(db,'admins',user.uid));
         try{
             if(isDedicatedStoreAdmin && activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid'){
@@ -10888,15 +10914,20 @@ window.noorSetStoreOwner=async function(storeId){
         const st=await getDocs(collection(db,'stores'));
         st.forEach(d=>{ storeNames[d.id]=d.data().name||d.id; });
       }catch(e){}
+      const storeOpts=Object.keys(storeNames).map(k=>'<option value="'+escapeHTML(k)+'">'+escapeHTML(storeNames[k])+'</option>').join('');
       list.innerHTML=rows.map(r=>{
         const sid=String(r.storeId||'');
-        const name=escapeHTML(storeNames[sid]||sid);
+        const uid=String(r.uid||'');
+        const when=r.createdAt&&r.createdAt.toDate?r.createdAt.toDate().toLocaleString('ar-EG'):'';
         return '<div style="border:1px solid #334155;border-radius:10px;padding:10px;margin:6px 0">'
-          +'<div style="font-weight:700">'+name+'</div>'
-          +'<div style="color:#94a3b8;margin-top:4px">'+escapeHTML(String(r.email||r.name||''))+'</div>'
-          +'<div style="color:#64748b;font-size:11px;margin-top:2px">'+escapeHTML(sid)+'</div>'
+          +'<div style="font-weight:700">'+escapeHTML(String(r.name||'بدون اسم'))+'</div>'
+          +'<div style="color:#94a3b8;margin-top:4px">'+escapeHTML(String(r.email||''))+'</div>'
+          +'<div style="color:#64748b;font-size:11px;margin-top:2px">UID: '+escapeHTML(uid)+'</div>'
+          +'<div style="color:#64748b;font-size:11px;margin-top:2px">'+escapeHTML(when)+'</div>'
+          +'<div style="margin-top:8px"><label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px">المتجر اللي هينضم له</label>'
+          +'<select id="joinStore_'+escapeHTML(String(r.id))+'">'+storeOpts+'</select></div>'
           +'<div style="display:flex;gap:8px;margin-top:8px">'
-          +'<button type="button" class="btn btn-primary btn-sm" onclick=\'noorApproveJoin('+JSON.stringify(r.id).replace(/</g,'\\u003c')+','+JSON.stringify(sid).replace(/</g,'\\u003c')+','+JSON.stringify(String(r.uid||'')).replace(/</g,'\\u003c')+')\'>موافقة</button>'
+          +'<button type="button" class="btn btn-primary btn-sm" onclick=\'noorApproveJoin('+JSON.stringify(r.id).replace(/</g,'\\u003c')+','+JSON.stringify(sid).replace(/</g,'\\u003c')+','+JSON.stringify(uid).replace(/</g,'\\u003c')+')\'>موافقة</button>'
           +'<button type="button" class="btn btn-danger btn-sm" onclick=\'noorRejectJoin('+JSON.stringify(r.id).replace(/</g,'\\u003c')+')\'>رفض</button>'
           +'</div></div>';
       }).join('');
@@ -10906,10 +10937,13 @@ window.noorSetStoreOwner=async function(storeId){
     busy=false;
   }
   window.noorApproveJoin=async function(reqId,storeId,uid){
-    if(!reqId||!storeId||!uid) return;
+    if(!reqId||!uid) return;
+    const sel=document.getElementById('joinStore_'+reqId);
+    const chosen=(sel&&sel.value)?String(sel.value):String(storeId||'');
+    if(!chosen){ toast('اختار المتجر الأول','error'); return; }
     try{
-      await setDoc(firestoreDoc(db,'stores',storeId,'staff',uid),{role:'owner',addedAt:serverTimestamp(),addedBy:(auth.currentUser&&auth.currentUser.uid)||null});
-      await deleteDoc(firestoreDoc(db,'storeJoinRequests',reqId));
+      await setDoc(firestoreDoc(db,'stores',chosen,'staff',uid),{role:'owner',addedAt:serverTimestamp(),addedBy:(auth.currentUser&&auth.currentUser.uid)||null});
+      await setDoc(firestoreDoc(db,'storeJoinRequests',reqId),{status:'approved',storeId:chosen,approvedAt:serverTimestamp(),approvedBy:(auth.currentUser&&auth.currentUser.uid)||null},{merge:true});
       toast('تمت الموافقة، صاحب المتجر يقدر يدخل دلوقتي');
       const list=document.getElementById('noorJoinList'); if(list) list.textContent='جاري التحميل...';
       load();
@@ -10918,7 +10952,7 @@ window.noorSetStoreOwner=async function(storeId){
   window.noorRejectJoin=async function(reqId){
     if(!reqId) return;
     try{
-      await deleteDoc(firestoreDoc(db,'storeJoinRequests',reqId));
+      await setDoc(firestoreDoc(db,'storeJoinRequests',reqId),{status:'rejected',rejectedAt:serverTimestamp(),rejectedBy:(auth.currentUser&&auth.currentUser.uid)||null},{merge:true});
       toast('تم رفض الطلب');
       const list=document.getElementById('noorJoinList'); if(list) list.textContent='جاري التحميل...';
       load();
