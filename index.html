@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v161";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v162";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4900,6 +4900,33 @@ function noorApplyTenantBranding(){
     document.title=nm? (nm+" | متجر مستقل") : document.title;
     /* المتجر المستقل مالوش لازمة يعرض بوابة باقي المتاجر */
     document.querySelectorAll(".store-switch-pill").forEach(function(el){ el.style.display="none"; });
+    /* مفيش اسم متجر النور في أي مكان في صفحة متجر تاني */
+    noorTenantTextSweep();
+    setTimeout(noorTenantTextSweep, 1200);
+    setTimeout(noorTenantTextSweep, 3500);
+    setTimeout(noorTenantTextSweep, 7000);
+    try{
+      if(!window.__noorTenantSweepObs){
+        window.__noorTenantSweepObs=new MutationObserver(function(){ if(window.__noorSweepBusy) return; window.__noorSweepBusy=true; setTimeout(function(){ window.__noorSweepBusy=false; noorTenantTextSweep(); }, 400); });
+        window.__noorTenantSweepObs.observe(document.body,{childList:true,subtree:true});
+      }
+    }catch(_){}
+  }catch(_){}
+}
+function noorTenantTextSweep(){
+  try{
+    if(activeStoreId==="main") return;
+    const nm=String((storeSettings&&storeSettings.name)||"").trim();
+    if(!nm) return;
+    const lg=document.getElementById("storeLogo");
+    if(lg) lg.style.display="none";
+    const walker=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node, guard=0;
+    while((node=walker.nextNode()) && guard<8000){
+      guard++;
+      const v=node.nodeValue;
+      if(v && v.indexOf("متجر النور")>=0) node.nodeValue=v.split("متجر النور").join(nm);
+    }
   }catch(_){}
 }
 
