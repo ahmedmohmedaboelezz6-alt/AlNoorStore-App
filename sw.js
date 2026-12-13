@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v132";
+const VERSION = "noor-v133";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -158,6 +158,9 @@ self.addEventListener("fetch", event => {
     try { url = new URL(request.url); } catch (_) { return; }
 
     if (isFirebase(url)) return;
+    /* طلبات المقاطع (Range) بتاعة الفيديو ما تتحطش في الكاش: الرد بيبقى 206 والكاش بيرفضه،
+       وده كان بيخلي الفيديو يفشل في أول تحميل وينجح في التاني */
+    if (request.headers.get("range")) return;
     if (url.protocol !== "https:" && url.origin !== location.origin) return;
 
     if (request.mode === "navigate") {
