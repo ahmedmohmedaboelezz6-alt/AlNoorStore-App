@@ -3070,6 +3070,7 @@ textarea.form-control{
             </div>
 
             <div id="noorBannerStatus" style="color:#94a3b8;font-size:12px;margin-top:10px"></div>
+            <div id="noorBannerStore" style="color:#64748b;font-size:11px;margin-top:4px"></div>
 
         </div>
 
@@ -6562,6 +6563,15 @@ function noorAdLogo(){
 let noorBannerValue;
 let noorBannerSize="medium";
 
+/* البانر بيتحفظ للمتجر المفتوح في اللوحة: main في settings/store، وأي متجر تاني في stores/{id}/settings/store */
+function noorBannerStoreId(){
+    return (typeof activeAdminStoreId!=="undefined" && activeAdminStoreId) ? String(activeAdminStoreId) : "main";
+}
+function noorBannerDocRef(){
+    const id=noorBannerStoreId();
+    return id==="main" ? firestoreDoc(db,"settings","store") : firestoreDoc(db,"stores",id,"settings","store");
+}
+
 function noorRenderBannerSizes(){
     document.querySelectorAll(".noor-banner-size").forEach(function(b){
         const on = b.getAttribute("data-size")===noorBannerSize;
@@ -6573,7 +6583,7 @@ function noorRenderBannerSizes(){
 window.noorSetBannerSize = async function(size){
     if(["small","medium","large"].indexOf(size)===-1) return;
     try{
-        await setDoc(firestoreDoc(db,"settings","store"),{bannerSize:size,updatedAt:serverTimestamp()},{merge:true});
+        await setDoc(noorBannerDocRef(),{bannerSize:size,updatedAt:serverTimestamp()},{merge:true});
         noorBannerSize=size;
         noorRenderBannerSizes();
         const labels={small:"صغير",medium:"متوسط",large:"كبير"};
@@ -6591,7 +6601,7 @@ function noorRenderBannerPanel(){
     const empty=document.getElementById("noorBannerEmpty");
     if(!img||!empty) return;
     let src="";
-    if(noorBannerValue===undefined) src="ad-square-1080.jpg";
+    if(noorBannerValue===undefined) src=(noorBannerStoreId()==="main" ? "ad-square-1080.jpg" : "");
     else if(noorBannerValue) src=noorBannerValue;
     if(src){
         img.src=src;
@@ -6603,6 +6613,8 @@ function noorRenderBannerPanel(){
         empty.style.display="block";
     }
     const status=document.getElementById("noorBannerStatus");
+    const storeLabel=document.getElementById("noorBannerStore");
+    if(storeLabel) storeLabel.textContent="بيتحفظ على المتجر المفتوح في اللوحة دلوقتي: "+noorBannerStoreId();
     noorRenderBannerSizes();
     if(status){
         status.textContent = noorBannerValue===undefined
@@ -6613,7 +6625,7 @@ function noorRenderBannerPanel(){
 
 async function noorLoadBanner(){
     try{
-        const snap=await getDoc(firestoreDoc(db,"settings","store"));
+        const snap=await getDoc(noorBannerDocRef());
         const data=snap.exists()?snap.data():{};
         noorBannerValue = Object.prototype.hasOwnProperty.call(data,"bannerImage") ? data.bannerImage : undefined;
         noorBannerSize = (data.bannerSize==="small"||data.bannerSize==="large") ? data.bannerSize : "medium";
@@ -6634,7 +6646,7 @@ window.noorSaveBannerFile = async function(file){
         const compressed=await noorCompressImageFile(file,1400,200*1024);
         const dataUrl=await noorBlobToDataUrl(compressed.blob);
         if(!dataUrl || dataUrl.length>700000) throw new Error("BANNER_TOO_BIG");
-        await setDoc(firestoreDoc(db,"settings","store"),{bannerImage:dataUrl,updatedAt:serverTimestamp()},{merge:true});
+        await setDoc(noorBannerDocRef(),{bannerImage:dataUrl,updatedAt:serverTimestamp()},{merge:true});
         noorBannerValue=dataUrl;
         noorRenderBannerPanel();
         toast("تم تحديث بانر المتجر","success");
@@ -6647,8 +6659,9 @@ window.noorSaveBannerFile = async function(file){
 
 window.noorBannerUseDefault = async function(){
     try{
-        await setDoc(firestoreDoc(db,"settings","store"),{bannerImage:"ad-square-1080.jpg",updatedAt:serverTimestamp()},{merge:true});
-        noorBannerValue="ad-square-1080.jpg";
+        const fallback=noorBannerStoreId()==="main" ? "ad-square-1080.jpg" : "";
+        await setDoc(noorBannerDocRef(),{bannerImage:fallback,updatedAt:serverTimestamp()},{merge:true});
+        noorBannerValue=fallback;
         noorRenderBannerPanel();
         toast("تم الرجوع للبانر الافتراضي");
     }catch(error){
@@ -6660,7 +6673,7 @@ window.noorBannerUseDefault = async function(){
 window.noorRemoveBanner = async function(){
     if(!confirm("إزالة البانر من المتجر؟")) return;
     try{
-        await setDoc(firestoreDoc(db,"settings","store"),{bannerImage:"",updatedAt:serverTimestamp()},{merge:true});
+        await setDoc(noorBannerDocRef(),{bannerImage:"",updatedAt:serverTimestamp()},{merge:true});
         noorBannerValue="";
         noorRenderBannerPanel();
         toast("تمت إزالة البانر");
