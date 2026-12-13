@@ -2887,6 +2887,18 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
 .noor-ad-banner img{display:block;width:auto;height:auto;max-width:100%;max-height:300px;margin:0 auto;border-radius:16px;box-shadow:0 6px 16px rgba(0,0,0,.10);background:#f7f1e4}
 @media(max-width:420px){.noor-ad-banner{padding:0 10px;margin:12px auto 8px}.noor-ad-banner img{max-height:215px;border-radius:13px}}
 </style>
+<script>
+/* البانر: بيقرأ الصورة من إعدادات المتجر. مفيش إعداد = البانر الافتراضي،
+   إعداد فاضي = مفيش بانر خالص، وأي صورة يرفعها من اللوحة بتظهر زي ما هي */
+function noorApplyBanner(value){
+  var sec=document.getElementById("noorAdBanner");
+  if(!sec) return;
+  var img=sec.querySelector("img");
+  if(value===""){ sec.remove(); return; }
+  if(typeof value==="string" && value){ if(img) img.src=value; sec.hidden=false; return; }
+  sec.hidden=false;
+}
+</script>
 <section class="noor-ad-banner" id="noorAdBanner" aria-label="إعلان متجر النور">
   <img src="ad-square-1080.jpg" alt="إعلان متجر النور: غداً يبدأ البيع على المتجر — سيتم إضافة المنتجات اليوم" width="1080" height="1080" decoding="async" onerror="var s=document.getElementById('noorAdBanner'); if(s) s.remove();">
 </section>
@@ -4711,6 +4723,7 @@ function subscribeStoreSettings(){
             const data=snap.data();
             storeSettings={...storeSettings,...data};
             try{ if(window.noorDhikrSync) window.noorDhikrSync(data.dhikrCard); }catch(_){}
+            try{ noorApplyBanner(data.bannerImage); }catch(_){}
             if(typeof noorApplyStoreMusic==="function") noorApplyStoreMusic(data.musicUrl);
             publicChatPinnedMessage=data.publicChatPinnedMessage||null;
             if(typeof renderPublicChatDock==="function")renderPublicChatDock(window.__noorPublicChatLatestMessages||[]);
