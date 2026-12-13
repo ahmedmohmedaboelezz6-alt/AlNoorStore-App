@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v113";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v114";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -8171,6 +8171,22 @@ if(document.readyState === "loading"){
   };
 })();
 
+/* رسالة واضحة عند الحفظ بدون بيانات */
+document.addEventListener("submit", function(ev){
+  try{
+    const form = ev.target;
+    if(!form || form.id!=="productForm") return;
+    const nameEl = form.querySelector("#productName") || document.getElementById("productName");
+    const priceEl = form.querySelector("#productPrice") || document.getElementById("productPrice");
+    const name = nameEl ? String(nameEl.value||"").trim() : "";
+    const price = priceEl ? String(priceEl.value||"").trim() : "";
+    if(!name || !price || !(Number(price)>0)){
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      toast("اكتب اسم المنتج والسعر قبل الحفظ", "error");
+      if(!name && nameEl) nameEl.focus(); else if(priceEl) priceEl.focus();
+    }
+  }catch(e){}
+}, true);
 window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
 
 /* ================= STORE SETTINGS ================= */
