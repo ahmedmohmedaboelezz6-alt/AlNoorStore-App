@@ -3033,6 +3033,40 @@ textarea.form-control{
         <div class="panel-header">
 
             <div class="panel-title">
+                قسم «أحدث الإعلانات» في المتجر
+            </div>
+
+        </div>
+
+        <div class="panel-body">
+
+            <p style="color:#94a3b8;font-size:13px;margin:0 0 12px;line-height:1.9">
+                الإعلانات المنشورة بتظهر في قسم «أحدث الإعلانات» أعلى المتجر. التحكم ده لحجم كروت القسم ده — <strong style="color:#fbbf24">مش للبانر</strong> (البانر له قسم لوحده تحت).
+            </p>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+
+                <span style="color:#94a3b8;font-size:13px">حجم كروت الإعلانات:</span>
+
+                <button type="button" class="btn btn-secondary noor-ads-size" data-size="small" onclick="noorSetAdsSize('small')" style="min-width:88px;justify-content:center">صغير</button>
+
+                <button type="button" class="btn btn-secondary noor-ads-size" data-size="medium" onclick="noorSetAdsSize('medium')" style="min-width:88px;justify-content:center">متوسط</button>
+
+                <button type="button" class="btn btn-secondary noor-ads-size" data-size="large" onclick="noorSetAdsSize('large')" style="min-width:88px;justify-content:center">كبير</button>
+
+            </div>
+
+            <div id="noorAdsSizeStatus" style="color:#94a3b8;font-size:12px;margin-top:10px"></div>
+
+        </div>
+
+    </div>
+
+    <div class="panel">
+
+        <div class="panel-header">
+
+            <div class="panel-title">
                 بانر المتجر
             </div>
 
@@ -6575,6 +6609,33 @@ function noorAdLogo(){
 let noorBannerValue;
 let noorBannerSize="medium";
 let noorBannerStoreName="";
+let noorAdsStripSize="medium";
+
+function noorRenderAdsSizes(){
+    document.querySelectorAll(".noor-ads-size").forEach(function(b){
+        const on = b.getAttribute("data-size")===noorAdsStripSize;
+        b.classList.toggle("btn-primary",on);
+        b.classList.toggle("btn-secondary",!on);
+    });
+    const st=document.getElementById("noorAdsSizeStatus");
+    if(st){
+        const labels={small:"صغير",medium:"متوسط",large:"كبير"};
+        st.textContent="حجم قسم أحدث الإعلانات دلوقتي: "+(labels[noorAdsStripSize]||"متوسط")+" (مش البانر).";
+    }
+}
+
+window.noorSetAdsSize = async function(size){
+    if(["small","medium","large"].indexOf(size)===-1) return;
+    try{
+        await setDoc(noorBannerDocRef(),{adsStripSize:size,updatedAt:serverTimestamp()},{merge:true});
+        noorAdsStripSize=size;
+        noorRenderAdsSizes();
+        toast("تم تغيير حجم قسم أحدث الإعلانات");
+    }catch(error){
+        console.error("Ads strip size:",error);
+        toast("تعذر تغيير حجم قسم الإعلانات","error");
+    }
+};
 
 /* البانر بيتحفظ للمتجر المفتوح في اللوحة: main في settings/store، وأي متجر تاني في stores/{id}/settings/store */
 function noorBannerStoreId(){
@@ -6655,6 +6716,8 @@ async function noorLoadBanner(){
         }
         noorBannerValue = Object.prototype.hasOwnProperty.call(data,"bannerImage") ? data.bannerImage : undefined;
         noorBannerSize = (data.bannerSize==="small"||data.bannerSize==="large") ? data.bannerSize : "medium";
+        noorAdsStripSize = (data.adsStripSize==="small"||data.adsStripSize==="large") ? data.adsStripSize : "medium";
+        noorRenderAdsSizes();
     }catch(error){
         console.warn("Banner load:",error);
         noorBannerValue = undefined;
