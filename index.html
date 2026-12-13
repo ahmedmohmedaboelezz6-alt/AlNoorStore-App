@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v132";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v133";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8370,25 +8370,95 @@ function noorAaNorm(text){
     .replace(/[^\w\u0600-\u06FF\s]/g," ")
     .replace(/\s+/g," ").trim().toLowerCase();
 }
+/* مطابقة أسماء المنتجات بالعربي اللي الناس بتكتبه: «الصبانه» و«صبانه» و«صبانة» وغلطة حرف */
+function noorAaStripAl(w){ return String(w||"").replace(/^ال/,""); }
+function noorAaLev(a,b){
+  a=String(a||""); b=String(b||"");
+  if(a===b) return 0;
+  const m=a.length,n=b.length;
+  if(Math.abs(m-n)>2) return 3;
+  let prev=new Array(n+1), cur=new Array(n+1);
+  for(let j=0;j<=n;j++) prev[j]=j;
+  for(let i=1;i<=m;i++){
+    cur[0]=i;
+    for(let j=1;j<=n;j++){
+      const cost=a.charAt(i-1)===b.charAt(j-1)?0:1;
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+cost);
+    }
+    const t=prev; prev=cur; cur=t;
+  }
+  return prev[n];
+}
+function noorAaWordScore(nw,qw){
+  if(nw===qw) return 2;                                   /* نفس الكلمة */
+  const x=noorAaStripAl(nw), y=noorAaStripAl(qw);
+  if(x===y && x.length>1) return 2;                       /* «ال» متصلة أو منفصلة */
+  const mn=Math.min(x.length,y.length);
+  if(mn<3) return 0;
+  const d=noorAaLev(x,y);
+  if(d===0) return 2;
+  if(d===1 && mn>=4) return 1;                            /* غلطة حرف واحد */
+  if(d===2 && mn>=6) return 1;                            /* غلطتين في كلمة طويلة */
+  return 0;
+}
+const NOOR_AA_GENERIC = new Set(["الوان","لون","كبير","كبيره","صغير","صغيره","جديد","جديده","طقم","عرض","قطعه","قطع","عدد","مقاس","مقاسات","صنف","منتج","اصلي","اصليه","جميل","جميله","هديه","بيت","البيت"]);
+function noorAaNameWords(name){
+  return noorAaNorm(name||"").split(" ").filter(w=>w && w!=="ال");
+}
+/* كل كلمة مفتاحية بتظهر في اسم منتج واحد بس تعتبر مميزة ليه */
+function noorAaWordIndex(items){
+  const counts=new Map();
+  (Array.isArray(items)?items:[]).forEach(p=>{
+    if(!p || p.active===false || p.hidden===true) return;
+    const seen=new Set();
+    noorAaNameWords(p.name).forEach(w=>{
+      if(NOOR_AA_GENERIC.has(w)) return;
+      if(seen.has(w)) return;
+      seen.add(w);
+      counts.set(w,(counts.get(w)||0)+1);
+    });
+  });
+  return counts;
+}
 function noorAaMatch(question, liveList){
   const q = noorAaNorm(question);
   if(!q) return null;
   const items = (Array.isArray(liveList) && liveList.length) ? liveList : (noorCatalog()||[]);
-  const qWords = q.split(" ").filter(Boolean);
-  let best=null, bestScore=0;
+  const qWords = q.split(" ").filter(w=>w && w!=="ال");
+  if(!qWords.length) return null;
+  const qJoined = " " + qWords.join(" ") + " ";
+  const wordIndex = noorAaWordIndex(items);
+  let best=null, bestTier=0, bestScore=0, secondTier=0;
   items.forEach(p=>{
     if(!p || p.active===false || p.hidden===true) return;
-    const name = noorAaNorm(p.name||"");
-    if(name.length<3) return;
-    let score = 0;
-    if(q.indexOf(name)>=0) score = 10;                       /* اسم المنتج كامل في الرسالة */
-    else {
-      const tokens = name.split(" ").filter(t=>t.length>1);
-      if(tokens.length && tokens.every(t=>qWords.indexOf(t)>=0)) score = 6;  /* كل كلمات الاسم موجودة */
+    const nameWords = noorAaNameWords(p.name);
+    if(!nameWords.length || noorAaNorm(p.name).length<3) return;
+    let tier=0, score=0;
+    if(qJoined.indexOf(" " + nameWords.join(" ") + " ")>=0){
+      tier=3; score=10;                                   /* اسم المنتج كامل كلمة بكلمة */
+    }else{
+      let total=0, matched=0, okAll=true, distinctive=false;
+      for(const nw of nameWords){
+        let w=0;
+        for(const qw of qWords){ const sc=noorAaWordScore(nw,qw); if(sc>w) w=sc; }
+        if(!w){ okAll=false; continue; }
+        matched++; total+=w;
+        if((wordIndex.get(nw)||0)===1 && nw.length>=4 && !NOOR_AA_GENERIC.has(nw)) distinctive=true;
+      }
+      if(okAll && matched){
+        tier=2; score=6+Math.min(1,(total/nameWords.length)-1);        /* كل كلمات الاسم موجودة */
+      }else if(distinctive && matched){
+        tier=1; score=5+Math.min(1, matched/nameWords.length);         /* كلمة مميزة للمنتج */
+      }
     }
-    if(score>bestScore){ bestScore=score; best=p; }
+    if(tier>bestTier || (tier===bestTier && score>bestScore)){
+      secondTier=bestTier; bestTier=tier; bestScore=score; best=p;
+    }else if(tier>secondTier){ secondTier=tier; }
   });
-  return bestScore>=6 ? best : null;
+  if(bestTier<1) return null;
+  /* لو اتنين منتجات محتملين بنفس القوة: رسالة الانتظار أحسن من سعر منتج غلط */
+  if(secondTier>=bestTier) return null;
+  return best;
 }
 function noorAaAnswer(p, question){
   const q = noorAaNorm(question);
@@ -12359,6 +12429,9 @@ html.noor-vintro-on body{overflow:hidden}
         try{ setInterval(function(){ if(!closing && vid && !vid.paused) LOG('tick'); },1000); }catch(_){}
         var brand=host.querySelector('#noorVIntroBrand'), btn=host.querySelector('#noorVIntroBtn'), skip=host.querySelector('#noorVIntroSkip');
         var shown=false, closing=false, started=false, resumes=0;
+        /* نبدأ تحميل الفيديو بدري، وقت السبلاش، مش لما العميل يدوس ابدأ */
+        try{ vid.preload='auto'; vid.load(); LOG('early-preload'); }catch(_){}
+        setTimeout(function(){ try{ if(!closing && vid && vid.readyState===0){ LOG('early-preload-retry'); vid.load(); } }catch(_){} },4000);
         function done(){
           if(closing) return; closing=true;
           window.__noorIntroRunning=false;
@@ -12401,16 +12474,33 @@ html.noor-vintro-on body{overflow:hidden}
           setTimeout(function(){ brand.classList.add('pulse'); },1050);
           setTimeout(done,2600);
         });
-        vid.addEventListener('error',function(){
-          /* ما نشيلش الشاشة في نص الأنيميشن من غير ما نقول حاجة: نعرض زر محاولة تانية والتخطي شغال */
+        /* فشل التحميل الأول بيحصل على نت بطيء أو لما الطلب يتقطع: بنعيد المحاولة لوحدنا مرتين
+           قبل ما نضايق العميل بأي زرار، والزرار يبقى آخر حل بس */
+        var autoTries=0, givingUp=false, started2=false;
+        function noorIntroAutoRetry(why){
           try{
-            if(closing) return;
+            if(closing||givingUp) return;
+            if(autoTries<2){
+              autoTries++;
+              LOG('auto-retry', {n:autoTries, why:why||null});
+              setTimeout(function(){
+                try{ if(closing) return; vid.preload='auto'; vid.load(); }catch(_){}
+              }, 500*autoTries);
+              return;
+            }
+            givingUp=true;
+            LOG('give-up', {why:why||null});
             startBox.style.display='flex';
             brand.classList.remove('show');
             btn.textContent='تعذر تشغيل الأنيميشن — اضغط للمحاولة تاني';
-            try{ vid.load(); }catch(_){}
           }catch(_){}
-        });
+        }
+        vid.addEventListener('error',function(){ LOG('video:error-code', vid.error?vid.error.code:null); noorIntroAutoRetry('error'); });
+        vid.addEventListener('stalled',function(){ if(!started) noorIntroAutoRetry('stalled'); });
+        vid.addEventListener('loadedmetadata',function(){ try{ clearTimeout(loadWatch); }catch(_){} });
+        var loadWatch=setTimeout(function(){
+          try{ if(!started && !closing && vid.readyState<1) noorIntroAutoRetry('load-timeout'); }catch(_){}
+        },9000);
       }catch(_){ try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }
     }
     if(document.body) boot(); else document.addEventListener('DOMContentLoaded',boot,{once:true});
