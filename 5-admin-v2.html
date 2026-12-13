@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v125";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v126";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -1463,6 +1463,11 @@ textarea.form-control{
 }
 
 /* ================= TOAST ================= */
+
+.noor-form-error{display:none;margin:12px 0 4px;padding:12px 14px;border-radius:13px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5);color:#fca5a5;font-size:13px;font-weight:800;text-align:center}
+.noor-file-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.noor-file-btn{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.noor-file-name{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 
 .toast-container{
 
@@ -6356,7 +6361,7 @@ document
         const __adM = String(document.getElementById("adMessage")?.value||"").trim();
         const __adI = String(document.getElementById("adImage")?.value||"").trim();
         if(!__adT && !__adM && !__adI){
-            toast("أضف صورة أو عنوانًا أو نصًا للإعلان","error");
+            noorInlineError("adForm","أضف صورة أو عنوانًا أو نصًا للإعلان");
             document.getElementById("adTitle")?.focus();
             return;
         }
@@ -7079,13 +7084,13 @@ document
             .toUpperCase();
 
         if(!code){
-            toast("اكتب كود الخصم الأول","error");
+            noorInlineError("couponForm","اكتب كود الخصم الأول");
             document.getElementById("couponCode")?.focus();
             return;
         }
         const __cpv = Number(document.getElementById("couponValue")?.value||0);
         if(!(__cpv>0)){
-            toast("حدد قيمة الخصم","error");
+            noorInlineError("couponForm","حدد قيمة الخصم");
             document.getElementById("couponValue")?.focus();
             return;
         }
@@ -8196,7 +8201,33 @@ if(document.readyState === "loading"){
   };
 })();
 
-/* رسالة واضحة عند الحفظ بدون بيانات */
+/* رسالة الخطأ تظهر جوّه النافذة نفسها، مش طايرة على طرف الشاشة */
+function noorInlineError(formId, msg){
+  try{
+    const form=document.getElementById(formId); if(!form) return;
+    const id=formId+"Error";
+    let box=document.getElementById(id);
+    if(!box){
+      box=document.createElement("div");
+      box.id=id; box.className="noor-form-error";
+      const actions=form.querySelector(".form-actions")||form.lastElementChild;
+      if(actions && actions.parentNode===form) form.insertBefore(box, actions); else form.appendChild(box);
+    }
+    box.textContent=msg; box.style.display="block";
+    try{ box.scrollIntoView({block:"nearest"}); }catch(_){}
+  }catch(e){}
+}
+window.noorInlineError=noorInlineError;
+function noorClearInlineError(formId){
+  try{ const b=document.getElementById(formId+"Error"); if(b){ b.style.display="none"; b.textContent=""; } }catch(e){}
+}
+document.addEventListener("input", function(ev){
+  try{
+    const f=ev.target && ev.target.form;
+    if(f && f.id) noorClearInlineError(f.id);
+  }catch(e){}
+}, true);
+
 document.addEventListener("submit", function(ev){
   try{
     const form = ev.target;
@@ -8207,12 +8238,42 @@ document.addEventListener("submit", function(ev){
     const price = priceEl ? String(priceEl.value||"").trim() : "";
     if(!name || !price || !(Number(price)>0)){
       ev.preventDefault(); ev.stopImmediatePropagation();
-      toast("اكتب اسم المنتج والسعر قبل الحفظ", "error");
+      noorInlineError("productForm", !name ? "اكتب اسم المنتج قبل الحفظ" : "اكتب سعر المنتج قبل الحفظ");
       if(!name && nameEl) nameEl.focus(); else if(priceEl) priceEl.focus();
     }
   }catch(e){}
 }, true);
 window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
+
+/* حقول رفع الملفات بتظهر بالإنجليزي من المتصفح: بنستبدلها بزر عربي واسم الملف المختار */
+(function noorArabicFileInputs(){
+  const AR_EMPTY='لم يتم اختيار ملف', AR_PICK='اختيار ملف';
+  function wrap(inp){
+    try{
+      if(!inp || inp.dataset.noorArFile==="1") return;
+      if(inp.hidden) return;
+      const cs=getComputedStyle(inp);
+      if(cs.opacity==="0" || cs.position==="absolute") return;
+      inp.dataset.noorArFile="1";
+      const box=document.createElement("div"); box.className="noor-file-box";
+      const btn=document.createElement("button");
+      btn.type="button"; btn.className="btn btn-secondary noor-file-btn";
+      btn.innerHTML='<i class="fa-solid fa-folder-open"></i> '+AR_PICK;
+      const name=document.createElement("span"); name.className="noor-file-name"; name.textContent=AR_EMPTY;
+      inp.parentNode.insertBefore(box, inp);
+      inp.style.display="none";
+      box.appendChild(btn); box.appendChild(name); box.appendChild(inp);
+      btn.addEventListener("click", function(){ try{ inp.click(); }catch(_){} });
+      inp.addEventListener("change", function(){
+        const f=inp.files && inp.files[0];
+        name.textContent = f ? f.name : AR_EMPTY;
+      });
+    }catch(_){}
+  }
+  function scan(){ try{ document.querySelectorAll('input[type=file]').forEach(wrap); }catch(_){} }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", scan, {once:true});
+  setTimeout(scan,800); setTimeout(scan,2500);
+})();
 
 /* ================= STORE SETTINGS ================= */
 
