@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v160";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v161";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -4898,6 +4898,8 @@ function noorApplyTenantBranding(){
     const h1=document.querySelector(".hero h1");
     if(h1 && nm) h1.innerHTML='أهلاً بك في <span class="accent-word">'+nm.replace(/[<>&]/g,"")+'</span>';
     document.title=nm? (nm+" | متجر مستقل") : document.title;
+    /* المتجر المستقل مالوش لازمة يعرض بوابة باقي المتاجر */
+    document.querySelectorAll(".store-switch-pill").forEach(function(el){ el.style.display="none"; });
   }catch(_){}
 }
 
