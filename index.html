@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v118";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v119";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -8477,6 +8477,8 @@ window.noorChatImgFail = function(img){
 window.noorPlayIntro = function(){
   try{
     Object.keys(localStorage).forEach(k=>{ if(/intro/i.test(k)) localStorage.removeItem(k); });
+    /* بوابة الأنيميشن بتقرا من sessionStorage، فمسح localStorage لوحده كان بيرجّع صفحة بدون أنيميشن */
+    try{ sessionStorage.removeItem('noor_vintro_visit'); sessionStorage.removeItem('noor_vintro_done'); sessionStorage.removeItem('noor_vintro_started_at'); sessionStorage.setItem('noor_vintro_force','1'); }catch(_){}
     location.reload();
   }catch(e){}
 };
@@ -9263,6 +9265,8 @@ if("serviceWorker" in navigator && (location.protocol==="https:" || location.hos
     /* عامل الخدمة بياخد النسخة الجديدة لوحده (skipWaiting + clients.claim في sw.js)،
        وأول ما يسيطر بنعمل تحديث واحد للصفحة — من غير ما حد يحتاج يعمل تحديث قسري. */
     const noorSwReloadOnce = ()=>{
+        /* تحديث تلقائي والصفحة بتعرض الأنيميشن كان بيقطعه في النص. بنأجّله لما يخلص. */
+        try{ if(window.__noorIntroRunning){ window.__noorPendingSwReload=true; return; } }catch(_){}
         try{
             const last=parseInt(sessionStorage.getItem("noor_sw_reload_at")||"0",10);
             if(Date.now()-last < 15000) return;
@@ -12078,7 +12082,20 @@ html.noor-vintro-on body{overflow:hidden}
 (function(){
   try{
     if(window.__noorVIntroInit) return; window.__noorVIntroInit=true;
-    try{ if(sessionStorage.getItem('noor_vintro_visit')==='1') return; sessionStorage.setItem('noor_vintro_visit','1'); }catch(_){}
+    /* الأنيميشن كان بيقطع في النص (تحديث تلقائي للصفحة) وما كانش بيرجع تاني لأن الزيارة اتسجلت.
+       بقى بيسجّل إنه بدأ، ولو الصفحة اتعملها تحميل وهو شغال بيرجع يكمّل من الأول. */
+    try{
+      var __seen=sessionStorage.getItem('noor_vintro_visit')==='1';
+      var __force=sessionStorage.getItem('noor_vintro_force')==='1';
+      var __doneSeen=sessionStorage.getItem('noor_vintro_done')==='1';
+      var __startedAt=Number(sessionStorage.getItem('noor_vintro_started_at')||0);
+      var __interrupted=!!__startedAt && !__doneSeen && (Date.now()-__startedAt)<120000;
+      if(__seen && !__force && !__interrupted) return;
+      sessionStorage.setItem('noor_vintro_visit','1');
+      sessionStorage.setItem('noor_vintro_started_at',String(Date.now()));
+      sessionStorage.removeItem('noor_vintro_done');
+      if(__force) sessionStorage.removeItem('noor_vintro_force');
+    }catch(_){}
     var KEY='noor_video_intro_seen';
     var VIDEO='intro-v2.mp4', LOGO='intro-logo.webp';
     function boot(){
@@ -12089,6 +12106,7 @@ html.noor-vintro-on body{overflow:hidden}
           +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
           +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
+        window.__noorIntroRunning=true;
         document.documentElement.classList.add('noor-vintro-on');
         host.style.setProperty('display','flex','important');
         host.style.setProperty('z-index','2147483600','important');
@@ -12106,6 +12124,10 @@ html.noor-vintro-on body{overflow:hidden}
         var shown=false, closing=false;
         function done(){
           if(closing) return; closing=true;
+          window.__noorIntroRunning=false;
+          try{ sessionStorage.setItem('noor_vintro_done','1'); }catch(_){}
+          /* لو كان مستني تحديث الصفحة، خليه بعد ما الأنيميشن يخلص */
+          try{ if(window.__noorPendingSwReload){ window.__noorPendingSwReload=false; setTimeout(function(){ location.reload(); },900); } }catch(_){}
           try{ vid.pause(); }catch(_){}
           host.classList.add('noor-vintro-out');
           setTimeout(function(){ try{ host.remove(); }catch(_){}; try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 620);
@@ -12123,7 +12145,16 @@ html.noor-vintro-on body{overflow:hidden}
           setTimeout(function(){ brand.classList.add('pulse'); },1050);
           setTimeout(done,2600);
         });
-        vid.addEventListener('error',function(){ try{ document.documentElement.classList.remove('noor-vintro-on'); host.remove(); }catch(_){} });
+        vid.addEventListener('error',function(){
+          /* ما نشيلش الشاشة في نص الأنيميشن من غير ما نقول حاجة: نعرض زر محاولة تانية والتخطي شغال */
+          try{
+            if(closing) return;
+            startBox.style.display='flex';
+            brand.classList.remove('show');
+            btn.textContent='تعذر تشغيل الأنيميشن — اضغط للمحاولة تاني';
+            try{ vid.load(); }catch(_){}
+          }catch(_){}
+        });
       }catch(_){ try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }
     }
     if(document.body) boot(); else document.addEventListener('DOMContentLoaded',boot,{once:true});
