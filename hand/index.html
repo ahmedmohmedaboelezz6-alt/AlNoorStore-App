@@ -993,6 +993,19 @@ function tick(){
   requestAnimationFrame(tick);
 }
 
+window.__noor = {
+  get grabbed(){ return grabbed; },
+  get mode(){ return mode; },
+  get pos(){ return { x:+pos.x.toFixed(3), y:+pos.y.toFixed(3), z:+pos.z.toFixed(3) }; },
+  get target(){ return { x:+targetPos.x.toFixed(3), y:+targetPos.y.toFixed(3), z:+targetPos.z.toFixed(3) }; },
+  get holder(){ return { x:+holder.position.x.toFixed(3), y:+holder.position.y.toFixed(3), z:+holder.position.z.toFixed(3) }; },
+  get palm(){ return { x:+palmHand.x.toFixed(3), y:+palmHand.y.toFixed(3) }; },
+  get smooth(){ return { x:+smooth.x.toFixed(3), y:+smooth.y.toFixed(3) }; },
+  get offsetPx(){ return +offsetPx.toFixed(0); },
+  get hasModel(){ return !!object3d; },
+  get held(){ return !!heldFruit; },
+  get near(){ return !!nearTarget; }
+};
 buildEnv();
 loadObject(currentObj);
 tick();
