@@ -405,11 +405,11 @@ let prevRawWorld = null;
 const NEAR_ENTER = 0.22, NEAR_LEAVE = 0.32, NEAR_DWELL_MS = 150;
 let nearTarget = null, nearLostAt = 0;
 /* ---- تثبيت صفر إزاحة + دوران من وضع الإيد ---- */
-const USE_ANCHOR_OLD = !/[?&]anchor=new/.test(location.search);   // الجديد لسه مش متأكد منه: مش شغّال على الموقع لحد ما يتقاس صح
+const USE_ANCHOR_OLD = /[?&]anchor=old/.test(location.search);   // المسار الخام هو الافتراضي
 const USE_DEBUG = /[?&]test=1/.test(location.search) || /[?&]debug=1/.test(location.search);
 let palmSmooth = { x:0.5, y:0.5, ok:false }, palmHand = { x:0.5, y:0.5 }, palmVel = { x:0, y:0 }, lastPalmSample = null;
 let yawTarget = 0, pitchTarget = 0, pitchCur = 0, lastRoll = null;
-let offsetPx = 0, handMarker = null;
+let offsetPx = 0, worstPx = 0, handMarker = null;
 function ensureMarker(){
   if(handMarker) return handMarker;
   handMarker = document.createElement('div');
@@ -625,12 +625,13 @@ function onHands(results){
   fruitHand.x = Math.min(1, Math.max(0, smooth.x + handVel.x * lead));
   fruitHand.y = Math.min(1, Math.max(0, smooth.y + handVel.y * lead));
 
-  const pa = USE_ANCHOR_OLD ? LPF : 0.55;
-  if(!palmSmooth.ok){ palmSmooth.x = palmP.x; palmSmooth.y = palmP.y; palmSmooth.ok = true; }
-  else { palmSmooth.x += (palmP.x - palmSmooth.x) * pa; palmSmooth.y += (palmP.y - palmSmooth.y) * pa; }
-  const plead = USE_ANCHOR_OLD ? 0 : PREDICT_LEAD;
-  palmHand.x = Math.min(1, Math.max(0, palmSmooth.x + palmVel.x * plead));
-  palmHand.y = Math.min(1, Math.max(0, palmSmooth.y + palmVel.y * plead));
+  if(USE_ANCHOR_OLD){
+    if(!palmSmooth.ok){ palmSmooth.x = palmP.x; palmSmooth.y = palmP.y; palmSmooth.ok = true; }
+    else { palmSmooth.x += (palmP.x - palmSmooth.x) * LPF; palmSmooth.y += (palmP.y - palmSmooth.y) * LPF; }
+    palmHand.x = palmSmooth.x; palmHand.y = palmSmooth.y;
+  }else{
+    palmHand.x = palmP.x; palmHand.y = palmP.y;   // خام بالظبط: مفيش فلتر ولا تعويض
+  }
 
   /* دوران من وضع الإيد: yaw من دوران الكف، pitch من ميل الإيد */
   if(mode !== 'fruit'){
@@ -972,6 +973,7 @@ function tick(){
       const ax3 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.x : palmHand.x;
       const ay3 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.y : palmHand.y;
       offsetPx = Math.hypot(sx2 - ax3 * innerWidth, sy2 - ay3 * innerHeight);
+      if(!USE_ANCHOR_OLD) worstPx = Math.max(worstPx, offsetPx);
     }
     const el = document.getElementById('diagLine');
     if(el){
@@ -1002,6 +1004,10 @@ window.__noor = {
   get palm(){ return { x:+palmHand.x.toFixed(3), y:+palmHand.y.toFixed(3) }; },
   get smooth(){ return { x:+smooth.x.toFixed(3), y:+smooth.y.toFixed(3) }; },
   get offsetPx(){ return +offsetPx.toFixed(0); },
+  get worstPx(){ return +worstPx.toFixed(0); },
+  get resetWorst(){ worstPx = 0; return true; },
+  get anchorWorld(){ return screenToWorld(palmHand.x, palmHand.y); },
+  get palmScreen(){ return { x:+(palmHand.x*innerWidth).toFixed(1), y:+(palmHand.y*innerHeight).toFixed(1) }; },
   get hasModel(){ return !!object3d; },
   get held(){ return !!heldFruit; },
   get near(){ return !!nearTarget; },
