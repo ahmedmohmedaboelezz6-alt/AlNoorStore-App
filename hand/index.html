@@ -1004,7 +1004,12 @@ window.__noor = {
   get offsetPx(){ return +offsetPx.toFixed(0); },
   get hasModel(){ return !!object3d; },
   get held(){ return !!heldFruit; },
-  get near(){ return !!nearTarget; }
+  get near(){ return !!nearTarget; },
+  get cam(){ return { x:+camera.position.x.toFixed(3), y:+camera.position.y.toFixed(3), z:+camera.position.z.toFixed(3),
+    rx:+camera.rotation.x.toFixed(3), ry:+camera.rotation.y.toFixed(3), rz:+camera.rotation.z.toFixed(3),
+    fov:camera.fov, aspect:+camera.aspect.toFixed(3), w:innerWidth, h:innerHeight }; },
+  proj(p){ const v = new THREE.Vector3(p.x, p.y, p.z || 0).project(camera);
+    return { x:+((v.x*0.5+0.5)*innerWidth).toFixed(1), y:+((-v.y*0.5+0.5)*innerHeight).toFixed(1) }; }
 };
 buildEnv();
 loadObject(currentObj);
