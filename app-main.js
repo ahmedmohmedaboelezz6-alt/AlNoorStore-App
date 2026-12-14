@@ -1237,7 +1237,7 @@ function noorTenantTextSweep(){
     /* اللوجو بتاع المتجر نفسه: لو عنده لوجو بنعرضه، ولو مفيش بنعرض الاسم مش لوجو متجر تاني */
     const lg=document.getElementById("storeLogo");
     let ownLogo=String((storeSettings&&(storeSettings.logo||storeSettings.logoUrl||storeSettings.storeLogo))||"").trim();
-    if(!ownLogo && /^[A-Za-z0-9_-]{1,150}$/.test(String(activeStoreId||""))) ownLogo="./logos/"+activeStoreId+".webp?v=3";
+    if(!ownLogo && /^[A-Za-z0-9_-]{1,150}$/.test(String(activeStoreId||""))) ownLogo="./logos/"+activeStoreId+".webp?v=4";
     if(lg){
       if(ownLogo){
         try{ const brandEl=document.getElementById("storeBrand"); if(brandEl) brandEl.classList.add("has-logo"); }catch(_){}
@@ -1256,7 +1256,7 @@ function noorTenantTextSweep(){
         /* أيقونة مربعة للعلامة لو موجودة: بتستخدم كـfavicon وكأيقونة تطبيق */
         try{
           if(/^[A-Za-z0-9_-]{1,150}$/.test(String(activeStoreId||""))){
-            var iconPath="./logos/"+activeStoreId+"-icon.png?v=1";
+            var iconPath="./logos/"+activeStoreId+"-icon.png?v=2";
             var probe=new Image();
             probe.onload=function(){
               try{ ic.href=iconPath; }catch(_){}
@@ -5452,14 +5452,7 @@ window.noorPlayIntro = function(){
   try{
     Object.keys(localStorage).forEach(k=>{ if(/intro/i.test(k)) localStorage.removeItem(k); });
     /* بوابة الأنيميشن بتقرا من sessionStorage، فمسح localStorage لوحده كان بيرجّع صفحة بدون أنيميشن */
-    /* كل متجر له مفاتيح أنيميشن خاصة بيه (noor_ / docen_) — بنمسحها كلها ونعلّم إعادة التشغيل */
-    try{
-      var __vk=[];
-      for(var __i=0;__i<sessionStorage.length;__i++){ var __k=sessionStorage.key(__i)||''; if(/^(noor|docen)_vintro_(visit|done|started_at)$/.test(__k)) __vk.push(__k); }
-      __vk.forEach(function(k){ try{ sessionStorage.removeItem(k); }catch(_){} });
-      sessionStorage.setItem('noor_vintro_force','1');
-      sessionStorage.setItem('docen_vintro_force','1');
-    }catch(_){}
+    try{ sessionStorage.removeItem('noor_vintro_visit'); sessionStorage.removeItem('noor_vintro_done'); sessionStorage.removeItem('noor_vintro_started_at'); sessionStorage.setItem('noor_vintro_force','1'); }catch(_){}
     location.reload();
   }catch(e){}
 };
