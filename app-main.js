@@ -97,22 +97,25 @@ const googleProvider = new GoogleAuthProvider();
 
 // ذاكرة محلية دائمة لتقليل انتظار البيانات عند تكرار زيارة المتجر.
 let db;
+window.__noorDbInit = [];
 try {
-    db = initializeFirestore(app, {
-        localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager()
-        }),
-        /* قناة البث بتاعة Firestore بتتعلق على شبكات كتير (بعض شركات المحمول وبروكسيات)،
-           وقتها مفيش أي طلب بيرجع والمنتجات تفضل تحميل للأبد. long-polling بيستخدم طلبات HTTP عادية. */
-        experimentalForceLongPolling: true
-    });
-} catch (cacheError) {
-    console.warn("Persistent cache unavailable; retrying with long-polling only.", cacheError);
+    /* long-polling الأول: قناة البث بتتعلق على شبكات كتير والمنتجات تفضل تحميل للأبد */
+    db = initializeFirestore(app, { experimentalForceLongPolling: true });
+    window.__noorDbInit.push('lp-only');
+} catch (lpError) {
+    window.__noorDbInit.push('lp-only:' + String(lpError && lpError.message).slice(0, 90));
     try {
-        db = initializeFirestore(app, { experimentalForceLongPolling: true });
-    } catch (pollError) {
-        console.warn("Long-polling init failed too; using standard Firestore.", pollError);
+        db = initializeFirestore(app, {
+            localCache: persistentLocalCache({
+                tabManager: persistentMultipleTabManager()
+            }),
+            experimentalForceLongPolling: true
+        });
+        window.__noorDbInit.push('cache+lp');
+    } catch (cacheError) {
+        window.__noorDbInit.push('cache+lp:' + String(cacheError && cacheError.message).slice(0, 90));
         db = getFirestore(app);
+        window.__noorDbInit.push('default');
     }
 }
 
