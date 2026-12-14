@@ -12,23 +12,32 @@
     font-family:"Cairo","Segoe UI",Tahoma,sans-serif; }
   #cam{ position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; }
   #gl{ position:fixed; inset:0; z-index:1; pointer-events:none; }
-  .hud{ position:fixed; z-index:3; left:0; right:0; padding:14px; pointer-events:none; }
-  .top{ top:0; display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .title{ font-size:15px; font-weight:700; text-shadow:0 1px 6px rgba(0,0,0,.6); }
-  .badge{ font-size:12px; background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.18);
-    padding:6px 10px; border-radius:999px; }
+  #skel{ position:fixed; inset:0; z-index:2; pointer-events:none; }
+  .hud{ position:fixed; z-index:4; left:0; right:0; padding:12px; pointer-events:none; }
+  .top{ top:0; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .title{ font-size:14px; font-weight:700; text-shadow:0 1px 6px rgba(0,0,0,.6); }
+  .badge{ font-size:11px; background:rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.18);
+    padding:5px 9px; border-radius:999px; white-space:nowrap; }
   .bottom{ bottom:0; text-align:center; }
-  .hint{ display:inline-block; background:rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.15);
-    padding:10px 14px; border-radius:14px; font-size:13px; line-height:1.7; max-width:92%; }
+  .hint{ display:inline-block; background:rgba(0,0,0,.6); border:1px solid rgba(255,255,255,.15);
+    padding:9px 13px; border-radius:14px; font-size:12.5px; line-height:1.7; max-width:94%; }
   .hint b{ color:var(--gold); }
+  .panel{ position:fixed; z-index:5; right:10px; left:10px; bottom:86px; display:flex; flex-direction:column;
+    gap:8px; pointer-events:none; }
+  .row{ display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; pointer-events:auto; }
+  .row::-webkit-scrollbar{ display:none; }
+  .chip{ flex:0 0 auto; background:rgba(20,24,30,.82); color:#fff; border:1px solid rgba(255,255,255,.18);
+    border-radius:12px; padding:8px 12px; font-size:12.5px; font-family:inherit; }
+  .chip.on{ background:var(--brand); border-color:var(--brand); }
+  .chip.flip{ background:rgba(201,162,39,.9); color:#1b1405; border-color:transparent; font-weight:700; }
   .start{ position:fixed; inset:0; z-index:9; display:flex; flex-direction:column; align-items:center;
-    justify-content:center; gap:16px; background:#0b0f14; text-align:center; padding:24px; }
-  .start h1{ font-size:20px; margin:0; }
-  .start p{ font-size:14px; color:#b9c2cc; margin:0; line-height:1.8; max-width:340px; }
+    justify-content:center; gap:14px; background:#0b0f14; text-align:center; padding:24px; }
+  .start h1{ font-size:19px; margin:0; }
+  .start p{ font-size:13.5px; color:#b9c2cc; margin:0; line-height:1.8; max-width:330px; }
   .btn{ background:var(--brand); color:#fff; border:0; border-radius:14px; padding:15px 26px;
     font-size:16px; font-weight:700; font-family:inherit; }
-  .err{ color:#ffb4b4; font-size:13px; max-width:340px; line-height:1.7; }
-  .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#3ddc84; margin-inline-end:6px; }
+  .err{ color:#ffb4b4; font-size:12.5px; max-width:330px; line-height:1.7; }
+  .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; background:#3ddc84; margin-inline-end:5px; }
   .dot.off{ background:#ff5c5c; }
 </style>
 <script type="importmap">
@@ -42,21 +51,27 @@
 <body>
 <video id="cam" playsinline muted autoplay></video>
 <canvas id="gl"></canvas>
+<canvas id="skel"></canvas>
 
 <div class="hud top">
   <div class="title">شوف المنتج بإيدك</div>
-  <div class="badge"><span class="dot off" id="statusDot"></span><span id="statusText">جاهز</span></div>
+  <div class="badge"><span class="dot off" id="statusDot"></span><span id="statusText">جاهز</span> · <span id="fps">0</span> إطار/ث</div>
 </div>
+
+<div class="panel">
+  <div class="row" id="objRow"></div>
+  <div class="row" id="sceneRow"></div>
+</div>
+
 <div class="hud bottom">
   <div class="hint" id="hint">
-    قرّب إيدك من الكاميرا و<b>اقرص</b> بإصبعين (الإبهام والسبابة) عشان تمسك المنتج وتكبّره وتصغّره،
-    وحرّك إيدك عشان تحرّكه. لو سبّت إيدك، المنتج بيثبت مكانه.
+    <b>اقرص</b> بإصبعين (الإبهام والسبابة) عشان تمسك المنتج وتكبّره وتصغّره، وحرّك إيدك يتحرك معاها.
   </div>
 </div>
 
 <div class="start" id="startScreen">
-  <h1>شوف المنتج في مكانك بإيدك</h1>
-  <p>هتفتح الكاميرا، وبعدها امسك المنتج بإيدك في الهوا: اقرص بإصبعين تكبّره وتصغّره، وحرّك إيدك تحرّكه.</p>
+  <h1>شوف المنتج في إيدك</h1>
+  <p>هتفتح الكاميرا، وبعدها امسك المنتج في الهوا: اقرص بإصبعين تكبّره وتصغّره، وحرّك إيدك يتحرك.</p>
   <button class="btn" id="startBtn">ابدأ الكاميرا</button>
   <div class="err" id="errBox"></div>
 </div>
@@ -65,45 +80,152 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const q = new URLSearchParams(location.search);
-const MODEL = q.get('m') || 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/MaterialsVariantsShoe/glTF-Binary/MaterialsVariantsShoe.glb';
-const NAME  = q.get('n') || 'صبانه';
-
 const video = document.getElementById('cam');
 const canvas = document.getElementById('gl');
+const skel = document.getElementById('skel');
+const sctx = skel.getContext('2d');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
 const errBox = document.getElementById('errBox');
 const hint = document.getElementById('hint');
+const fpsEl = document.getElementById('fps');
 
-/* ---------- three.js ---------- */
+/* ---------------- الكائنات: نماذج عامة بمقاسات حقيقية ---------------- */
+const KH = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/';
+const OBJECTS = [
+  { key:'avocado', label:'أفوكادو',  url: KH+'Avocado/glTF-Binary/Avocado.glb',            cm:12 },
+  { key:'box',     label:'علبة',      url: KH+'Box/glTF-Binary/Box.glb',                    cm:20 },
+  { key:'bottle',  label:'برطمان',    url: KH+'WaterBottle/glTF-Binary/WaterBottle.glb',     cm:22 },
+  { key:'shoe',    label:'صبانه',     url: KH+'MaterialsVariantsShoe/glTF-Binary/MaterialsVariantsShoe.glb', cm:26 },
+  { key:'lantern', label:'فانوس',     url: KH+'Lantern/glTF-Binary/Lantern.glb',            cm:28 }
+];
+let currentObj = OBJECTS[3];
+
+/* ---------------- المشاهد ---------------- */
+const SCENES = [
+  { key:'none',   label:'من غير أرضية' },
+  { key:'grid',   label:'شبكة' },
+  { key:'table',  label:'ترابيزة خشب' },
+  { key:'studio', label:'استوديو' },
+  { key:'room',   label:'أوضة' }
+];
+let currentScene = 'grid';
+let groundFlipped = false;
+
+/* ---------------- three.js ---------------- */
 const renderer = new THREE.WebGLRenderer({ canvas, alpha:true, antialias:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.01, 100);
-camera.position.set(0, 0, 1.6);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 2.2));
-const dir = new THREE.DirectionalLight(0xffffff, 2.0); dir.position.set(1, 2, 2); scene.add(dir);
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.01, 60);
+camera.position.set(0, 0, 1.2);
 
-const holder = new THREE.Group();
-scene.add(holder);
-let object3d = null, baseScale = 1;
+const hemi = new THREE.HemisphereLight(0xffffff, 0x333333, 2.4); scene.add(hemi);
+const key  = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.2, 2.2, 1.8);
+key.castShadow = true; key.shadow.mapSize.set(1024,1024); scene.add(key);
 
-new GLTFLoader().load(MODEL, (gltf) => {
-  object3d = gltf.scene;
-  const box = new THREE.Box3().setFromObject(object3d);
-  const size = box.getSize(new THREE.Vector3());
-  const maxDim = Math.max(size.x, size.y, size.z) || 1;
-  baseScale = 0.28 / maxDim;          // ~28 سم على الشاشة كبداية
-  object3d.scale.setScalar(baseScale);
-  object3d.position.set(0, 0, 0);
-  holder.add(object3d);
-  setStatus(true, 'الموديل اتحمّل');
-}, undefined, (e) => {
-  errBox.textContent = 'تعذر تحميل الموديل ثلاثي الأبعاد. جرّب تحديث الصفحة.';
+const holder = new THREE.Group(); scene.add(holder);
+let object3d = null, objCm = 26;
+
+const env = new THREE.Group(); scene.add(env);
+
+function clearEnv(){
+  while(env.children.length){ const c = env.children.pop(); env.remove(c); c.geometry && c.geometry.dispose(); c.material && c.material.dispose && c.material.dispose(); }
+}
+
+function buildEnv(){
+  clearEnv();
+  const flipped = groundFlipped;
+  if(currentScene === 'grid'){
+    const g = new THREE.GridHelper(6, 30, 0x8899aa, 0x445566);
+    g.position.y = flipped ? 1.4 : -0.55;
+    g.rotation.x = flipped ? Math.PI/2 : 0;
+    env.add(g);
+  }else if(currentScene === 'table'){
+    const geo = new THREE.PlaneGeometry(3.2, 2.2);
+    const mat = new THREE.MeshStandardMaterial({ color:0x8a5a2b, roughness:0.75, metalness:0.05 });
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.x = flipped ? Math.PI/2 : -Math.PI/2;
+    m.position.set(0, flipped ? 1.1 : -0.55, flipped ? 0 : 0);
+    m.receiveShadow = true;
+    env.add(m);
+  }else if(currentScene === 'studio'){
+    const geo = new THREE.SphereGeometry(8, 32, 16);
+    const mat = new THREE.MeshStandardMaterial({ color: flipped ? 0x223044 : 0x2b3a4d, side:THREE.BackSide, roughness:1 });
+    env.add(new THREE.Mesh(geo, mat));
+    const g = new THREE.GridHelper(4, 20, 0x5f7fa8, 0x35455c);
+    g.position.y = flipped ? 1.2 : -0.5;
+    if(flipped) g.rotation.x = Math.PI/2;
+    env.add(g);
+  }else if(currentScene === 'room'){
+    const geo = new THREE.BoxGeometry(6, 4, 6);
+    const mat = new THREE.MeshStandardMaterial({ color:0xd8d2c6, side:THREE.BackSide, roughness:1 });
+    env.add(new THREE.Mesh(geo, mat));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(6,6), new THREE.MeshStandardMaterial({ color:0x9c8a72, roughness:0.9 }));
+    floor.rotation.x = flipped ? Math.PI/2 : -Math.PI/2;
+    floor.position.y = flipped ? 2 : -2;
+    floor.receiveShadow = true;
+    env.add(floor);
+  }
+}
+
+/* ---------------- تحميل الكائن ---------------- */
+const loader = new GLTFLoader();
+function loadObject(def){
+  currentObj = def;
+  if(object3d){ holder.remove(object3d); }
+  loader.load(def.url, (gltf) => {
+    object3d = gltf.scene;
+    object3d.traverse(o => { if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+    const box = new THREE.Box3().setFromObject(object3d);
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    objCm = def.cm;
+    /* المقاس الحقيقي: أكبر بعد في النموذج = مقاس المنتج بالسنتيمتر */
+    object3d.userData.baseScale = (def.cm / 100) / maxDim;
+    object3d.scale.setScalar(object3d.userData.baseScale);
+    object3d.position.set(0, 0, 0);
+    holder.add(object3d);
+    setStatus(true, 'الموديل اتحمّل');
+  }, undefined, () => {
+    errBox.textContent = 'تعذر تحميل الموديل. جرّب تحديث الصفحة.';
+  });
+}
+
+/* ---------------- واجهة الاختيار ---------------- */
+const objRow = document.getElementById('objRow');
+OBJECTS.forEach((o, i) => {
+  const b = document.createElement('button');
+  b.className = 'chip' + (i === 3 ? ' on' : '');
+  b.textContent = o.label;
+  b.onclick = () => {
+    [...objRow.children].forEach(c => c.classList.remove('on'));
+    b.classList.add('on');
+    loadObject(o);
+  };
+  objRow.appendChild(b);
 });
 
-/* ---------- camera ---------- */
+const sceneRow = document.getElementById('sceneRow');
+SCENES.forEach((s) => {
+  const b = document.createElement('button');
+  b.className = 'chip' + (s.key === currentScene ? ' on' : '');
+  b.textContent = s.label;
+  b.onclick = () => {
+    [...sceneRow.children].forEach(c => { if(!c.classList.contains('flip')) c.classList.remove('on'); });
+    b.classList.add('on');
+    currentScene = s.key;
+    buildEnv();
+  };
+  sceneRow.appendChild(b);
+});
+const flipBtn = document.createElement('button');
+flipBtn.className = 'chip flip';
+flipBtn.textContent = 'اقلب الأرضية';
+flipBtn.onclick = () => { groundFlipped = !groundFlipped; flipBtn.classList.toggle('on', groundFlipped); buildEnv(); };
+sceneRow.appendChild(flipBtn);
+
+/* ---------------- الكاميرا ---------------- */
 async function startCamera(){
   try{
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -117,24 +239,25 @@ async function startCamera(){
     startHands();
   }catch(e){
     errBox.textContent = 'مش قادر أفتح الكاميرا: ' + (e && e.message ? e.message : e) +
-      ' — لازم تفتح اللينك على https وفي متصفح Chrome أو Safari.';
+      ' — لازم تفتح اللينك على https وفي Chrome أو Safari.';
   }
 }
 document.getElementById('startBtn').addEventListener('click', startCamera);
 
-function setStatus(ok, text){
-  statusDot.classList.toggle('off', !ok);
-  statusText.textContent = text;
-}
+function setStatus(ok, text){ statusDot.classList.toggle('off', !ok); statusText.textContent = text; }
 
-/* ---------- hand tracking ---------- */
+/* ---------------- تتبع الإيد ---------------- */
 let hands = null;
-let lastPinch = null;      // {x,y,dist}
+let smooth = { x:0, y:0, ok:false };       // مرشّح تمرير منخفض
 let grabbed = false;
-let grabDist0 = 0, scaleAtGrab = 1;
-let pos = new THREE.Vector3(0, 0, 0);
+let grabPinch0 = 0.02, scaleAtGrab = 1, targetScale = 1;
 let targetPos = new THREE.Vector3(0, 0, 0);
-let rotY = 0, lastHandX = null;
+let lastCx = null, rotY = 0, targetRotY = 0;
+let lastLandmarks = null;
+
+const LPF = 0.22;          // كل ما قلّ، الحركة أنعم
+const PINCH_ON = 0.075;
+const PINCH_OFF = 0.115;
 
 function startHands(){
   if(typeof Hands === 'undefined'){
@@ -143,7 +266,7 @@ function startHands(){
     return;
   }
   hands = new Hands({ locateFile: (f) => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + f });
-  hands.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
   hands.onResults(onHands);
   const loop = async () => {
     try{ await hands.send({ image: video }); }catch(e){}
@@ -153,30 +276,53 @@ function startHands(){
   setStatus(true, 'بتتبّع إيدك');
 }
 
-function dist2(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function drawSkeleton(lm){
+  sctx.clearRect(0, 0, skel.width, skel.height);
+  if(!lm) return;
+  const W = skel.width, H = skel.height;
+  sctx.lineWidth = Math.max(2, W * 0.004);
+  sctx.strokeStyle = 'rgba(255,255,255,.85)';
+  sctx.beginPath();
+  for(const [a,b] of CONN){
+    sctx.moveTo(lm[a].x * W, lm[a].y * H);
+    sctx.lineTo(lm[b].x * W, lm[b].y * H);
+  }
+  sctx.stroke();
+  sctx.fillStyle = 'rgba(201,162,39,.95)';
+  for(const p of lm){
+    sctx.beginPath();
+    sctx.arc(p.x * W, p.y * H, Math.max(2, W * 0.005), 0, Math.PI*2);
+    sctx.fill();
+  }
+}
 
 function onHands(results){
   const lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
+  lastLandmarks = lm || null;
   if(!lm){
-    grabbed = false;
-    lastHandX = null;
+    if(grabbed){ grabbed = false; setStatus(true, 'سبت المنتج'); }
+    smooth.ok = false;
     hint.innerHTML = 'مش شايف إيدك — قرّب إيدك من الكاميرا و<b>اقرص</b> بإصبعين عشان تمسك المنتج.';
     return;
   }
   const thumb = lm[4], index = lm[8];
-  const pinch = dist2(thumb, index);
-  const cx = (thumb.x + index.x) / 2;
-  const cy = (thumb.y + index.y) / 2;
+  const pinch = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+  const cx = (thumb.x + index.x) / 2, cy = (thumb.y + index.y) / 2;
 
-  const PINCH_ON = 0.075;    // كريم شوية عشان يشتغل في أوضة عادية
-  const PINCH_OFF = 0.11;
+  // مرشّح تمرير منخفض على مكان القرص
+  if(!smooth.ok){ smooth.x = cx; smooth.y = cy; smooth.ok = true; }
+  else { smooth.x += (cx - smooth.x) * LPF; smooth.y += (cy - smooth.y) * LPF; }
 
   if(!grabbed && pinch < PINCH_ON){
     grabbed = true;
-    grabDist0 = Math.max(pinch, 0.02);
-    scaleAtGrab = holder.scale.x;
+    grabPinch0 = Math.max(pinch, 0.02);
+    scaleAtGrab = holder.scale.x || 1;
+    targetScale = scaleAtGrab;
+    lastCx = smooth.x;
     setStatus(true, 'ماسك المنتج');
-    hint.innerHTML = 'ماسك المنتج ✋ — <b>كبّر وصغّر</b> بفتح وقفل إصبعيك، وحرّك إيدك يتحرك.';
+    hint.innerHTML = 'ماسك المنتج ✋ — <b>كبّر وصغّر</b> بفتح وقفل إصبعيك، وحرّك إيدك يتحرك معاها.';
   }else if(grabbed && pinch > PINCH_OFF){
     grabbed = false;
     setStatus(true, 'سبت المنتج');
@@ -184,34 +330,60 @@ function onHands(results){
   }
 
   if(grabbed){
-    const ratio = pinch / grabDist0;
-    const s = Math.min(3, Math.max(0.35, ratio));
-    holder.scale.setScalar(scaleAtGrab * s);
-    // حركة أفقية = تحريك المنتج يمين وشمال، ورأسي = فوق وتحت
-    targetPos.x = (0.5 - cx) * 2.2;
-    targetPos.y = (0.5 - cy) * 1.6;
-    // لفّة بسيطة حسب حركة الإيد
-    if(lastHandX !== null) rotY += (cx - lastHandX) * 6.0;
+    const ratio = pinch / grabPinch0;
+    const damped = targetScale + ((scaleAtGrab * Math.min(3, Math.max(0.35, ratio))) - targetScale) * 0.35;
+    targetScale = damped;
+    // تحويل إحداثيات الشاشة لمكان في العالم عند مستوى الكاميرا
+    const vFov = camera.fov * Math.PI / 180;
+    const h = 2 * Math.tan(vFov/2) * camera.position.z;
+    const w = h * camera.aspect;
+    targetPos.x = (0.5 - smooth.x) * w;
+    targetPos.y = (0.5 - smooth.y) * h;
+    if(lastCx !== null) targetRotY += (smooth.x - lastCx) * 5.0;
   }
-  lastHandX = cx;
+  lastCx = smooth.x;
 }
 
-/* ---------- render ---------- */
+/* ---------------- حلقة الرسم ---------------- */
 function resize(){
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  skel.width = Math.floor(innerWidth * dpr);
+  skel.height = Math.floor(innerHeight * dpr);
+  skel.style.width = innerWidth + 'px';
+  skel.style.height = innerHeight + 'px';
 }
 addEventListener('resize', resize);
 resize();
 
+let frames = 0, fpsAt = performance.now();
+const pos = new THREE.Vector3(0,0,0);
+
 function tick(){
-  pos.lerp(targetPos, 0.18);
+  if(grabbed){
+    pos.lerp(targetPos, 0.22);
+    const s = holder.scale.x + (targetScale - holder.scale.x) * 0.25;
+    holder.scale.setScalar(s);
+  }
   holder.position.copy(pos);
-  holder.rotation.y += (rotY - holder.rotation.y) * 0.2;
+  rotY += (targetRotY - rotY) * 0.15;
+  holder.rotation.y = rotY;
+  drawSkeleton(lastLandmarks);
   renderer.render(scene, camera);
+
+  frames++;
+  const now = performance.now();
+  if(now - fpsAt > 500){
+    fpsEl.textContent = Math.round(frames * 1000 / (now - fpsAt));
+    frames = 0; fpsAt = now;
+  }
   requestAnimationFrame(tick);
 }
+
+buildEnv();
+loadObject(currentObj);
 tick();
 </script>
 </body>
