@@ -1639,6 +1639,18 @@ const NOOR_PRODUCTS_PAGE = 24;
 function noorProductThumbUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/thumbs/"+id+".webp?v=1") : ""; }
 function noorProductFullUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/full/"+id+".webp?v=1") : ""; }
 window.noorProductThumbUrl=noorProductThumbUrl; window.noorProductFullUrl=noorProductFullUrl;
+/* لو ملف الصورة مش موجود: نرجع لصورة المستند نفسه (base64) بدل ما الكارت يبان مكسور */
+window.noorThumbFallback=function(img, id){
+  try{
+    if(!img || img.dataset.fbDone) return; img.dataset.fbDone='1';
+    var fb=img.getAttribute('data-fb-src');
+    if(fb){ img.src=fb; return; }
+    fetch(NOOR_REST_BASE+'/products/'+encodeURIComponent(id)+'?mask.fieldPaths=imageThumb&mask.fieldPaths=image&key='+encodeURIComponent(firebaseConfig.apiKey), {cache:'force-cache'})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ var f=(j&&j.fields)||{}; var v=(f.imageThumb&&f.imageThumb.stringValue)||(f.image&&f.image.stringValue); if(v) img.src=v; })
+      .catch(function(){});
+  }catch(_){}
+};
 /* الحقول اللي بتيجي في قائمة المنتجات — كل حاجة ما عدا image و imageThumb */
 const NOOR_LIST_FIELDS=["name","description","price","oldPrice","category","stock","badge","rating","soldCount","featured","active","hidden","createdAt","updatedAt","imageCompressedAt","videoId","videoUrl","videoPoster","colors","sizes","sizeStock","fabric","care","weightLabel","sellByWeight","weights","kiloPrice","gallery","media","downloadUrl","sku","barcode","kind","sortOrder"];
 const NOOR_PRODUCTS_PAGE_FIRST = 4;
@@ -2857,7 +2869,7 @@ function productCard(product){
                     fetchpriority="low"
                     width="480" height="480"
                     onload="this.classList.add('loaded')"
-                    onerror="var fb=this.getAttribute('data-fb-src');if(!this.dataset.fbTried&&fb){this.dataset.fbTried='1';this.src=fb;return;}this.onerror=null;this.style.opacity='.35';this.alt='صورة المنتج غير متاحة'"
+                    onerror="this.onerror=null;noorThumbFallback(this,'${escapeHTML(product.id)}')"
                     data-fb-src="${escapeHTML(product.imageThumb || product.image || '')}"
                 >
 
