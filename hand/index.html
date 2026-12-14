@@ -64,6 +64,7 @@
   <div class="row" id="sceneRow"></div>
 </div>
 
+<canvas id="preview" width="96" height="72" style="position:fixed;bottom:150px;left:12px;z-index:6;border:2px solid rgba(255,255,255,.35);border-radius:10px;background:#000"></canvas>
 <div id="diagLine" style="position:fixed;top:96px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.55);color:#cfe3ff;font-size:12px;padding:6px 12px;border-radius:10px;white-space:nowrap">تشخيص: …</div>
 <div class="hud bottom">
   <div class="hint" id="hint">
@@ -384,13 +385,32 @@ function startHands(){
     check();
   });
 
+  const feed = document.createElement('canvas');
+  const fctx = feed.getContext('2d', { willReadFrequently: true });
+  const preview = document.getElementById('preview');
+  const pctx = preview.getContext('2d');
+  diag.opts = JSON.stringify({ maxNumHands:1, modelComplexity:0, minDetectionConfidence:0.3, minTrackingConfidence:0.3 });
+
   const loop = async () => {
     await waitVideo();
     let errShown = false;
     const step = async () => {
       const t0 = performance.now();
       try{
-        await hands.send({ image: video });
+        /* بنرسم الإطار في كانفس بنفسنا، وبنبعته هو — وبنعرض نسخة منه على الشاشة
+           عشان نتأكد إن اللي الموديل بيشوفه هو نفسه اللي إحنا شايفينه */
+        const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+        if(feed.width !== vw || feed.height !== vh){ feed.width = vw; feed.height = vh; }
+        fctx.drawImage(video, 0, 0, vw, vh);
+        try{ pctx.drawImage(feed, 0, 0, preview.width, preview.height); }catch(e){}
+        if(!diag.frameCheck){
+          try{
+            const d = fctx.getImageData(0, 0, Math.min(32, vw), Math.min(32, vh)).data;
+            let sum = 0; for(let i = 0; i < d.length; i += 4) sum += d[i] + d[i+1] + d[i+2];
+            diag.frameCheck = (sum / (d.length / 4) / 3).toFixed(1);   // متوسط السطوع
+          }catch(e){ diag.frameCheck = 'n/a'; }
+        }
+        await hands.send({ image: feed });
         diag.sendOk++;
       }catch(e){
         const msg = String((e && e.message) || e || '');
@@ -438,6 +458,10 @@ function onHands(results){
   lastLandmarks = lm || null;
   diag.frames++;
   diag.hands = lm ? (lm.length || 21) : 0;
+  if(!diag.rawKeys){
+    try{ diag.rawKeys = Object.keys(results || {}).join(','); }catch(e){ diag.rawKeys = 'n/a'; }
+    try{ diag.multi = JSON.stringify((results.multiHandLandmarks || []).length); }catch(e){}
+  }
   if(lm) diag.lastHandAt = Date.now();
   if(!lm){
     if(grabbed){ grabbed = false; setStatus(true, 'سبت المنتج'); }
@@ -535,7 +559,9 @@ function tick(){
         ' · رندر ' + f + ' إطار/ث' +
         ' · تتبع ' + diag.frames + ' مرة' +
         ' · إرسال ' + diag.sendOk + (diag.sendErr ? (' · خطأ: ' + diag.sendErr) : '') +
-        ' · ' + diag.sendMs + ' مللي';
+        ' · ' + diag.sendMs + ' مللي' +
+        ' · سطوع الإطار ' + (diag.frameCheck === undefined ? '…' : diag.frameCheck) +
+        (diag.rawKeys ? (' · مفاتيح: ' + diag.rawKeys) : '');
     }
   }
   requestAnimationFrame(tick);
