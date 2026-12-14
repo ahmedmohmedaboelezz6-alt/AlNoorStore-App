@@ -3939,7 +3939,7 @@ const NOOR_EXTRA_MAX=2, NOOR_EXTRA_BYTES=80*1024;
 const noorExtraSafe=src=>typeof src==='string' && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(src);
 function noorExtraMount(){
   try{
-    const form=document.querySelector('#page-products .form-grid') || document.querySelector('#page-products form');
+    const form=document.getElementById('productForm');
     if(!form || document.getElementById('noorExtraCard')) return;
     const card=document.createElement('div');
     card.id='noorExtraCard';
@@ -3952,7 +3952,8 @@ function noorExtraMount(){
       +'<button type="button" class="btn btn-secondary" id="noorExtraAdd" style="margin-top:10px">إضافة صورة</button> '
       +'<button type="button" class="btn btn-primary" id="noorExtraSave" style="margin-top:10px">حفظ الصور الإضافية</button>'
       +'<div id="noorExtraMsg" style="margin-top:8px;font-size:12px;color:#94a3b8"></div></div>';
-    form.parentNode.insertBefore(card, form.nextSibling);
+    const actions=form.querySelector('.form-actions');
+    if(actions) form.insertBefore(card, actions); else form.appendChild(card);
     document.getElementById('noorExtraAdd').addEventListener('click',function(){ document.getElementById('noorExtraInput').click(); });
     document.getElementById('noorExtraInput').addEventListener('change',noorExtraPick);
     document.getElementById('noorExtraSave').addEventListener('click',noorExtraSave);
