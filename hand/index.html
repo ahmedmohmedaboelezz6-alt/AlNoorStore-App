@@ -405,7 +405,7 @@ let prevRawWorld = null;
 const NEAR_ENTER = 0.22, NEAR_LEAVE = 0.32, NEAR_DWELL_MS = 150;
 let nearTarget = null, nearLostAt = 0;
 /* ---- تثبيت صفر إزاحة + دوران من وضع الإيد ---- */
-const USE_ANCHOR_OLD = /[?&]anchor=old/.test(location.search);
+const USE_ANCHOR_OLD = !/[?&]anchor=new/.test(location.search);   // الجديد لسه مش متأكد منه: مش شغّال على الموقع لحد ما يتقاس صح
 const USE_DEBUG = /[?&]test=1/.test(location.search) || /[?&]debug=1/.test(location.search);
 let palmSmooth = { x:0.5, y:0.5, ok:false }, palmHand = { x:0.5, y:0.5 }, palmVel = { x:0, y:0 }, lastPalmSample = null;
 let yawTarget = 0, pitchTarget = 0, pitchCur = 0, lastRoll = null;
