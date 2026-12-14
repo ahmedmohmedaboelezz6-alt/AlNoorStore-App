@@ -1192,9 +1192,9 @@ function noorApplyTenantBranding(){
         if(ci.getAttribute("src")!==coverSrc){ ci.src=coverSrc; }
         if(!document.getElementById("noorHeroCoverStyle")){
           var st=document.createElement("style"); st.id="noorHeroCoverStyle";
-          st.textContent='#noorHeroCover{position:relative;width:100%;margin:0 auto 16px;border-radius:20px;overflow:hidden;background:#0b0b0f;box-shadow:0 18px 50px rgba(0,0,0,.28)}'
-            +'#noorHeroCover img{display:block;width:100%;height:auto;max-height:300px;object-fit:cover;object-position:center 38%}'
-            +'@media(max-width:640px){#noorHeroCover{border-radius:14px;margin-bottom:12px}#noorHeroCover img{max-height:190px}}';
+          st.textContent='#noorHeroCover{position:relative;width:100%;max-width:720px;margin:0 auto 18px;border-radius:20px;overflow:hidden;background:#0b0b0f;box-shadow:0 18px 50px rgba(0,0,0,.28)}'
+            +'#noorHeroCover img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center 42%}'
+            +'@media(max-width:640px){#noorHeroCover{max-width:100%;border-radius:14px;margin-bottom:12px}}';
           document.head.appendChild(st);
         }
       }
