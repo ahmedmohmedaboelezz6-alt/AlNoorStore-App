@@ -1639,18 +1639,34 @@ const NOOR_PRODUCTS_PAGE = 24;
 function noorProductThumbUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/thumbs/"+id+".webp?v=1") : ""; }
 function noorProductFullUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/full/"+id+".webp?v=1") : ""; }
 window.noorProductThumbUrl=noorProductThumbUrl; window.noorProductFullUrl=noorProductFullUrl;
-/* لو ملف الصورة مش موجود: نرجع لصورة المستند نفسه (base64) بدل ما الكارت يبان مكسور */
-window.noorThumbFallback=function(img, id){
-  try{
-    if(!img || img.dataset.fbDone) return; img.dataset.fbDone='1';
-    var fb=img.getAttribute('data-fb-src');
-    if(fb){ img.src=fb; return; }
-    fetch(NOOR_REST_BASE+'/products/'+encodeURIComponent(id)+'?mask.fieldPaths=imageThumb&mask.fieldPaths=image&key='+encodeURIComponent(firebaseConfig.apiKey), {cache:'force-cache'})
-      .then(function(r){ return r.json(); })
-      .then(function(j){ var f=(j&&j.fields)||{}; var v=(f.imageThumb&&f.imageThumb.stringValue)||(f.image&&f.image.stringValue); if(v) img.src=v; })
-      .catch(function(){});
-  }catch(_){}
-};
+/* Only missing WebP files request the original product document. */
+const noorProductImageDocs = new Map();
+document.addEventListener('error', function(event){
+  const img=event.target;
+  if(!(img instanceof HTMLImageElement)) return;
+  const failed=img.currentSrc||img.src;
+  const asset=new URL(failed,location.href);
+  const match=asset.href.startsWith(new URL('products/',location.href).href) && asset.pathname.match(/\/products\/(thumbs|full)\/([A-Za-z0-9_-]{1,150})\.webp$/);
+  if(!match || img.dataset.noorImageFallback===failed) return;
+  event.stopImmediatePropagation();
+  img.dataset.noorImageFallback=failed;
+  const [,size,id]=match;
+  const path=noorRestPath('products/'+encodeURIComponent(id));
+  if(!noorProductImageDocs.has(path)){
+    noorProductImageDocs.set(path, noorRestGet(path).then(doc=>{
+      const f=doc.fields||{};
+      return {full:f.image?.stringValue,thumb:f.imageThumb?.stringValue||f.thumb?.stringValue};
+    }).catch(()=>null));
+  }
+  noorProductImageDocs.get(path).then(images=>{
+    if(!images || !img.isConnected || img.src!==failed) return;
+    const original=size==='thumbs'?images.thumb||images.full:images.full||images.thumb;
+    if(!/^(https?:\/\/|data:image\/|\.\.?\/|\/|products\/(?:thumbs|full)\/)/i.test(original||'')) return;
+    img.src=original;
+    const download=document.getElementById('detailDownloadButton');
+    if(img.id==='detailImage' && download?.href===failed) download.href=original;
+  });
+},true);
 /* الحقول اللي بتيجي في قائمة المنتجات — كل حاجة ما عدا image و imageThumb */
 const NOOR_LIST_FIELDS=["name","description","price","oldPrice","category","stock","badge","rating","soldCount","featured","active","hidden","createdAt","updatedAt","imageCompressedAt","videoId","videoUrl","videoPoster","colors","sizes","sizeStock","fabric","care","weightLabel","sellByWeight","weights","kiloPrice","gallery","media","downloadUrl","sku","barcode","kind","sortOrder"];
 const NOOR_PRODUCTS_PAGE_FIRST = 4;
@@ -2869,8 +2885,6 @@ function productCard(product){
                     fetchpriority="low"
                     width="480" height="480"
                     onload="this.classList.add('loaded')"
-                    onerror="this.onerror=null;noorThumbFallback(this,'${escapeHTML(product.id)}')"
-                    data-fb-src="${escapeHTML(product.imageThumb || product.image || '')}"
                 >
 
                 ${
@@ -8148,7 +8162,7 @@ setInterval(function(){
     return noorSearchIndex().filter(p=>tokens.every(t=>p.norm.includes(t)||p.normCat.includes(t))).sort((a,b)=>score(b)-score(a)||a.norm.localeCompare(b.norm,'ar'));
   }
   function image(src,cls){
-    return /^(https?:\/\/|data:image\/|\.\.?\/|\/)/i.test(String(src||'')) ? `<img class="${cls}" src="${noorAttr(src)}" alt="" loading="lazy">` : `<span class="${cls} noor-sp-noimg" aria-hidden="true"></span>`;
+    return /^(https?:\/\/|data:image\/|\.\.?\/|\/|products\/(?:thumbs|full)\/)/i.test(String(src||'')) ? `<img class="${cls}" src="${noorAttr(src)}" alt="" loading="lazy">` : `<span class="${cls} noor-sp-noimg" aria-hidden="true"></span>`;
   }
   function hidePanel(){ panel.hidden=true; }
   function renderPanel(){
@@ -8317,7 +8331,7 @@ body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-are
       for(const item of output){
         const tile=document.createElement('button');tile.type='button';tile.className='noor-search-tile';tile.dataset.noorProdtile=item.id;
         const src=String(noorProductThumbUrl(item.id)||item.imageThumb||item.image||'');
-        if(/^(https?:\/\/|data:image\/|\.\.?\/|\/)/i.test(src)){const img=document.createElement('img');img.src=src;img.alt='';img.loading='lazy';tile.append(img);}
+        if(/^(https?:\/\/|data:image\/|\.\.?\/|\/|products\/(?:thumbs|full)\/)/i.test(src)){const img=document.createElement('img');img.src=src;img.alt='';img.loading='lazy';tile.append(img);}
         const name=document.createElement('b');name.textContent=item.name;
         const amount=document.createElement('i');const dpT=noorDiscountedPrice(item.id,item.price);
         if(dpT){amount.textContent=noorNavMoney(dpT.price);const oldT=document.createElement('s');oldT.style.cssText='opacity:.65;margin-inline-start:6px;font-size:.85em';oldT.textContent=noorNavMoney(dpT.old);amount.append(' ',oldT);}else{amount.textContent=noorNavMoney(item.price);}
