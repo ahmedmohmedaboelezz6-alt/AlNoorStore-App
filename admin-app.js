@@ -3945,6 +3945,7 @@ function noorExtraMount(){
     card.id='noorExtraCard';
     card.className='panel';
     card.style.margin='14px 0';
+    card.style.color='#f8fafc';
     card.innerHTML='<div class="panel-header"><div><div class="panel-title">صور إضافية للمنتج</div>'
       +'<div class="panel-subtitle">لحد صورتين زيادة غير الصورة الأساسية. الصور بتظهر في تفاصيل المنتج بس، عشان المتجر يفضل سريع.</div></div></div>'
       +'<div class="panel-body"><div id="noorExtraSlots" style="display:flex;gap:10px;flex-wrap:wrap"></div>'
