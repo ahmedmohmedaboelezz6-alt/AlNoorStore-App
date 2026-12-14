@@ -5806,7 +5806,17 @@ window.sendMessage = async function(){
             }
         }catch(_){}
         /* الرد التلقائي بيبدأ من هنا على طول، مش مستني تحديث قائمة الرسائل */
-        try{ noorMaybeAutoAnswer(text).catch(function(){}); }catch(_){}
+        try{
+            noorMaybeAutoAnswer(text).then(function(){
+                if(!NOOR_GUEST_REST) return;
+                try{
+                    noorRestMessagesRead(customer.id,100).then(function(msgs){
+                        window.__noorChatRendered=true;
+                        renderMessages(msgs);
+                    }).catch(function(){});
+                }catch(_){}
+            }).catch(function(){});
+        }catch(_){}
     }catch(error){
         input.value = text;
         console.warn("noor send failed", error);
