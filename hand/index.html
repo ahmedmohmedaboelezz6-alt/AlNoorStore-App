@@ -66,6 +66,7 @@
 
 <canvas id="preview" width="96" height="72" style="position:fixed;bottom:150px;left:12px;z-index:6;border:2px solid rgba(255,255,255,.35);border-radius:10px;background:#000"></canvas>
 <div id="diagLine" style="position:fixed;top:96px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.55);color:#cfe3ff;font-size:12px;padding:6px 12px;border-radius:10px;white-space:nowrap">تشخيص: …</div>
+<div id="fruitCounter" style="display:none;position:fixed;top:96px;right:12px;z-index:6;background:rgba(0,0,0,.6);color:#fff;font-size:14px;font-weight:700;padding:8px 14px;border-radius:12px">لمّيت ٠ من ٦</div>
 <div class="hud bottom">
   <div class="hint" id="hint">
     <b>اقرص</b> بإصبعين (الإبهام والسبابة) عشان تمسك المنتج وتكبّره وتصغّره، وحرّك إيدك يتحرك معاها.
@@ -251,6 +252,17 @@ OBJECTS.forEach((o, i) => {
 
 let camFacing = 'user';       // الكاميرا الأمامية هي الافتراضي: اليد لازم تكون في الكادر
 let camStream = null;
+
+const modeBtn = document.createElement('button');
+modeBtn.className = 'chip';
+modeBtn.textContent = '🍎 فواكه';
+modeBtn.onclick = () => {
+  const next = (mode === 'fruit') ? 'product' : 'fruit';
+  modeBtn.classList.toggle('on', next === 'fruit');
+  modeBtn.textContent = next === 'fruit' ? '📦 منتج' : '🍎 فواكه';
+  setMode(next);
+};
+document.getElementById('sceneRow').appendChild(modeBtn);
 
 const camBtn = document.createElement('button');
 camBtn.className = 'chip on';
@@ -462,6 +474,45 @@ function drawSkeleton(lm){
   }
 }
 
+function screenToWorld(x, y){
+  const vFov = camera.fov * Math.PI / 180;
+  const h = 2 * Math.tan(vFov/2) * camera.position.z;
+  const w = h * camera.aspect;
+  return new THREE.Vector3((0.5 - x) * w, (0.5 - y) * h, 0);
+}
+
+function handleFruitGrab(isGrabbed){
+  const handPos = screenToWorld(smooth.x, smooth.y);
+  if(isGrabbed && !heldFruit){
+    let best = null, bestD = 0.22;
+    fruits.forEach(f => {
+      if(f.userData.inBasket) return;
+      const d = f.position.distanceTo(handPos);
+      if(d < bestD){ bestD = d; best = f; }
+    });
+    if(best) heldFruit = best;
+  }
+  if(isGrabbed && heldFruit){
+    heldFruit.position.lerp(handPos, 0.35);
+  }
+  if(!isGrabbed && heldFruit){
+    const f = heldFruit;
+    heldFruit = null;
+    const basketTop = basket ? basket.position.y + 0.10 : -0.5;
+    const nearBasket = basket && Math.abs(f.position.x - basket.position.x) < 0.22 &&
+                       Math.abs(f.position.y - basketTop) < 0.25;
+    if(nearBasket){
+      f.userData.inBasket = true;
+      f.position.set(basket.position.x + (Math.random()-0.5)*0.12, basket.position.y + 0.02, 0);
+      f.scale.setScalar(0.8);
+      collected++; updateCounter();
+      setStatus(true, 'في السلة');
+    }else{
+      f.userData.home.copy(f.position);
+    }
+  }
+}
+
 function onHands(results){
   const lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
   lastLandmarks = lm || null;
@@ -505,6 +556,10 @@ function onHands(results){
     hint.innerHTML = 'المنتج اتثبّت. <b>اقرص</b> تاني عشان تحرّكه أو تكبّره.';
   }
 
+  if(mode === 'fruit'){
+    handleFruitGrab(grabbed);
+    return;
+  }
   if(grabbed){
     /* مكان المنتج = منتصف القرص بالظبط، ومقاسه حوالي 18 سم */
     const vFovG = camera.fov * Math.PI / 180;
@@ -524,6 +579,133 @@ function onHands(results){
     if(lastCx !== null) targetRotY += (smooth.x - lastCx) * 5.0;
   }
   lastCx = smooth.x;
+}
+
+/* ---------------- وضع الفواكه: غابة وفواكه طايرة وسلة ---------------- */
+let mode = 'product';
+const fruitGroup = new THREE.Group(); scene.add(fruitGroup);
+const forestGroup = new THREE.Group(); scene.add(forestGroup);
+let basket = null;
+let collected = 0, totalFruits = 6;
+const fruits = [];
+let heldFruit = null;
+
+function makeFruit(kind){
+  let geo, color;
+  if(kind === 'banana'){
+    geo = new THREE.TorusGeometry(0.05, 0.018, 8, 12, Math.PI);
+    color = 0xf2d13b;
+  }else if(kind === 'grapes'){
+    geo = new THREE.SphereGeometry(0.018, 8, 8);
+    color = 0x6b2d8b;
+  }else if(kind === 'strawberry'){
+    geo = new THREE.ConeGeometry(0.035, 0.07, 10);
+    color = 0xd62828;
+  }else if(kind === 'orange'){
+    geo = new THREE.SphereGeometry(0.04, 14, 12);
+    color = 0xf08a24;
+  }else if(kind === 'lemon'){
+    geo = new THREE.SphereGeometry(0.038, 12, 10);
+    color = 0xe8e337;
+  }else{
+    geo = new THREE.SphereGeometry(0.042, 14, 12);
+    color = 0xc62828;
+  }
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 });
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true;
+  if(kind === 'grapes'){
+    const g = new THREE.Group();
+    for(let i = 0; i < 7; i++){
+      const b = new THREE.Mesh(geo, mat);
+      b.position.set((Math.random()-0.5)*0.05, (Math.random()-0.5)*0.06, (Math.random()-0.5)*0.05);
+      g.add(b);
+    }
+    return g;
+  }
+  return m;
+}
+
+function buildForest(){
+  while(forestGroup.children.length){ const c = forestGroup.children.pop(); forestGroup.remove(c); }
+  /* سماء متدرجة كخلفية للمشهد */
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(12, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0x8fc9e8, side: THREE.BackSide })
+  );
+  forestGroup.add(sky);
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(6, 32),
+    new THREE.MeshStandardMaterial({ color: 0x3f7a3a, roughness: 1 })
+  );
+  ground.rotation.x = -Math.PI/2; ground.position.y = -0.9; ground.receiveShadow = true;
+  forestGroup.add(ground);
+  /* شجرات بسيطة: جذع أسطوانة + مخروط */
+  for(let i = 0; i < 9; i++){
+    const t = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.35, 6),
+      new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1 }));
+    trunk.position.y = -0.72;
+    const leaves = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.55, 7),
+      new THREE.MeshStandardMaterial({ color: 0x2f6b2c, roughness: 1 }));
+    leaves.position.y = -0.35;
+    t.add(trunk); t.add(leaves);
+    const ang = (i / 9) * Math.PI * 2;
+    const r = 1.6 + (i % 3) * 0.5;
+    t.position.set(Math.cos(ang) * r, 0, -0.8 - Math.sin(ang) * 0.6);
+    forestGroup.add(t);
+  }
+  /* السلة: أسطوانة مفتوحة من فوق */
+  if(basket) forestGroup.remove(basket);
+  basket = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.18, 14, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x9a6b3a, roughness: 0.9, side: THREE.DoubleSide }));
+  const base = new THREE.Mesh(new THREE.CircleGeometry(0.12, 14),
+    new THREE.MeshStandardMaterial({ color: 0x7d5329, roughness: 1 }));
+  base.rotation.x = -Math.PI/2; base.position.y = -0.09;
+  basket.add(body); basket.add(base);
+  basket.position.set(0, -0.62, 0);
+  forestGroup.add(basket);
+}
+
+function spawnFruits(){
+  while(fruitGroup.children.length){ const c = fruitGroup.children.pop(); fruitGroup.remove(c); }
+  fruits.length = 0; heldFruit = null; collected = 0;
+  const kinds = ['apple','banana','orange','grapes','lemon','strawberry'];
+  totalFruits = kinds.length;
+  const vFov = camera.fov * Math.PI / 180;
+  const h = 2 * Math.tan(vFov/2) * camera.position.z;
+  const w = h * camera.aspect;
+  kinds.forEach((k, i) => {
+    const m = makeFruit(k);
+    const x = (-0.3 + (i % 3) * 0.3) * w;
+    const y = (0.22 - Math.floor(i / 3) * 0.28) * h;
+    m.position.set(x, y, 0);
+    m.userData.home = m.position.clone();
+    m.userData.phase = Math.random() * Math.PI * 2;
+    m.userData.kind = k;
+    fruitGroup.add(m);
+    fruits.push(m);
+  });
+  updateCounter();
+}
+
+function updateCounter(){
+  const el = document.getElementById('fruitCounter');
+  if(!el) return;
+  const ar = (n) => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  el.textContent = 'لمّيت ' + ar(collected) + ' من ' + ar(totalFruits);
+}
+
+function setMode(next){
+  mode = next;
+  const isFruit = mode === 'fruit';
+  fruitGroup.visible = isFruit;
+  forestGroup.visible = isFruit;
+  placeholder.visible = !isFruit && !object3d;
+  if(object3d) holder.visible = !isFruit;
+  document.getElementById('fruitCounter').style.display = isFruit ? 'block' : 'none';
+  if(isFruit){ buildForest(); spawnFruits(); }
 }
 
 /* ---------------- حلقة الرسم ---------------- */
@@ -554,6 +736,16 @@ function tick(){
     }
     const s = holder.scale.x + (targetScale - holder.scale.x) * 0.25;
     holder.scale.setScalar(s);
+  }
+  if(mode === 'fruit'){
+    const tsec = performance.now() / 1000;
+    fruits.forEach(f => {
+      if(f === heldFruit || f.userData.inBasket) return;
+      const ph = f.userData.phase || 0;
+      f.position.y = f.userData.home.y + Math.sin(tsec * 0.9 + ph) * 0.03;
+      f.position.x = f.userData.home.x + Math.cos(tsec * 0.7 + ph) * 0.02;
+      f.rotation.y += 0.01;
+    });
   }
   holder.position.copy(pos);
   rotY += (targetRotY - rotY) * 0.15;
@@ -587,6 +779,8 @@ loadObject(currentObj);
 tick();
 
 /* ?test=1 — لاند ماركس صناعية في نص الشاشة عشان نتأكد إن المنتج بيترسم مكان الإيد */
+if(new URLSearchParams(location.search).get('fruit') === '1'){ setMode('fruit'); modeBtn.classList.add('on'); modeBtn.textContent='📦 منتج'; }
+
 if(new URLSearchParams(location.search).get('test') === '1'){
   const mkHand = () => {
     const lm = [];
