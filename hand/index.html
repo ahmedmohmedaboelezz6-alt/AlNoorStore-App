@@ -376,7 +376,7 @@ function startHands(){
     return;
   }
   hands = new Hands({ locateFile: (f) => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + f });
-  hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.4, minTrackingConfidence: 0.4 });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.3, minTrackingConfidence: 0.3 });
   hands.onResults(onHands);
 
   /* لازم الفيديو يكون له أبعاد حقيقية قبل أول إرسال، وإلا المكتبة ما بتشتغلش */
