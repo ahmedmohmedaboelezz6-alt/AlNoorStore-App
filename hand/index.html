@@ -409,7 +409,7 @@ const USE_ANCHOR_OLD = /[?&]anchor=old/.test(location.search);   // المسار
 const USE_DEBUG = /[?&]test=1/.test(location.search) || /[?&]debug=1/.test(location.search);
 let palmSmooth = { x:0.5, y:0.5, ok:false }, palmHand = { x:0.5, y:0.5 }, palmVel = { x:0, y:0 }, lastPalmSample = null;
 let yawTarget = 0, pitchTarget = 0, pitchCur = 0, lastRoll = null;
-let offsetPx = 0, worstPx = 0, handMarker = null;
+let offsetPx = 0, worstPx = 0, handMarker = null, lastSnap = null;
 function ensureMarker(){
   if(handMarker) return handMarker;
   handMarker = document.createElement('div');
@@ -683,7 +683,7 @@ function onHands(results){
     const wG = hG * camera.aspect;
     const ax = USE_ANCHOR_OLD ? smooth.x : palmHand.x;
     const ay = USE_ANCHOR_OLD ? smooth.y : palmHand.y;
-    targetPos.set((0.5 - ax) * wG, (0.5 - ay) * hG, zObj);
+    targetPos.set((ax - 0.5) * wG, (0.5 - ay) * hG, zObj);   // x بنفس اتجاه إسقاط الكاميرا (كان معكوس)
     targetScale = 0.18 / Math.max(0.0001, objNaturalSize);
     const ratio = pinch / grabPinch0;
     const damped = targetScale + ((scaleAtGrab * Math.min(3, Math.max(0.35, ratio))) - targetScale) * 0.35;
@@ -962,11 +962,12 @@ function tick(){
     fpsEl.textContent = f;
     frames = 0; fpsAt = now;
     if(USE_DEBUG && grabbed){
+      /* لقطة واحدة: نفس اللحظة للنخلة والهدف والمكان */
+      const snap = { palm: { x: palmHand.x, y: palmHand.y }, target: { x: targetPos.x, y: targetPos.y }, pos: { x: pos.x, y: pos.y } };
       const pv = new THREE.Vector3().copy(holder.position).project(camera);
       const sx2 = (pv.x * 0.5 + 0.5) * innerWidth, sy2 = (-pv.y * 0.5 + 0.5) * innerHeight;
-      const ax3 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.x : palmHand.x;
-      const ay3 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.y : palmHand.y;
-      offsetPx = Math.hypot(sx2 - ax3 * innerWidth, sy2 - ay3 * innerHeight);
+      offsetPx = Math.hypot(sx2 - snap.palm.x * innerWidth, sy2 - snap.palm.y * innerHeight);
+      lastSnap = { sx: +sx2.toFixed(1), sy: +sy2.toFixed(1), palmScreen: { x: +(snap.palm.x * innerWidth).toFixed(1), y: +(snap.palm.y * innerHeight).toFixed(1) }, target: snap.target, pos: snap.pos };
       if(!USE_ANCHOR_OLD) worstPx = Math.max(worstPx, offsetPx);
     }
     const el = document.getElementById('diagLine');
@@ -999,6 +1000,7 @@ window.__noor = {
   get smooth(){ return { x:+smooth.x.toFixed(3), y:+smooth.y.toFixed(3) }; },
   get offsetPx(){ return +offsetPx.toFixed(0); },
   get worstPx(){ return +worstPx.toFixed(0); },
+  get snap(){ return lastSnap; },
   get resetWorst(){ worstPx = 0; return true; },
   get anchorWorld(){ return screenToWorld(palmHand.x, palmHand.y); },
   get palmScreen(){ return { x:+(palmHand.x*innerWidth).toFixed(1), y:+(palmHand.y*innerHeight).toFixed(1) }; },
