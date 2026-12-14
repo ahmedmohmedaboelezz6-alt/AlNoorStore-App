@@ -306,8 +306,12 @@ async function ensureGuestProfile(name, phone){
     };
     persistCustomer(customer);
     try{
+        let guestUid=null;
+        try{ const gu=await noorAnonSignIn(); guestUid=gu?gu.uid:null; }catch(_){}
+        if(guestUid) customer.uid=guestUid;
         await setDoc(doc(db,"customers",id),{
             name:customer.name,
+            uid:guestUid,
             phone:customer.phone,
             phoneNormalized:normalizePhone(customer.phone),
             customerId:id,
@@ -6631,7 +6635,18 @@ window.checkout=async function(){
  const button=document.getElementById('checkoutButton');
  const wasDisabled=button?.disabled;
  if(button){button.disabled=true;button.dataset.noorBusy='true';button.setAttribute('aria-busy','true');button.textContent='جاري تأكيد الطلب...';}
- try{return await originalCheckout();}
+ try{
+  return await Promise.race([
+   originalCheckout(),
+   new Promise(function(_,rej){ setTimeout(function(){ rej(new Error("CHECKOUT_TIMEOUT")); },25000); })
+  ]);
+ }catch(err){
+  if(err && err.message==="CHECKOUT_TIMEOUT"){
+   toast("التأكيد اتأخر. اضغط «إتمام الطلب» تاني، ولو فضل كده كلمنا.","error");
+   return;
+  }
+  throw err;
+ }
  finally{
   noorCheckoutInProgress=false;
   if(button){button.disabled=Boolean(wasDisabled);button.removeAttribute('aria-busy');delete button.dataset.noorBusy;button.innerHTML='<i class="fa-solid fa-check"></i> إتمام الطلب';}
