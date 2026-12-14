@@ -5551,7 +5551,7 @@ async function noorMaybeAutoAnswer(text){
         ? ("«" + hit.name + "» مش متوفر دلوقتي. تحب أحجزه لك وأبلغك أول ما يوصل؟")
         : (NOOR_AA_HOLD + " ولو الصنف اللي بتدور عليه مش موجود، أقدر أحجزه لك.");
     }
-    const replyRef = await addDoc(collection(db,"customers",customer.id,"messages"),{
+    const replyRef = await noorGuestWriteMessage(customer.id,{
       sender:"customer",
       auto:true,
       needsHuman: !hit,
@@ -5568,7 +5568,7 @@ async function noorMaybeAutoAnswer(text){
     /* كارت المنتج: العميل يشوف المنتج نفسه ويقدر يضيفه للسلة من الشات */
     if(hit && hit.id && !outOfStock){
       try{
-        await addDoc(collection(db,"customers",customer.id,"messages"),{
+        await noorGuestWriteMessage(customer.id,{
           sender:"customer", auto:true, type:"product",
           text:String(hit.name||"منتج"),
           productId:String(hit.id), name:String(hit.name||""), price:Number(hit.price)||0,
@@ -7303,7 +7303,17 @@ async function noorRestMessagesRead(custId, pageSize){
   const j=await r.json();
   const msgs=(j.documents||[]).map(noorRestDocToObj).map(function(x){ return Object.assign({id:x.id},x.data); });
   msgs.sort(function(a,b){ return noorRestTimeOf(a.createdAt)-noorRestTimeOf(b.createdAt); });
-  return msgs;
+  /* الكتابة عبر SDK ممكن توصل متأخرة بعد كتابة REST: منعرضش نفس الرسالة مرتين */
+  const seen=[];
+  return msgs.filter(function(m){
+    const key=String(m.sender||'')+'|'+String(m.text||'');
+    const t=noorRestTimeOf(m.createdAt);
+    for(let i=0;i<seen.length;i++){
+      if(seen[i].key===key && Math.abs(seen[i].t-t)<8000) return false;
+    }
+    seen.push({key:key,t:t});
+    return true;
+  });
 }
 async function noorRestMessageSend(custId, data){
   const tok=await noorRestAuth();
