@@ -7321,6 +7321,12 @@ function noorCustomerDocGlobal(uid){ return doc(db,"customers",String(uid)); }
 async function noorEnsureChatCustomerDoc(cust){
   try{
     if(!cust||!cust.id) return;
+    /* زائر جديد: المستند بيتكتب بتوكن REST الأول، فالـuid بيطابق من أول لحظة
+       وممسار الـSDK اللي بيتعلق ما بيتمسّش. عميل مسجّل أو مستند بتوكن تاني ما يتلمسش. */
+    if(typeof NOOR_GUEST_REST!=="undefined" && NOOR_GUEST_REST){
+      try{ await noorRestEnsureCustomerDoc(cust); return; }
+      catch(e){ console.warn("rest ensure customer", e && e.message); }
+    }
     const u=auth.currentUser || await noorAnonSignIn();
     if(!u) return;
     await setDoc(noorCustomerDocGlobal(cust.id),{name:cust.name||"عميل",customerId:cust.id,storeId:activeStoreId,uid:u.uid},{merge:true});
