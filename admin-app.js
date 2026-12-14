@@ -443,7 +443,7 @@ function loadManagedStores(){
     const host=document.getElementById("managedStoresList");if(host)host.innerHTML='<div class="empty">جاري تحميل المتاجر...</div>';
     managedStoresUnsubscribe=onSnapshot(firestoreCollection(db,"stores"),snap=>{
       const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"ar"));
-      window.__managedStoreRows=rows;renderManagedStores(rows);
+      window.__managedStoreRows=rows;renderManagedStores(rows); noorRefreshFeatureStoreOptions();
     },err=>{console.error("Load stores",err);if(host)host.innerHTML='<div class="empty">تعذر تحميل المتاجر. راجع صلاحيات قراءة مجموعة stores في Firebase.</div>';});
 }
 window.saveManagedStore=async function(event){
@@ -3673,11 +3673,10 @@ function noorFeaturesStoresMount(){
     if(activeAdminStoreId!=="main") return;
     const page=document.getElementById("page-stores");
     if(!page||document.getElementById("noorFeaturesStoresCard")) return;
-    const rows=(window.__managedStoreRows||[]).filter(function(x){ return x&&x.id&&x.active!==false&&x.status!=="inactive"; });
-    const opts=[{id:"main",name:"متجر النور"}].concat(rows.map(function(x){ return {id:String(x.id),name:String(x.name||x.id)}; }));
     const card=document.createElement("div");
     card.id="noorFeaturesStoresCard";
     card.className="panel";
+    card.style.color="var(--text,#f8fafc)";
     card.style.marginBottom="18px";
     const featRows=NOOR_FEATURES.map(function(pair){
       return '<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(148,163,184,.14)">'
@@ -3689,7 +3688,6 @@ function noorFeaturesStoresMount(){
       +'<p style="font-size:12px;color:#94a3b8;margin:0 0 12px">اختار المتجر، واقفل أي ميزة وهي بتتشال من متجره نفسه. الميزة اللي من غير علامة = مقفولة.</p>'
       +'<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px">المتجر</label>'
       +'<select id="noorFeatStoreSel" class="form-control" style="margin-bottom:10px">'
-      +opts.map(function(o){ return '<option value="'+o.id+'">'+o.name+'</option>'; }).join("")
       +'</select>'
       +featRows
       +'<button type="button" class="btn btn-primary" id="noorFeatStoresSave" style="margin-top:12px">حفظ مميزات المتجر</button>'
@@ -3697,15 +3695,27 @@ function noorFeaturesStoresMount(){
     page.insertBefore(card, page.firstChild);
     document.getElementById("noorFeatStoreSel").addEventListener("change", noorFeaturesStoresLoad);
     document.getElementById("noorFeatStoresSave").addEventListener("click", noorFeaturesStoresSave);
-    noorFeaturesStoresLoad();
+    noorRefreshFeatureStoreOptions();
   }catch(e){ console.warn("features stores mount",e); }
 }
+function noorRefreshFeatureStoreOptions(){
+  const sel=document.getElementById("noorFeatStoreSel"); if(!sel) return;
+  const previous=sel.value;
+  const rows=(window.__managedStoreRows||[]).filter(x=>x.id!=="main" && /^[A-Za-z0-9_-]{1,150}$/.test(x.id));
+  sel.replaceChildren(new Option("متجر النور","main"),...rows.map(x=>new Option(String(x.name||x.id)+(x.active===false||x.status==="inactive"?" (متوقف)":""),x.id)));
+  if(Array.from(sel.options).some(o=>o.value===previous)) sel.value=previous;
+  if(sel.value!==previous) noorFeaturesStoresLoad();
+}
+let noorFeatureLoadedFor="", noorFeatureLoadSeq=0;
 async function noorFeaturesStoresLoad(){
   const st=document.getElementById("noorFeatStoresStatus");
   try{
     const sel=document.getElementById("noorFeatStoreSel"); if(!sel) return;
-    const id=sel.value;
+    const id=sel.value, seq=++noorFeatureLoadSeq;
+    noorFeatureLoadedFor=""; document.getElementById("noorFeatStoresSave").disabled=true;
     const snap=await getDoc(noorFeatureStoreRef(id));
+    if(seq!==noorFeatureLoadSeq||sel.value!==id) return;
+    noorFeatureLoadedFor=id; document.getElementById("noorFeatStoresSave").disabled=false;
     const d=snap&&snap.exists()?snap.data():{};
     const f=(d&&d.features&&typeof d.features==="object")?d.features:{};
     document.querySelectorAll("#noorFeaturesStoresCard [data-feat]").forEach(function(cb){
@@ -3721,6 +3731,7 @@ async function noorFeaturesStoresSave(){
   const btn=document.getElementById("noorFeatStoresSave"), st=document.getElementById("noorFeatStoresStatus");
   const sel=document.getElementById("noorFeatStoreSel"); if(!sel) return;
   const id=sel.value, map={};
+  if(id!==noorFeatureLoadedFor) return;
   document.querySelectorAll("#noorFeaturesStoresCard [data-feat]").forEach(function(cb){ map[cb.getAttribute("data-feat")]=!!cb.checked; });
   if(btn){ btn.disabled=true; btn.textContent="جاري الحفظ..."; }
   try{
@@ -3728,7 +3739,8 @@ async function noorFeaturesStoresSave(){
     try{ await setDoc(noorFeatureStoreRef(id),{features:map,updatedAt:serverTimestamp()},{merge:true}); }catch(e){ okA=false; }
     let okB=false;
     try{ if(id!=="main"&&id!=="invalid"){ await setDoc(firestoreDoc(db,"stores",String(id)),{settings:{features:map}},{merge:true}); okB=true; } }catch(e){ console.warn("mirror features",e); }
-    if(okA||okB){ if(st){ st.style.color="#34d399"; st.textContent=okA?"تم حفظ المميزات للمتجر المختار.":"تم حفظ المميزات على مستند المتجر."; } }
+    if(!okA&&!okB) throw new Error("تعذّر حفظ إعدادات المتجر المحدد");
+    if(st && sel.value===id){ st.style.color="#34d399"; st.textContent=okA?"تم حفظ المميزات للمتجر المختار.":"تم حفظ المميزات على مستند المتجر."; }
     try{ if(typeof toast==="function") toast("تم حفظ مميزات المتجر"); }catch(_){}
   }catch(e){
     if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,100); }
@@ -6577,7 +6589,7 @@ const auth = getAuth(app);
                 uid:uid,
                 email:String(user.email||''),
                 name:String(user.displayName||''),
-                storeId:'',
+                storeId:'main',
                 status:'pending',
                 source:'auto',
                 createdAt:serverTimestamp()
@@ -7154,6 +7166,7 @@ window.noorSetStoreOwner=async function(storeId){
     const panel=document.createElement('div');
     panel.id='noorJoinPanel';
     panel.className='panel';
+    panel.style.color='#e2e8f0';
     panel.style.margin='0 0 14px';
     panel.innerHTML='<div class="panel-header"><div><div class="panel-title">طلبات الانضمام</div>'
       +'<div class="panel-subtitle">صاحب متجر طلب يدخل متجره من اللينك. راجع الطلب واضغط موافقة، وهو هيبقى شايف متجره بس.</div></div></div>'
@@ -7169,14 +7182,16 @@ window.noorSetStoreOwner=async function(storeId){
       const snap=await getDocs(query(collection(db,'storeJoinRequests'),where('status','==','pending')));
       const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
       if(!rows.length){ list.textContent='مفيش طلبات جديدة.'; busy=false; return; }
-      const storeNames={};
+      const storeNames={main:"متجر النور"};
       try{
         const st=await getDocs(collection(db,'stores'));
         st.forEach(d=>{ storeNames[d.id]=d.data().name||d.id; });
       }catch(e){}
-      const storeOpts=Object.keys(storeNames).map(k=>'<option value="'+escapeHTML(k)+'">'+escapeHTML(storeNames[k])+'</option>').join('');
       list.innerHTML=rows.map(r=>{
-        const sid=String(r.storeId||'');
+        const sid=String(r.storeId||(r.source==='auto'?'main':''));
+        const known=Object.hasOwn(storeNames,sid);
+        const storeOpts='<option value=""'+(!known?' selected':'')+'>اختار المتجر</option>'+Object.keys(storeNames).map(k=>'<option value="'+escapeHTML(k)+'"'+(k===sid?' selected':'')+'>'+escapeHTML(storeNames[k])+'</option>').join('');
+        const requested=known?storeNames[sid]:sid||'غير محدد';
         const uid=String(r.uid||'');
         const when=r.createdAt&&r.createdAt.toDate?r.createdAt.toDate().toLocaleString('ar-EG'):'';
         return '<div style="border:1px solid #334155;border-radius:10px;padding:10px;margin:6px 0">'
@@ -7184,10 +7199,11 @@ window.noorSetStoreOwner=async function(storeId){
           +'<div style="color:#94a3b8;margin-top:4px">'+escapeHTML(String(r.email||''))+'</div>'
           +'<div style="color:#64748b;font-size:11px;margin-top:2px">UID: '+escapeHTML(uid)+'</div>'
           +'<div style="color:#64748b;font-size:11px;margin-top:2px">'+escapeHTML(when)+'</div>'
+          +'<div style="margin-top:6px">المتجر المطلوب: <strong>'+escapeHTML(requested)+'</strong></div>'
           +'<div style="margin-top:8px"><label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px">المتجر اللي هينضم له</label>'
           +'<select id="joinStore_'+escapeHTML(String(r.id))+'">'+storeOpts+'</select></div>'
           +'<div style="display:flex;gap:8px;margin-top:8px">'
-          +'<button type="button" class="btn btn-primary btn-sm" onclick=\'noorApproveJoin('+JSON.stringify(r.id).replace(/</g,'\\u003c')+','+JSON.stringify(sid).replace(/</g,'\\u003c')+','+JSON.stringify(uid).replace(/</g,'\\u003c')+')\'>موافقة</button>'
+          +'<button type="button" class="btn btn-primary btn-sm" '+(sid==='main'?'disabled title="للمراجعة فقط" ':'')+'onclick=\'noorApproveJoin('+JSON.stringify(r.id).replace(/</g,'\\u003c')+','+JSON.stringify(sid).replace(/</g,'\\u003c')+','+JSON.stringify(uid).replace(/</g,'\\u003c')+')\'>موافقة</button>'
           +'<button type="button" class="btn btn-danger btn-sm" onclick=\'noorRejectJoin('+JSON.stringify(r.id).replace(/</g,'\\u003c')+')\'>رفض</button>'
           +'</div></div>';
       }).join('');
@@ -7201,6 +7217,7 @@ window.noorSetStoreOwner=async function(storeId){
     const sel=document.getElementById('joinStore_'+reqId);
     const chosen=(sel&&sel.value)?String(sel.value):String(storeId||'');
     if(!chosen){ toast('اختار المتجر الأول','error'); return; }
+    if(chosen==='main'||storeId==='main'){ toast('طلبات المتجر الرئيسي تظهر للمراجعة فقط؛ لا تُمنح صلاحية الإدارة من هنا.','error'); return; }
     try{
       await setDoc(firestoreDoc(db,'stores',chosen,'staff',uid),{role:'owner',addedAt:serverTimestamp(),addedBy:(auth.currentUser&&auth.currentUser.uid)||null});
       await window.noorJoinSetStatus(reqId,'approved',{storeId:chosen});
