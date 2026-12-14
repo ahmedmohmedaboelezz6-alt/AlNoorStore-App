@@ -1635,7 +1635,7 @@ function subscribeProducts(){
 
 /* المنتجات بتيجي على صفحات: أول صفحة بس هي اللي بتأخّر أول رسم، والباقي بزرار "عرض المزيد" أو أول ما تبحث */
 const NOOR_PRODUCTS_PAGE = 24;
-const NOOR_PRODUCTS_PAGE_FIRST = 8;
+const NOOR_PRODUCTS_PAGE_FIRST = 4;
 let noorProductsLastDoc = null;
 let noorProductsDone = false;
 let noorProductsLoading = false;
