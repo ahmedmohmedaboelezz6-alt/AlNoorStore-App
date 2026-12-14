@@ -5242,14 +5242,15 @@ function noorAaMatch(question, liveList){
     });
     if(hits > 1) return null;
   }
-  let best=null, bestTier=0, bestScore=0, secondTier=0;
+  let best=null, bestTier=0, bestScore=0, secondTier=0, secondScore=0;
   items.forEach(p=>{
     if(!p || p.active===false || p.hidden===true) return;
     const nameWords = noorAaNameWords(p.name);
     if(!nameWords.length || noorAaNorm(p.name).length<3) return;
     let tier=0, score=0;
     if(qJoined.indexOf(" " + nameWords.join(" ") + " ")>=0){
-      tier=3; score=10;
+      /* الاسم الأطول أدق: «صفايه معالق» تسبق «صفايه» */
+      tier=3; score=10+Math.min(5, nameWords.length);
     }else{
       let total=0, matched=0, okAll=true, distinctive=false;
       for(const nw of nameWords){
@@ -5276,11 +5277,13 @@ function noorAaMatch(question, liveList){
       }
     }
     if(tier>bestTier || (tier===bestTier && score>bestScore)){
-      secondTier=bestTier; bestTier=tier; bestScore=score; best=p;
-    }else if(tier>secondTier){ secondTier=tier; }
+      secondTier=bestTier; secondScore=bestScore; bestTier=tier; bestScore=score; best=p;
+    }else if(tier>secondTier || (tier===secondTier && score>secondScore)){ secondTier=tier; secondScore=score; }
   });
   if(bestTier<1) return null;
-  if(secondTier>=bestTier) return null;
+  if(secondTier>bestTier) return null;
+  /* تعادل حقيقي بين منتجين بنفس الدرجة: نسأل العميل بدل ما نخمّن */
+  if(secondTier===bestTier && (bestScore-secondScore) < 0.05) return null;
   return best;
 }
 try{ window.__noorAaMatch = noorAaMatch; }catch(_){}
