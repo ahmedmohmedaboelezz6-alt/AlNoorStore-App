@@ -5535,7 +5535,7 @@ async function noorMaybeAutoAnswer(text){
         ? ("«" + hit.name + "» مش متوفر دلوقتي. تحب أحجزه لك وأبلغك أول ما يوصل؟")
         : (NOOR_AA_HOLD + " ولو الصنف اللي بتدور عليه مش موجود، أقدر أحجزه لك.");
     }
-    const replyRef = await noorWriteChatMessage(customer.id,{
+    const replyRef = await addDoc(collection(db,"customers",customer.id,"messages"),{
       sender:"customer",
       auto:true,
       needsHuman: !hit,
@@ -5552,7 +5552,7 @@ async function noorMaybeAutoAnswer(text){
     /* كارت المنتج: العميل يشوف المنتج نفسه ويقدر يضيفه للسلة من الشات */
     if(hit && hit.id && !outOfStock){
       try{
-        await noorWriteChatMessage(customer.id,{
+        await addDoc(collection(db,"customers",customer.id,"messages"),{
           sender:"customer", auto:true, type:"product",
           text:String(hit.name||"منتج"),
           productId:String(hit.id), name:String(hit.name||""), price:Number(hit.price)||0,
@@ -7208,92 +7208,6 @@ function noorChatStoreId(){ try{ return (typeof activeStoreId!=="undefined"&&act
 function noorChatMsgsPath(uid){ return ["customers",uid,"messages"]; }
 /* مسار المحادثة العلوي: نفس المسار اللي شغال للمتجر الرئيسي، عشان يشتغل للزائر في أي متجر.
    المتجر بيتسجل كحقل على مستند العميل، فالبيانات ما بتضيعش. */
-/* ===== مسار الزائر عبر REST =====
-   تسجيل الدخول المجهول عبر SDK بيتعلق على شبكات كتير، وكل قراءة/كتابة للشات
-   بتستنى التوكن وتقف للأبد. هنا بنجيب توكن مجهول من REST ونقرا ونكتب بيه. */
-let noorRestAuthTok=null, noorRestAuthUid=null, noorRestAuthExp=0;
-async function noorRestAuth(){
-  if(noorRestAuthTok && Date.now()<noorRestAuthExp) return noorRestAuthTok;
-  const res=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+encodeURIComponent(firebaseConfig.apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:'{"returnSecureToken":true}'});
-  const j=await res.json();
-  if(!j || !j.idToken) throw new Error('rest-auth-failed');
-  noorRestAuthTok=j.idToken; noorRestAuthUid=j.localId;
-  noorRestAuthExp=Date.now()+(Number(j.expiresIn||3600)-120)*1000;
-  return noorRestAuthTok;
-}
-function noorRestEncVal(v){
-  if(v===null||v===undefined) return {nullValue:null};
-  if(typeof v==='string') return {stringValue:v};
-  if(typeof v==='boolean') return {booleanValue:v};
-  if(typeof v==='number') return (Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v});
-  if(Array.isArray(v)) return {arrayValue:{values:v.map(noorRestEncVal)}};
-  if(v && typeof v==='object'){
-    if(v.__noorServerTimestamp) return {timestampValue:new Date().toISOString()};
-    const f={}; Object.keys(v).forEach(function(k){ f[k]=noorRestEncVal(v[k]); });
-    return {mapValue:{fields:f}};
-  }
-  return {nullValue:null};
-}
-function noorRestEncFields(o){
-  const f={}; Object.keys(o||{}).forEach(function(k){ f[k]=noorRestEncVal(o[k]); });
-  return f;
-}
-async function noorRestEnsureCustomerDoc(cust){
-  const tok=await noorRestAuth();
-  const body={fields:{name:{stringValue:String(cust.name||'عميل')},customerId:{stringValue:String(cust.id)},storeId:{stringValue:String(activeStoreId||'main')},uid:{stringValue:String(noorRestAuthUid||'')}}};
-  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(cust.id)
-    +'?updateMask.fieldPaths=name&updateMask.fieldPaths=customerId&updateMask.fieldPaths=storeId&updateMask.fieldPaths=uid'
-    +'&key='+encodeURIComponent(firebaseConfig.apiKey);
-  const r=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify(body)});
-  if(!r.ok) throw new Error('rest-customer-'+r.status);
-  try{ if(typeof customer!=="undefined" && customer) customer.uid=noorRestAuthUid; }catch(_){}
-  return true;
-}
-function noorRestTimeOf(m){
-  try{
-    if(!m) return 0;
-    if(typeof m==='number') return m;
-    if(m.toMillis) return m.toMillis();
-    if(m.seconds) return Number(m.seconds)*1000;
-    if(typeof m==='string') return new Date(m).getTime()||0;
-  }catch(_){}
-  return 0;
-}
-async function noorRestMessagesRead(custId, pageSize){
-  const tok=await noorRestAuth();
-  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(custId)+'/messages?pageSize='+encodeURIComponent(String(pageSize||100))+'&key='+encodeURIComponent(firebaseConfig.apiKey);
-  const r=await fetch(url,{headers:{'Authorization':'Bearer '+tok}});
-  if(!r.ok) throw new Error('rest-msg-read-'+r.status);
-  const j=await r.json();
-  const msgs=(j.documents||[]).map(noorRestDocToObj).map(function(x){ return Object.assign({id:x.id},x.data); });
-  msgs.sort(function(a,b){ return noorRestTimeOf(a.createdAt)-noorRestTimeOf(b.createdAt); });
-  return msgs;
-}
-async function noorRestMessageSend(custId, data){
-  const tok=await noorRestAuth();
-  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(custId)+'/messages?key='+encodeURIComponent(firebaseConfig.apiKey);
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({fields:noorRestEncFields(data)})});
-  if(!r.ok) throw new Error('rest-msg-send-'+r.status);
-  return r.json();
-}
-/* كتابة رسالة: SDK الأول (سريع لما يشتغل)، ولو ما ردّش في 3 ثواني نكتبها عبر REST */
-async function noorWriteChatMessage(custId, data){
-  try{
-    const ref=await Promise.race([
-      addDoc(noorChatMsgsCol(custId), data),
-      new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('sdk-write-stall')); }, 3000); })
-    ]);
-    return ref;
-  }catch(e){
-    console.warn('chat write via REST', e&&e.message);
-    await noorRestEnsureCustomerDoc((typeof customer!=="undefined"&&customer)?customer:{id:custId,name:''});
-    const clean={};
-    Object.keys(data||{}).forEach(function(k){ clean[k]=data[k]; });
-    clean.createdAt=new Date().toISOString();
-    return await noorRestMessageSend(custId, clean);
-  }
-}
-
 function noorChatMsgsCol(uid){ return collection(db,"customers",String(uid),"messages"); }
 function noorChatMsgDoc(uid,mid){ return firestoreDoc(db,"customers",String(uid),"messages",String(mid)); }
 function noorCustomerDocGlobal(uid){ return doc(db,"customers",String(uid)); }
@@ -7363,22 +7277,10 @@ function noorInlineChatStart(){
   try{
     const icQuery=query(noorChatMsgsCol(cust.id),orderBy("createdAt","desc"),limit(100));
     const icRender=function(snap){
-      window.__noorIcRendered=true;
       const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
       if(window.noorChatDiag){ window.noorChatDiag.stage="docs"; window.noorChatDiag.docs=msgs.length; }
       noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
     };
-    /* لو الـSDK ما رجّعش المحادثة في 3 ثواني، بنقراها من REST ونرسمها */
-    setTimeout(function(){
-      try{
-        if(window.__noorIcRendered) return;
-        noorRestMessagesRead(cust.id,100).then(function(msgs){
-          if(window.__noorIcRendered && msgs.length===0) return;
-          const el=document.getElementById("noorInlineChatList");
-          if(el){ window.__noorIcRendered=true; noorChatBubbles(el, msgs); }
-        }).catch(function(e){ console.warn("chat history REST failed", e&&e.message); });
-      }catch(_){}
-    }, 3000);
     getDocs(icQuery).then(function(snap){
       if(window.noorChatDiag) window.noorChatDiag.stage="getdocs";
       icRender(snap);
@@ -7497,7 +7399,7 @@ window.noorInlineChatSend=async function(){
   input.value="";
   try{ await noorEnsureChatCustomerDoc(cust); }catch(_){}
   try{
-    await noorWriteChatMessage(cust.id,{
+    await addDoc(noorChatMsgsCol(cust.id),{
       type:"text",text:text,sender:"customer",customerId:cust.id,customerName:cust.name||"",
       createdAt:serverTimestamp(),readByAdmin:false
     });
