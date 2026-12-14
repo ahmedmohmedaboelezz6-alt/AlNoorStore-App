@@ -738,6 +738,8 @@ function tick(){
     holder.scale.setScalar(s);
   }
   if(mode === 'fruit'){
+    placeholder.visible = false;          // في وضع الفواكه مفيش مكعب بديل
+    if(object3d) holder.visible = false;
     const tsec = performance.now() / 1000;
     fruits.forEach(f => {
       if(f === heldFruit || f.userData.inBasket) return;
