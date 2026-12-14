@@ -5255,7 +5255,8 @@ html.noor-vintro-on body{overflow:hidden}
         }
         skip.addEventListener('click',done);
         btn.addEventListener('click',async function(){
-          startBox.style.display='none';
+          /* بنسيب شاشة البداية ظاهرة لحد ما الفيديو يشتغل فعلاً، عشان مايبقاش فيه شاشة سودا */
+          btn.disabled=true; btn.textContent='جاري التحضير…';
           try{
             /* الفيديو مايتطلبش غير لما يبقى هيشتغل فعلاً */
             if(!vid.getAttribute('src')){ vid.setAttribute('src',VIDEO); LOG('src-set'); }
@@ -5263,8 +5264,10 @@ html.noor-vintro-on body{overflow:hidden}
             try{ vid.load(); }catch(_){}
             vid.currentTime=0;
             await vid.play(); started=true;
-          }catch(e){ startBox.style.display='flex'; btn.textContent='اضغط للتشغيل مرة أخرى'; }
+            startBox.style.display='none';
+          }catch(e){ startBox.style.display='flex'; btn.disabled=false; btn.textContent='اضغط للتشغيل مرة أخرى'; }
         });
+        vid.addEventListener('playing',function(){ try{ startBox.style.display='none'; }catch(_){} });
         vid.addEventListener('timeupdate',function(){
           if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; brand.classList.add('show'); }
         });
