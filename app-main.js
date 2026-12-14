@@ -3222,6 +3222,8 @@ function noorArLinkFor(product){
   u.searchParams.set('w', String(cfg.w));
   u.searchParams.set('h', String(cfg.h));
   u.searchParams.set('d', String(cfg.d));
+  /* ملف usdz للآيفون: بيتحط هنا لما يبقى موجود للمنتج */
+  if(cfg.u) u.searchParams.set('u', cfg.u);
   return u.href;
 }
 window.noorArLinkFor = noorArLinkFor;
