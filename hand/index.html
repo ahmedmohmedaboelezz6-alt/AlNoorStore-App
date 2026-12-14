@@ -389,6 +389,38 @@ const LPF = 0.18;          // كل ما قلّ، الحركة أنعم
 const PINCH_ON = 0.11;     // كريم: قرص واسع شوية بدل ما يكون دقيق
 const PINCH_OFF = 0.19;    // ما يفلتش غير لما يفتح إيده
 const MAX_JUMP = 0.09;     // أقصى قفزة للمنتج في الإطار الواحد (متر)
+/* ---- إحساس المسك في وضع الفواكه ---- */
+const FRUIT_ALPHA = 0.55;      // مرشّح أخف من LPF في وضع الفواكه
+const PREDICT_LEAD = 0.11;     // ثواني تعويض سرعة عشان الفاكهة تبقى تحت صوابعه دلوقتي
+const GRAB_GRACE_MS = 300;     // نفضل ماسكين لو اليد اختفت لحظياً
+const TOSS_MS = 200;           // مدة الرمية الخفيفة بعد الفتح
+const USE_PREDICT = !/[?&]nopred=1/.test(location.search);
+const fruitHand = { x:0.5, y:0.5 };
+let handVel = { x:0, y:0 };
+let lastHandSample = null;
+let grabLastSeen = 0;
+let lagAcc = 0, lagSamples = 0, lagFramesAvg = 0;
+let prevRawWorld = null;
+/* ---- حالة الاقتراب (Near) ---- */
+const NEAR_ENTER = 0.22, NEAR_LEAVE = 0.32, NEAR_DWELL_MS = 150;
+let nearTarget = null, nearLostAt = 0;
+/* ---- تثبيت صفر إزاحة + دوران من وضع الإيد ---- */
+const USE_ANCHOR_OLD = /[?&]anchor=old/.test(location.search);   // المسار الخام هو الافتراضي
+const USE_DEBUG = /[?&]test=1/.test(location.search) || /[?&]debug=1/.test(location.search);
+let palmSmooth = { x:0.5, y:0.5, ok:false }, palmHand = { x:0.5, y:0.5 }, palmVel = { x:0, y:0 }, lastPalmSample = null;
+let yawTarget = 0, pitchTarget = 0, pitchCur = 0, lastRoll = null;
+let offsetPx = 0, worstPx = 0, handMarker = null, lastSnap = null, handLenPx = 0;
+function ensureMarker(){
+  if(handMarker) return handMarker;
+  handMarker = document.createElement('div');
+  handMarker.id = 'handMarker';
+  handMarker.style.cssText = 'position:fixed;width:38px;height:38px;margin:-19px 0 0 -19px;pointer-events:none;z-index:99999;display:none';
+  handMarker.innerHTML = '<div style="position:absolute;left:50%;top:0;width:2px;height:100%;background:#00e5ff;transform:translateX(-1px);opacity:.95"></div>'
+    + '<div style="position:absolute;top:50%;left:0;height:2px;width:100%;background:#00e5ff;transform:translateY(-1px);opacity:.95"></div>'
+    + '<div style="position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;background:#ff2d95;transform:translate(-4.5px,-4.5px)"></div>';
+  document.body.appendChild(handMarker);
+  return handMarker;
+}
 
 function startHands(){
   if(typeof Hands === 'undefined'){
@@ -457,6 +489,16 @@ const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,1
 function drawSkeleton(lm){
   sctx.clearRect(0, 0, skel.width, skel.height);
   if(!lm) return;
+  if(heldFruit || (grabbed && mode !== 'fruit')){
+    /* ماسك: نرسم أطراف الصوابع بس، عشان المنتج يغطي الكف */
+    const W0 = skel.width, H0 = skel.height;
+    sctx.fillStyle = 'rgba(201,162,39,.95)';
+    for(const i of [4, 8, 12, 16, 20]){
+      const p = lm[i]; if(!p) continue;
+      sctx.beginPath(); sctx.arc(p.x * W0, p.y * H0, Math.max(2, W0 * 0.006), 0, Math.PI * 2); sctx.fill();
+    }
+    return;
+  }
   const W = skel.width, H = skel.height;
   sctx.lineWidth = Math.max(2, W * 0.004);
   sctx.strokeStyle = 'rgba(255,255,255,.85)';
@@ -481,8 +523,33 @@ function screenToWorld(x, y){
   return new THREE.Vector3((0.5 - x) * w, (0.5 - y) * h, 0);
 }
 
-function handleFruitGrab(isGrabbed){
-  const handPos = screenToWorld(smooth.x, smooth.y);
+function screenVelToWorld(vx, vy){
+  const vFov = camera.fov * Math.PI / 180;
+  const h = 2 * Math.tan(vFov/2) * camera.position.z;
+  const w = h * camera.aspect;
+  return { x: -vx * w, y: -vy * h };
+}
+
+function finishToss(f){
+  f.userData.toss = null;
+  const basketTop = basket ? basket.position.y + 0.10 : -0.5;
+  const nearBasket = basket && Math.abs(f.position.x - basket.position.x) < 0.38 &&
+                     f.position.y < basketTop + 0.40 && f.position.y > basket.position.y - 0.15;
+  if(nearBasket){
+    f.userData.inBasket = true;
+    f.position.set(basket.position.x + (Math.random()-0.5)*0.12, basket.position.y + 0.02, 0);
+    f.userData.baseScale = 0.8; f.userData.scaleMul = 1; f.userData.scaleCur = 1;
+    f.scale.setScalar(0.8);
+    collected++; updateCounter();
+    setStatus(true, 'في السلة');
+  }else{
+    f.userData.home.copy(f.position);
+  }
+}
+
+function handleFruitGrab(isGrabbed, relVX, relVY){
+  const src = USE_PREDICT ? fruitHand : smooth;
+  const handPos = screenToWorld(src.x, src.y);
   if(isGrabbed && !heldFruit){
     let best = null, bestD = 0.22;
     fruits.forEach(f => {
@@ -490,26 +557,20 @@ function handleFruitGrab(isGrabbed){
       const d = f.position.distanceTo(handPos);
       if(d < bestD){ bestD = d; best = f; }
     });
-    if(best) heldFruit = best;
+    if(best){ heldFruit = best; best.userData.scaleMul = 1.10; best.userData.grabAt = performance.now();
+      lagAcc = 0; lagSamples = 0; lagFramesAvg = 0; prevRawWorld = null; }
   }
   if(isGrabbed && heldFruit){
-    heldFruit.position.lerp(handPos, 0.35);
+    if(USE_PREDICT) heldFruit.position.copy(handPos);   // المكان المتوقّع أصلاً منعّم، مفيش تنعيم زيادة
+    else heldFruit.position.lerp(handPos, 0.35);
+    heldFruit.userData.holdVel = { x: relVX, y: relVY };
   }
   if(!isGrabbed && heldFruit){
     const f = heldFruit;
     heldFruit = null;
-    const basketTop = basket ? basket.position.y + 0.10 : -0.5;
-    const nearBasket = basket && Math.abs(f.position.x - basket.position.x) < 0.38 &&
-                       f.position.y < basketTop + 0.40 && f.position.y > basket.position.y - 0.15;
-    if(nearBasket){
-      f.userData.inBasket = true;
-      f.position.set(basket.position.x + (Math.random()-0.5)*0.12, basket.position.y + 0.02, 0);
-      f.scale.setScalar(0.8);
-      collected++; updateCounter();
-      setStatus(true, 'في السلة');
-    }else{
-      f.userData.home.copy(f.position);
-    }
+    f.userData.scaleMul = 1.0;
+    f.userData.toss = { vx: (relVX || 0) * 0.55, vy: (relVY || 0) * 0.55, until: performance.now() + TOSS_MS, last: performance.now() };
+    diag.toss = (diag.toss || 0) + 1;
   }
 }
 
@@ -524,34 +585,104 @@ function onHands(results){
   }
   if(lm) diag.lastHandAt = Date.now();
   if(!lm){
-    if(grabbed){ grabbed = false; setStatus(true, 'سبت المنتج'); }
-    smooth.ok = false;
+    const since = Date.now() - grabLastSeen;
+    if(grabbed && USE_PREDICT && since < GRAB_GRACE_MS){
+      diag.grace = (diag.grace || 0) + 1;      // اليد اختفت لحظة: نفضل ماسكين ومكان الفاكهة مايتغيّرش
+      return;
+    }
+    if(grabbed){
+      grabbed = false;
+      if(mode === 'fruit'){
+        const wv = screenVelToWorld(handVel.x, handVel.y);
+        handleFruitGrab(false, wv.x, wv.y);
+      }
+      setStatus(true, 'سبت المنتج');
+    }
+    smooth.ok = false; lastHandSample = null;
     hint.innerHTML = 'مش شايف إيدك — قرّب إيدك من الكاميرا و<b>اقرص</b> بإصبعين عشان تمسك المنتج.';
     return;
   }
+  grabLastSeen = Date.now();
   const thumb = lm[4], index = lm[8];
   const pinch = Math.hypot(thumb.x - index.x, thumb.y - index.y);
   const cx = (thumb.x + index.x) / 2, cy = (thumb.y + index.y) / 2;
 
-  // مرشّح تمرير منخفض على مكان القرص
+  // سرعة الإيد الخام (وحدة/ثانية) — بتستخدم في التعويض وفي الرمية
+  const nowMs = performance.now();
+  if(lastHandSample){
+    const dt = Math.max(0.008, (nowMs - lastHandSample.t) / 1000);
+    handVel.x = (cx - lastHandSample.x) / dt;
+    handVel.y = (cy - lastHandSample.y) / dt;
+  }
+  lastHandSample = { x: cx, y: cy, t: nowMs };
+
+  /* نقطة راحة الإيد (كف الإيد) — دي اللي بنثبّت عليها المنتج */
+  const palmP = lm[9] || { x: cx, y: cy };
+  if(lastPalmSample){
+    const dtp = Math.max(0.008, (nowMs - lastPalmSample.t) / 1000);
+    palmVel.x = (palmP.x - lastPalmSample.x) / dtp;
+    palmVel.y = (palmP.y - lastPalmSample.y) / dtp;
+  }
+  lastPalmSample = { x: palmP.x, y: palmP.y, t: nowMs };
+
+  // مرشّح تمرير: خفيف في وضع الفواكه، زي الأول في وضع المنتج
+  const alpha = (mode === 'fruit' && USE_PREDICT) ? FRUIT_ALPHA : LPF;
   if(!smooth.ok){ smooth.x = cx; smooth.y = cy; smooth.ok = true; }
-  else { smooth.x += (cx - smooth.x) * LPF; smooth.y += (cy - smooth.y) * LPF; }
+  else { smooth.x += (cx - smooth.x) * alpha; smooth.y += (cy - smooth.y) * alpha; }
+
+  // مكان الإيد المتوقّع = التنعيم + تعويض السرعة
+  const lead = (mode === 'fruit' && USE_PREDICT) ? PREDICT_LEAD : 0;
+  fruitHand.x = Math.min(1, Math.max(0, smooth.x + handVel.x * lead));
+  fruitHand.y = Math.min(1, Math.max(0, smooth.y + handVel.y * lead));
+
+  /* نقطة التثبيت: نص الكف + شوية ناحية الصوابع */
+  const mcpP = lm[9] || palmP;
+  const wristP = lm[0] || palmP;
+  const axP = palmP.x + (mcpP.x - wristP.x) * 0.25;
+  const ayP = palmP.y + (mcpP.y - wristP.y) * 0.25;
+  /* طول الكف بالبكسل → بالمتر في العالم، عشان حجم المنتج يبقى نسبة لإيده */
+  handLenPx = Math.hypot((mcpP.x - wristP.x) * innerWidth, (mcpP.y - wristP.y) * innerHeight);
+  if(USE_ANCHOR_OLD){
+    if(!palmSmooth.ok){ palmSmooth.x = axP; palmSmooth.y = ayP; palmSmooth.ok = true; }
+    else { palmSmooth.x += (axP - palmSmooth.x) * LPF; palmSmooth.y += (ayP - palmSmooth.y) * LPF; }
+    palmHand.x = palmSmooth.x; palmHand.y = palmSmooth.y;
+  }else{
+    palmHand.x = axP; palmHand.y = ayP;   // خام بالظبط: مفيش فلتر ولا تعويض
+  }
+
+  /* دوران من وضع الإيد: yaw من دوران الكف، pitch من ميل الإيد */
+  if(mode !== 'fruit'){
+    const wr = lm[0], mc = lm[9];
+    const dxh = mc.x - wr.x, dyh = mc.y - wr.y;
+    const rawRoll = Math.atan2(dxh, -dyh);
+    if(lastRoll === null) lastRoll = rawRoll;
+    let dd = rawRoll - lastRoll;
+    dd = ((dd + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    if(grabbed && !USE_ANCHOR_OLD) yawTarget += dd;
+    lastRoll = rawRoll;
+    pitchTarget = Math.max(-1.15, Math.min(1.15, (mc.z - wr.z) * 5.0));
+  }
 
   /* كف الإيد: لو مركز الكف قريب من المنتج على الشاشة، نعتبره ماسك حتى لو القرص مش دقيق */
   const palm = lm[9] || {x:cx, y:cy};
   const palmNear = Math.hypot(palm.x - 0.5, palm.y - 0.5) < 0.28;
-  const wantGrab = pinch < PINCH_ON || palmNear;
+  const wantGrab = pinch < PINCH_ON || (palmNear && pinch < 0.15);   // القرصة هي اللي بتمسك؛ الإيد المفتوحة تعمل Near
 
   if(!grabbed && wantGrab){
     grabbed = true;
+    yawTarget = rotY; pitchTarget = 0; lastRoll = null;
     grabPinch0 = Math.max(pinch, 0.03);
     scaleAtGrab = holder.scale.x || 1;
     targetScale = scaleAtGrab;
     lastCx = smooth.x;
     setStatus(true, 'ماسك المنتج');
     hint.innerHTML = 'ماسك المنتج ✋ — <b>كبّر وصغّر</b> بفتح وقفل إصبعيك، وحرّك إيدك يتحرك معاها.';
-  }else if(grabbed && pinch > PINCH_OFF && !palmNear){
+  }else if(grabbed && pinch > PINCH_OFF && (!palmNear || pinch > 0.26)){
     grabbed = false;
+    if(mode === 'fruit'){
+      const wv = screenVelToWorld(handVel.x, handVel.y);
+      handleFruitGrab(false, wv.x, wv.y);       // رمية خفيفة بجزء من سرعة الإيد
+    }
     setStatus(true, 'سبت المنتج');
     hint.innerHTML = 'المنتج اتثبّت. <b>اقرص</b> تاني عشان تحرّكه أو تكبّره.';
   }
@@ -561,22 +692,24 @@ function onHands(results){
     return;
   }
   if(grabbed){
-    /* مكان المنتج = منتصف القرص بالظبط، ومقاسه حوالي 18 سم */
+    /* مكان المنتج = نقطة كف الإيد على مستوى عمق المنتج نفسه (مش مستوى ثابت) */
+    const zObj = holder.position.z || 0;
+    const distG = Math.max(0.05, camera.position.z - zObj);
     const vFovG = camera.fov * Math.PI / 180;
-    const hG = 2 * Math.tan(vFovG/2) * camera.position.z;
+    const hG = 2 * Math.tan(vFovG/2) * distG;
     const wG = hG * camera.aspect;
-    targetPos.set((0.5 - smooth.x) * wG, (0.5 - smooth.y) * hG, 0);
-    targetScale = 0.18 / Math.max(0.0001, objNaturalSize);
+    const ax = USE_ANCHOR_OLD ? smooth.x : palmHand.x;
+    const ay = USE_ANCHOR_OLD ? smooth.y : palmHand.y;
+    targetPos.set((ax - 0.5) * wG, (0.5 - ay) * hG, zObj);   // x بنفس اتجاه إسقاط الكاميرا (كان معكوس)
+    const distS = Math.max(0.05, camera.position.z - zObj);
+    const worldPerPx = (2 * Math.tan(camera.fov * Math.PI / 360) * distS) / Math.max(1, innerHeight);
+    const handWorld = handLenPx * worldPerPx;                 // طول الكف بالمتر على الشاشة
+    const objWorld = Math.max(0.10, Math.min(0.45, handWorld * 1.25));
+    targetScale = objWorld / Math.max(0.0001, objNaturalSize);
     const ratio = pinch / grabPinch0;
     const damped = targetScale + ((scaleAtGrab * Math.min(3, Math.max(0.35, ratio))) - targetScale) * 0.35;
     targetScale = damped;
-    // تحويل إحداثيات الشاشة لمكان في العالم عند مستوى الكاميرا
-    const vFov = camera.fov * Math.PI / 180;
-    const h = 2 * Math.tan(vFov/2) * camera.position.z;
-    const w = h * camera.aspect;
-    targetPos.x = (0.5 - smooth.x) * w;
-    targetPos.y = (0.5 - smooth.y) * h;
-    if(lastCx !== null) targetRotY += (smooth.x - lastCx) * 5.0;
+    if(USE_ANCHOR_OLD && lastCx !== null) targetRotY += (smooth.x - lastCx) * 5.0;
   }
   lastCx = smooth.x;
 }
@@ -611,7 +744,7 @@ function makeFruit(kind){
     geo = new THREE.SphereGeometry(0.042, 14, 12);
     color = 0xc62828;
   }
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 });
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, emissive: 0xffc85c, emissiveIntensity: 0 });
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = true;
   if(kind === 'grapes'){
@@ -679,6 +812,9 @@ function spawnFruits(){
   kinds.forEach((k, i) => {
     const m = makeFruit(k);
     m.scale.setScalar(2);                       // ضعف الحجم عشان إيده تلاقيه
+    m.userData.baseScale = 2; m.userData.scaleMul = 1; m.userData.scaleCur = 1;
+    m.userData.mats = m.isGroup ? m.children.map(c => c.material) : [m.material];
+    m.userData.nearAmt = 0;
     const x = (-0.26 + (i % 3) * 0.26) * w;
     const y = (0.14 - Math.floor(i / 3) * 0.26) * h;   // في التلت الأوسط من الشاشة
     m.position.set(x, y, 0);
@@ -728,12 +864,16 @@ const pos = new THREE.Vector3(0,0,0);
 
 function tick(){
   if(grabbed){
-    const before = pos.clone();
-    pos.lerp(targetPos, 0.22);
-    const jump = pos.distanceTo(before);
-    if(jump > MAX_JUMP){
-      const dirv = pos.clone().sub(before).normalize().multiplyScalar(MAX_JUMP);
-      pos.copy(before).add(dirv);
+    if(!USE_ANCHOR_OLD){
+      pos.copy(targetPos);                 // صفر تأخير: المكان المتوقّع على طول
+    }else{
+      const before = pos.clone();
+      pos.lerp(targetPos, 0.22);
+      const jump = pos.distanceTo(before);
+      if(jump > MAX_JUMP){
+        const dirv = pos.clone().sub(before).normalize().multiplyScalar(MAX_JUMP);
+        pos.copy(before).add(dirv);
+      }
     }
     const s = holder.scale.x + (targetScale - holder.scale.x) * 0.25;
     holder.scale.setScalar(s);
@@ -742,17 +882,97 @@ function tick(){
     placeholder.visible = false;          // في وضع الفواكه مفيش مكعب بديل
     if(object3d) holder.visible = false;
     const tsec = performance.now() / 1000;
+    /* اختيار هدف الاقتراب: أقرب فاكهة، بهيستيريسيس عشان مايرمشش */
+    const handW = screenToWorld(USE_PREDICT ? fruitHand.x : smooth.x, USE_PREDICT ? fruitHand.y : smooth.y);
+    let cand = null, candD = 1e9;
     fruits.forEach(f => {
-      if(f === heldFruit || f.userData.inBasket) return;
+      if(f.userData.inBasket || f === heldFruit || f.userData.toss) return;
+      const d = f.position.distanceTo(handW);
+      if(d < candD){ candD = d; cand = f; }
+    });
+    const nowT = performance.now();
+    if(heldFruit){ nearTarget = null; nearLostAt = 0; }
+    else if(!nearTarget){
+      if(cand && candD < NEAR_ENTER){ nearTarget = cand; nearLostAt = 0; }
+    }else if(cand === nearTarget){
+      if(candD > NEAR_LEAVE){ if(!nearLostAt) nearLostAt = nowT; if(nowT - nearLostAt > NEAR_DWELL_MS){ nearTarget = null; nearLostAt = 0; } }
+      else nearLostAt = 0;
+    }else if(cand && candD < NEAR_ENTER && candD < nearTarget.position.distanceTo(handW) - 0.03){
+      nearTarget = cand; nearLostAt = 0;
+    }
+
+    fruits.forEach(f => {
+      const isNear = (f === nearTarget);
+      f.userData.scaleMul = (f === heldFruit) ? 1.10 : (isNear ? 1.15 : 1.0);
+      const want = f.userData.scaleMul;
+      const cur = f.userData.scaleCur === undefined ? 1 : f.userData.scaleCur;
+      f.userData.scaleCur = cur + (want - cur) * 0.25;
+      const base = f.userData.baseScale || 2;
+      f.scale.setScalar(base * f.userData.scaleCur);
+      /* لمعة خفيفة للهدف */
+      const na = f.userData.nearAmt || 0;
+      f.userData.nearAmt = na + ((isNear ? 1 : 0) - na) * 0.12;
+      if(f.userData.mats){ for(const mm of f.userData.mats){ if(mm) mm.emissiveIntensity = 0.55 * f.userData.nearAmt; } }
+
+      if(f === heldFruit){
+        /* قياس التأخر: مسافة الفاكهة عن الإيد الخام ÷ حركة الإيد في الإطار = كام إطار ورا */
+        if(lastLandmarks && lastLandmarks[4] && lastLandmarks[8]){
+          const cxr = (lastLandmarks[4].x + lastLandmarks[8].x) / 2;
+          const cyr = (lastLandmarks[4].y + lastLandmarks[8].y) / 2;
+          const rw = screenToWorld(cxr, cyr);
+          if(prevRawWorld){
+            const perFrame = rw.distanceTo(prevRawWorld);
+            const err = f.position.distanceTo(rw);
+            if(perFrame > 0.0012){ lagAcc += err / perFrame; lagSamples++; lagFramesAvg = lagAcc / lagSamples; }
+          }
+          prevRawWorld = rw.clone();
+        }
+        const tilt = Math.max(-0.5, Math.min(0.5, -handVel.x * 0.35));
+        f.rotation.z += (tilt - f.rotation.z) * 0.18;
+        f.rotation.y += 0.03;
+        f.rotation.x += ((-handVel.y * 0.20) - f.rotation.x) * 0.18;
+        return;
+      }
+      if(f.userData.toss){
+        const now = performance.now();
+        const t = f.userData.toss;
+        const dt = Math.min(0.05, Math.max(0.001, (now - t.last) / 1000));
+        t.last = now;
+        f.position.x += t.vx * dt;
+        f.position.y += t.vy * dt;
+        t.vy -= 4.5 * dt;
+        f.rotation.z += t.vx * dt * 2.0;
+        if(now >= t.until) finishToss(f);
+        return;
+      }
+      if(f.userData.inBasket) return;
       const ph = f.userData.phase || 0;
-      f.position.y = f.userData.home.y + Math.sin(tsec * 0.9 + ph) * 0.03;
-      f.position.x = f.userData.home.x + Math.cos(tsec * 0.7 + ph) * 0.02;
+      const bobX = f.userData.home.x + Math.cos(tsec * 0.7 + ph) * 0.02;
+      const bobY = f.userData.home.y + Math.sin(tsec * 0.9 + ph) * 0.03;
+      /* الهدف بيتشد ناحية الإيد بحوالي 20% من المسافة */
+      const pull = 0.20 * f.userData.nearAmt;
+      f.position.x = bobX + (handW.x - bobX) * pull;
+      f.position.y = bobY + (handW.y - bobY) * pull;
       f.rotation.y += 0.01;
     });
   }
   holder.position.copy(pos);
-  rotY += (targetRotY - rotY) * 0.15;
-  holder.rotation.y = rotY;
+  if(!USE_ANCHOR_OLD){
+    rotY += (yawTarget - rotY) * 0.28;
+    pitchCur += (pitchTarget - pitchCur) * 0.28;
+    holder.rotation.set(pitchCur, rotY, 0);
+  }else{
+    rotY += (targetRotY - rotY) * 0.15;
+    holder.rotation.y = rotY;
+  }
+  if(USE_DEBUG){
+    const m = ensureMarker();
+    const ax2 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.x : palmHand.x;
+    const ay2 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.y : palmHand.y;
+    m.style.display = 'block';
+    m.style.left = (ax2 * 100) + '%';
+    m.style.top = (ay2 * 100) + '%';
+  }
   drawSkeleton(lastLandmarks);
   renderer.render(scene, camera);
 
@@ -762,6 +982,15 @@ function tick(){
     const f = Math.round(frames * 1000 / (now - fpsAt));
     fpsEl.textContent = f;
     frames = 0; fpsAt = now;
+    if(USE_DEBUG && grabbed){
+      /* لقطة واحدة: نفس اللحظة للنخلة والهدف والمكان */
+      const snap = { palm: { x: palmHand.x, y: palmHand.y }, target: { x: targetPos.x, y: targetPos.y }, pos: { x: pos.x, y: pos.y } };
+      const pv = new THREE.Vector3().copy(holder.position).project(camera);
+      const sx2 = (pv.x * 0.5 + 0.5) * innerWidth, sy2 = (-pv.y * 0.5 + 0.5) * innerHeight;
+      offsetPx = Math.hypot(sx2 - snap.palm.x * innerWidth, sy2 - snap.palm.y * innerHeight);
+      lastSnap = { sx: +sx2.toFixed(1), sy: +sy2.toFixed(1), palmScreen: { x: +(snap.palm.x * innerWidth).toFixed(1), y: +(snap.palm.y * innerHeight).toFixed(1) }, target: snap.target, pos: snap.pos };
+      if(!USE_ANCHOR_OLD) worstPx = Math.max(worstPx, offsetPx);
+    }
     const el = document.getElementById('diagLine');
     if(el){
       const handSeen = diag.lastHandAt && (Date.now() - diag.lastHandAt < 1200);
@@ -771,12 +1000,40 @@ function tick(){
         ' · إرسال ' + diag.sendOk + (diag.sendErr ? (' · خطأ: ' + diag.sendErr) : '') +
         ' · ' + diag.sendMs + ' مللي' +
         ' · سطوع الإطار ' + (diag.frameCheck === undefined ? '…' : diag.frameCheck) +
-        (diag.rawKeys ? (' · مفاتيح: ' + diag.rawKeys) : '');
+        (diag.rawKeys ? (' · مفاتيح: ' + diag.rawKeys) : '') +
+        ' · تأخر ' + lagFramesAvg.toFixed(2) + ' إطار' +
+        ' · ' + (heldFruit ? 'ماسك' : (nearTarget ? 'قريب' : 'مفيش هدف')) +
+        (diag.grace ? (' · صبر ' + diag.grace) : '') +
+        (diag.toss ? (' · رمية ' + diag.toss) : '') +
+        ' · إزاحة ' + offsetPx.toFixed(0) + ' بكسل';
     }
   }
   requestAnimationFrame(tick);
 }
 
+window.__noor = {
+  get grabbed(){ return grabbed; },
+  get mode(){ return mode; },
+  get pos(){ return { x:+pos.x.toFixed(3), y:+pos.y.toFixed(3), z:+pos.z.toFixed(3) }; },
+  get target(){ return { x:+targetPos.x.toFixed(3), y:+targetPos.y.toFixed(3), z:+targetPos.z.toFixed(3) }; },
+  get holder(){ return { x:+holder.position.x.toFixed(3), y:+holder.position.y.toFixed(3), z:+holder.position.z.toFixed(3) }; },
+  get palm(){ return { x:+palmHand.x.toFixed(3), y:+palmHand.y.toFixed(3) }; },
+  get smooth(){ return { x:+smooth.x.toFixed(3), y:+smooth.y.toFixed(3) }; },
+  get offsetPx(){ return +offsetPx.toFixed(0); },
+  get worstPx(){ return +worstPx.toFixed(0); },
+  get snap(){ return lastSnap; },
+  get resetWorst(){ worstPx = 0; return true; },
+  get anchorWorld(){ return screenToWorld(palmHand.x, palmHand.y); },
+  get palmScreen(){ return { x:+(palmHand.x*innerWidth).toFixed(1), y:+(palmHand.y*innerHeight).toFixed(1) }; },
+  get hasModel(){ return !!object3d; },
+  get held(){ return !!heldFruit; },
+  get near(){ return !!nearTarget; },
+  get cam(){ return { x:+camera.position.x.toFixed(3), y:+camera.position.y.toFixed(3), z:+camera.position.z.toFixed(3),
+    rx:+camera.rotation.x.toFixed(3), ry:+camera.rotation.y.toFixed(3), rz:+camera.rotation.z.toFixed(3),
+    fov:camera.fov, aspect:+camera.aspect.toFixed(3), w:innerWidth, h:innerHeight }; },
+  proj(p){ const v = new THREE.Vector3(p.x, p.y, p.z || 0).project(camera);
+    return { x:+((v.x*0.5+0.5)*innerWidth).toFixed(1), y:+((-v.y*0.5+0.5)*innerHeight).toFixed(1) }; }
+};
 buildEnv();
 loadObject(currentObj);
 tick();
@@ -785,15 +1042,28 @@ tick();
 if(new URLSearchParams(location.search).get('fruit') === '1'){ setMode('fruit'); modeBtn.classList.add('on'); modeBtn.textContent='📦 منتج'; }
 
 if(new URLSearchParams(location.search).get('test') === '1'){
-  const mkHand = () => {
+  const Q = new URLSearchParams(location.search);
+  const atP = (Q.get('at') || '0.5,0.5').split(',').map(Number);
+  const halfBase = (parseFloat(Q.get('pinch') || '0.06') || 0.06) / 2;
+  const moving = Q.get('move') === '1';
+  const mkHand = (openPinch) => {
+    const t = performance.now() / 1000;
+    const ox = moving ? 0.16 * Math.cos(t * 1.5) : 0;
+    const oy = moving ? 0.11 * Math.sin(t * 1.5) : 0;
+    const hx = (atP[0] || 0.5) + ox, hy = (atP[1] || 0.5) + oy;
+    const half = openPinch ? 0.13 : halfBase;
     const lm = [];
-    for(let i = 0; i < 21; i++) lm.push({ x: 0.5, y: 0.5, z: 0 });
-    lm[4]  = { x: 0.47, y: 0.50, z: 0 };   // الإبهام
-    lm[8]  = { x: 0.53, y: 0.50, z: 0 };   // السبابة (قرصة ضيقة = ماسك)
-    lm[9]  = { x: 0.5,  y: 0.52, z: 0 };   // كف الإيد
+    for(let i = 0; i < 21; i++) lm.push({ x: hx, y: hy, z: 0 });
+    lm[4]  = { x: hx - half, y: hy + 0.03, z: 0 };   // الإبهام
+    lm[8]  = { x: hx + half, y: hy + 0.03, z: 0 };   // السبابة (قرصة ضيقة = ماسك)
+    lm[9]  = { x: hx, y: hy + 0.02, z: 0 };          // مشط الوسطى
+    lm[0]  = { x: hx, y: hy + 0.14, z: 0 };          // الرسغ (طول كف واقعي)
     return lm;
   };
-  setInterval(() => { try{ onHands({ multiHandLandmarks: [mkHand()] }); }catch(e){} }, 60);
+  let testOpen = false, testSkipUntil = 0;
+  if(Q.get('drop') === '1') setInterval(() => { testSkipUntil = Date.now() + 250; }, 4000);
+  if(Q.get('pulse') === '1') setInterval(() => { testOpen = !testOpen; }, 1500);
+  setInterval(() => { if(Date.now() < testSkipUntil) return; try{ onHands({ multiHandLandmarks: [mkHand(testOpen)] }); }catch(e){} }, 33);
   document.getElementById('startScreen').style.display = 'none';
   const el = document.getElementById('diagLine');
   if(el) el.dataset.testmode = '1';
