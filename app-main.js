@@ -5995,17 +5995,23 @@ async function saveMessageToFirestore(messageData){
             }
         );
 
-        await setDoc(
-            doc(db,"customers",customer.id),
-            {
-                name:customer.name,
-                customerId:customer.id,
-                lastMessage: messageData.text || "[محتوى مرئي]",
-                lastMessageAt:serverTimestamp(),
-                lastSeen:serverTimestamp()
+        /* تحديث آخر رسالة مش لازم يعطّل الإرسال: لو الـSDK علّق نكمّل عادي */
+        try{
+            await Promise.race([
+                setDoc(
+                    doc(db,"customers",customer.id),
+                    {
+                        name:customer.name,
+                        customerId:customer.id,
+                        lastMessage: messageData.text || "[محتوى مرئي]",
+                        lastMessageAt:serverTimestamp(),
+                        lastSeen:serverTimestamp()
             },
-            {merge:true}
-        );
+                    {merge:true}
+                ),
+                new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('sdk-lastmessage-stall')); }, 3000); })
+            ]);
+        }catch(_){ }
 
     }catch(error){
 
