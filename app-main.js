@@ -3204,6 +3204,27 @@ async function noorLoadExtraProductImages(product){
     renderProductGallery();
   }catch(e){}
 }
+
+/* ===== شوفه في مكانك: نماذج ثلاثية الأبعاد =====
+   النماذج دي نماذج تجريبية (sample) قريبة الشكل من المنتج، مش المنتج نفسه.
+   أي منتج مش موجود في الخريطة دي ما بيظهرلهش زر — لأن مفيش موديل حقيقي لسه. */
+const NOOR_AR_MODELS = {
+  "1Y7WL9p77Jh6dvpk5zhi": { m:"https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/MaterialsVariantsShoe/glTF-Binary/MaterialsVariantsShoe.glb", w:10, h:9,  d:26 },
+  "3pV6sfM5MUNb1N6JExPU": { m:"https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/WaterBottle/glTF-Binary/WaterBottle.glb",        w:7,  h:22, d:7  },
+  "5vliIRjoHeiuikifSgrl": { m:"https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Lantern/glTF-Binary/Lantern.glb",                w:18, h:28, d:18 }
+};
+function noorArLinkFor(product){
+  const cfg = NOOR_AR_MODELS[String(product && product.id)];
+  if(!cfg) return null;
+  const u = new URL('ar.html', location.href);
+  u.searchParams.set('m', cfg.m);
+  u.searchParams.set('n', String((product && product.name) || ''));
+  u.searchParams.set('w', String(cfg.w));
+  u.searchParams.set('h', String(cfg.h));
+  u.searchParams.set('d', String(cfg.d));
+  return u.href;
+}
+window.noorArLinkFor = noorArLinkFor;
 window.openProduct = function(id){
     const product=products.map(normalizeProduct).find(p=>p.id===id)||noorCartExtraStore().get(String(id));
     if(!product) return;
@@ -3229,6 +3250,15 @@ window.openProduct = function(id){
     document.getElementById("detailAddButton").onclick=()=>{if(product.stock>0){if(addToCart(product.id)!==false)closeProductModal();}};
     noorRenderDetailVariants(product);
     noorRenderDetailWhatsapp(product);
+    /* زر «شوفه في مكانك»: يظهر بس للمنتجات اللي لها موديل */
+    try{
+        const arBtn=document.getElementById("detailArButton");
+        if(arBtn){
+            const arLink=noorArLinkFor(product);
+            if(arLink){ arBtn.href=arLink; arBtn.hidden=false; arBtn.style.display="flex"; }
+            else { arBtn.removeAttribute("href"); arBtn.hidden=true; arBtn.style.display="none"; }
+        }
+    }catch(_){}
     document.getElementById("reviewComment").value="";
     setReviewRating(5);
     subscribeProductReviews(product.id);
