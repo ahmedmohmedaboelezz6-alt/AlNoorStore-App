@@ -2515,8 +2515,9 @@ function renderProducts(){
     if(countEl)countEl.textContent=`${count} منتج`;
     if(controls)controls.hidden=true;
     if(!count){
-        grid.innerHTML='<div class="empty"><i class="fa-solid fa-box-open"></i><p>لا توجد منتجات مطابقة للبحث</p></div>';
-        if(pageInfo)pageInfo.textContent="لا توجد منتجات";
+        const noCatalog=(Array.isArray(products) && products.length===0);
+        grid.innerHTML='<div class="empty"><i class="fa-solid fa-box-open"></i><p>'+(noCatalog?'المتجر لسه مفيش فيه منتجات — تابعنا قريب':'لا توجد منتجات مطابقة للبحث')+'</p></div>';
+        if(pageInfo)pageInfo.textContent=noCatalog?'المتجر لسه فاضي':'لا توجد منتجات';
         return;
     }
     appendProductsChunk(token);
