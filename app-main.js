@@ -107,8 +107,13 @@ try {
         experimentalForceLongPolling: true
     });
 } catch (cacheError) {
-    console.warn("Persistent cache unavailable; using standard Firestore cache.", cacheError);
-    db = getFirestore(app);
+    console.warn("Persistent cache unavailable; retrying with long-polling only.", cacheError);
+    try {
+        db = initializeFirestore(app, { experimentalForceLongPolling: true });
+    } catch (pollError) {
+        console.warn("Long-polling init failed too; using standard Firestore.", pollError);
+        db = getFirestore(app);
+    }
 }
 
 const noorChatStorage = getStorage(app);
