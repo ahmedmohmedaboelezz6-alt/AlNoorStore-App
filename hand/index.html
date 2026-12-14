@@ -543,6 +543,7 @@ function handleFruitGrab(isGrabbed, relVX, relVY){
     heldFruit = null;
     f.userData.scaleMul = 1.0;
     f.userData.toss = { vx: (relVX || 0) * 0.55, vy: (relVY || 0) * 0.55, until: performance.now() + TOSS_MS, last: performance.now() };
+    diag.toss = (diag.toss || 0) + 1;
   }
 }
 
@@ -908,7 +909,8 @@ function tick(){
         (diag.rawKeys ? (' · مفاتيح: ' + diag.rawKeys) : '') +
         ' · تأخر ' + lagFramesAvg.toFixed(2) + ' إطار' +
         ' · ' + (heldFruit ? 'ماسك' : (nearTarget ? 'قريب' : 'مفيش هدف')) +
-        (diag.grace ? (' · صبر ' + diag.grace) : '');
+        (diag.grace ? (' · صبر ' + diag.grace) : '') +
+        (diag.toss ? (' · رمية ' + diag.toss) : '');
     }
   }
   requestAnimationFrame(tick);
@@ -924,13 +926,14 @@ if(new URLSearchParams(location.search).get('fruit') === '1'){ setMode('fruit');
 if(new URLSearchParams(location.search).get('test') === '1'){
   const Q = new URLSearchParams(location.search);
   const atP = (Q.get('at') || '0.5,0.5').split(',').map(Number);
-  const half = (parseFloat(Q.get('pinch') || '0.06') || 0.06) / 2;
+  const halfBase = (parseFloat(Q.get('pinch') || '0.06') || 0.06) / 2;
   const moving = Q.get('move') === '1';
-  const mkHand = () => {
+  const mkHand = (openPinch) => {
     const t = performance.now() / 1000;
     const ox = moving ? 0.16 * Math.cos(t * 1.5) : 0;
     const oy = moving ? 0.11 * Math.sin(t * 1.5) : 0;
     const hx = (atP[0] || 0.5) + ox, hy = (atP[1] || 0.5) + oy;
+    const half = openPinch ? 0.13 : halfBase;
     const lm = [];
     for(let i = 0; i < 21; i++) lm.push({ x: hx, y: hy, z: 0 });
     lm[4]  = { x: hx - half, y: hy, z: 0 };   // الإبهام
@@ -938,7 +941,10 @@ if(new URLSearchParams(location.search).get('test') === '1'){
     lm[9]  = { x: hx, y: hy + 0.02, z: 0 };   // كف الإيد
     return lm;
   };
-  setInterval(() => { try{ onHands({ multiHandLandmarks: [mkHand()] }); }catch(e){} }, 33);
+  let testOpen = false, testSkipUntil = 0;
+  if(Q.get('drop') === '1') setInterval(() => { testSkipUntil = Date.now() + 250; }, 4000);
+  if(Q.get('pulse') === '1') setInterval(() => { testOpen = !testOpen; }, 1500);
+  setInterval(() => { if(Date.now() < testSkipUntil) return; try{ onHands({ multiHandLandmarks: [mkHand(testOpen)] }); }catch(e){} }, 33);
   document.getElementById('startScreen').style.display = 'none';
   const el = document.getElementById('diagLine');
   if(el) el.dataset.testmode = '1';
