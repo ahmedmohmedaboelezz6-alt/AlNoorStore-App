@@ -404,6 +404,23 @@ let prevRawWorld = null;
 /* ---- حالة الاقتراب (Near) ---- */
 const NEAR_ENTER = 0.22, NEAR_LEAVE = 0.32, NEAR_DWELL_MS = 150;
 let nearTarget = null, nearLostAt = 0;
+/* ---- تثبيت صفر إزاحة + دوران من وضع الإيد ---- */
+const USE_ANCHOR_OLD = /[?&]anchor=old/.test(location.search);
+const USE_DEBUG = /[?&]test=1/.test(location.search) || /[?&]debug=1/.test(location.search);
+let palmSmooth = { x:0.5, y:0.5, ok:false }, palmHand = { x:0.5, y:0.5 }, palmVel = { x:0, y:0 }, lastPalmSample = null;
+let yawTarget = 0, pitchTarget = 0, pitchCur = 0, lastRoll = null;
+let offsetPx = 0, handMarker = null;
+function ensureMarker(){
+  if(handMarker) return handMarker;
+  handMarker = document.createElement('div');
+  handMarker.id = 'handMarker';
+  handMarker.style.cssText = 'position:fixed;width:38px;height:38px;margin:-19px 0 0 -19px;pointer-events:none;z-index:99999;display:none';
+  handMarker.innerHTML = '<div style="position:absolute;left:50%;top:0;width:2px;height:100%;background:#00e5ff;transform:translateX(-1px);opacity:.95"></div>'
+    + '<div style="position:absolute;top:50%;left:0;height:2px;width:100%;background:#00e5ff;transform:translateY(-1px);opacity:.95"></div>'
+    + '<div style="position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;background:#ff2d95;transform:translate(-4.5px,-4.5px)"></div>';
+  document.body.appendChild(handMarker);
+  return handMarker;
+}
 
 function startHands(){
   if(typeof Hands === 'undefined'){
@@ -589,6 +606,15 @@ function onHands(results){
   }
   lastHandSample = { x: cx, y: cy, t: nowMs };
 
+  /* نقطة راحة الإيد (كف الإيد) — دي اللي بنثبّت عليها المنتج */
+  const palmP = lm[9] || { x: cx, y: cy };
+  if(lastPalmSample){
+    const dtp = Math.max(0.008, (nowMs - lastPalmSample.t) / 1000);
+    palmVel.x = (palmP.x - lastPalmSample.x) / dtp;
+    palmVel.y = (palmP.y - lastPalmSample.y) / dtp;
+  }
+  lastPalmSample = { x: palmP.x, y: palmP.y, t: nowMs };
+
   // مرشّح تمرير: خفيف في وضع الفواكه، زي الأول في وضع المنتج
   const alpha = (mode === 'fruit' && USE_PREDICT) ? FRUIT_ALPHA : LPF;
   if(!smooth.ok){ smooth.x = cx; smooth.y = cy; smooth.ok = true; }
@@ -599,6 +625,26 @@ function onHands(results){
   fruitHand.x = Math.min(1, Math.max(0, smooth.x + handVel.x * lead));
   fruitHand.y = Math.min(1, Math.max(0, smooth.y + handVel.y * lead));
 
+  const pa = USE_ANCHOR_OLD ? LPF : 0.55;
+  if(!palmSmooth.ok){ palmSmooth.x = palmP.x; palmSmooth.y = palmP.y; palmSmooth.ok = true; }
+  else { palmSmooth.x += (palmP.x - palmSmooth.x) * pa; palmSmooth.y += (palmP.y - palmSmooth.y) * pa; }
+  const plead = USE_ANCHOR_OLD ? 0 : PREDICT_LEAD;
+  palmHand.x = Math.min(1, Math.max(0, palmSmooth.x + palmVel.x * plead));
+  palmHand.y = Math.min(1, Math.max(0, palmSmooth.y + palmVel.y * plead));
+
+  /* دوران من وضع الإيد: yaw من دوران الكف، pitch من ميل الإيد */
+  if(mode !== 'fruit'){
+    const wr = lm[0], mc = lm[9];
+    const dxh = mc.x - wr.x, dyh = mc.y - wr.y;
+    const rawRoll = Math.atan2(dxh, -dyh);
+    if(lastRoll === null) lastRoll = rawRoll;
+    let dd = rawRoll - lastRoll;
+    dd = ((dd + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    if(grabbed && !USE_ANCHOR_OLD) yawTarget += dd;
+    lastRoll = rawRoll;
+    pitchTarget = Math.max(-1.15, Math.min(1.15, (mc.z - wr.z) * 5.0));
+  }
+
   /* كف الإيد: لو مركز الكف قريب من المنتج على الشاشة، نعتبره ماسك حتى لو القرص مش دقيق */
   const palm = lm[9] || {x:cx, y:cy};
   const palmNear = Math.hypot(palm.x - 0.5, palm.y - 0.5) < 0.28;
@@ -606,6 +652,7 @@ function onHands(results){
 
   if(!grabbed && wantGrab){
     grabbed = true;
+    yawTarget = rotY; pitchTarget = 0; lastRoll = null;
     grabPinch0 = Math.max(pinch, 0.03);
     scaleAtGrab = holder.scale.x || 1;
     targetScale = scaleAtGrab;
@@ -627,11 +674,15 @@ function onHands(results){
     return;
   }
   if(grabbed){
-    /* مكان المنتج = منتصف القرص بالظبط، ومقاسه حوالي 18 سم */
+    /* مكان المنتج = نقطة كف الإيد على مستوى عمق المنتج نفسه (مش مستوى ثابت) */
+    const zObj = holder.position.z || 0;
+    const distG = Math.max(0.05, camera.position.z - zObj);
     const vFovG = camera.fov * Math.PI / 180;
-    const hG = 2 * Math.tan(vFovG/2) * camera.position.z;
+    const hG = 2 * Math.tan(vFovG/2) * distG;
     const wG = hG * camera.aspect;
-    targetPos.set((0.5 - smooth.x) * wG, (0.5 - smooth.y) * hG, 0);
+    const ax = USE_ANCHOR_OLD ? smooth.x : palmHand.x;
+    const ay = USE_ANCHOR_OLD ? smooth.y : palmHand.y;
+    targetPos.set((0.5 - ax) * wG, (0.5 - ay) * hG, zObj);
     targetScale = 0.18 / Math.max(0.0001, objNaturalSize);
     const ratio = pinch / grabPinch0;
     const damped = targetScale + ((scaleAtGrab * Math.min(3, Math.max(0.35, ratio))) - targetScale) * 0.35;
@@ -642,7 +693,7 @@ function onHands(results){
     const w = h * camera.aspect;
     targetPos.x = (0.5 - smooth.x) * w;
     targetPos.y = (0.5 - smooth.y) * h;
-    if(lastCx !== null) targetRotY += (smooth.x - lastCx) * 5.0;
+    if(USE_ANCHOR_OLD && lastCx !== null) targetRotY += (smooth.x - lastCx) * 5.0;
   }
   lastCx = smooth.x;
 }
@@ -797,12 +848,16 @@ const pos = new THREE.Vector3(0,0,0);
 
 function tick(){
   if(grabbed){
-    const before = pos.clone();
-    pos.lerp(targetPos, 0.22);
-    const jump = pos.distanceTo(before);
-    if(jump > MAX_JUMP){
-      const dirv = pos.clone().sub(before).normalize().multiplyScalar(MAX_JUMP);
-      pos.copy(before).add(dirv);
+    if(!USE_ANCHOR_OLD){
+      pos.copy(targetPos);                 // صفر تأخير: المكان المتوقّع على طول
+    }else{
+      const before = pos.clone();
+      pos.lerp(targetPos, 0.22);
+      const jump = pos.distanceTo(before);
+      if(jump > MAX_JUMP){
+        const dirv = pos.clone().sub(before).normalize().multiplyScalar(MAX_JUMP);
+        pos.copy(before).add(dirv);
+      }
     }
     const s = holder.scale.x + (targetScale - holder.scale.x) * 0.25;
     holder.scale.setScalar(s);
@@ -886,8 +941,22 @@ function tick(){
     });
   }
   holder.position.copy(pos);
-  rotY += (targetRotY - rotY) * 0.15;
-  holder.rotation.y = rotY;
+  if(!USE_ANCHOR_OLD){
+    rotY += (yawTarget - rotY) * 0.28;
+    pitchCur += (pitchTarget - pitchCur) * 0.28;
+    holder.rotation.set(pitchCur, rotY, 0);
+  }else{
+    rotY += (targetRotY - rotY) * 0.15;
+    holder.rotation.y = rotY;
+  }
+  if(USE_DEBUG){
+    const m = ensureMarker();
+    const ax2 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.x : palmHand.x;
+    const ay2 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.y : palmHand.y;
+    m.style.display = 'block';
+    m.style.left = (ax2 * 100) + '%';
+    m.style.top = (ay2 * 100) + '%';
+  }
   drawSkeleton(lastLandmarks);
   renderer.render(scene, camera);
 
@@ -897,6 +966,13 @@ function tick(){
     const f = Math.round(frames * 1000 / (now - fpsAt));
     fpsEl.textContent = f;
     frames = 0; fpsAt = now;
+    if(USE_DEBUG && grabbed){
+      const pv = new THREE.Vector3().copy(holder.position).project(camera);
+      const sx2 = (pv.x * 0.5 + 0.5) * innerWidth, sy2 = (-pv.y * 0.5 + 0.5) * innerHeight;
+      const ax3 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.x : palmHand.x;
+      const ay3 = (mode === 'fruit' || USE_ANCHOR_OLD) ? smooth.y : palmHand.y;
+      offsetPx = Math.hypot(sx2 - ax3 * innerWidth, sy2 - ay3 * innerHeight);
+    }
     const el = document.getElementById('diagLine');
     if(el){
       const handSeen = diag.lastHandAt && (Date.now() - diag.lastHandAt < 1200);
@@ -910,7 +986,8 @@ function tick(){
         ' · تأخر ' + lagFramesAvg.toFixed(2) + ' إطار' +
         ' · ' + (heldFruit ? 'ماسك' : (nearTarget ? 'قريب' : 'مفيش هدف')) +
         (diag.grace ? (' · صبر ' + diag.grace) : '') +
-        (diag.toss ? (' · رمية ' + diag.toss) : '');
+        (diag.toss ? (' · رمية ' + diag.toss) : '') +
+        ' · إزاحة ' + offsetPx.toFixed(0) + ' بكسل';
     }
   }
   requestAnimationFrame(tick);
