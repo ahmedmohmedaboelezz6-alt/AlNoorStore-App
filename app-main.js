@@ -1635,6 +1635,12 @@ function subscribeProducts(){
 
 /* المنتجات بتيجي على صفحات: أول صفحة بس هي اللي بتأخّر أول رسم، والباقي بزرار "عرض المزيد" أو أول ما تبحث */
 const NOOR_PRODUCTS_PAGE = 24;
+/* صور المنتجات بقت ملفات على الموقع مش base64 جوه المستند: الرابط بيتكوّن من الـid */
+function noorProductThumbUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/thumbs/"+id+".webp?v=1") : ""; }
+function noorProductFullUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/full/"+id+".webp?v=1") : ""; }
+window.noorProductThumbUrl=noorProductThumbUrl; window.noorProductFullUrl=noorProductFullUrl;
+/* الحقول اللي بتيجي في قائمة المنتجات — كل حاجة ما عدا image و imageThumb */
+const NOOR_LIST_FIELDS=["name","description","price","oldPrice","category","stock","badge","rating","soldCount","featured","active","hidden","createdAt","updatedAt","imageCompressedAt","videoId","videoUrl","videoPoster","colors","sizes","sizeStock","fabric","care","weightLabel","sellByWeight","weights","kiloPrice","gallery","media","downloadUrl","sku","barcode","kind","sortOrder"];
 const NOOR_PRODUCTS_PAGE_FIRST = 4;
 let noorProductsLastDoc = null;
 let noorProductsDone = false;
@@ -1744,6 +1750,7 @@ async function noorRestGet(path){
 }
 async function noorRestProductsPage(size){
     let q = 'products?pageSize=' + encodeURIComponent(String(size));
+    q += '&' + NOOR_LIST_FIELDS.map(function(f){ return 'mask.fieldPaths=' + encodeURIComponent(f); }).join('&');
     if(noorRestPageToken) q += '&pageToken=' + encodeURIComponent(noorRestPageToken);
     const json = await noorRestGet(noorRestPath(q));
     const docs = (json.documents||[]).map(noorRestDocToObj);
@@ -2843,14 +2850,15 @@ function productCard(product){
 
                 <img decoding="async"
                     class="product-img"
-                    src="${escapeHTML(product.imageThumb || product.image)}"
-                    data-full-src="${escapeHTML(product.image)}"
+                    src="${escapeHTML(noorProductThumbUrl(product.id) || product.imageThumb || product.image)}"
+                    data-full-src="${escapeHTML(noorProductFullUrl(product.id) || product.image)}"
                     alt="${escapeHTML(product.name)}"
                     loading="lazy"
                     fetchpriority="low"
                     width="480" height="480"
                     onload="this.classList.add('loaded')"
-                    onerror="this.onerror=null;this.style.opacity='.35';this.alt='صورة المنتج غير متاحة'"
+                    onerror="var fb=this.getAttribute('data-fb-src');if(!this.dataset.fbTried&&fb){this.dataset.fbTried='1';this.src=fb;return;}this.onerror=null;this.style.opacity='.35';this.alt='صورة المنتج غير متاحة'"
+                    data-fb-src="${escapeHTML(product.imageThumb || product.image || '')}"
                 >
 
                 ${
@@ -3263,7 +3271,7 @@ window.openProduct = function(id){
     if(!product) return;
     currentReviewProductId=product.id;
     window.currentReviewRating=5;
-    const galleryItems=[{type:"image",url:product.image},...(product.gallery||[]).map(item=>typeof item==="string"?{type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(item)?"video":"image",url:item}:{type:item.type||(item.video||item.url&&/\\.(mp4|webm|ogg)(\\?|$)/i.test(item.url)?"video":"image"),url:item.url||item.src||item.video}).filter(item=>item.url),...(product.videoUrl?[{type:"video",url:product.videoUrl}]:[])];
+    const galleryItems=[{type:"image",url:(noorProductFullUrl(product.id)||product.image)},...(product.gallery||[]).map(item=>typeof item==="string"?{type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(item)?"video":"image",url:item}:{type:item.type||(item.video||item.url&&/\\.(mp4|webm|ogg)(\\?|$)/i.test(item.url)?"video":"image"),url:item.url||item.src||item.video}).filter(item=>item.url),...(product.videoUrl?[{type:"video",url:product.videoUrl}]:[])];
     window.currentProductGallery=galleryItems; window.currentGalleryIndex=0; renderProductGallery();
     /* صور إضافية للمنتج: مستند منفصل بيتحمّل وقت فتح المنتج بس، فقوايم المتجر تفضل خفيفة */
     noorLoadExtraProductImages(product);
@@ -3276,7 +3284,7 @@ window.openProduct = function(id){
     const noorDp=(window.noorDiscountedPrice?window.noorDiscountedPrice(product.id,Number(product.price)||0):null);
     document.getElementById("detailPrice").innerHTML=`<div class="price">${money(noorDp?noorDp.price:product.price)}</div>${noorDp?`<span class="old-price">${money(noorDp.old)}</span>`:(product.oldPrice>product.price?`<span class="old-price">${money(product.oldPrice)}</span>`:"")}<div class="stock-line ${product.stock<=0?"out":""}"><i class="fa-solid fa-boxes-stacked"></i> ${noorStockLabel(product.stock)}</div>`;
     const detailDownload=document.getElementById("detailDownloadButton");
-    detailDownload.href=product.downloadUrl||product.image;
+    detailDownload.href=product.downloadUrl||noorProductFullUrl(product.id)||product.image;
     detailDownload.download=(product.name||"noor-product").replace(/[^\w\u0600-\u06FF-]+/g,"-")+".jpg";
     document.getElementById("detailAddButton").disabled=product.stock<=0;
     document.getElementById("detailAddButton").innerHTML=product.stock<=0?'<i class="fa-solid fa-ban"></i> نفد المخزون':'<i class="fa-solid fa-cart-plus"></i> إضافة للسلة';
