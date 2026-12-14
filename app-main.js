@@ -4822,6 +4822,7 @@ window.sendPublicRoomMessage = async function(){
 function subscribeChat(){
 
     if(!customer) return;
+    try{ noorEnsureChatCustomerDoc(customer).catch(function(){}); }catch(_){}
 
     if(chatUnsubscribe)
         chatUnsubscribe();
