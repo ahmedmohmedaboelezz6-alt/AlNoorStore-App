@@ -99,28 +99,24 @@ const googleProvider = new GoogleAuthProvider();
 let db;
 window.__noorDbInit = [];
 try {
-    db = initializeFirestore(app, {
-        localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager()
-        })
-    });
-    window.__noorDbInit.push('stream+cache');
-} catch (cacheError) {
-    window.__noorDbInit.push('stream:' + String(cacheError && cacheError.message).slice(0, 80));
-    db = getFirestore(app);
-    window.__noorDbInit.push('default');
-}
-
-/* بديل احتياطي: لو قناة البث علقت (شبكات بتعمل black-hole للستريم)،
-   بنفتح نسخة تانية من التطبيق على long-polling ونقرأ بيها المنتجات بس. */
-let noorLpDb = null;
-function noorLongPollingDb(){
-    if(noorLpDb) return noorLpDb;
-    try{
-        const lpApp = initializeApp(firebaseConfig, 'noor-longpoll');
-        noorLpDb = initializeFirestore(lpApp, { experimentalForceLongPolling: true });
-    }catch(_){ noorLpDb = null; }
-    return noorLpDb;
+    /* long-polling الأول: قناة البث بتتعلق على شبكات كتير والمنتجات تفضل تحميل للأبد */
+    db = initializeFirestore(app, { experimentalForceLongPolling: true });
+    window.__noorDbInit.push('lp-only');
+} catch (lpError) {
+    window.__noorDbInit.push('lp-only:' + String(lpError && lpError.message).slice(0, 90));
+    try {
+        db = initializeFirestore(app, {
+            localCache: persistentLocalCache({
+                tabManager: persistentMultipleTabManager()
+            }),
+            experimentalForceLongPolling: true
+        });
+        window.__noorDbInit.push('cache+lp');
+    } catch (cacheError) {
+        window.__noorDbInit.push('cache+lp:' + String(cacheError && cacheError.message).slice(0, 90));
+        db = getFirestore(app);
+        window.__noorDbInit.push('default');
+    }
 }
 
 const noorChatStorage = getStorage(app);
@@ -1676,8 +1672,7 @@ function noorProductsPersistAndApply(){
 
 async function noorLoadProductsPage(){
     if(noorProductsLoading || noorProductsDone) return;
-    /* العروض متستناش المنتجات: قراءة الإعلانات لو علقت كانت بتمنع المنتجات من الظهور خالص */
-    try{ noorLoadOfferDiscounts().then(function(){ try{ noorProductsApply(); }catch(_){} }).catch(function(){}); }catch(_){ }
+    try{ await noorLoadOfferDiscounts(); }catch(_){ }
     noorProductsLoading = true;
     try{
         const base = collection(db,"products");
@@ -1685,31 +1680,7 @@ async function noorLoadProductsPage(){
         const q = noorProductsLastDoc
             ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
             : query(base, limit(pageSize));
-        let snap;
-        try{
-            snap = await Promise.race([
-                getDocs(q),
-                new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('noor-products-stream-stall')); }, 4000); })
-            ]);
-        }catch(stallError){
-            /* الستريم معلّق: نجيب النسخة اللي على long-polling ونعيد القراءة مرة واحدة */
-            const fallback = noorLongPollingDb();
-            if(!fallback) throw stallError;
-            window.__noorProductsFallback = true;
-            const fbBase = collection(fallback, "products");
-            const fbQ = noorProductsLastDoc ? query(fbBase, startAfter(noorProductsLastDoc), limit(pageSize)) : query(fbBase, limit(pageSize));
-            snap = await Promise.race([
-                getDocs(fbQ),
-                new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('noor-products-longpoll-timeout')); }, 12000); })
-            ]);
-            /* قراءة فاضية من المسار الاحتياطي مش معناها إن المتجر فاضي: نسيبها للزرار بدل ما نقول للعميل مفيش منتجات */
-            if(snap && snap.docs && snap.docs.length === 0) throw new Error('noor-products-fallback-empty');
-        }
-        if(!noorProductsLastDoc && noorCachedShown>0){
-            products = [];
-            filteredProducts = [];
-            noorCachedShown = 0;
-        }
+        const snap = await getDocs(q);
         snap.forEach(item=>{
             const data=item.data()||{};
             if(data.active === false || data.hidden === true) return;
