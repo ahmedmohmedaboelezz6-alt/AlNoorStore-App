@@ -49,12 +49,16 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
 /* ===== دخول مجهول: عشان الزائر اللي مش داخل بجوجل يقدر يفتح الشات ويبعت ===== */
+let noorAnonymousPending=null;
 async function noorAnonSignIn(){
-  try{
-    if(auth.currentUser) return auth.currentUser;
-    const cred = await signInAnonymously(auth);
-    return (cred && cred.user) || null;
-  }catch(e){ console.warn("noor anon sign-in", e && e.code); return null; }
+  await auth.authStateReady();
+  if(auth.currentUser) return auth.currentUser;
+  if(!noorAnonymousPending){
+    noorAnonymousPending=signInAnonymously(auth).then(c=>c.user).catch(e=>{
+      console.warn("noor anon sign-in",e.code); return null;
+    }).finally(()=>{ noorAnonymousPending=null; });
+  }
+  return noorAnonymousPending;
 }
 /* هوية واحدة للعميل: رسايل قديمة اتكتبت تحت google_<uid> بننقلها مرة واحدة لمستنده */
 async function noorCopyGoogleInbox(custId, uid){
@@ -78,7 +82,9 @@ async function noorLinkCustomerUid(){
     const u = await noorAnonSignIn();
     if(!u) return null;
     if(typeof customer==="undefined" || !customer || !customer.id) return u;
-    if(customer.uid === u.uid){ noorCopyGoogleInbox(customer.id, u.uid).catch(function(){}); return u; }
+    if(u.isAnonymous && customer.authProvider!=="anonymous") return u; // Existing guest IDs are not re-keyed or re-owned here.
+    if(customer.authProvider==="anonymous" && (customer.id!==u.uid || !u.isAnonymous)) return null;
+    if(customer.uid === u.uid){ if(!u.isAnonymous) noorCopyGoogleInbox(customer.id, u.uid).catch(function(){}); return u; }
     /* الاسم مطلوب في قاعدة الإنشاء: لو المستند لسه مش موجود بيتكتب معاه الاسم */
     await setDoc(noorCustomerDocGlobal(customer.id),{
       name: customer.name || "عميل",
@@ -269,10 +275,10 @@ function googleCustomerId(user){ return "google_" + user.uid; }
 function applyCustomerToUI(){
     if(!customer) return;
     const fill=(id,value)=>{ const el=document.getElementById(id); if(el && !el.value && value) el.value=value; };
-    fill("checkoutName", customer.name);
+    fill("checkoutName", customer.name==="زائر"?"":customer.name);
     fill("checkoutPhone", customer.phone);
     fill("checkoutAddress", customer.address);
-    fill("applicationName", customer.name);
+    fill("applicationName", customer.name==="زائر"?"":customer.name);
     fill("applicationPhone", customer.phone);
     fill("trackPhone", customer.phone);
     const accountLabel=document.getElementById("accountLabel");
@@ -453,7 +459,7 @@ function startIdentityWatcher(){
             /* الزائر اللي دخل بالاسم بس بياخد حساب مجهول: هويته تفضل مستنده المحلي
                (customer_...) وبنربط uid عليه، مش هوية تانية باسم google_... */
             if(user.isAnonymous){
-                try{ await noorLinkCustomerUid(); }catch(_){}
+                // Do not relink a legacy inbox merely because a different anonymous user signs in.
                 return;
             }
             if(customer?.id === googleCustomerId(user) && !window.__noorGateLocked){ applyCustomerToUI(); return; }
@@ -876,18 +882,20 @@ window.noorGateFinish=function(){
     }catch(_){}
 };
 
-window.noorGateContinueWithName=function(){
-    const input=document.getElementById("gateGuestName");
-    const name=String(input?.value||"").trim();
-    if(name.length<2){ toast("اكتب اسمك الأول","error"); return; }
-    customer={id:createCustomerId(), name, phone:"", authProvider:"guest", createdAt:Date.now()};
-    persistCustomer(customer);
-    /* الزائر بياخد حساب مجهول عشان الشات يشتغل من غير جوجل */
-    noorLinkCustomerUid().catch(function(){});
-    document.getElementById("nameModal")?.classList.remove("show");
-    try{ window.noorGateFinish(); }catch(_){}
-    toast("أهلاً " + name + " ❤️");
-    try{ renderCart(); updateProductCardControls(); }catch(_){}
+window.noorGateContinueWithName=async function(){
+    const name=String(document.getElementById("gateGuestName")?.value||"").trim();
+    const button=document.querySelector('#nameModalGuest [onclick="noorGateContinueWithName()"]');
+    if(button?.disabled) return;
+    if(button) button.disabled=true;
+    try{
+      const u=await noorAnonSignIn();
+      if(!u){ toast("تعذّر الاتصال. جرّب مرة تانية.","error"); return; }
+      if(!u.isAnonymous){ if(!customer?.id) await saveGoogleCustomer(u); window.noorGateFinish(); return; }
+      if(!customer?.id) persistCustomer({id:u.uid,uid:u.uid,name:name||"زائر",phone:"",authProvider:"anonymous",createdAt:Date.now()});
+      else if(name) persistCustomer({...customer,name});
+      window.noorGateFinish();
+      if(noorChatPageMode) window.openChat();
+    }finally{ if(button) button.disabled=false; }
 };
 
 
@@ -1753,7 +1761,7 @@ function noorRestDecode(v){
     if('booleanValue' in v) return v.booleanValue;
     if('integerValue' in v) return Number(v.integerValue);
     if('doubleValue' in v) return Number(v.doubleValue);
-    if('timestampValue' in v) return { seconds: Math.floor(new Date(v.timestampValue).getTime()/1000), toMillis: function(){ return new Date(v.timestampValue).getTime(); } };
+    if('timestampValue' in v) return {seconds:Math.floor(new Date(v.timestampValue).getTime()/1000),toMillis:()=>Date.parse(v.timestampValue),toDate:()=>new Date(v.timestampValue)};
     if('nullValue' in v) return null;
     if('arrayValue' in v){ const arr=(v.arrayValue && v.arrayValue.values)||[]; return arr.map(noorRestDecode); }
     if('mapValue' in v){ const f=(v.mapValue && v.mapValue.fields)||{}; const o={}; Object.keys(f).forEach(function(k){ o[k]=noorRestDecode(f[k]); }); return o; }
@@ -5010,7 +5018,7 @@ window.sendPublicRoomMessage = async function(){
 function subscribeChat(){
 
     if(!customer) return;
-    try{ noorEnsureChatCustomerDoc(customer).catch(function(){}); }catch(_){}
+    if(customer.authProvider!=="anonymous") try{ noorEnsureChatCustomerDoc(customer).catch(function(){}); }catch(_){}
 
     if(chatUnsubscribe)
         chatUnsubscribe();
@@ -5162,7 +5170,7 @@ function renderMessages(messages){
             const noorCfg = window.__noorChat || {};
             const receipt = isUser ? ((noorCfg.readReceipts && message.readByAdmin===true) ? " · تم القراءة" : " · تم الإرسال") : "";
             const copyBtn = (message.type === "text" && message.text) ? `<button type="button" class="noor-msg-copy" title="نسخ" onclick="noorCopyMsg(this)" data-copy="${escapeHTML(message.text)}"><i class="fa-regular fa-copy"></i></button>` : "";
-            return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${isUser?"user":"admin"}">${delBtn}${copyBtn}${contentHTML}<span class="message-time">${time}${receipt}</span></div>`;
+            return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${isUser?"user":"admin"}">${delBtn}${copyBtn}${isUser?`<small>${escapeHTML(message.customerName||"زائر")}</small>`:""}${contentHTML}<span class="message-time">${time}${receipt}</span></div>`;
 
         })
         .join("");
@@ -5708,7 +5716,7 @@ async function noorMaybeAutoAnswer(text){
         noorAaLog('product-card', {id:String(hit.id)});
       }catch(e){ noorAaLog('product-card-failed', String(e && e.code || e).slice(0,80)); }
     }
-    try{ await setDoc(doc(db,"customers",customer.id),{lastMessage:reply,lastMessageAt:serverTimestamp()},{merge:true}); }catch(_){}
+    if(customer.authProvider!=="anonymous") try{ await setDoc(doc(db,"customers",customer.id),{lastMessage:reply,lastMessageAt:serverTimestamp()},{merge:true}); }catch(_){}
   }catch(error){
     console.warn("auto answer:",error);
     noorAaLog('write-failed', String(error && (error.code||error.message) || error).slice(0,120));
@@ -6130,7 +6138,7 @@ window.deleteOwnCustomerChatMessage = async function(messageId){
 };
 
 async function saveMessageToFirestore(messageData){
-    if(!NOOR_GUEST_REST && !await verifyCustomerAllowed()) return;
+    if(customer?.authProvider!=="anonymous" && !await verifyCustomerAllowed()) return;
     try{
         await noorGuestWriteMessage(
             customer.id,
@@ -6138,12 +6146,17 @@ async function saveMessageToFirestore(messageData){
                 ...messageData,
                 sender:"customer",
                 customerId:customer.id,
-                customerName:customer.name,
+                customerName:customer.name||"زائر",
                 createdAt:serverTimestamp(),
                 readByAdmin:false
             }
         );
 
+        if(customer.authProvider==="anonymous" && NOOR_GUEST_REST){
+            try{ await noorRestPatchCustomer(customer.id,{lastMessage:messageData.text||"[محتوى مرئي]",lastMessageAt:new Date(),lastSeen:new Date()}); }
+            catch(e){ console.warn("Guest inbox summary failed",e.message); }
+            return true;
+        }
         /* تحديث آخر رسالة مش لازم يعطّل الإرسال: لو الـSDK علّق نكمّل عادي */
         try{
             await Promise.race([
@@ -6166,11 +6179,8 @@ async function saveMessageToFirestore(messageData){
 
         console.error(error);
 
-        toast(
-            "تعذر إرسال الرسالة",
-            "error"
-        );
-
+        const detail=String(error?.message||error?.code||"error").slice(0,160);
+        toast("تعذر إرسال الرسالة: "+escapeHTML(detail),"error");
         throw error;
     }
     return true;
@@ -6469,10 +6479,10 @@ function init(){
 
     renderCart();
     if(customer){
-        document.getElementById("checkoutName").value=customer.name||"";
+        document.getElementById("checkoutName").value=customer.name==="زائر"?"":(customer.name||"");
         document.getElementById("checkoutPhone").value=customer.phone||"";
         document.getElementById("checkoutAddress").value=customer.address||"";
-        document.getElementById("applicationName").value=customer.name||"";
+        document.getElementById("applicationName").value=customer.name==="زائر"?"":(customer.name||"");
         document.getElementById("applicationPhone").value=customer.phone||"";
     }
 
@@ -7341,7 +7351,7 @@ function noorChatBubbles(list,messages){
     return;
   }
   list.innerHTML=messages.map(m=>{
-    const mine=m.sender==="customer";
+    const mine=m.sender==="customer" && m.auto!==true;
     const text=String(m.text||"").trim();
     const img=m.type==="image"&&(m.imageUrl||m.mediaUrl||m.url)?'<img src="'+(m.imageUrl||m.mediaUrl||m.url)+'" alt="" loading="lazy">':"";
     if(m.type==="sticker"){ return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-sticker">'+escapeHTML(m.sticker||m.text||"")+'</div></div>'; }
@@ -7361,7 +7371,7 @@ function noorChatBubbles(list,messages){
         +'<button type="button" class="noor-ic-prod-add" onclick="noorChatAddToCart(\''+escapeHTML(pid)+'\')">أضف للسلة</button>'
         +'</div></div></div>';
     }
-    return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-bubble '+(mine?"mine":"store")+'">'+img+(text?'<span>'+escapeHTML(text)+'</span>':"")+'<time>'+noorChatTime(m.createdAt)+'</time></div></div>';
+    return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-bubble '+(mine?"mine":"store")+'">'+img+(mine?'<small>'+escapeHTML(m.customerName||"زائر")+'</small>':"")+(text?'<span>'+escapeHTML(text)+'</span>':"")+'<time>'+noorChatTime(m.createdAt)+'</time></div></div>';
   }).join("");
   list.scrollTop=list.scrollHeight;
 }
@@ -7378,16 +7388,11 @@ function noorChatMsgsPath(uid){ return ["customers",uid,"messages"]; }
    لو حصلت مشكلة في أي وقت: غيّر القيمة دي لـ false وارجع الملف — ده كل اللي بيتغير. */
 const NOOR_GUEST_REST = true;
 
-let noorRestAuthTok=null, noorRestAuthUid=null, noorRestAuthExp=0;
 async function noorRestAuth(){
   if(!NOOR_GUEST_REST) throw new Error('guest-rest-off');
-  if(noorRestAuthTok && Date.now()<noorRestAuthExp) return noorRestAuthTok;
-  const res=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+encodeURIComponent(firebaseConfig.apiKey),{method:'POST',headers:{'Content-Type':'application/json'},body:'{"returnSecureToken":true}'});
-  const j=await res.json();
-  if(!j || !j.idToken) throw new Error('rest-auth-failed');
-  noorRestAuthTok=j.idToken; noorRestAuthUid=j.localId;
-  noorRestAuthExp=Date.now()+(Number(j.expiresIn||3600)-120)*1000;
-  return noorRestAuthTok;
+  const u=await noorAnonSignIn();
+  if(!u) throw new Error('guest-auth-unavailable');
+  return {token:await u.getIdToken(),uid:u.uid};
 }
 function noorRestEncVal(v){
   if(v===null||v===undefined) return {nullValue:null};
@@ -7395,6 +7400,7 @@ function noorRestEncVal(v){
   if(typeof v==='boolean') return {booleanValue:v};
   if(typeof v==='number') return (Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v});
   if(Array.isArray(v)) return {arrayValue:{values:v.map(noorRestEncVal)}};
+  if(v instanceof Date) return {timestampValue:v.toISOString()};
   if(v && typeof v==='object'){
     const f={}; Object.keys(v).forEach(function(k){ f[k]=noorRestEncVal(v[k]); });
     return {mapValue:{fields:f}};
@@ -7405,25 +7411,33 @@ function noorRestEncFields(o){
   const f={}; Object.keys(o||{}).forEach(function(k){ f[k]=noorRestEncVal(o[k]); });
   return f;
 }
+const noorGuestDocPromises=new Map();
 async function noorRestEnsureCustomerDoc(cust){
-  const tok=await noorRestAuth();
-  /* مستند عميل موجود بتوكن تاني (عميل مسجّل دخول مثلًا) ما يتكتبش عليه — مسار الزائر ما يلمسوش */
-  try{
-    const g=await fetch(NOOR_REST_BASE+'/customers/'+encodeURIComponent(cust.id)+'?key='+encodeURIComponent(firebaseConfig.apiKey),{headers:{'Authorization':'Bearer '+tok}});
-    if(g.ok){
-      const gj=await g.json();
-      const existing=(gj&&gj.fields&&gj.fields.uid&&gj.fields.uid.stringValue)||null;
-      if(existing && existing!==noorRestAuthUid) throw new Error('rest-customer-owned-by-other-uid');
-    }
-  }catch(e){ if(String(e&&e.message)==='rest-customer-owned-by-other-uid') throw e; }
-  const body={fields:{name:{stringValue:String((cust&&cust.name)||'عميل')},customerId:{stringValue:String(cust.id)},storeId:{stringValue:String(activeStoreId||'main')},uid:{stringValue:String(noorRestAuthUid||'')}}};
-  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(cust.id)
-    +'?updateMask.fieldPaths=name&updateMask.fieldPaths=customerId&updateMask.fieldPaths=storeId&updateMask.fieldPaths=uid'
-    +'&key='+encodeURIComponent(firebaseConfig.apiKey);
-  const r=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify(body)});
-  if(!r.ok) throw new Error('rest-customer-'+r.status);
-  try{ if(typeof customer!=="undefined" && customer) customer.uid=noorRestAuthUid; }catch(_){}
+  if(cust.authProvider!=="anonymous") return true;
+  const {token,uid}=await noorRestAuth();
+  if(uid!==cust.id || uid!==cust.uid) throw new Error('guest-identity-changed');
+  return noorRestPatchCustomer(cust.id,{name:cust.name||"زائر",customerId:cust.id,storeId:activeStoreId,uid,authProvider:"anonymous"},token);
+}
+async function noorFirestoreRestError(response,operation){
+  let detail={};
+  try{ detail=(await response.json()).error||{}; }catch(_){}
+  const code=String(detail.status||("HTTP_"+response.status));
+  const error=new Error(operation+": "+code+(detail.message?" - "+detail.message:""));
+  error.code=code;
+  return error;
+}
+async function noorRestPatchCustomer(id,data,token){
+  if(!token) token=(await noorRestAuth()).token;
+  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(id)+'?'+Object.keys(data).map(k=>'updateMask.fieldPaths='+encodeURIComponent(k)).join('&')+'&key='+encodeURIComponent(firebaseConfig.apiKey);
+  const r=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({fields:noorRestEncFields(data)})});
+  if(!r.ok) throw await noorFirestoreRestError(r,'customer-profile');
   return true;
+}
+function noorPrepareAnonymousCustomer(cust){
+  if(!noorGuestDocPromises.has(cust.id)){
+    noorGuestDocPromises.set(cust.id,noorRestEnsureCustomerDoc(cust).catch(e=>{noorGuestDocPromises.delete(cust.id);throw e;}));
+  }
+  return noorGuestDocPromises.get(cust.id);
 }
 function noorRestTimeOf(m){
   try{
@@ -7436,10 +7450,10 @@ function noorRestTimeOf(m){
   return 0;
 }
 async function noorRestMessagesRead(custId, pageSize){
-  const tok=await noorRestAuth();
-  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(custId)+'/messages?pageSize='+encodeURIComponent(String(pageSize||100))+'&key='+encodeURIComponent(firebaseConfig.apiKey);
+  const {token:tok}=await noorRestAuth();
+  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(custId)+'/messages?pageSize='+encodeURIComponent(String(pageSize||100))+'&orderBy=createdAt%20desc&key='+encodeURIComponent(firebaseConfig.apiKey);
   const r=await fetch(url,{headers:{'Authorization':'Bearer '+tok}});
-  if(!r.ok) throw new Error('rest-msg-read-'+r.status);
+  if(!r.ok) throw await noorFirestoreRestError(r,'message-read');
   const j=await r.json();
   const msgs=(j.documents||[]).map(noorRestDocToObj).map(function(x){ return Object.assign({id:x.id},x.data); });
   msgs.sort(function(a,b){ return noorRestTimeOf(a.createdAt)-noorRestTimeOf(b.createdAt); });
@@ -7456,28 +7470,27 @@ async function noorRestMessagesRead(custId, pageSize){
   });
 }
 async function noorRestMessageSend(custId, data){
-  const tok=await noorRestAuth();
+  const {token:tok}=await noorRestAuth();
   const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(custId)+'/messages?key='+encodeURIComponent(firebaseConfig.apiKey);
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({fields:noorRestEncFields(data)})});
-  if(!r.ok) throw new Error('rest-msg-send-'+r.status);
+  if(!r.ok) throw await noorFirestoreRestError(r,'message-write');
   return r.json();
 }
-/* كتابة رسالة الزائر: SDK الأول، ولو ما ردّش في 3 ثواني تتكتب عبر REST */
+/* New guest writes use the same Firebase user as the SDK; one transport per write. */
 async function noorGuestWriteMessage(custId, data){
-  if(!NOOR_GUEST_REST) return await addDoc(noorChatMsgsCol(custId), data);
-  try{
-    return await Promise.race([
-      addDoc(noorChatMsgsCol(custId), data),
-      new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('sdk-write-stall')); }, 3000); })
-    ]);
-  }catch(e){
-    console.warn('guest chat write via REST', e&&e.message);
-    await noorRestEnsureCustomerDoc((typeof customer!=="undefined"&&customer)?customer:{id:custId,name:''});
-    const clean={};
-    Object.keys(data||{}).forEach(function(k){ clean[k]=data[k]; });
-    clean.createdAt=new Date().toISOString();
-    return await noorRestMessageSend(custId, clean);
+  const current=customer;
+  const u=await auth.authStateReady().then(()=>auth.currentUser);
+  if(!u || !current || current.id!==custId || customer!==current) throw new Error('chat-auth-unavailable');
+  if(current.authProvider!=="anonymous" && u.isAnonymous){
+    // Keep the legacy path; verify ownership under the actual SDK user without writing to the profile.
+    const snap=await getDoc(noorCustomerDocGlobal(custId));
+    if(!snap.exists() || snap.data().uid!==u.uid) throw new Error('legacy-chat-owner-mismatch');
   }
+  if(!NOOR_GUEST_REST || current.authProvider!=="anonymous") return await addDoc(noorChatMsgsCol(custId),data);
+  if(current.uid!==u.uid || current.id!==u.uid || !u.isAnonymous) throw new Error('guest-identity-changed');
+  await noorPrepareAnonymousCustomer(customer);
+  return noorRestMessageSend(custId,{...data,createdAt:new Date()});
+
 }
 
 function noorChatMsgsCol(uid){ return collection(db,"customers",String(uid),"messages"); }
@@ -7551,7 +7564,9 @@ function noorInlineChatStart(){
   }else if(cust && cust.id && cust.uid!==auth.currentUser.uid){
     noorLinkCustomerUid().catch(function(){});
   }
-  try{ noorChatUnifyOldInbox(cust.id); }catch(_){}
+  if(cust.authProvider==="anonymous" && NOOR_GUEST_REST){
+    noorRestMessagesRead(cust.id,100).then(msgs=>noorChatBubbles(list,msgs)).catch(()=>noorChatBubbles(list,[]));
+  }else try{ noorChatUnifyOldInbox(cust.id); }catch(_){}
   try{
     const icQuery=query(noorChatMsgsCol(cust.id),orderBy("createdAt","desc"),limit(100));
     const icRender=function(snap){
@@ -7575,7 +7590,7 @@ function noorInlineChatStart(){
       if(window.noorChatDiag){ window.noorChatDiag.stage="error"; window.noorChatDiag.err=(err&&err.code)+":"+(err&&err.message); }
       console.error("noorInlineChat snapshot failed",err&&err.code,err&&err.message,"customerId:",cust&&cust.id);
       const listEl=document.getElementById("noorInlineChatList");
-      if(listEl){
+      if(listEl && cust.authProvider!=="anonymous"){
         listEl.innerHTML='<div class="noor-ic-empty">مش قادرين نفتح المحادثة. سجّل دخولك بجوجل عشان تتكلم مع المتجر ورسايلك توصله.<br><button type="button" class="noor-ic-signin" onclick="signInWithGoogle()">تسجيل الدخول بجوجل</button></div>';
       }
     });
@@ -7589,8 +7604,9 @@ window.noorInlineChatRefresh=async function(){
   if(!cust||!cust.id) return;
   try{
     const q=query(noorChatMsgsCol(cust.id),orderBy("createdAt","desc"),limit(100));
-    const snap=await getDocs(q);
-    const msgs=snap.docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
+    const msgs=cust.authProvider==="anonymous" && NOOR_GUEST_REST
+      ? await noorRestMessagesRead(cust.id,100)
+      : (await getDocs(q)).docs.map(d=>Object.assign({id:d.id},d.data())).reverse();
     if(window.noorChatDiag){ window.noorChatDiag.stage="refresh"; window.noorChatDiag.docs=msgs.length; }
     noorChatBubbles(document.getElementById("noorInlineChatList"),msgs);
   }catch(e){
@@ -7614,12 +7630,7 @@ window.noorInlineChatSendSticker=async function(emoji){
   if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
   const p=document.getElementById("noorInlineChatStickers"); if(p) p.hidden=true;
   try{
-    await addDoc(noorChatMsgsCol(cust.id),{
-      type:"sticker", text:emoji, sticker:emoji,
-      sender:"customer", customerId:cust.id, customerName:cust.name||"",
-      createdAt:serverTimestamp(), readByAdmin:false
-    });
-    try{ await setDoc(firestoreDoc(db,"customers",cust.id),{lastMessage:emoji,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true}); }catch(_){}
+    await saveMessageToFirestore({type:"sticker",text:emoji,sticker:emoji});
     await window.noorInlineChatRefresh();
   }catch(e){ console.error("sticker send failed",e); toast("تعذر إرسال الملصق","error"); }
 };
@@ -7648,14 +7659,7 @@ window.noorInlineChatImage=async function(ev){
     }catch(e){
       console.warn("chat image storage upload failed, inline fallback:",e&&e.code,e&&e.message);
     }
-    await addDoc(noorChatMsgsCol(cust.id),{
-      type:"image", text:"[صورة]",
-      imageUrl:imageUrl||"",
-      mediaUrl:imageUrl?"":dataUrl,
-      sender:"customer", customerId:cust.id, customerName:cust.name||"",
-      createdAt:serverTimestamp(), readByAdmin:false
-    });
-    try{ await setDoc(firestoreDoc(db,"customers",cust.id),{lastMessage:"[صورة]",lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true}); }catch(_){}
+    await saveMessageToFirestore({type:"image",text:"[صورة]",imageUrl:imageUrl||"",mediaUrl:imageUrl?"":dataUrl});
     try{ await window.noorInlineChatRefresh(); }catch(_){}
     toast("تم إرسال الصورة");
   }catch(e){
@@ -7672,22 +7676,14 @@ window.noorInlineChatSend=async function(){
   if(!input) return;
   const text=String(input.value||"").trim();
   if(!text) return;
-  const cust=(typeof customer!=="undefined")?customer:null;
-  if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
+  if(!ensureCustomer()) return;
   input.value="";
-  try{ await noorEnsureChatCustomerDoc(cust); }catch(_){}
   try{
-    await addDoc(noorChatMsgsCol(cust.id),{
-      type:"text",text:text,sender:"customer",customerId:cust.id,customerName:cust.name||"",
-      createdAt:serverTimestamp(),readByAdmin:false
-    });
-    try{
-      await setDoc(noorCustomerDocGlobal(cust.id),{name:cust.name||"",customerId:cust.id,storeId:activeStoreId,lastMessage:text,lastMessageAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
-    }catch(_){}
-    /* شات صفحة «خدمة العملاء» كان بيبعت الرسالة ومش بيشغّل الرد التلقائي خالص */
-    try{ noorMaybeAutoAnswer(text).catch(function(){}); }catch(_){}
-    try{ await window.noorInlineChatRefresh(); }catch(_){}
-  }catch(e){ toast("تعذر إرسال الرسالة","error"); input.value=text; }
+    await saveMessageToFirestore({type:"text",text});
+    noorInlineChatRefresh();
+    noorMaybeAutoAnswer(text).then(()=>noorInlineChatRefresh()).catch(()=>{});
+  }catch(e){ input.value=text; }
+
 };
 window.noorInlineChatToggleSettings=function(){
   const panel=document.getElementById("noorInlineChatSettings");
