@@ -1737,7 +1737,8 @@ async function noorRestStoreSettings(){
 
 async function noorLoadProductsPage(){
     if(noorProductsLoading || noorProductsDone) return;
-    try{ await noorLoadOfferDiscounts(); }catch(_){ }
+    /* العروض متستناش المنتجات: قراءة الإعلانات لو علقت كانت بتمنع المنتجات من الظهور خالص */
+    try{ noorLoadOfferDiscounts().then(function(){ try{ noorProductsApply(); }catch(_){} }).catch(function(){}); }catch(_){ }
     noorProductsLoading = true;
     try{
         const firstPage = !noorProductsLastDoc && !noorRestPageToken;
