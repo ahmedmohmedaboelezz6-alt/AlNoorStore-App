@@ -226,6 +226,19 @@ OBJECTS.forEach((o, i) => {
   objRow.appendChild(b);
 });
 
+let camFacing = 'user';       // الكاميرا الأمامية هي الافتراضي: اليد لازم تكون في الكادر
+let camStream = null;
+
+const camBtn = document.createElement('button');
+camBtn.className = 'chip on';
+camBtn.textContent = 'الكاميرا: أمامية';
+camBtn.onclick = async () => {
+  camFacing = (camFacing === 'user') ? 'environment' : 'user';
+  camBtn.textContent = 'الكاميرا: ' + (camFacing === 'user' ? 'أمامية' : 'خلفية');
+  await startCamera();
+};
+document.getElementById('sceneRow').appendChild(camBtn);
+
 const sceneRow = document.getElementById('sceneRow');
 SCENES.forEach((s) => {
   const b = document.createElement('button');
@@ -248,15 +261,17 @@ sceneRow.appendChild(flipBtn);
 /* ---------------- الكاميرا ---------------- */
 async function startCamera(){
   try{
+    if(camStream){ try{ camStream.getTracks().forEach(t => t.stop()); }catch(e){} camStream = null; }
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: { ideal: camFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     });
+    camStream = stream;
     video.srcObject = stream;
     await video.play();
     document.getElementById('startScreen').style.display = 'none';
-    setStatus(true, 'الكاميرا شغالة');
-    startHands();
+    setStatus(true, 'الكاميرا شغالة (' + (camFacing === 'user' ? 'أمامية' : 'خلفية') + ')');
+    if(!hands) startHands();
   }catch(e){
     errBox.textContent = 'مش قادر أفتح الكاميرا: ' + (e && e.message ? e.message : e) +
       ' — لازم تفتح اللينك على https وفي Chrome أو Safari.';
@@ -443,7 +458,7 @@ function tick(){
     const el = document.getElementById('diagLine');
     if(el){
       const handSeen = diag.lastHandAt && (Date.now() - diag.lastHandAt < 1200);
-      el.textContent = 'تشخيص: ' + (handSeen ? 'اليد ظاهرة (' + diag.hands + ' نقطة)' : 'اليد مش ظاهرة') +
+      el.textContent = 'تشخيص: ' + (camFacing === 'user' ? 'كاميرا أمامية' : 'كاميرا خلفية') + ' · ' + (handSeen ? 'اليد ظاهرة (' + diag.hands + ' نقطة)' : 'اليد مش ظاهرة') +
         ' · رندر ' + f + ' إطار/ث' +
         ' · تتبع ' + diag.frames + ' مرة' +
         ' · إرسال ' + diag.sendOk + (diag.sendErr ? (' · خطأ: ' + diag.sendErr) : '') +
