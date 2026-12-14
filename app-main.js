@@ -1702,6 +1702,8 @@ async function noorLoadProductsPage(){
                 getDocs(fbQ),
                 new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('noor-products-longpoll-timeout')); }, 12000); })
             ]);
+            /* قراءة فاضية من المسار الاحتياطي مش معناها إن المتجر فاضي: نسيبها للزرار بدل ما نقول للعميل مفيش منتجات */
+            if(snap && snap.docs && snap.docs.length === 0) throw new Error('noor-products-fallback-empty');
         }
         if(!noorProductsLastDoc && noorCachedShown>0){
             products = [];
