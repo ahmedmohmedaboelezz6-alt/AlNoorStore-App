@@ -704,7 +704,7 @@ function onHands(results){
     const distS = Math.max(0.05, camera.position.z - zObj);
     const worldPerPx = (2 * Math.tan(camera.fov * Math.PI / 360) * distS) / Math.max(1, innerHeight);
     const handWorld = handLenPx * worldPerPx;                 // طول الكف بالمتر على الشاشة
-    const objWorld = Math.max(0.10, Math.min(0.45, handWorld * 1.25));
+    const objWorld = Math.max(0.09, Math.min(0.35, handWorld * 1.05));
     targetScale = objWorld / Math.max(0.0001, objNaturalSize);
     const ratio = pinch / grabPinch0;
     const damped = targetScale + ((scaleAtGrab * Math.min(3, Math.max(0.35, ratio))) - targetScale) * 0.35;
