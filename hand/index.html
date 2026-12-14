@@ -138,15 +138,21 @@ function buildEnv(){
   const flipped = groundFlipped;
   if(currentScene === 'grid'){
     const g = new THREE.GridHelper(6, 30, 0x8899aa, 0x445566);
-    g.position.y = flipped ? 1.4 : -0.55;
-    g.rotation.x = flipped ? Math.PI/2 : 0;
+    if(flipped){ g.rotation.x = Math.PI/2; g.position.set(0, 0, -0.95); }
+    else { g.position.y = -0.45; }
     env.add(g);
   }else if(currentScene === 'table'){
     const geo = new THREE.PlaneGeometry(3.2, 2.2);
-    const mat = new THREE.MeshStandardMaterial({ color:0x8a5a2b, roughness:0.75, metalness:0.05 });
+    const mat = new THREE.MeshStandardMaterial({ color:0x9a6b3a, roughness:0.7, metalness:0.05 });
     const m = new THREE.Mesh(geo, mat);
-    m.rotation.x = flipped ? Math.PI/2 : -Math.PI/2;
-    m.position.set(0, flipped ? 1.1 : -0.55, flipped ? 0 : 0);
+    if(flipped){
+      /* الأرضية بتتحول خلفية ورا المنتج بدل ما تختفي فوق */
+      m.rotation.set(0, 0, 0);
+      m.position.set(0, 0, -0.9);
+    }else{
+      m.rotation.x = -Math.PI/2;
+      m.position.set(0, -0.42, 0);
+    }
     m.receiveShadow = true;
     env.add(m);
   }else if(currentScene === 'studio'){
@@ -154,16 +160,16 @@ function buildEnv(){
     const mat = new THREE.MeshStandardMaterial({ color: flipped ? 0x223044 : 0x2b3a4d, side:THREE.BackSide, roughness:1 });
     env.add(new THREE.Mesh(geo, mat));
     const g = new THREE.GridHelper(4, 20, 0x5f7fa8, 0x35455c);
-    g.position.y = flipped ? 1.2 : -0.5;
-    if(flipped) g.rotation.x = Math.PI/2;
+    if(flipped){ g.rotation.x = Math.PI/2; g.position.set(0, 0, -0.95); }
+    else { g.position.y = -0.42; }
     env.add(g);
   }else if(currentScene === 'room'){
     const geo = new THREE.BoxGeometry(6, 4, 6);
     const mat = new THREE.MeshStandardMaterial({ color:0xd8d2c6, side:THREE.BackSide, roughness:1 });
     env.add(new THREE.Mesh(geo, mat));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(6,6), new THREE.MeshStandardMaterial({ color:0x9c8a72, roughness:0.9 }));
-    floor.rotation.x = flipped ? Math.PI/2 : -Math.PI/2;
-    floor.position.y = flipped ? 2 : -2;
+    if(flipped){ floor.rotation.set(0,0,0); floor.position.set(0,0,-2.9); }
+    else { floor.rotation.x = -Math.PI/2; floor.position.y = -2; }
     floor.receiveShadow = true;
     env.add(floor);
   }
@@ -171,10 +177,22 @@ function buildEnv(){
 
 /* ---------------- تحميل الكائن ---------------- */
 const loader = new GLTFLoader();
+let loadToken = 0;
+function clearHolder(){
+  while(holder.children.length){
+    const c = holder.children.pop();
+    holder.remove(c);
+    try{ c.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }catch(e){}
+  }
+  object3d = null;
+}
 function loadObject(def){
   currentObj = def;
-  if(object3d){ holder.remove(object3d); }
+  const myToken = ++loadToken;
+  clearHolder();                       // بنفضّي المكان فورًا مع كل تبديل
   loader.load(def.url, (gltf) => {
+    if(myToken !== loadToken){ return; }   // تحميل قديم وصل متأخر: نرميه
+    clearHolder();                          // تأكيد تاني قبل الإضافة
     object3d = gltf.scene;
     object3d.traverse(o => { if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
     const box = new THREE.Box3().setFromObject(object3d);
