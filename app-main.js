@@ -1918,11 +1918,11 @@ function normalizeProduct(product){
             "عام",
 
         image:
-            product.image ||
+            noorProductFullUrl(product.id) || product.image ||
             "https://via.placeholder.com/700x500/151d29/ffffff?text=Noor+Store",
 
         imageThumb:
-            product.imageThumb || product.thumb || "",
+            noorProductThumbUrl(product.id) || product.imageThumb || product.thumb || "",
 
         price:
             (noorWeightPrice(product.id) || (noorDiscountedPrice(product.id, Number(product.price || 0)) || {price:Number(product.price || 0)}).price),
@@ -8316,7 +8316,7 @@ body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-are
       const grid=document.createElement('div');grid.className='noor-search-grid';
       for(const item of output){
         const tile=document.createElement('button');tile.type='button';tile.className='noor-search-tile';tile.dataset.noorProdtile=item.id;
-        const src=String(item.imageThumb||item.image||'');
+        const src=String(noorProductThumbUrl(item.id)||item.imageThumb||item.image||'');
         if(/^(https?:\/\/|data:image\/|\.\.?\/|\/)/i.test(src)){const img=document.createElement('img');img.src=src;img.alt='';img.loading='lazy';tile.append(img);}
         const name=document.createElement('b');name.textContent=item.name;
         const amount=document.createElement('i');const dpT=noorDiscountedPrice(item.id,item.price);
