@@ -259,22 +259,76 @@ flipBtn.onclick = () => { groundFlipped = !groundFlipped; flipBtn.classList.togg
 sceneRow.appendChild(flipBtn);
 
 /* ---------------- الكاميرا ---------------- */
+/* سلسلة محاولات: أي قيد بيفشل، بنجرّب اللي بعده بدل ما نقف */
+function camAttempts(){
+  const primary = camFacing === 'user' ? 'user' : 'environment';
+  const secondary = camFacing === 'user' ? 'environment' : 'user';
+  return [
+    { label: primary,            c: { video: { facingMode: primary }, audio: false } },
+    { label: 'video:true',       c: { video: true, audio: false } },
+    { label: secondary,          c: { video: { facingMode: secondary }, audio: false } },
+    { label: 'ideal-' + primary, c: { video: { facingMode: { ideal: primary } }, audio: false } }
+  ];
+}
+
+function cameraErrorArabic(name){
+  if(name === 'NotAllowedError' || name === 'PermissionDeniedError')
+    return 'المتصفح رافض إذن الكاميرا. دوس على أيقونة القفل جنب اللينك فوق واختار «السماح» للكاميرا، وبعدها «جرّب تاني».';
+  if(name === 'NotFoundError' || name === 'DevicesNotFoundError')
+    return 'مفيش كاميرا متاحة للجهاز ده.';
+  if(name === 'NotReadableError' || name === 'TrackStartError')
+    return 'الكاميرا مشغولة في تطبيق تاني. اقفل التطبيقات التانية (زي الكاميرا أو واتساب) وجرّب تاني.';
+  if(name === 'OverconstrainedError')
+    return 'إعدادات الكاميرا اللي طلبناها مش مدعومة على الجهاز ده.';
+  if(name === 'SecurityError')
+    return 'المتصفح مانع الكاميرا على اللينك ده — لازم يبقى https.';
+  return 'مش قادر أفتح الكاميرا.';
+}
+
+async function openCamera(){
+  const tried = [];
+  for(const a of camAttempts()){
+    try{
+      const st = await navigator.mediaDevices.getUserMedia(a.c);
+      return { stream: st, used: a.label, tried };
+    }catch(e){
+      tried.push(a.label + ': ' + (e && e.name ? e.name : 'error'));
+    }
+  }
+  const err = new Error('all-attempts-failed');
+  err.tried = tried;
+  throw err;
+}
+
 async function startCamera(){
+  errBox.innerHTML = '';
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    errBox.textContent = 'المتصفح مش بيدعم الكاميرا هنا — افتح اللينك على https في Chrome أو Safari.';
+    return;
+  }
   try{
     if(camStream){ try{ camStream.getTracks().forEach(t => t.stop()); }catch(e){} camStream = null; }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: camFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    });
-    camStream = stream;
-    video.srcObject = stream;
+    const res = await openCamera();
+    camStream = res.stream;
+    diag.camUsed = res.used;
+    diag.camTried = res.tried;
+    video.srcObject = res.stream;
     await video.play();
     document.getElementById('startScreen').style.display = 'none';
-    setStatus(true, 'الكاميرا شغالة (' + (camFacing === 'user' ? 'أمامية' : 'خلفية') + ')');
+    setStatus(true, 'الكاميرا شغالة');
     if(!hands) startHands();
   }catch(e){
-    errBox.textContent = 'مش قادر أفتح الكاميرا: ' + (e && e.message ? e.message : e) +
-      ' — لازم تفتح اللينك على https وفي Chrome أو Safari.';
+    const last = (e && e.tried && e.tried.length) ? e.tried[e.tried.length - 1].split(': ')[1] : '';
+    const name = (e && e.name === 'all-attempts-failed') ? last : (e && e.name ? e.name : 'Error');
+    diag.camErr = name;
+    diag.camTried = (e && e.tried) || [];
+    errBox.innerHTML = '<div>' + cameraErrorArabic(name) + '</div>' +
+      '<div style="opacity:.75;margin-top:6px;direction:ltr;text-align:left">Error: ' + name + '</div>' +
+      '<div style="opacity:.55;margin-top:4px;direction:ltr;text-align:left;font-size:11px">' +
+      (diag.camTried.join(' | ') || '') + '</div>' +
+      '<button class="btn" id="retryBtn" style="margin-top:12px;padding:12px 22px">جرّب تاني</button>';
+    const rb = document.getElementById('retryBtn');
+    if(rb) rb.addEventListener('click', () => startCamera());
   }
 }
 document.getElementById('startBtn').addEventListener('click', startCamera);
@@ -458,7 +512,7 @@ function tick(){
     const el = document.getElementById('diagLine');
     if(el){
       const handSeen = diag.lastHandAt && (Date.now() - diag.lastHandAt < 1200);
-      el.textContent = 'تشخيص: ' + (camFacing === 'user' ? 'كاميرا أمامية' : 'كاميرا خلفية') + ' · ' + (handSeen ? 'اليد ظاهرة (' + diag.hands + ' نقطة)' : 'اليد مش ظاهرة') +
+      el.textContent = 'تشخيص: ' + (diag.camUsed ? ('كاميرا: ' + diag.camUsed) : ('كاميرا: ' + (camFacing === 'user' ? 'أمامية' : 'خلفية'))) + ' · ' + (handSeen ? 'اليد ظاهرة (' + diag.hands + ' نقطة)' : 'اليد مش ظاهرة') +
         ' · رندر ' + f + ' إطار/ث' +
         ' · تتبع ' + diag.frames + ' مرة' +
         ' · إرسال ' + diag.sendOk + (diag.sendErr ? (' · خطأ: ' + diag.sendErr) : '') +
