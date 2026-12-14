@@ -7221,7 +7221,7 @@ function noorChatMsgsPath(uid){ return ["customers",uid,"messages"]; }
    المتجر بيتسجل كحقل على مستند العميل، فالبيانات ما بتضيعش. */
 /* ===== مفتاح مسار الزائر عبر REST =====
    لو حصلت مشكلة في أي وقت: غيّر القيمة دي لـ false وارجع الملف — ده كل اللي بيتغير. */
-const NOOR_GUEST_REST = false;
+const NOOR_GUEST_REST = true;
 
 let noorRestAuthTok=null, noorRestAuthUid=null, noorRestAuthExp=0;
 async function noorRestAuth(){
