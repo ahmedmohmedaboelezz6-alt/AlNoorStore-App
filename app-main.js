@@ -1388,9 +1388,12 @@ function subscribeStoreSettings(){
     // نستخدم آخر حالة معروفة من لوحة التحكم فورًا، ثم نحدّثها لحظيًا من Firebase.
     applyStoreVisibility();
 
+    /* لو الإعدادات ما وصلتش في 3 ثواني (قناة SDK معلقة) بنقراها من REST */
+    setTimeout(function(){ try{ if(!window.__noorSettingsGot) noorRestStoreSettings(); }catch(_){} }, 3000);
     storeSettingsUnsubscribe=onSnapshot(
         doc(db,"settings","store"),
         snap=>{
+            window.__noorSettingsGot=true;
             if(!snap.exists()){
                 publicChatEnabled=true;
                 applySeasonTheme("normal");
@@ -1670,25 +1673,106 @@ function noorProductsPersistAndApply(){
     noorProductsApply();
 }
 
+
+/* ================= مسار REST احتياطي =================
+   قناة SDK بتتعلق على شبكات وسيشنات كتير، والمنتجات تفضل تحميل للأبد.
+   لو قراءة SDK ما رجعتش في 3 ثواني، بنقرأ نفس البيانات من Firestore REST
+   (مش محتاجة تسجيل دخول) ونرسم منها. */
+const NOOR_REST_BASE = 'https://firestore.googleapis.com/v1/projects/al-amair/databases/(default)/documents';
+let noorRestPageToken = null;
+let noorRestUsed = false;
+
+function noorRestDecode(v){
+    if(v === null || v === undefined) return null;
+    if('stringValue' in v) return v.stringValue;
+    if('booleanValue' in v) return v.booleanValue;
+    if('integerValue' in v) return Number(v.integerValue);
+    if('doubleValue' in v) return Number(v.doubleValue);
+    if('timestampValue' in v) return { seconds: Math.floor(new Date(v.timestampValue).getTime()/1000), toMillis: function(){ return new Date(v.timestampValue).getTime(); } };
+    if('nullValue' in v) return null;
+    if('arrayValue' in v){ const arr=(v.arrayValue && v.arrayValue.values)||[]; return arr.map(noorRestDecode); }
+    if('mapValue' in v){ const f=(v.mapValue && v.mapValue.fields)||{}; const o={}; Object.keys(f).forEach(function(k){ o[k]=noorRestDecode(f[k]); }); return o; }
+    if('referenceValue' in v) return v.referenceValue;
+    return null;
+}
+function noorRestDocToObj(doc){
+    const f=(doc && doc.fields)||{}; const o={};
+    Object.keys(f).forEach(function(k){ o[k]=noorRestDecode(f[k]); });
+    const id=String(doc && doc.name || '').split('/').pop();
+    return { id: id, data: o };
+}
+function noorRestPath(suffix){
+    const storePart = (typeof activeStoreId!=='undefined' && activeStoreId && activeStoreId!=='main') ? ('stores/'+activeStoreId+'/') : '';
+    return storePart + suffix;
+}
+async function noorRestGet(path){
+    const url = NOOR_REST_BASE + '/' + path + (path.indexOf('?')>=0 ? '&' : '?') + 'key=' + encodeURIComponent(firebaseConfig.apiKey);
+    const res = await fetch(url, {cache:'no-store'});
+    if(!res.ok) throw new Error('rest-' + res.status);
+    return res.json();
+}
+async function noorRestProductsPage(size){
+    let q = 'products?pageSize=' + encodeURIComponent(String(size));
+    if(noorRestPageToken) q += '&pageToken=' + encodeURIComponent(noorRestPageToken);
+    const json = await noorRestGet(noorRestPath(q));
+    const docs = (json.documents||[]).map(noorRestDocToObj);
+    return { rows: docs, token: json.nextPageToken || null };
+}
+async function noorRestStoreSettings(){
+    try{
+        const json = await noorRestGet('settings/store');
+        if(!json || !json.fields) return false;
+        const data = noorRestDocToObj(json).data || {};
+        storeSettings = {...storeSettings, ...data};
+        try{ noorApplyFeatureSwitches(); }catch(_){}
+        try{ noorApplyStoreNameBranding(); }catch(_){}
+        try{ if(activeStoreId==="main"){ noorApplyBanner(data.bannerImage, data.bannerSize); noorApplyAdsSize(data.adsStripSize); } }catch(_){}
+        publicChatEnabled = data.publicChatEnabled !== false;
+        try{ applySeasonTheme(data.seasonTheme||"normal"); }catch(_){}
+        try{ applyStoreVisibility(); }catch(_){}
+        try{ renderCart(); }catch(_){}
+        return true;
+    }catch(_){ return false; }
+}
+
 async function noorLoadProductsPage(){
     if(noorProductsLoading || noorProductsDone) return;
     try{ await noorLoadOfferDiscounts(); }catch(_){ }
     noorProductsLoading = true;
     try{
-        const base = collection(db,"products");
-        const pageSize = noorProductsQuiet ? 200 : (noorProductsLastDoc ? NOOR_PRODUCTS_PAGE : NOOR_PRODUCTS_PAGE_FIRST);
-        const q = noorProductsLastDoc
-            ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
-            : query(base, limit(pageSize));
-        const snap = await getDocs(q);
-        snap.forEach(item=>{
-            const data=item.data()||{};
+        const firstPage = !noorProductsLastDoc && !noorRestPageToken;
+        const pageSize = noorProductsQuiet ? 200 : (firstPage ? NOOR_PRODUCTS_PAGE_FIRST : NOOR_PRODUCTS_PAGE);
+        let rows = null;
+        if(!noorRestUsed){
+            const base = collection(db,"products");
+            const q = noorProductsLastDoc
+                ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
+                : query(base, limit(pageSize));
+            try{
+                const snap = await Promise.race([
+                    getDocs(q),
+                    new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('noor-sdk-stall')); }, 3000); })
+                ]);
+                rows = snap.docs.map(function(d){ return { id:d.id, data:d.data()||{} }; });
+                if(snap.docs.length) noorProductsLastDoc = snap.docs[snap.docs.length-1];
+                if(snap.docs.length === 0) noorProductsDone = true;
+            }catch(stallError){
+                console.warn("noor: products SDK stalled, switching to REST", stallError);
+                noorRestUsed = true;
+            }
+        }
+        if(noorRestUsed){
+            const page = await noorRestProductsPage(pageSize);
+            rows = page.rows;
+            noorRestPageToken = page.token;
+            if(!page.token) noorProductsDone = true;
+        }
+        (rows||[]).forEach(function(item){
+            const data=item.data||{};
             if(data.active === false || data.hidden === true) return;
             const basePrice=Number(data.price||0);
             products.push({ id:item.id, ...data, basePrice, price:noorMarkupPrice(basePrice) });
         });
-        if(snap.docs.length) noorProductsLastDoc = snap.docs[snap.docs.length-1];
-        if(snap.docs.length === 0) noorProductsDone = true;
         if(!noorProductsQuiet) noorProductsPersistAndApply();
     }catch(error){
         console.error(error);
