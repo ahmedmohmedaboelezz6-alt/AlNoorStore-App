@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v201";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v202";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -10700,6 +10700,12 @@ const auth = getAuth(app);
         const reqRef=firestoreDoc(db,'storeJoinRequests',reqId);
         const metaRef=firestoreDoc(db,'storeJoinRequestsMeta','pending');
         let limited=false;
+        /* اقرأ العدّاد الأول: لو وصل 8 مفيش داعي نحاول أصلاً */
+        try{
+            const m=await getDoc(metaRef);
+            const c=m.exists()?(Number((m.data()||{}).count)||0):0;
+            if(c>=8) return true;
+        }catch(_){}
         try{
             await runTransaction(db, async tx=>{
                 const metaSnap=await tx.get(metaRef);
@@ -10713,12 +10719,35 @@ const auth = getAuth(app);
         }catch(txErr){
             limited=false;
             try{
+                const m2=await getDoc(metaRef);
+                const c2=m2.exists()?(Number((m2.data()||{}).count)||0):0;
+                if(c2>=8) return true;
+            }catch(_){}
+            try{
                 const s=await getDoc(reqRef);
                 if(!s.exists()) await setDoc(reqRef,payload);
             }catch(_){}
         }
         return limited;
     }
+    /* موافقة/رفض: الحالة والعدّاد في عملية واحدة، عشان كل رد يفضّي مكان بالظبط */
+    window.noorJoinSetStatus=async function(reqId,status,extra){
+        const reqRef=firestoreDoc(db,'storeJoinRequests',reqId);
+        const metaRef=firestoreDoc(db,'storeJoinRequestsMeta','pending');
+        const patch=Object.assign({},extra||{},{status:status});
+        if(status==='approved'){ patch.approvedAt=serverTimestamp(); patch.approvedBy=(auth.currentUser&&auth.currentUser.uid)||null; }
+        else { patch.rejectedAt=serverTimestamp(); patch.rejectedBy=(auth.currentUser&&auth.currentUser.uid)||null; }
+        try{
+            await runTransaction(db, async tx=>{
+                const s=await tx.get(metaRef);
+                const c=s.exists()?(Number((s.data()||{}).count)||0):0;
+                tx.set(reqRef,patch,{merge:true});
+                if(s.exists()) tx.set(metaRef,{count:Math.max(0,c-1),updatedAt:serverTimestamp()},{merge:true});
+            });
+        }catch(e){
+            await setDoc(reqRef,patch,{merge:true});
+        }
+    };
     /* كل مرة يتم الرد على طلب (موافقة أو رفض) بيتفضّى مكان */
     window.noorJoinCounterDec=async function(){
         try{
@@ -11373,8 +11402,7 @@ window.noorSetStoreOwner=async function(storeId){
     if(!chosen){ toast('اختار المتجر الأول','error'); return; }
     try{
       await setDoc(firestoreDoc(db,'stores',chosen,'staff',uid),{role:'owner',addedAt:serverTimestamp(),addedBy:(auth.currentUser&&auth.currentUser.uid)||null});
-      await setDoc(firestoreDoc(db,'storeJoinRequests',reqId),{status:'approved',storeId:chosen,approvedAt:serverTimestamp(),approvedBy:(auth.currentUser&&auth.currentUser.uid)||null},{merge:true});
-      try{ await window.noorJoinCounterDec(); }catch(_){}
+      await window.noorJoinSetStatus(reqId,'approved',{storeId:chosen});
       toast('تمت الموافقة، صاحب المتجر يقدر يدخل دلوقتي');
       const list=document.getElementById('noorJoinList'); if(list) list.textContent='جاري التحميل...';
       load();
@@ -11383,8 +11411,7 @@ window.noorSetStoreOwner=async function(storeId){
   window.noorRejectJoin=async function(reqId){
     if(!reqId) return;
     try{
-      await setDoc(firestoreDoc(db,'storeJoinRequests',reqId),{status:'rejected',rejectedAt:serverTimestamp(),rejectedBy:(auth.currentUser&&auth.currentUser.uid)||null},{merge:true});
-      try{ await window.noorJoinCounterDec(); }catch(_){}
+      await window.noorJoinSetStatus(reqId,'rejected',{});
       toast('تم رفض الطلب');
       const list=document.getElementById('noorJoinList'); if(list) list.textContent='جاري التحميل...';
       load();
