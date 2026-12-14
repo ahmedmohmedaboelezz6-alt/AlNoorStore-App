@@ -5796,6 +5796,15 @@ window.sendMessage = async function(){
             text,
             type: "text"
         });
+        /* الزائر: قائمة الرسائل بتتحدّث من REST لأن الـsnapshot معلّق */
+        try{
+            if(NOOR_GUEST_REST){
+                noorRestMessagesRead(customer.id,100).then(function(msgs){
+                    window.__noorChatRendered=true;
+                    renderMessages(msgs);
+                }).catch(function(){});
+            }
+        }catch(_){}
         /* الرد التلقائي بيبدأ من هنا على طول، مش مستني تحديث قائمة الرسائل */
         try{ noorMaybeAutoAnswer(text).catch(function(){}); }catch(_){}
     }catch(error){
