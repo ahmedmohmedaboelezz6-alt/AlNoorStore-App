@@ -7094,9 +7094,9 @@ function noorChatStoreId(){ try{ return (typeof activeStoreId!=="undefined"&&act
 function noorChatMsgsPath(uid){ return ["customers",uid,"messages"]; }
 /* مسار المحادثة العلوي: نفس المسار اللي شغال للمتجر الرئيسي، عشان يشتغل للزائر في أي متجر.
    المتجر بيتسجل كحقل على مستند العميل، فالبيانات ما بتضيعش. */
-function noorChatMsgsCol(uid){ return firestoreCollection(db,"customers",String(uid),"messages"); }
+function noorChatMsgsCol(uid){ return collection(db,"customers",String(uid),"messages"); }
 function noorChatMsgDoc(uid,mid){ return firestoreDoc(db,"customers",String(uid),"messages",String(mid)); }
-function noorCustomerDocGlobal(uid){ return firestoreDoc(db,"customers",String(uid)); }
+function noorCustomerDocGlobal(uid){ return doc(db,"customers",String(uid)); }
 async function noorEnsureChatCustomerDoc(cust){
   try{
     if(!cust||!cust.id) return;
