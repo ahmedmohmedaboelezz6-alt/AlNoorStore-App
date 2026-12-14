@@ -771,7 +771,7 @@ window.openProductForm = function(product=null){
             Boolean(product.featured);
 
         noorFillVariantEditors(product);
-        noorExtraMount(); noorExtraLoad();
+        noorExtraMount(); noorExtraSetFromProduct(product);
 
     }else{
 
@@ -803,7 +803,7 @@ function resetProductForm(){
     renderProductVideoPreview("");
 
     noorResetVariantEditors();
-    noorExtraLoad();
+    noorExtraReset();
 
 }
 
@@ -3934,7 +3934,7 @@ try{ getDoc(doc(db,"settings","store")).then(function(sn){ if(sn&&sn.exists()) w
 
 
 /* ===== صور إضافية للمنتج (حتى صورتين زيادة): مستند منفصل عن المنتج ===== */
-let noorExtraImgs=[], noorExtraReady=false, noorExtraSeq=0;
+let noorExtraImgs=[], noorExtraReady=false, noorExtraDirty=false;
 const NOOR_EXTRA_MAX=2, NOOR_EXTRA_BYTES=80*1024;
 const noorExtraSafe=src=>typeof src==='string' && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(src);
 function noorExtraMount(){
@@ -3974,21 +3974,19 @@ function noorExtraPaint(){
       +'</div></div>';
   }).join(''):'<div style="color:#94a3b8;font-size:12px">مفيش صور إضافية.</div>';
 }
-window.noorExtraRemove=function(i){ noorExtraImgs.splice(i,1); noorExtraPaint(); };
-window.noorExtraMove=function(i,dir){ const j=i+dir; if(j<0||j>=noorExtraImgs.length) return; const t=noorExtraImgs[i]; noorExtraImgs[i]=noorExtraImgs[j]; noorExtraImgs[j]=t; noorExtraPaint(); };
+window.noorExtraRemove=function(i){ noorExtraImgs.splice(i,1); noorExtraDirty=true; noorExtraPaint(); };
+window.noorExtraMove=function(i,dir){ const j=i+dir; if(j<0||j>=noorExtraImgs.length) return; const t=noorExtraImgs[i]; noorExtraImgs[i]=noorExtraImgs[j]; noorExtraImgs[j]=t; noorExtraDirty=true; noorExtraPaint(); };
 async function noorExtraPick(ev){
   const msg=document.getElementById('noorExtraMsg');
   const files=[...(ev.target.files||[])];
   ev.target.value='';
   if(!noorExtraReady) return;
-  const seq=noorExtraSeq;
   for(const f of files){
     if(noorExtraImgs.length>=NOOR_EXTRA_MAX){ if(msg) msg.textContent='الحد صورتين زيادة.'; break; }
     try{
       const {blob}=await noorCompressImageFile(f,600,NOOR_EXTRA_BYTES);
       const dataUrl=await noorBlobToDataUrl(blob);
-      if(seq!==noorExtraSeq) return;
-      if(noorExtraImgs.length<NOOR_EXTRA_MAX && noorExtraSafe(dataUrl)) noorExtraImgs.push(dataUrl);
+      if(noorExtraImgs.length<NOOR_EXTRA_MAX && noorExtraSafe(dataUrl)){ noorExtraImgs.push(dataUrl); noorExtraDirty=true; }
     }catch(e){ if(msg) msg.textContent='تعذر ضغط الصورة: '+((e&&e.message)||''); }
   }
   noorExtraPaint();
@@ -3999,31 +3997,24 @@ async function noorExtraSave(){
   if(!id){ if(msg) msg.textContent='افتح منتج موجود الأول (الصور الإضافية بتتحفظ على منتج محفوظ).'; return; }
   try{
     if(!noorExtraReady||activeAdminStoreId==='invalid') return;
+    if(!noorExtraDirty){ if(msg) msg.textContent='مفيش تغيير في الصور الإضافية.'; return; }
     const images=noorExtraImgs.slice(0,NOOR_EXTRA_MAX);
     if(images.some(src=>src.length>Math.ceil(NOOR_EXTRA_BYTES/3)*4+32)) throw new Error('إحدى الصور أكبر من ٨٠ كيلوبايت؛ اخترها مرة أخرى للضغط.');
     await updateDoc(doc(db,'products',id),{extraImages:images});
+    noorExtraDirty=false;
     if(msg){ msg.style.color='#34d399'; msg.textContent='تم حفظ الصور الإضافية.'; }
   }catch(e){ if(msg){ msg.style.color='#fca5a5'; msg.textContent='تعذر الحفظ: '+String((e&&(e.code||e.message))||e).slice(0,90); } }
 }
-async function noorExtraLoad(){
-  const seq=++noorExtraSeq, id=String(document.getElementById('productId')?.value||'').trim();
-  const msg=document.getElementById('noorExtraMsg');
-  noorExtraImgs=[]; noorExtraReady=false; noorExtraPaint();
-  if(msg) msg.textContent=id?'جاري تحميل الصور...':'احفظ المنتج أولًا، ثم افتحه لإضافة الصور.';
-  if(!id) return;
-  try{
-    const snap=await getDoc(doc(db,'products',id));
-    if(seq!==noorExtraSeq) return;
-    let images=snap.exists()?snap.data().extraImages:[];
-    if(images===undefined){
-      try{ const previous=await getDoc(doc(db,'products',id,'gallery','main')); images=previous.exists()?previous.data().images:[]; }catch(e){ if(e.code!=='permission-denied') throw e; }
-      if(seq!==noorExtraSeq) return;
-    }
-    noorExtraImgs=Array.isArray(images)?images.filter(noorExtraSafe).slice(0,NOOR_EXTRA_MAX):[];
-    noorExtraReady=true;
-    if(msg) msg.textContent='';
-  }catch(e){ if(seq===noorExtraSeq&&msg) msg.textContent='تعذّر تحميل الصور: '+(e.code||e.message||''); }
-  if(seq===noorExtraSeq) noorExtraPaint();
+function noorExtraSetFromProduct(product){
+  noorExtraImgs=(product && Array.isArray(product.extraImages))?product.extraImages.filter(noorExtraSafe).slice(0,NOOR_EXTRA_MAX):[];
+  noorExtraDirty=false; noorExtraReady=true;
+  const msg=document.getElementById('noorExtraMsg'); if(msg) msg.textContent='';
+  noorExtraPaint();
+}
+function noorExtraReset(){
+  noorExtraImgs=[]; noorExtraReady=false; noorExtraDirty=false;
+  const msg=document.getElementById('noorExtraMsg'); if(msg) msg.textContent='احفظ المنتج الأول، ثم افتحه لإضافة الصور.';
+  noorExtraPaint();
 }
 setTimeout(noorExtraMount,1800);
 setTimeout(noorExtraMount,5000);
