@@ -5165,7 +5165,7 @@ html.noor-vintro-on body{overflow:hidden}
     if(window.__noorVIntroInit) return; window.__noorVIntroInit=true;
     /* كل متجر له أنيميشن خاص بيه؛ المتاجر اللي مش في القايمة بتفتح على طول من غير أنيميشن */
     var __INTROS={
-      main:{video:'intro-v2.mp4',logo:'intro-logo.webp',key:'noor_vintro',cls:'',btn:'ابدأ أنيميشن متجر النور',alt:'متجر النور'},
+      main:{video:'intro-v3.mp4',logo:'intro-logo.webp',key:'noor_vintro',cls:'',btn:'ابدأ أنيميشن متجر النور',alt:'متجر النور'},
       '9Q2OIXrELhYVD6LfvooU':{video:'docen/intro-docen.mp4',logo:'docen/intro-docen-logo.webp',key:'docen_vintro',cls:'noor-vintro--docen',btn:'ابدأ إنترو DOCEN',alt:'DOCEN'}
     };
     var __CFG=null;
@@ -5218,123 +5218,99 @@ html.noor-vintro-on body{overflow:hidden}
         },200);
         setTimeout(function(){ clearInterval(keepGuard); },8000);
         var vid=host.querySelector('#noorVIntroVideo'), startBox=host.querySelector('.noor-vintro-start');
-        /* تشخيص: بنسجّل كل حاجة بتحصل للأنيميشن مع وقتها، عشان لو اتقطع نعرف اللي قطعه */
-        var ILOG=[]; window.__noorIntroLog=ILOG;
-        function LOG(ev,extra){ try{ ILOG.push({ms:Math.round(performance.now()), t:vid?Math.round((vid.currentTime||0)*100)/100:null, ev:ev, x:extra===undefined?null:extra }); if(ILOG.length>300) ILOG.shift(); }catch(_){} }
-        LOG('boot', {build:window.NOOR_BUILD, vis:document.visibilityState});
-        ['play','playing','pause','waiting','stalled','ended','durationchange','abort','emptied','suspend'].forEach(function(ev){
-          try{ vid.addEventListener(ev,function(){ LOG('video:'+ev, ev==='error'&&vid.error?vid.error.code:undefined); }); }catch(_){}
-        });
-        try{ vid.addEventListener('error',function(){ LOG('video:error-code', vid.error?vid.error.code:null); }); }catch(_){}
-        try{
-          var mo=new MutationObserver(function(recs){
-            for(var i=0;i<recs.length;i++){
-              var r=recs[i];
-              for(var j=0;j<(r.removedNodes||[]).length;j++){
-                var n=r.removedNodes[j];
-                if(n===host) LOG('host-removed', {vis:document.visibilityState, cls:document.documentElement.className});
-              }
-            }
-          });
-          mo.observe(document.body,{childList:true});
-          LOG('observer-on');
-        }catch(e){ LOG('observer-fail', String(e&&e.message||e)); }
-        try{
-          document.addEventListener('visibilitychange',function(){
-            LOG('visibility', document.visibilityState);
-            try{ if(document.visibilityState==='visible' && started && !closing && !vid.ended && vid.paused){ resumes++; vid.play().catch(function(){}); LOG('resume-visible'); } }catch(_){}
-          });
-          window.addEventListener('pagehide',function(){ LOG('pagehide'); });
-        }catch(_){}
-        try{ setInterval(function(){ if(!closing && vid && !vid.paused) LOG('tick'); },1000); }catch(_){}
         var brand=host.querySelector('#noorVIntroBrand'), btn=host.querySelector('#noorVIntroBtn'), skip=host.querySelector('#noorVIntroSkip');
-        var shown=false, closing=false, started=false, resumes=0;
-        /* نت على بطيء أو Data Saver: بنعرض البوستر بس، من غير أي طلب للفيديو */
-        if(__slow){
-          LOG('skip-slow', String(__conn && __conn.effectiveType || ''));
-          setTimeout(function(){ try{ done(); }catch(_){} }, 900);
-          return;
+        var shown=false, closing=false, started=false, pressed=false, resumes=0, watchTimer=null;
+        var ILOG=[]; window.__noorIntroLog=ILOG;
+        function LOG(ev,extra){ try{ ILOG.push({ms:Math.round(performance.now()), t:vid?Math.round((vid.currentTime||0)*100)/100:null, ev:ev, x:extra===undefined?null:extra}); if(ILOG.length>200) ILOG.shift(); }catch(_){} }
+        /* قاعدة واحدة: المتجر ما يتقفلش بسبب الأنيميشن. أي فشل = المتجر يفتح لوحده على طول */
+        function hardClose(){
+          try{ closing=true; }catch(_){}
+          try{ if(vid){ vid.pause(); } }catch(_){}
+          try{ var h=document.getElementById('noorVIntro'); if(h && h.parentNode) h.parentNode.removeChild(h); }catch(_){}
+          try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){}
+          try{ window.__noorIntroRunning=false; }catch(_){}
         }
         function done(){
-          if(closing) return; closing=true;
-          window.__noorIntroRunning=false;
+          if(closing) return;
+          closing=true;
+          try{ window.__noorIntroRunning=false; }catch(_){}
           try{ sessionStorage.setItem(VK+'_done','1'); }catch(_){}
-          /* لو كان مستني تحديث الصفحة، خليه بعد ما الأنيميشن يخلص */
           try{ if(window.__noorPendingSwReload){ window.__noorPendingSwReload=false; setTimeout(function(){ location.reload(); },900); } }catch(_){}
-          try{ vid.pause(); }catch(_){}
-          host.classList.add('noor-vintro-out');
-          setTimeout(function(){ try{ host.remove(); }catch(_){}; try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 620);
+          try{ if(vid) vid.pause(); }catch(_){}
+          try{ host.classList.add('noor-vintro-out'); }catch(_){}
+          setTimeout(function(){ try{ if(host.parentNode) host.parentNode.removeChild(host); }catch(_){}; try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 620);
         }
-        skip.addEventListener('click',done);
-        btn.addEventListener('click',async function(){
-          /* بنسيب شاشة البداية ظاهرة لحد ما الفيديو يشتغل فعلاً، عشان مايبقاش فيه شاشة سودا */
+        function openStore(why){ try{ LOG('open-store', why||null); }catch(_){} if(closing) return; try{ done(); }catch(_){ hardClose(); } }
+        window.__noorIntroEscape=function(){ openStore('escape'); };
+        function clearWatch(){ try{ if(watchTimer){ clearTimeout(watchTimer); watchTimer=null; } }catch(_){} }
+        function armWatch(ms){
+          clearWatch();
+          watchTimer=setTimeout(function(){
+            try{
+              if(closing) return;
+              if(started && vid && !vid.paused && vid.currentTime>0.12) return;
+              openStore('watchdog');
+            }catch(_){ hardClose(); }
+          }, ms||3000);
+        }
+        skip.addEventListener('click', function(){ openStore('skip'); });
+        btn.addEventListener('click', function(){
+          if(closing) return;
+          /* الضغطة التانية ما تعيدش الأنيميشن — بتفتح المتجر */
+          if(pressed || started){ openStore('second-tap'); return; }
+          pressed=true;
           btn.disabled=true; btn.textContent='جاري التحضير…';
+          armWatch(3000);
           try{
-            /* الفيديو مايتطلبش غير لما يبقى هيشتغل فعلاً */
-            if(!vid.getAttribute('src')){ vid.setAttribute('src',VIDEO); LOG('src-set'); }
+            if(!vid){ openStore('no-video'); return; }
+            if(!vid.getAttribute('src')) vid.setAttribute('src',VIDEO);
             vid.preload='auto';
             try{ vid.load(); }catch(_){}
-            vid.currentTime=0;
-            await vid.play(); started=true;
-            startBox.style.display='none';
-          }catch(e){ startBox.style.display='flex'; btn.disabled=false; btn.textContent='اضغط للتشغيل مرة أخرى'; }
+            /* لو المتصفح رفض التشغيل بالصوت (آيفون على الصامت مثلًا) نجرّب من غير صوت قبل ما نفتح المتجر */
+            function tryPlay(muted){
+              var p2=null;
+              try{ p2=vid.play(); }catch(_){ openStore('play-threw'); return; }
+              if(p2 && typeof p2.catch==='function') p2.catch(function(){
+                if(!muted){ try{ vid.muted=true; }catch(_){} armWatch(3000); tryPlay(true); }
+                else { openStore('play-rejected'); }
+              });
+            }
+            tryPlay(false);
+          }catch(_){ openStore('press-error'); }
         });
-        vid.addEventListener('playing',function(){ try{ startBox.style.display='none'; }catch(_){} });
-        vid.addEventListener('timeupdate',function(){
-          if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; brand.classList.add('show'); }
-        });
-        /* حارس التشغيل: لو الفيديو وقف في النص (شبكة بطيئة أو مقاطعة صوت) نكمّل من نفس المكان
-           بدل ما الشاشة تقفل من غير ما الأنيميشن يخلص */
+        if(vid){
+          vid.addEventListener('playing', function(){ clearWatch(); started=true; try{ startBox.style.display='none'; }catch(_){} });
+          vid.addEventListener('timeupdate', function(){
+            if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; try{ brand.classList.add('show'); }catch(_){} }
+          });
+          vid.addEventListener('error', function(){ openStore('video-error'); });
+          vid.addEventListener('stalled', function(){ if(!started) armWatch(3000); });
+          vid.addEventListener('ended', function(){
+            clearWatch();
+            if(!shown){ shown=true; try{ brand.classList.add('show'); }catch(_){} }
+            setTimeout(function(){ try{ brand.classList.add('pulse'); }catch(_){} },1050);
+            setTimeout(function(){ try{ done(); }catch(_){ hardClose(); } },2600);
+          });
+        }
+        /* لو الفيديو وقف في النص (شبكة بطيئة أو مقاطعة) نكمّل من نفس المكان */
         var __lastT=-1, __stalls=0;
         var __watch=setInterval(function(){
           try{
             if(closing){ clearInterval(__watch); return; }
-            if(vid.ended) return;
-            if(started && vid.paused && resumes<12){
-              /* اتوقف من برّه (قفل الشاشة، مكالمة، تبديل تطبيق) — نكمّل من نفس المكان بدل ما يفضل واقف */
-              resumes++;
-              LOG('resume-attempt', resumes);
-              try{ vid.play().then(function(){ LOG('resumed'); }).catch(function(){}); }catch(_){}
-            } else if(!vid.paused && vid.currentTime>0 && vid.currentTime===__lastT){
-              __stalls++;
-              if(__stalls>=2){ __stalls=0; try{ vid.play().catch(function(){}); }catch(_){} }
-            } else { __stalls=0; }
+            if(!vid || vid.ended) return;
+            if(started && vid.paused && resumes<12){ resumes++; try{ vid.play().catch(function(){}); }catch(_){} }
+            else if(!vid.paused && vid.currentTime>0 && vid.currentTime===__lastT){ __stalls++; if(__stalls>=2){ __stalls=0; try{ vid.play().catch(function(){}); }catch(_){} } }
+            else { __stalls=0; }
             __lastT=vid.currentTime;
           }catch(_){ clearInterval(__watch); }
         },1200);
-        vid.addEventListener('ended',function(){
-          if(!shown){ shown=true; brand.classList.add('show'); }
-          setTimeout(function(){ brand.classList.add('pulse'); },1050);
-          setTimeout(done,2600);
-        });
-        /* فشل التحميل الأول بيحصل على نت بطيء أو لما الطلب يتقطع: بنعيد المحاولة لوحدنا مرتين
-           قبل ما نضايق العميل بأي زرار، والزرار يبقى آخر حل بس */
-        var autoTries=0, givingUp=false, started2=false;
-        function noorIntroAutoRetry(why){
-          try{
-            if(closing||givingUp) return;
-            if(autoTries<2){
-              autoTries++;
-              LOG('auto-retry', {n:autoTries, why:why||null});
-              setTimeout(function(){
-                try{ if(closing) return; vid.preload='auto'; vid.load(); }catch(_){}
-              }, 500*autoTries);
-              return;
-            }
-            givingUp=true;
-            LOG('give-up', {why:why||null});
-            startBox.style.display='flex';
-            brand.classList.remove('show');
-            btn.textContent='تعذر تشغيل الأنيميشن — اضغط للمحاولة تاني';
-          }catch(_){}
-        }
-        vid.addEventListener('error',function(){ LOG('video:error-code', vid.error?vid.error.code:null); noorIntroAutoRetry('error'); });
-        vid.addEventListener('stalled',function(){ if(!started) noorIntroAutoRetry('stalled'); });
-        vid.addEventListener('loadedmetadata',function(){ try{ clearTimeout(loadWatch); }catch(_){} });
-        var loadWatch=setTimeout(function(){
-          try{ if(!started && !closing && vid.readyState<1) noorIntroAutoRetry('load-timeout'); }catch(_){}
-        },9000);
-      }catch(_){ try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }
+        /* نت بطيء أو Data Saver: البوستر بس، ومن غير أي طلب للفيديو */
+        if(__slow){ LOG('skip-slow'); setTimeout(function(){ openStore('slow-net'); }, 900); return; }
+        /* شبكة أمان: لو الشاشة اتشالت بأي طريقة، نشيل قفل السكرول */
+        setTimeout(function(){ try{ if(!document.getElementById('noorVIntro')) document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 5000);
+      }catch(_){ try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(__){}
+        try{ var __h=document.getElementById('noorVIntro'); if(__h && __h.parentNode) __h.parentNode.removeChild(__h); }catch(__){}
+        try{ window.__noorIntroRunning=false; }catch(__){} }
     }
     if(document.body) boot(); else document.addEventListener('DOMContentLoaded',boot,{once:true});
   }catch(_){}
