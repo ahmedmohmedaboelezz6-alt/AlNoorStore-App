@@ -101,7 +101,10 @@ try {
     db = initializeFirestore(app, {
         localCache: persistentLocalCache({
             tabManager: persistentMultipleTabManager()
-        })
+        }),
+        /* قناة البث بتاعة Firestore بتتعلق على شبكات كتير (بعض شركات المحمول وبروكسيات)،
+           وقتها مفيش أي طلب بيرجع والمنتجات تفضل تحميل للأبد. long-polling بيستخدم طلبات HTTP عادية. */
+        experimentalForceLongPolling: true
     });
 } catch (cacheError) {
     console.warn("Persistent cache unavailable; using standard Firestore cache.", cacheError);
@@ -6239,6 +6242,28 @@ function init(){
 if(noorCachedShown>0) noorPricesFreshUpdate();
 
 subscribeProducts();
+
+/* حارس التحميل: لو مفيش أي منتج ظهر بعد 8 ثواني (شبكة بطيئة أو قناة اتعلقت)
+   منسيبش العميل قدام سطر تحميل مالوش آخر — نعرض له زرار «حاول تاني» */
+window.noorRetryProducts=function(){
+    try{
+        noorProductsDone=false; noorProductsLastDoc=null; noorProductsLoading=false; products=[];
+        var g=document.getElementById('productsGrid');
+        if(g) g.innerHTML='<div class="empty"><i class="fa-solid fa-box-open"></i><p>جاري تحميل المنتجات بسرعة...</p></div>';
+        subscribeProducts();
+    }catch(_){}
+};
+setTimeout(function(){
+    try{
+        if(noorProductsDone || (products && products.length)) return;
+        if(document.querySelectorAll('.product-card').length) return;
+        var g=document.getElementById('productsGrid');
+        if(!g || !g.isConnected) return;
+        g.innerHTML='<div class="empty"><i class="fa-solid fa-box-open"></i>'
+            +'<p>التحميل بياخد وقت أطول من المعتاد.</p>'
+            +'<button type="button" class="primary-btn" style="margin-top:10px" onclick="noorRetryProducts()">حاول تاني</button></div>';
+    }catch(_){}
+}, 8000);
 
     subscribeAds();
     subscribeStoreSettings();
