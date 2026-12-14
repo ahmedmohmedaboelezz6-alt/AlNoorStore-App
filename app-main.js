@@ -4398,8 +4398,12 @@ window.checkout = async function(){
         try{
             const statusItemsCount=items.reduce((sum,it)=>sum+Math.max(1,Math.round(Number(it.quantity||it.qty||1))),0);
             const statusItems=items.slice(0,40).map(it=>({id:String(it.id||it.productId||""),name:String(it.name||"").slice(0,80),qty:Math.max(1,Math.round(Number(it.quantity||it.qty||1)))}));
-            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),items:statusItems,serviceMode:(noorIsRestaurant()?noorServiceMode:null),scheduledFor:(noorIsRestaurant()?(noorScheduledForValue()||null):null),updatedAt:serverTimestamp()});
-        }catch(statusError){console.warn("orderStatus write failed",statusError);}
+            /* الحقول المسموح بها في القاعدة بالظبط: status/total/itemsCount/updatedAt */
+            await setDoc(doc(db,"orderStatus",orderRef.id),{status:"new",total:Number(total)||0,itemsCount:Math.max(1,statusItemsCount),updatedAt:serverTimestamp()});
+        }catch(statusError){
+            console.error("orderStatus write failed",statusError);
+            try{ toast("تم حفظ طلبك، بس حالة التتبع مش اتسجلت. ابعتلنا رقم الطلب لو احتجت.","error"); }catch(_){}
+        }
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
         const noorNeedsTransferInstructions = paymentMethod === "vodafone_cash";
