@@ -1180,6 +1180,25 @@ function noorApplyTenantBranding(){
     const h1=document.querySelector(".hero h1");
     if(h1 && nm) h1.innerHTML='أهلاً بك في <span class="accent-word">'+nm.replace(/[<>&]/g,"")+'</span>';
     document.title=nm? (nm+" | متجر مستقل") : document.title;
+    /* غلاف المتجر: صورة عريضة فوق الهيرو لو المتجر عنده غلاف */
+    try{
+      var coverSrc=String((storeSettings&&(storeSettings.coverUrl||storeSettings.cover||storeSettings.coverImage))||"").trim();
+      var heroEl=document.querySelector(".hero");
+      if(coverSrc && heroEl){
+        var cov=document.getElementById("noorHeroCover");
+        if(!cov){ cov=document.createElement("div"); cov.id="noorHeroCover"; heroEl.insertBefore(cov, heroEl.firstChild); }
+        var ci=cov.querySelector("img");
+        if(!ci){ ci=document.createElement("img"); ci.alt=""; ci.decoding="async"; ci.loading="eager"; cov.appendChild(ci); }
+        if(ci.getAttribute("src")!==coverSrc){ ci.src=coverSrc; }
+        if(!document.getElementById("noorHeroCoverStyle")){
+          var st=document.createElement("style"); st.id="noorHeroCoverStyle";
+          st.textContent='#noorHeroCover{position:relative;width:100%;margin:0 auto 16px;border-radius:20px;overflow:hidden;background:#0b0b0f;box-shadow:0 18px 50px rgba(0,0,0,.28)}'
+            +'#noorHeroCover img{display:block;width:100%;height:auto;max-height:300px;object-fit:cover;object-position:center 38%}'
+            +'@media(max-width:640px){#noorHeroCover{border-radius:14px;margin-bottom:12px}#noorHeroCover img{max-height:190px}}';
+          document.head.appendChild(st);
+        }
+      }
+    }catch(_){}
     /* المتجر المستقل مالوش لازمة يعرض بوابة باقي المتاجر */
     document.querySelectorAll(".store-switch-pill").forEach(function(el){ el.style.display="none"; });
     /* صور متجر النور نفسه (بانر الإعلان واللوجو القديم) مش بتظهر في متجر تاني */
@@ -1234,6 +1253,18 @@ function noorTenantTextSweep(){
         let ic=document.querySelector('link[rel="icon"]');
         if(!ic){ ic=document.createElement("link"); ic.rel="icon"; document.head.appendChild(ic); }
         ic.href=ownLogo;
+        /* أيقونة مربعة للعلامة لو موجودة: بتستخدم كـfavicon وكأيقونة تطبيق */
+        try{
+          if(/^[A-Za-z0-9_-]{1,150}$/.test(String(activeStoreId||""))){
+            var iconPath="./logos/"+activeStoreId+"-icon.png?v=1";
+            var probe=new Image();
+            probe.onload=function(){
+              try{ ic.href=iconPath; }catch(_){}
+              try{ document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(function(l){ l.setAttribute("href",iconPath); }); }catch(_){}
+            };
+            probe.src=iconPath;
+          }
+        }catch(_){}
         let og=document.querySelector('meta[property="og:image"]');
         if(!og){ og=document.createElement("meta"); og.setAttribute("property","og:image"); document.head.appendChild(og); }
         og.setAttribute("content",ownLogo);
