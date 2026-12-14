@@ -55,7 +55,10 @@
       ar-scale="fixed"
       ar-placement="floor"
       camera-controls
-      touch-action="pan-y"
+      touch-action="none"
+      interaction-prompt="none"
+      min-field-of-view="12deg"
+      max-field-of-view="45deg"
       shadow-intensity="1"
       exposure="1"
       alt="معاينة ثلاثية الأبعاد للمنتج">
@@ -251,8 +254,10 @@
       }else if(isAndroid()){
         showWarn('أندرويد من غير AR',
           'جهازك <b>' + phoneName() + '</b> ومتصفحك <b>' + browserName() + '</b>. ' +
-          'محتاج متصفح Chrome محدّث وخدمة <b>Google Play Services for AR</b> متسطّبة. ' +
-          'لو الزر «افتحه بكاميرا الأندرويد» ظاهر فوق، جرّبه.');
+          'محتاج متصفح Chrome محدّث وخدمة <b>Google Play Services for AR (ARCore)</b> متسطّبة. ' +
+          'لو الزر «افتحه بكاميرا الأندرويد» ظاهر فوق، جرّبه — وهو بيفتح Google Scene Viewer. ' +
+          '<br><a href="https://play.google.com/store/apps/details?id=com.google.ar.core" target="_blank" rel="noopener" ' +
+          'style="display:inline-block;margin-top:8px;color:#0b57d0;font-weight:700">نزّل Google Play Services for AR من Play Store</a>');
       }else{
         showWarn('الجهاز ده مش بيدعم الكاميرا',
           'جهازك <b>' + phoneName() + '</b> ومتصفحك <b>' + browserName() + '</b>. ' +
