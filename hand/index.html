@@ -64,6 +64,7 @@
   <div class="row" id="sceneRow"></div>
 </div>
 
+<div id="diagLine" style="position:fixed;top:96px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.55);color:#cfe3ff;font-size:12px;padding:6px 12px;border-radius:10px;white-space:nowrap">تشخيص: …</div>
 <div class="hud bottom">
   <div class="hint" id="hint">
     <b>اقرص</b> بإصبعين (الإبهام والسبابة) عشان تمسك المنتج وتكبّره وتصغّره، وحرّك إيدك يتحرك معاها.
@@ -278,6 +279,7 @@ let grabPinch0 = 0.02, scaleAtGrab = 1, targetScale = 1;
 let targetPos = new THREE.Vector3(0, 0, 0);
 let lastCx = null, rotY = 0, targetRotY = 0;
 let lastLandmarks = null;
+const diag = { frames:0, sendOk:0, sendErr:null, sendMs:0, hands:0, lastHandAt:0 };
 
 const LPF = 0.18;          // كل ما قلّ، الحركة أنعم
 const PINCH_ON = 0.11;     // كريم: قرص واسع شوية بدل ما يكون دقيق
@@ -291,11 +293,31 @@ function startHands(){
     return;
   }
   hands = new Hands({ locateFile: (f) => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + f });
-  hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.4, minTrackingConfidence: 0.4 });
   hands.onResults(onHands);
+
+  /* لازم الفيديو يكون له أبعاد حقيقية قبل أول إرسال، وإلا المكتبة ما بتشتغلش */
+  const waitVideo = () => new Promise(res => {
+    const check = () => (video.readyState >= 2 && video.videoWidth > 0) ? res(true) : setTimeout(check, 100);
+    check();
+  });
+
   const loop = async () => {
-    try{ await hands.send({ image: video }); }catch(e){}
-    requestAnimationFrame(loop);
+    await waitVideo();
+    let errShown = false;
+    const step = async () => {
+      const t0 = performance.now();
+      try{
+        await hands.send({ image: video });
+        diag.sendOk++;
+      }catch(e){
+        diag.sendErr = String(e && e.message || e).slice(0, 80);
+        if(!errShown){ errShown = true; errBox.textContent = 'خطأ في تتبع الإيد: ' + diag.sendErr; }
+      }
+      diag.sendMs = Math.round(performance.now() - t0);
+      setTimeout(step, 30);          // pacing ثابت بدل ما نعتمد على rAF
+    };
+    step();
   };
   loop();
   setStatus(true, 'بتتبّع إيدك');
@@ -326,6 +348,9 @@ function drawSkeleton(lm){
 function onHands(results){
   const lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
   lastLandmarks = lm || null;
+  diag.frames++;
+  diag.hands = lm ? (lm.length || 21) : 0;
+  if(lm) diag.lastHandAt = Date.now();
   if(!lm){
     if(grabbed){ grabbed = false; setStatus(true, 'سبت المنتج'); }
     smooth.ok = false;
@@ -412,8 +437,18 @@ function tick(){
   frames++;
   const now = performance.now();
   if(now - fpsAt > 500){
-    fpsEl.textContent = Math.round(frames * 1000 / (now - fpsAt));
+    const f = Math.round(frames * 1000 / (now - fpsAt));
+    fpsEl.textContent = f;
     frames = 0; fpsAt = now;
+    const el = document.getElementById('diagLine');
+    if(el){
+      const handSeen = diag.lastHandAt && (Date.now() - diag.lastHandAt < 1200);
+      el.textContent = 'تشخيص: ' + (handSeen ? 'اليد ظاهرة (' + diag.hands + ' نقطة)' : 'اليد مش ظاهرة') +
+        ' · رندر ' + f + ' إطار/ث' +
+        ' · تتبع ' + diag.frames + ' مرة' +
+        ' · إرسال ' + diag.sendOk + (diag.sendErr ? (' · خطأ: ' + diag.sendErr) : '') +
+        ' · ' + diag.sendMs + ' مللي';
+    }
   }
   requestAnimationFrame(tick);
 }
