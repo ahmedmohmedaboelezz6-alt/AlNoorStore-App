@@ -120,13 +120,20 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.01, 60);
-camera.position.set(0, 0, 1.2);
+camera.position.set(0, 0, 1.0);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x333333, 2.4); scene.add(hemi);
 const key  = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.2, 2.2, 1.8);
 key.castShadow = true; key.shadow.mapSize.set(1024,1024); scene.add(key);
 
 const holder = new THREE.Group(); scene.add(holder);
+/* مكعب بديل: بيضمن إن فيه حاجة ظاهرة على الشاشة قبل ما أي موديل يوصل */
+const placeholder = new THREE.Mesh(
+  new THREE.BoxGeometry(0.22, 0.22, 0.22),
+  new THREE.MeshStandardMaterial({ color: 0x8b1a1a, roughness: 0.5 })
+);
+placeholder.position.set(0, 0, 0);
+scene.add(placeholder);
 let object3d = null, objCm = 26;
 
 const env = new THREE.Group(); scene.add(env);
@@ -199,13 +206,19 @@ function loadObject(def){
     object3d.traverse(o => { if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
     const box = new THREE.Box3().setFromObject(object3d);
     const size = box.getSize(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
     objCm = def.cm;
-    /* المقاس الحقيقي: أكبر بعد في النموذج = مقاس المنتج بالسنتيمتر */
-    object3d.userData.baseScale = ((def.cm * 1.6) / 100) / maxDim;   // أكبر شوية عشان يبان على مسافة ذراع
-    object3d.scale.setScalar(object3d.userData.baseScale);
-    object3d.position.set(0, 0, 0);
+    /* بنوسّط النموذج على نقطة الصفر الأول، وبعدين نظبط مقاسه على 30 سم على الشاشة
+       (المقاس الحقيقي محفوظ في الأبعاد المعروضة) — كده أي موديل بيبان مهما كانت وحداته */
+    object3d.position.sub(center);
+    let sc = 0.30 / (maxDim > 0 && isFinite(maxDim) ? maxDim : 1);
+    if(!isFinite(sc) || sc <= 0) sc = 1;
+    object3d.userData.baseScale = sc;
+    object3d.scale.setScalar(sc);
     holder.add(object3d);
+    holder.position.set(0, 0, 0);
+    placeholder.visible = false;
     setStatus(true, 'الموديل اتحمّل');
   }, undefined, () => {
     errBox.textContent = 'تعذر تحميل الموديل. جرّب تحديث الصفحة.';
@@ -380,8 +393,14 @@ function startHands(){
         await hands.send({ image: video });
         diag.sendOk++;
       }catch(e){
-        diag.sendErr = String(e && e.message || e).slice(0, 80);
-        if(!errShown){ errShown = true; errBox.textContent = 'خطأ في تتبع الإيد: ' + diag.sendErr; }
+        const msg = String((e && e.message) || e || '');
+        /* abort بيحصل لما الإطار بيتلغي (تبديل كاميرا أو إطار قديم) — مش خطأ حقيقي */
+        if(!/abort/i.test(msg)){
+          diag.sendErr = msg.slice(0, 80);
+          if(!errShown){ errShown = true; errBox.textContent = 'خطأ في تتبع الإيد: ' + diag.sendErr; }
+        }else{
+          diag.aborts = (diag.aborts || 0) + 1;
+        }
       }
       diag.sendMs = Math.round(performance.now() - t0);
       setTimeout(step, 30);          // pacing ثابت بدل ما نعتمد على rAF
