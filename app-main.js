@@ -5778,7 +5778,7 @@ window.sendMessage = async function(){
 
     if(currentCustomerChatMode==="public"){await sendPublicChatMessage();return;}
     if(!ensureCustomer()) return;
-    if(!await verifyCustomerAllowed()) return;
+    if(!NOOR_GUEST_REST && !await verifyCustomerAllowed()) return;
 
     const input =
         document.getElementById(
