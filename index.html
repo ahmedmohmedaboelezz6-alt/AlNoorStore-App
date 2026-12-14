@@ -5186,6 +5186,7 @@ html.noor-vintro-on body{overflow:hidden}
         var host=document.createElement('div'); host.id='noorVIntro';
         var __conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection||null;
         var __slow=!!(__conn && (__conn.saveData===true || /(^|-)2g$|slow-2g/.test(String(__conn.effectiveType||'')) || /(^|-)3g$/.test(String(__conn.effectiveType||''))));
+        if(/[?&]vintro=fast/.test(location.search)) __slow=false;   // للتجربة: نجرّب مسار النت السريع
         window.__noorIntroSlow=__slow;
         host.innerHTML=(__slow ? '' : '<video id="noorVIntroVideo" playsinline webkit-playsinline preload="none"></video>')
           +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
