@@ -5452,7 +5452,14 @@ window.noorPlayIntro = function(){
   try{
     Object.keys(localStorage).forEach(k=>{ if(/intro/i.test(k)) localStorage.removeItem(k); });
     /* بوابة الأنيميشن بتقرا من sessionStorage، فمسح localStorage لوحده كان بيرجّع صفحة بدون أنيميشن */
-    try{ sessionStorage.removeItem('noor_vintro_visit'); sessionStorage.removeItem('noor_vintro_done'); sessionStorage.removeItem('noor_vintro_started_at'); sessionStorage.setItem('noor_vintro_force','1'); }catch(_){}
+    /* كل متجر له مفاتيح أنيميشن خاصة بيه (noor_ / docen_) — بنمسحها كلها ونعلّم إعادة التشغيل */
+    try{
+      var __vk=[];
+      for(var __i=0;__i<sessionStorage.length;__i++){ var __k=sessionStorage.key(__i)||''; if(/^(noor|docen)_vintro_(visit|done|started_at)$/.test(__k)) __vk.push(__k); }
+      __vk.forEach(function(k){ try{ sessionStorage.removeItem(k); }catch(_){} });
+      sessionStorage.setItem('noor_vintro_force','1');
+      sessionStorage.setItem('docen_vintro_force','1');
+    }catch(_){}
     location.reload();
   }catch(e){}
 };

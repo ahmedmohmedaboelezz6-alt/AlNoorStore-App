@@ -3862,7 +3862,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=230"></script>
+<script type="module" src="./app-main.js?v=231"></script>
 
 
 <style id="noor-preview-theme">
@@ -5153,43 +5153,55 @@ html.noor-vintro-on body{overflow:hidden}
 #noorVIntro .noor-vintro-brand.pulse img{animation:noorVIntroPulse 2.2s ease-in-out infinite}
 @keyframes noorVIntroPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 30px rgba(255,196,92,.5))}50%{transform:scale(1.045);filter:drop-shadow(0 0 52px rgba(255,206,110,.75))}}
 @media (prefers-reduced-motion:reduce){#noorVIntro .noor-vintro-brand.pulse img{animation:none}}
+/* DOCEN: نفس الأنيميشن بلمسة المطعم (برتقالي + كارت البراند بدل اللوجو الشفاف) */
+#noorVIntro.noor-vintro--docen{background:radial-gradient(ellipse at 50% 45%,#1c1209 0%,#100b06 60%,#070504 100%)}
+#noorVIntro.noor-vintro--docen .noor-vintro-btn{color:#2a1405;background:linear-gradient(145deg,#ffb055,#f0811c 60%,#cf620e);box-shadow:0 14px 40px rgba(240,130,30,.42)}
+#noorVIntro.noor-vintro--docen .noor-vintro-logo{width:min(56vw,224px);border-radius:16px;filter:drop-shadow(0 10px 34px rgba(240,130,30,.34))}
+#noorVIntro.noor-vintro--docen .noor-vintro-brand img{width:min(74vw,372px);border-radius:22px;filter:drop-shadow(0 18px 46px rgba(0,0,0,.62)) drop-shadow(0 0 44px rgba(240,130,30,.36))}
 </style>
 <script>
 (function(){
   try{
     if(window.__noorVIntroInit) return; window.__noorVIntroInit=true;
-    /* أنيميشن متجر النور بتاعه هو: أي متجر تاني بيفتح على طول من غير أنيميشن متجر تاني */
+    /* كل متجر له أنيميشن خاص بيه؛ المتاجر اللي مش في القايمة بتفتح على طول من غير أنيميشن */
+    var __INTROS={
+      main:{video:'intro-v2.mp4',logo:'intro-logo.webp',key:'noor_vintro',cls:'',btn:'ابدأ أنيميشن متجر النور',alt:'متجر النور'},
+      '9Q2OIXrELhYVD6LfvooU':{video:'docen/intro-docen.mp4',logo:'docen/intro-docen-logo.webp',key:'docen_vintro',cls:'noor-vintro--docen',btn:'ابدأ إنترو DOCEN',alt:'DOCEN'}
+    };
+    var __CFG=null;
     try{
       var __p=new URLSearchParams(location.search);
       var __sid=String(__p.get("store")||__p.get("storeId")||"main");
-      if(__sid && __sid!=="main") return;
+      __CFG=__INTROS[__sid]||null;
     }catch(_){}
+    if(!__CFG) return;
+    var VK=__CFG.key;
     /* الأنيميشن كان بيقطع في النص (تحديث تلقائي للصفحة) وما كانش بيرجع تاني لأن الزيارة اتسجلت.
        بقى بيسجّل إنه بدأ، ولو الصفحة اتعملها تحميل وهو شغال بيرجع يكمّل من الأول. */
     try{
-      var __seen=sessionStorage.getItem('noor_vintro_visit')==='1';
-      var __force=sessionStorage.getItem('noor_vintro_force')==='1';
-      var __doneSeen=sessionStorage.getItem('noor_vintro_done')==='1';
-      var __startedAt=Number(sessionStorage.getItem('noor_vintro_started_at')||0);
+      var __seen=sessionStorage.getItem(VK+'_visit')==='1';
+      var __force=sessionStorage.getItem(VK+'_force')==='1';
+      var __doneSeen=sessionStorage.getItem(VK+'_done')==='1';
+      var __startedAt=Number(sessionStorage.getItem(VK+'_started_at')||0);
       var __interrupted=!!__startedAt && !__doneSeen && (Date.now()-__startedAt)<120000;
       if(__seen && !__force && !__interrupted) return;
-      sessionStorage.setItem('noor_vintro_visit','1');
-      sessionStorage.setItem('noor_vintro_started_at',String(Date.now()));
-      sessionStorage.removeItem('noor_vintro_done');
-      if(__force) sessionStorage.removeItem('noor_vintro_force');
+      sessionStorage.setItem(VK+'_visit','1');
+      sessionStorage.setItem(VK+'_started_at',String(Date.now()));
+      sessionStorage.removeItem(VK+'_done');
+      if(__force) sessionStorage.removeItem(VK+'_force');
     }catch(_){}
-    var KEY='noor_video_intro_seen';
-    var VIDEO='intro-v2.mp4', LOGO='intro-logo.webp';
+    var VIDEO=__CFG.video, LOGO=__CFG.logo;
     function boot(){
       try{
         if(document.getElementById('noorVIntro')) return;
         var host=document.createElement('div'); host.id='noorVIntro';
+        if(__CFG.cls) host.className=__CFG.cls;
         var __conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection||null;
         var __slow=!!(__conn && (__conn.saveData===true || /(^|-)2g$|slow-2g/.test(String(__conn.effectiveType||'')) || /(^|-)3g$/.test(String(__conn.effectiveType||''))));
         if(/[?&]vintro=fast/.test(location.search)) __slow=false;   // للتجربة: نجرّب مسار النت السريع
         window.__noorIntroSlow=__slow;
         host.innerHTML=(__slow ? '' : '<video id="noorVIntroVideo" playsinline webkit-playsinline preload="none"></video>')
-          +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
+          +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="'+__CFG.alt+'"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">'+__CFG.btn+'</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
           +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
         window.__noorIntroRunning=true;
@@ -5246,7 +5258,7 @@ html.noor-vintro-on body{overflow:hidden}
         function done(){
           if(closing) return; closing=true;
           window.__noorIntroRunning=false;
-          try{ sessionStorage.setItem('noor_vintro_done','1'); }catch(_){}
+          try{ sessionStorage.setItem(VK+'_done','1'); }catch(_){}
           /* لو كان مستني تحديث الصفحة، خليه بعد ما الأنيميشن يخلص */
           try{ if(window.__noorPendingSwReload){ window.__noorPendingSwReload=false; setTimeout(function(){ location.reload(); },900); } }catch(_){}
           try{ vid.pause(); }catch(_){}
