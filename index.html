@@ -5259,7 +5259,7 @@ html.noor-vintro-on body{overflow:hidden}
           /* الضغطة التانية ما تعيدش الأنيميشن — بتفتح المتجر */
           if(pressed || started){ openStore('second-tap'); return; }
           pressed=true;
-          btn.disabled=true; btn.textContent='جاري التحضير…';
+          btn.textContent='جاري التحضير…';   /* الزرار يفضل شغال عشان الضغطة التانية تفتح المتجر */
           armWatch(3000);
           try{
             if(!vid){ openStore('no-video'); return; }
