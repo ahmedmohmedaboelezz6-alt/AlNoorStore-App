@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v205";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v206";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -3861,7 +3861,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=205"></script>
+<script type="module" src="./app-main.js?v=206"></script>
 
 
 <style id="noor-preview-theme">
@@ -5183,7 +5183,7 @@ html.noor-vintro-on body{overflow:hidden}
       try{
         if(document.getElementById('noorVIntro')) return;
         var host=document.createElement('div'); host.id='noorVIntro';
-        host.innerHTML='<video id="noorVIntroVideo" playsinline webkit-playsinline preload="auto" src="'+VIDEO+'"></video>'
+        host.innerHTML='<video id="noorVIntroVideo" playsinline webkit-playsinline preload="none"></video>'
           +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
           +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
@@ -5248,6 +5248,8 @@ html.noor-vintro-on body{overflow:hidden}
         skip.addEventListener('click',done);
         btn.addEventListener('click',async function(){
           startBox.style.display='none';
+          /* الفيديو بيتحمّل بس لما حد يضغط تشغيل، مش 346 كيلو على كل زيارة */
+          try{ if(!vid.getAttribute('src')){ vid.setAttribute('src',VIDEO); vid.load(); } }catch(_){}
           try{ vid.currentTime=0; await vid.play(); started=true; }catch(e){ startBox.style.display='flex'; btn.textContent='اضغط للتشغيل مرة أخرى'; }
         });
         vid.addEventListener('timeupdate',function(){
