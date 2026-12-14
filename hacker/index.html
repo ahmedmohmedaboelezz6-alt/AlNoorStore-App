@@ -1,311 +1,264 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050607">
-<title>عرض تجريبي — محاكاة اختراق (visual demo)</title>
+<meta name="theme-color" content="#080b12">
+<title>متجر النور — عرض تجريبي</title>
 <style>
   :root{
-    --g:#37ff8b;
-    --g-dim:#1c7a45;
-    --red:#ff3b52;
-    --red-dim:#7d1420;
-    --amber:#ffc247;
-    --ink:#0b0e10;
+    --bg:#080b12; --bg2:#0c111a; --card:#121925; --card2:#182130;
+    --line:rgba(255,255,255,.09); --text:#f8fafc; --muted:#94a3b8;
+    --orange:#f97316; --orange2:#fb923c; --gold:#f59e0b;
+    --green:#22c55e; --red:#ef4444; --red2:#ff5a6a;
     --mono: ui-monospace, "SF Mono", "Roboto Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
-    --arab: "Noto Naskh Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, "Geeza Pro", system-ui, sans-serif;
+    --arab: "Cairo", "Tajawal", "Noto Naskh Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;background:#050607;color:#dff7e8;overflow:hidden;
-    overscroll-behavior:none;}
-  body{font-family:var(--arab); -webkit-font-smoothing:antialiased; user-select:none;}
-
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+    overscroll-behavior:none}
+  body{font-family:var(--arab); -webkit-font-smoothing:antialiased; user-select:none}
   #app{position:fixed; inset:0; overflow:hidden}
 
   .screen{position:absolute; inset:0; display:flex; flex-direction:column;
-    opacity:0; visibility:hidden; transition:opacity .45s ease;
-    padding: calc(env(safe-area-inset-top,0px) + 14px) 0 calc(env(safe-area-inset-bottom,0px) + 40px);}
+    opacity:0; visibility:hidden; transition:opacity .4s ease}
   .screen.on{opacity:1; visibility:visible}
 
-  /* ================= start screen ================= */
-  #start{align-items:center; justify-content:center; text-align:center; gap:clamp(18px,5vh,38px);
+  /* ---------------- start ---------------- */
+  #start{align-items:center; justify-content:center; text-align:center; gap:clamp(16px,4.4vh,34px);
     background:
-      radial-gradient(ellipse at 50% 30%, rgba(55,255,139,.10), transparent 60%),
-      repeating-linear-gradient(0deg, rgba(55,255,139,.05) 0 1px, transparent 1px 34px),
-      repeating-linear-gradient(90deg, rgba(55,255,139,.05) 0 1px, transparent 1px 34px),
-      #050607;}
-  #start .mark{font-family:var(--mono); font-size:clamp(10px,3vw,12px);
-    letter-spacing:.34em; color:var(--g-dim); text-transform:uppercase}
-  #start h1{margin:0; font-family:var(--arab); font-size:clamp(22px,7.2vw,34px);
-    font-weight:700; color:#eafff2; line-height:1.4; text-shadow:0 0 18px rgba(55,255,139,.25)}
-  #start p{margin:0; max-width:22em; font-size:clamp(12px,3.5vw,15px); line-height:1.7;
-    color:rgba(200,240,220,.6)}
-  .openBtn{position:relative; font-family:var(--arab); font-weight:700;
-    font-size:clamp(17px,5.2vw,22px); color:#04140c;
-    background:linear-gradient(180deg,#63ffab,#1fd875);
-    border:0; border-radius:16px; padding: clamp(15px,4.4vw,20px) clamp(26px,8vw,44px);
-    box-shadow:0 10px 34px rgba(55,255,139,.32), 0 0 0 1px rgba(180,255,215,.5) inset;
-    animation:btnPulse 2.4s ease-in-out infinite; cursor:pointer}
-  .openBtn:active{transform:scale(.975)}
-  @keyframes btnPulse{0%,100%{box-shadow:0 10px 30px rgba(55,255,139,.26), 0 0 0 1px rgba(180,255,215,.45) inset}
-    50%{box-shadow:0 10px 44px rgba(55,255,139,.48), 0 0 0 1px rgba(180,255,215,.7) inset}}
-  .ring{position:absolute; inset:-14px; border-radius:24px; border:1px solid rgba(55,255,139,.35);
-    animation:ringOut 2.4s ease-out infinite; pointer-events:none}
-  @keyframes ringOut{0%{opacity:.55; transform:scale(.97)} 100%{opacity:0; transform:scale(1.12)}}
+      radial-gradient(ellipse at 50% 26%, rgba(249,115,22,.13), transparent 62%),
+      radial-gradient(ellipse at 50% 100%, rgba(140,28,28,.22), transparent 60%),
+      #080b12}
+  #start .logo{width:74px;height:74px;border-radius:22px;display:flex;align-items:center;justify-content:center;
+    font-size:34px;font-weight:800;color:#1a0f04;
+    background:linear-gradient(160deg,var(--orange2),var(--orange));
+    box-shadow:0 14px 40px rgba(249,115,22,.35)}
+  #start h1{margin:0;font-size:clamp(22px,6.6vw,30px);font-weight:800;letter-spacing:-.2px}
+  #start p{margin:0;font-size:clamp(12px,3.4vw,14px);color:var(--muted);line-height:1.8;max-width:20em}
+  .openBtn{position:relative;font-family:var(--arab);font-weight:800;font-size:clamp(16px,4.8vw,19px);
+    color:#1a0f04;background:linear-gradient(160deg,var(--orange2),var(--orange));
+    border:0;border-radius:16px;padding:clamp(14px,4vw,17px) clamp(28px,9vw,42px);
+    box-shadow:0 12px 34px rgba(249,115,22,.34);cursor:pointer}
+  .openBtn:active{transform:scale(.98)}
+  .hint{font-size:11px;color:rgba(148,163,184,.6)}
 
-  /* ================= mock storefront ================= */
-  #store{background:#f4f6f5; color:#141a17; gap:0; padding-bottom: calc(env(safe-area-inset-bottom,0px) + 52px)}
-  #store.breach::before{content:""; position:absolute; inset:0; z-index:3; pointer-events:none;
-    background:radial-gradient(ellipse at 50% 45%, rgba(255,59,82,0) 35%, rgba(255,59,82,.20) 100%),
-      repeating-linear-gradient(0deg, rgba(255,59,82,.07) 0 2px, transparent 2px 4px)}
-  .shop-head{display:flex; align-items:center; justify-content:space-between;
-    padding:10px 14px; background:#ffffff; border-bottom:1px solid #e3e8e5;
-    box-shadow:0 2px 10px rgba(0,0,0,.04)}
-  .brand{display:flex; flex-direction:column; line-height:1.25}
-  .brand b{font-size:clamp(15px,4.4vw,19px); color:#0f2a1d}
-  .brand span{font-size:clamp(9px,2.7vw,11px); color:#7b8a82}
-  .cart{position:relative; font-size:20px; width:38px; height:38px; border-radius:12px;
-    background:#eef4f0; display:flex; align-items:center; justify-content:center}
-  .cart .badge{position:absolute; top:-5px; left:-5px; background:#e8483f; color:#fff;
-    font-family:var(--mono); font-size:9px; padding:1px 5px; border-radius:9px}
-  .search{margin:10px 14px; background:#fff; border:1px solid #e3e8e5; border-radius:12px;
-    padding:9px 12px; font-size:12px; color:#9aa8a0; display:flex; gap:8px; align-items:center}
-  .chips{display:flex; gap:8px; overflow:hidden; padding:0 14px 10px}
-  .chip{font-size:11px; padding:5px 11px; border-radius:20px; background:#e7efeb; color:#3c5348; white-space:nowrap}
-  .chip.on{background:#0f2a1d; color:#c8ffe2}
-  .grid{flex:1; min-height:0; overflow:hidden; display:grid;
-    grid-template-columns:1fr 1fr; gap:10px; padding:2px 14px 10px}
-  .card{position:relative; background:#fff; border-radius:14px; overflow:hidden;
-    box-shadow:0 2px 8px rgba(16,40,28,.07); display:flex; flex-direction:column}
-  .thumb{aspect-ratio:1.28/1; display:flex; align-items:center; justify-content:center;
-    background:linear-gradient(180deg,#f2f6f4,#e9efec); color:#4a6b5c}
-  .thumb svg{width:44%; height:auto; opacity:.9}
-  .cart svg{width:21px; height:21px; color:#28453a}
-  .sic svg{width:15px; height:15px; color:#9aa8a0; display:block}
-  .card .meta{padding:7px 9px 9px; display:flex; flex-direction:column; gap:2px}
-  .card .nm{font-size:clamp(10px,3vw,12px); color:#20302a; line-height:1.35}
-  .card .pr{font-family:var(--mono); font-size:clamp(11px,3.2vw,13px); color:#0f7a45; font-weight:700}
-  .card .pr s{color:#a8b5ad; font-weight:400; font-size:.8em; margin-inline-start:4px}
-  .card::after{content:""; position:absolute; inset:0; background:rgba(255,59,82,0);
-    pointer-events:none; transition:background .2s}
+  /* ---------------- storefront ---------------- */
+  #store{background:var(--bg); padding-bottom:calc(env(safe-area-inset-bottom,0px) + 104px)}
+  .topbar{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg2);
+    border-bottom:1px solid var(--line)}
+  .mark{width:38px;height:38px;border-radius:12px;flex:0 0 auto;display:flex;align-items:center;
+    justify-content:center;font-weight:800;font-size:19px;color:#1a0f04;
+    background:linear-gradient(160deg,var(--orange2),var(--orange))}
+  .shopname{display:flex;flex-direction:column;line-height:1.3;flex:1;min-width:0}
+  .shopname b{font-size:15px;font-weight:800}
+  .shopname span{font-size:10px;color:var(--muted)}
+  .cart{position:relative;width:40px;height:40px;border-radius:12px;background:var(--card);
+    display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+  .cart svg{width:20px;height:20px;color:var(--text)}
+  .badge{position:absolute;top:-6px;left:-6px;min-width:18px;height:18px;padding:0 4px;
+    border-radius:9px;background:var(--orange);color:#1a0f04;font-family:var(--mono);
+    font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .search{flex:0 0 auto;margin:10px 14px 8px;display:flex;align-items:center;gap:8px;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;padding:10px 12px;color:var(--muted);font-size:12px}
+  .search svg{width:15px;height:15px}
+  .chips{flex:0 0 auto;display:flex;gap:8px;padding:0 14px 10px;overflow:hidden}
+  .chip{font-size:11px;padding:6px 12px;border-radius:20px;background:var(--card);
+    border:1px solid var(--line);color:#cbd5e1;white-space:nowrap}
+  .chip.on{background:linear-gradient(160deg,var(--orange2),var(--orange));color:#1a0f04;
+    border-color:transparent;font-weight:700}
+  .promo{flex:0 0 auto;margin:0 14px 10px;border-radius:12px;padding:8px 12px;font-size:11px;font-weight:700;
+    color:#1a0f04;background:linear-gradient(90deg,var(--gold),var(--orange2));
+    display:flex;justify-content:space-between;align-items:center}
+  .grid{flex:1;min-height:0;overflow:hidden;align-content:start;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;
+    display:flex;flex-direction:column;position:relative}
+  .thumb{aspect-ratio:1.15/1;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%, #1b2637, #101722)}
+  .thumb svg{width:46%;height:auto;color:#5b7391}
+  .meta{padding:8px 10px 10px;display:flex;flex-direction:column;gap:5px}
+  .nm{font-size:11.5px;color:#e2e8f0;line-height:1.35;min-height:2.3em}
+  .prow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .pr{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--orange2)}
+  .pr s{font-size:10px;color:var(--muted);margin-inline-start:4px;font-weight:400}
+  .add{font-family:var(--arab);font-size:10px;padding:4px 8px;border-radius:9px;
+    background:rgba(249,115,22,.14);color:var(--orange2);border:1px solid rgba(249,115,22,.3)}
+  .card .x{position:absolute;top:8px;left:8px;width:20px;height:20px;border-radius:6px;display:none;
+    align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;font-weight:700;
+    color:#fff;background:var(--red);z-index:3}
+  .card.hit .x{display:flex}
+  .card.hit{animation:shake .3s steps(2,end) infinite}
+  .card.hit::after{content:"";position:absolute;inset:0;background:rgba(239,68,68,.14);
+    box-shadow:inset 0 0 0 1px rgba(239,68,68,.4);pointer-events:none;z-index:2}
+  @keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(-1.5px,1px)}
+    50%{transform:translate(1.5px,-1px)}75%{transform:translate(-1px,0)}100%{transform:translate(0,0)}}
+  .card.dead{animation:flicker .55s steps(2,end) 1 forwards}
+  @keyframes flicker{0%{opacity:1}15%{opacity:.15}35%{opacity:.9}55%{opacity:.1}
+    75%{opacity:.55}100%{opacity:0}}
+  .grid.wobble{animation:wobble 4s ease-in-out infinite}
+  @keyframes wobble{0%,100%{transform:translateY(0)}30%{transform:translateY(-16px)}
+    60%{transform:translateY(9px)}80%{transform:translateY(-5px)}}
+  .tabbar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-around;
+    padding:8px 4px calc(env(safe-area-inset-bottom,0px) + 32px);background:var(--bg2);
+    border-top:1px solid var(--line)}
+  .tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:9px;color:var(--muted)}
+  .tab svg{width:19px;height:19px}
+  .tab.on{color:var(--orange2)}
+  #store.breach::before{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 40%, transparent 40%, rgba(239,68,68,.22) 100%),
+      repeating-linear-gradient(0deg, rgba(239,68,68,.06) 0 2px, transparent 2px 4px)}
 
-  /* glitch states applied during the "hack" */
-  .card.hit{animation:cardShake .28s steps(2,end) infinite}
-  .card.hit::after{background:rgba(255,59,82,.13)}
-  @keyframes cardShake{
-    0%{transform:translate(0,0) skewX(0)}
-    25%{transform:translate(-1.5px,1px) skewX(-.6deg)}
-    50%{transform:translate(1.5px,-1px) skewX(.6deg)}
-    75%{transform:translate(-1px,0) skewX(0)}
-    100%{transform:translate(0,0)}
-  }
-  .card.looted .thumb{filter:grayscale(.6)}
-  .card.looted::after{background:rgba(255,59,82,.22)}
-  .card .x{position:absolute; top:8px; left:8px; width:20px; height:20px; border-radius:6px;
-    display:none; align-items:center; justify-content:center; font-family:var(--mono);
-    font-size:11px; font-weight:700; color:#fff; background:#ff3b52; z-index:3;
-    box-shadow:0 2px 8px rgba(255,59,82,.5)}
-  .card.looted .x{display:flex}
-  .card .scramble{position:absolute; left:0; right:0; top:26%; text-align:center; z-index:3;
-    font-family:var(--mono); font-size:10px; color:#ff6b7c; display:none; letter-spacing:.06em}
-  .card.hit .scramble{display:block}
+  /* ---------------- banners ---------------- */
+  #banners{position:fixed;z-index:7;top:calc(env(safe-area-inset-top,0px) + 8px);left:10px;right:10px;
+    display:flex;flex-direction:column;gap:6px;pointer-events:none}
+  .banner{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:11px;
+    background:linear-gradient(90deg, rgba(239,68,68,.92), rgba(190,18,60,.88));
+    color:#fff;font-size:13px;font-weight:700;
+    box-shadow:0 8px 26px rgba(239,68,68,.35), inset 0 0 0 1px rgba(255,255,255,.18);
+    display:none}
+  .banner.on{display:flex;animation:drop .42s cubic-bezier(.2,.9,.2,1)}
+  @keyframes drop{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:none}}
+  .banner .ico{width:18px;height:18px;border-radius:5px;background:#fff;color:#b91c1c;
+    display:flex;align-items:center;justify-content:center;font-family:var(--mono);
+    font-size:12px;font-weight:800;flex:0 0 auto}
+  .banner.alt{background:linear-gradient(90deg, rgba(220,38,38,.9), rgba(127,29,29,.9))}
 
-  /* ================= hack overlay ================= */
-  #hack{position:absolute; inset:0; z-index:6; pointer-events:none;
-    opacity:0; visibility:hidden; transition:opacity .35s ease;
-    background:
-      repeating-linear-gradient(0deg, rgba(0,0,0,.26) 0 2px, rgba(0,0,0,0) 2px 3px),
-      rgba(2,8,5,.34);
-    display:flex; flex-direction:column; gap:8px;
-    padding: calc(env(safe-area-inset-top,0px) + 40px) 12px calc(env(safe-area-inset-bottom,0px) + 58px);}
-  #hack.on{opacity:1; visibility:visible}
-  #rain{position:absolute; inset:0; width:100%; height:100%; opacity:.3; z-index:0}
-
-  .banner{position:relative; z-index:2; display:flex; align-items:center; gap:8px;
-    background:linear-gradient(90deg, rgba(255,59,82,.22), rgba(255,59,82,.08));
-    border:1px solid rgba(255,59,82,.55); border-radius:10px;
-    padding:9px 12px; color:#ffdfe3; font-family:var(--arab); font-weight:700;
-    font-size:clamp(12px,3.5vw,15px); direction:rtl;
-    box-shadow:0 0 20px rgba(255,59,82,.22) inset;
-    opacity:0; transform:translateY(-6px); transition:opacity .3s, transform .3s}
-  .banner.on{opacity:1; transform:none}
-  .banner .ico{width:18px; height:18px; flex:0 0 auto; display:flex; align-items:center; justify-content:center;
-    background:#ff3b52; color:#180305; border-radius:5px; font-size:12px; font-family:var(--mono);
-    animation:blink 1s steps(1,end) infinite}
-  @keyframes blink{0%,55%{opacity:1}56%,100%{opacity:.25}}
-
-  .panel{position:relative; z-index:2; background:rgba(3,14,8,.94);
-    opacity:0; transform:translateY(8px); transition:opacity .3s ease, transform .3s ease;
-    border:1px solid rgba(55,255,139,.28); border-radius:10px; padding:8px 10px;
-    box-shadow:0 0 22px rgba(55,255,139,.10) inset}
-  .panel.on{opacity:1; transform:none}
-  .panel .hd{font-family:var(--mono); font-size:9px; letter-spacing:.16em; color:var(--g-dim);
-    display:flex; justify-content:space-between; margin-bottom:6px}
-  .panel .hd b{color:var(--g); font-weight:400}
-
-  #hacklog{margin:0; font-family:var(--mono); font-size:clamp(9.5px,2.7vw,12px);
-    line-height:1.55; color:var(--g); white-space:pre-wrap; word-break:break-word;
-    max-height:26vh; overflow:hidden; text-shadow:0 0 6px rgba(55,255,139,.3)}
-  #hacklog .w{color:var(--amber)}
-  #hacklog .r{color:#ff6b7c}
-  #cursor{display:inline-block; width:.6em; height:1em; background:var(--g);
-    vertical-align:-.12em; margin-left:.08em; animation:cur .8s steps(1,end) infinite}
+  /* ---------------- console sheets ---------------- */
+  #console{position:fixed;z-index:6;left:0;right:0;bottom:0;
+    display:flex;flex-direction:column;gap:6px;pointer-events:none;
+    padding:0 10px calc(env(safe-area-inset-bottom,0px) + 72px);max-height:66vh}
+  .sheet{background:#070b12;border:1px solid rgba(249,115,22,.25);
+    border-radius:14px 14px 0 0;padding:9px 11px;
+    display:none; box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+  .sheet.on{display:block;animation:rise .45s cubic-bezier(.2,.85,.2,1)}
+  @keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+  .shd{display:flex;direction:ltr;justify-content:space-between;align-items:center;
+    font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:rgba(148,163,184,.85);
+    margin-bottom:6px;text-transform:uppercase}
+  .shd b{color:var(--orange2);font-weight:600}
+  #term{margin:0;direction:ltr;text-align:left;font-family:var(--mono);font-size:10.5px;line-height:1.62;color:#cfe3f5;
+    max-height:17vh;overflow:hidden;white-space:pre-wrap;word-break:break-all}
+  #term .t{color:#64748b}
+  #term .ok{color:var(--green)}
+  #term .w{color:var(--gold)}
+  #term .e{color:var(--red2)}
+  #term .cur{display:inline-block;width:.55em;height:1em;background:var(--orange2);
+    vertical-align:-.1em;animation:cur .8s steps(1,end) infinite}
   @keyframes cur{0%,49%{opacity:1}50%,100%{opacity:0}}
+  #files{display:flex;flex-direction:column;gap:3px;max-height:15vh;overflow:hidden}
+  .frow{display:flex;direction:ltr;justify-content:space-between;gap:8px;font-family:var(--mono);
+    font-size:10px;color:#cfe3f5}
+  .frow span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .frow i{color:var(--green);font-style:normal;flex:0 0 auto}
+  .frow i.w{color:var(--gold)}
+  .bar{height:4px;border-radius:2px;background:rgba(249,115,22,.18);overflow:hidden;margin-top:7px}
+  .bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);
+    background:linear-gradient(90deg,var(--orange),var(--gold));transition:transform .2s linear}
+  .stat{display:flex;direction:ltr;justify-content:space-between;font-family:var(--mono);font-size:9.5px;
+    color:rgba(148,163,184,.9);margin-top:5px}
+  .stat b{color:var(--orange2);font-weight:600}
+  #mapSheet canvas{width:100%;height:16vh;display:block}
 
-  #hosts{display:flex; flex-direction:column; gap:5px}
-  .row{display:grid; grid-template-columns:1fr auto; gap:4px 8px; align-items:center}
-  .row .nm{font-family:var(--mono); font-size:clamp(9px,2.6vw,11px); color:var(--g);
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  .row .st{font-family:var(--mono); font-size:9px; letter-spacing:.08em; color:var(--g-dim);
-    min-width:4.6em; text-align:right}
-  .row .st.ok{color:var(--g)} .row .st.fail{color:#ff6b7c}
-  .track{grid-column:1 / -1; height:3px; border-radius:2px; background:rgba(55,255,139,.14); overflow:hidden}
-  .fill{display:block; height:100%; width:100%; transform-origin:0 50%; transform:scaleX(0);
-    background:linear-gradient(90deg,var(--g-dim),var(--g)); transition:transform .12s linear}
-  .fill.fail{background:linear-gradient(90deg,#5c1620,#ff3b52)}
+  /* ---------------- takeover ---------------- */
+  #pwn{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:16px;text-align:center;opacity:0;visibility:hidden;
+    transition:opacity .35s ease;
+    background:radial-gradient(ellipse at 50% 45%, rgba(239,68,68,.22), transparent 62%),
+      repeating-linear-gradient(0deg, rgba(239,68,68,.05) 0 2px, transparent 2px 4px), #05070b}
+  #pwn.on{opacity:1;visibility:visible}
+  #pwn .stamp{font-family:var(--mono);font-weight:800;letter-spacing:.08em;
+    font-size:clamp(19px,6.8vw,34px);color:#fff;padding:.42em .5em;border:3px solid var(--red);
+    border-radius:6px;box-shadow:0 0 28px rgba(239,68,68,.55), inset 0 0 24px rgba(239,68,68,.2);
+    text-shadow:0 0 16px rgba(255,90,106,.9);animation:pulse 1.3s ease-in-out infinite;white-space:nowrap}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:.94}50%{transform:scale(1.035);opacity:1}}
+  #pwn .ar{font-size:clamp(24px,7.6vw,36px);font-weight:800;color:var(--red2);
+    text-shadow:0 0 22px rgba(239,68,68,.6)}
+  #pwn .sm{font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;color:rgba(148,163,184,.75)}
 
-  #mapWrap{position:relative; z-index:2; flex:1; min-height:90px;
-    opacity:0; transform:translateY(8px); transition:opacity .3s ease, transform .3s ease;
-    border:1px solid rgba(55,255,139,.22); border-radius:10px; overflow:hidden;
-    background:rgba(3,14,8,.92)}
-  #mapWrap.on{opacity:1; transform:none}
-  #netmap{width:100%; height:100%; display:block}
-  #mapCap{position:absolute; left:8px; right:8px; bottom:5px; font-family:var(--mono);
-    text-shadow:0 1px 4px #000, 0 0 8px #000;
-    font-size:9px; letter-spacing:.1em; color:rgba(120,255,180,.55);
-    display:flex; justify-content:space-between}
-  #mapCap b{color:var(--g); font-weight:400}
-
-  #dataBar{position:relative; z-index:2; display:flex; flex-direction:column; gap:4px;
-    opacity:0; transition:opacity .3s ease}
-  #dataBar.on{opacity:1}
-  #dataBar .lbl{display:flex; justify-content:space-between; font-family:var(--arab);
-    font-size:clamp(10px,3vw,12px); color:#ffd9de; direction:rtl}
-  #dataBar .lbl b{font-family:var(--mono); font-weight:400; color:#ff8f9c}
-  #dataBar .track{height:5px; background:rgba(255,59,82,.16)}
-  #dataBar .fill{background:linear-gradient(90deg,#7d1420,#ff3b52)}
-
-  /* ================= pwn / reveal ================= */
-  #pwn{align-items:center; justify-content:center; text-align:center; gap:16px;
-    background:radial-gradient(ellipse at 50% 45%, rgba(255,59,82,.16), transparent 65%), #06070a;
-    z-index:7}
-  #pwn .stamp{font-family:var(--mono); font-weight:700; letter-spacing:.1em;
-    font-size:clamp(20px,7.4vw,40px); color:#eafff2; padding:.4em .5em;
-    border:3px solid var(--g); border-radius:5px;
-    text-shadow:0 0 14px rgba(55,255,139,.9), 0 0 34px rgba(55,255,139,.45);
-    box-shadow:0 0 26px rgba(55,255,139,.4), inset 0 0 22px rgba(55,255,139,.14);
-    animation:pulse 1.4s ease-in-out infinite; white-space:nowrap}
-  @keyframes pulse{0%,100%{transform:scale(1); opacity:.92} 50%{transform:scale(1.04); opacity:1}}
-  #pwn .ar{font-family:var(--arab); font-weight:700; font-size:clamp(22px,7vw,34px);
-    color:#ff5f71; text-shadow:0 0 22px rgba(255,59,82,.5)}
-  #pwn .sm{font-family:var(--mono); font-size:9.5px; letter-spacing:.2em; color:var(--g-dim)}
-
-  /* ================= hud + disclaimer ================= */
-  #hud{position:fixed; z-index:9; top:calc(env(safe-area-inset-top,0px) + 8px); left:12px; right:12px;
-    display:none; align-items:center; justify-content:space-between;
-    font-family:var(--mono); font-size:9.5px; letter-spacing:.14em; color:var(--g-dim)}
-  #hud.on{display:flex; left:0; right:0; top:0; padding:calc(env(safe-area-inset-top,0px) + 7px) 12px 12px;
-    background:linear-gradient(180deg, rgba(2,8,5,.95) 30%, rgba(2,8,5,0))}
-  #hud .l{display:flex; align-items:center; gap:6px}
-  #dot{width:6px; height:6px; border-radius:50%; background:var(--g); box-shadow:0 0 8px var(--g);
-    animation:blink 1.4s steps(1,end) infinite}
-  #hud b{color:var(--g); font-weight:400}
-
-  #disclaimer{position:fixed; z-index:9; left:10px; right:10px;
-    bottom:calc(env(safe-area-inset-bottom,0px) + 6px);
-    font-family:var(--arab); font-size:clamp(9.5px,2.8vw,12px); line-height:1.45;
-    color:rgba(140,235,185,.55); text-align:center; direction:rtl; unicode-bidi:isolate;
-    pointer-events:none; text-shadow:0 1px 3px rgba(0,0,0,.8)}
-  #disclaimer span{display:block; font-family:var(--mono); direction:ltr; font-size:8px;
-    letter-spacing:.16em; color:rgba(140,235,185,.28); margin-top:1px}
-  body.light #disclaimer{color:rgba(20,45,33,.55); text-shadow:none}
-  body.light #disclaimer span{color:rgba(20,45,33,.32)}
-
-  .glitching{animation:glitch .24s steps(2,end) 1}
-  @keyframes glitch{
-    0%{transform:translate(0,0)} 20%{transform:translate(-2px,1px)}
-    40%{transform:translate(2px,-1px)} 60%{transform:translate(-1px,-1px)}
-    80%{transform:translate(1px,1px)} 100%{transform:translate(0,0)}
-  }
-
-  @media (prefers-reduced-motion: reduce){
-    .stamp,.openBtn,.ring,.card.hit{animation:none}
-  }
+  /* ---------------- hud + disclaimer ---------------- */
+  #hud{position:fixed;z-index:9;top:0;left:0;right:0;display:none;align-items:center;
+    justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 7px) 12px 10px;
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:rgba(148,163,184,.9);
+    background:linear-gradient(180deg, rgba(5,8,12,.95) 40%, rgba(5,8,12,0))}
+  #hud.on{display:flex}
+  #hud .l{display:flex;align-items:center;gap:6px}
+  #dot{width:6px;height:6px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red);
+    animation:cur 1.2s steps(1,end) infinite}
+  #hud b{color:var(--red2);font-weight:600}
+  #disclaimer{position:fixed;z-index:9;left:10px;right:10px;
+    bottom:calc(env(safe-area-inset-bottom,0px) + 2px);
+    font-family:var(--arab);font-size:9.5px;line-height:1.4;text-align:center;
+    color:rgba(148,163,184,.55);pointer-events:none;text-shadow:0 1px 3px #000}
+  #disclaimer span{display:block;font-family:var(--mono);direction:ltr;font-size:7.5px;
+    letter-spacing:.14em;color:rgba(148,163,184,.3)}
+  .glitching{animation:glitch .22s steps(2,end) 1}
+  @keyframes glitch{0%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}
+    50%{transform:translate(2px,-1px)}75%{transform:translate(-1px,-1px)}100%{transform:translate(0,0)}}
+  @media (prefers-reduced-motion: reduce){.card.hit,.grid.wobble,#pwn .stamp{animation:none}}
 </style>
 </head>
 <body>
-
 <div id="app">
 
-  <!-- ============ 1. start screen ============ -->
   <section class="screen on" id="start">
-    <div class="mark">demo &middot; simulation</div>
+    <div class="logo">ن</div>
     <h1>متجر النور</h1>
-    <p>افتح المتجر وشوف اللي هيحصل.</p>
-    <button class="openBtn" id="openBtn">انقر لفتح المتجر<span class="ring"></span></button>
-    <div class="mark">tap to start</div>
+    <p>أدوات منزلية وكهربائية &middot; توصيل داخل المحلة والغربية</p>
+    <button class="openBtn" id="openBtn">انقر لفتح المتجر</button>
+    <div class="hint">عرض تجريبي</div>
   </section>
 
-  <!-- ============ 2. mock storefront ============ -->
-  <section class="screen" id="store" dir="rtl">
-    <header class="shop-head">
-      <div class="brand"><b>متجر النور</b><span>أدوات منزلية وكهربائية</span></div>
-      <div class="cart" id="cartBtn"><b class="badge">3</b></div>
-    </header>
-    <div class="search"><span class="sic" id="searchIcon"></span><span>ابحث عن منتج...</span></div>
+  <section class="screen" id="store">
+    <div class="topbar">
+      <div class="mark">ن</div>
+      <div class="shopname"><b>متجر النور</b><span>أدوات منزلية وكهربائية</span></div>
+      <div class="cart" id="cartBtn"><span class="badge" id="badge">3</span></div>
+    </div>
+    <div class="search"><span id="searchIcon"></span><span>ابحث عن منتج...</span></div>
     <div class="chips">
       <span class="chip on">الكل</span><span class="chip">أدوات منزلية</span>
       <span class="chip">إضاءة</span><span class="chip">مفاتيح</span><span class="chip">عدد</span>
     </div>
+    <div class="promo"><span>توصيل داخل المحلة والغربية</span><span>دفع عند الاستلام</span></div>
     <div class="grid" id="grid"></div>
+    <nav class="tabbar" id="tabbar"></nav>
   </section>
 
-  <!-- ============ 3. hack overlay ============ -->
-  <div id="hack">
-    <canvas id="rain" aria-hidden="true"></canvas>
-
+  <div id="banners">
     <div class="banner" id="b1"><span class="ico">!</span><span>تم اختراق الاتصال</span></div>
-
-    <div class="panel">
-      <div class="hd"><span>TERMINAL</span><span>root@demo-net</span></div>
-      <pre id="hacklog"></pre>
-    </div>
-
-    <div class="panel">
-      <div class="hd"><span>DATA TRANSFER</span><span><b id="scanCount">0 / 6</b></span></div>
-      <div id="hosts"></div>
-    </div>
-
-    <div id="mapWrap">
-      <canvas id="netmap" aria-hidden="true"></canvas>
-      <div id="mapCap"><span>SIMULATED NODES &middot; <b id="nodeCount">0</b> HOSTS</span><span><b id="edgeCount">0</b> LINKS</span></div>
-    </div>
-
-    <div id="dataBar">
-      <div class="lbl"><span>جارٍ سحب البيانات...</span><b id="pct">0%</b></div>
-      <div class="track"><i class="fill" id="dataFill"></i></div>
-    </div>
-
-    <div class="banner" id="b2" style="margin-top:2px"><span class="ico">!</span><span>جارٍ سحب قاعدة بيانات العملاء</span></div>
+    <div class="banner alt" id="b2"><span class="ico">!</span><span>جارٍ سحب البيانات</span></div>
+    <div class="banner" id="b3"><span class="ico">!</span><span>تحذير: جلسة غير آمنة</span></div>
   </div>
 
-  <!-- ============ 4. access granted ============ -->
-  <section class="screen" id="pwn">
+  <div id="console">
+    <div class="sheet" id="termSheet">
+      <div class="shd"><span>session <b id="sessId">sess-00000000</b></span><span id="termClock">00:00:00</span></div>
+      <pre id="term"></pre>
+    </div>
+    <div class="sheet" id="fileSheet">
+      <div class="shd"><span>data extraction</span><span><b id="fileCount">0</b> files</span></div>
+      <div id="files"></div>
+      <div class="bar"><i id="fileBar"></i></div>
+      <div class="stat"><span dir="rtl">جارٍ السحب</span><b id="pct">0%</b></div>
+    </div>
+    <div class="sheet" id="mapSheet">
+      <div class="shd"><span>simulated nodes</span><span><b id="nodeCount">0</b> hosts</span></div>
+      <canvas id="netmap"></canvas>
+    </div>
+  </div>
+
+  <div id="pwn">
     <div class="stamp">ACCESS GRANTED</div>
     <div class="ar">تم الاختراق</div>
-    <div class="sm">simulation &middot; nothing real happened</div>
-  </section>
+    <div class="sm">simulation &middot; demo only</div>
+  </div>
 
 </div>
 
-<div id="hud" aria-hidden="true">
-  <div class="l"><span id="dot"></span><span>SIM-01</span><b id="hudMode">IDLE</b></div>
-  <div id="hudClock">00:00:00</div>
-</div>
+<div id="hud"><div class="l"><span id="dot"></span><span>SIM-01</span><b id="hudMode">IDLE</b></div><div id="hudClock">00:00:00</div></div>
 
 <footer id="disclaimer">
-  عرض تجريبي بصري فقط &mdash; محاكاة زي الأفلام، مش أداة أمان حقيقية ومش بتوصل بأي جهاز أو شبكة.
+  عرض تجريبي بصري فقط &mdash; محاكاة، مش أداة أمان حقيقية ومش بتوصل بأي جهاز أو شبكة.
   <span>VISUAL DEMO ONLY &middot; NO REAL SYSTEM IS CONTACTED</span>
 </footer>
 
@@ -317,90 +270,68 @@
   var qs = new URLSearchParams(location.search);
   var seek = (qs.get('seek') || '').toLowerCase();
   var auto = qs.get('auto') === '1';
+  var rnd = function (n) { return Math.random() * n; };
+  var pick = function (a) { return a[(Math.random() * a.length) | 0]; };
 
-  /* ---------------- mock catalogue (fake items, fake prices) ---------------- */
-  var SVG = function (inner) {
+  /* ---------------- icons ---------------- */
+  function svg(inner) {
     return '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" ' +
-           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+           'stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+  }
+  var I = {
+    blender: svg('<rect x="14" y="9" width="20" height="27" rx="5"/><path d="M14 17h20"/><path d="M18 9h12"/><path d="M20 36v3h8v-3"/><path d="M24 22v7"/>'),
+    fan: svg('<circle cx="24" cy="19" r="9"/><path d="M24 19c3-4 8-3 8 1s-5 6-8 3"/><path d="M24 19c-3-4-8-3-8 1s5 6 8 3"/><path d="M24 28v8"/><path d="M17 38h14"/>'),
+    bulb: svg('<path d="M24 8a10 10 0 0 0-6 18c1 1 1.5 2 1.5 3.5V31h9v-1.5c0-1.5.5-2.5 1.5-3.5A10 10 0 0 0 24 8z"/><path d="M20 34h8"/><path d="M21 38h6"/>'),
+    strip: svg('<rect x="9" y="16" width="30" height="14" rx="4"/><circle cx="17" cy="23" r="2.2"/><circle cx="24" cy="23" r="2.2"/><circle cx="31" cy="23" r="2.2"/><path d="M39 23h4"/>'),
+    tools: svg('<path d="M31 10l7 7-4 4-7-7z"/><path d="M27 21L13 35a3 3 0 1 0 4 4l14-14"/>'),
+    fire: svg('<rect x="17" y="16" width="14" height="22" rx="5"/><path d="M24 16v-5"/><path d="M20 11h8"/><path d="M31 13l6-2"/><path d="M20 22h8"/>'),
+    cart: svg('<path d="M8 11h4l3.5 15.5A3 3 0 0 0 18.4 29H33"/><path d="M13 15h26l-3 10H15"/><circle cx="19" cy="36" r="2.6"/><circle cx="31" cy="36" r="2.6"/>'),
+    search: svg('<circle cx="21" cy="21" r="9"/><path d="M27.5 27.5L36 36"/>'),
+    home: svg('<path d="M9 22l15-12 15 12"/><path d="M13 20v16h22V20"/>'),
+    grid: svg('<rect x="9" y="9" width="12" height="12" rx="2"/><rect x="27" y="9" width="12" height="12" rx="2"/><rect x="9" y="27" width="12" height="12" rx="2"/><rect x="27" y="27" width="12" height="12" rx="2"/>'),
+    user: svg('<circle cx="24" cy="17" r="7"/><path d="M11 39c2-7 7-10 13-10s11 3 13 10"/>'),
+    chat: svg('<path d="M10 12h28v20H22l-8 6v-6h-4z"/>')
   };
-  var ICON = {
-    blender: SVG('<rect x="14" y="10" width="20" height="26" rx="5"/><path d="M14 17h20"/><path d="M18 10h12"/><path d="M20 36v3h8v-3"/><path d="M24 22v6"/>'),
-    fan: SVG('<circle cx="24" cy="19" r="9"/><path d="M24 19c3-4 8-3 8 1s-5 6-8 3"/><path d="M24 19c-3-4-8-3-8 1s5 6 8 3"/><path d="M24 19v-6"/><path d="M24 28v8"/><path d="M17 38h14"/>'),
-    bulb: SVG('<path d="M24 8a10 10 0 0 0-6 18c1 1 1.5 2 1.5 3.5V31h9v-1.5c0-1.5.5-2.5 1.5-3.5A10 10 0 0 0 24 8z"/><path d="M20 34h8"/><path d="M21 38h6"/><path d="M24 13v5"/><path d="M20 16l2 2"/><path d="M28 16l-2 2"/>'),
-    strip: SVG('<rect x="9" y="16" width="30" height="14" rx="4"/><circle cx="17" cy="23" r="2.2"/><circle cx="24" cy="23" r="2.2"/><circle cx="31" cy="23" r="2.2"/><path d="M39 23h4"/><path d="M14 30v6"/>'),
-    tools: SVG('<path d="M31 10l7 7-4 4-7-7z"/><path d="M27 21L13 35a3 3 0 1 0 4 4l14-14"/><path d="M12 12l6 6"/>'),
-    extinguisher: SVG('<rect x="17" y="16" width="14" height="22" rx="5"/><path d="M24 16v-5"/><path d="M20 11h8"/><path d="M31 13l6-2"/><path d="M20 22h8"/><path d="M20 27h8"/>'),
-    cart: SVG('<path d="M8 11h4l3.5 15.5A3 3 0 0 0 18.4 29H33"/><path d="M13 15h26l-3 10H15"/><circle cx="19" cy="36" r="2.6"/><circle cx="31" cy="36" r="2.6"/>'),
-    search: SVG('<circle cx="21" cy="21" r="9"/><path d="M27.5 27.5L36 36"/>')
-  };
+
+  /* ---------------- mock catalogue ---------------- */
   var ITEMS = [
-    { ic: ICON.blender,      nm: 'خلاط كهربائي 2 لتر', pr: '349', old: '429' },
-    { ic: ICON.fan,          nm: 'مروحة ستاند 3 سرعات', pr: '720', old: '' },
-    { ic: ICON.bulb,         nm: 'لمبة ليد 12 وات', pr: '45', old: '60' },
-    { ic: ICON.strip,        nm: 'مشترك 4 مخارج', pr: '89', old: '' },
-    { ic: ICON.tools,        nm: 'طقم مفكات 6 قطع', pr: '130', old: '165' },
-    { ic: ICON.extinguisher, nm: 'طفاية حريق منزلية', pr: '240', old: '' }
+    { ic: I.blender, nm: 'خلاط كهربائي 2 لتر', pr: 349, old: 429 },
+    { ic: I.fan,     nm: 'مروحة ستاند 3 سرعات', pr: 720, old: 0 },
+    { ic: I.bulb,    nm: 'لمبة ليد 12 وات', pr: 45, old: 60 },
+    { ic: I.strip,   nm: 'مشترك 4 مخارج', pr: 89, old: 0 }
   ];
+
   var grid = $('#grid');
   ITEMS.forEach(function (it) {
     var el = document.createElement('div');
     el.className = 'card';
     el.innerHTML =
-      '<div class="thumb">' + it.ic + '</div>' +
-      '<div class="x">X</div>' +
-      '<div class="scramble">?? ?? ??</div>' +
+      '<div class="thumb">' + it.ic + '</div><div class="x">X</div>' +
       '<div class="meta"><div class="nm">' + it.nm + '</div>' +
-      '<div class="pr">' + it.pr + ' ج.م' + (it.old ? '<s>' + it.old + '</s>' : '') + '</div></div>';
+      '<div class="prow"><span class="pr">' + it.pr + ' ج.م' +
+        (it.old ? '<s>' + it.old + '</s>' : '') + '</span>' +
+      '<span class="add">أضف للسلة</span></div></div>';
     grid.appendChild(el);
   });
   var cards = [].slice.call(grid.children);
+  $('#cartBtn').insertAdjacentHTML('afterbegin', I.cart);
+  $('#searchIcon').innerHTML = I.search;
 
-  /* ---------------- matrix rain (hack phase only, half-res, ~22fps) -------- */
-  var rain = $('#rain'), rctx = rain.getContext('2d', { alpha: false });
-  var RS = 0.5, FS = 8, glyphs = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789=+*<>/|';
-  var rw = 0, rh = 0, cols = 0, drops = [], rainOn = false, rainRAF = 0, rainLast = 0;
-
-  function rainResize() {
-    rw = Math.max(1, Math.floor(window.innerWidth * RS));
-    rh = Math.max(1, Math.floor(window.innerHeight * RS));
-    rain.width = rw; rain.height = rh;
-    cols = Math.ceil(rw / FS);
-    drops = [];
-    for (var i = 0; i < cols; i++) drops.push(-Math.random() * rh);
-    rctx.fillStyle = '#000'; rctx.fillRect(0, 0, rw, rh);
-  }
-  function rainStep() {
-    rctx.fillStyle = 'rgba(0,0,0,0.1)';
-    rctx.fillRect(0, 0, rw, rh);
-    rctx.font = FS + 'px ui-monospace, monospace';
-    for (var i = 0; i < cols; i++) {
-      var y = drops[i];
-      if (y > -FS) {
-        rctx.fillStyle = 'rgba(150,255,195,0.85)';
-        rctx.fillText(glyphs[(Math.random() * glyphs.length) | 0], i * FS, y);
-      }
-      drops[i] += FS;
-      if (drops[i] > rh && Math.random() > 0.972) drops[i] = -Math.random() * 50;
-    }
-  }
-  function rainLoop(t) {
-    if (!rainOn) return;
-    if (t - rainLast > 45) { rainLast = t; rainStep(); }
-    rainRAF = requestAnimationFrame(rainLoop);
-  }
-  function startRain() { rainOn = true; rainResize(); cancelAnimationFrame(rainRAF); rainRAF = requestAnimationFrame(rainLoop); }
-  function stopRain() { rainOn = false; cancelAnimationFrame(rainRAF); }
+  var TABS = [['home', 'الرئيسية', true], ['grid', 'الأقسام', false], ['cart', 'السلة', false],
+              ['user', 'حسابي', false], ['chat', 'خدمة العملاء', false]];
+  $('#tabbar').innerHTML = TABS.map(function (t) {
+    return '<span class="tab' + (t[2] ? ' on' : '') + '">' + I[t[0]] + '<span>' + t[1] + '</span></span>';
+  }).join('');
 
   /* ---------------- network map ---------------- */
   var NODES = [
-    [0.50, 0.50, 'core'], [0.17, 0.22, 'gw-01'], [0.83, 0.18, 'relay-7'],
-    [0.11, 0.62, 'db-a'], [0.89, 0.66, 'db-b'], [0.50, 0.12, 'edge'],
-    [0.33, 0.34, ''], [0.67, 0.33, ''], [0.29, 0.74, ''], [0.71, 0.70, ''],
-    [0.50, 0.83, 'mesh'], [0.06, 0.40, ''], [0.94, 0.42, ''], [0.42, 0.60, ''],
-    [0.60, 0.52, '']
+    [0.50, 0.48, 'core'], [0.16, 0.24, 'gw-04'], [0.84, 0.20, 'relay-7'],
+    [0.10, 0.66, 'db-02'], [0.90, 0.68, 'db-05'], [0.50, 0.10, 'edge'],
+    [0.32, 0.34, ''], [0.68, 0.32, ''], [0.28, 0.74, ''], [0.72, 0.72, ''],
+    [0.50, 0.86, 'mesh']
   ];
-  var mapCanvas = $('#netmap'), mctx = mapCanvas.getContext('2d');
-  var edges = [], pulses = [], mw = 0, mh = 0, mapOn = false, mapRAF = 0, pulseT = 0;
+  var mcanvas = $('#netmap'), mctx = mcanvas.getContext('2d');
+  var edges = [], pulses = [], mw = 0, mh = 0, mapOn = false, mraf = 0, tick = 0;
 
   function buildEdges() {
     edges = [];
@@ -419,15 +350,13 @@
       }
     }
     $('#nodeCount').textContent = NODES.length;
-    $('#edgeCount').textContent = edges.length;
   }
 
   function mapResize() {
-    var r = mapCanvas.getBoundingClientRect();
+    var r = mcanvas.getBoundingClientRect();
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     mw = Math.max(1, r.width); mh = Math.max(1, r.height);
-    mapCanvas.width = Math.round(mw * dpr);
-    mapCanvas.height = Math.round(mh * dpr);
+    mcanvas.width = Math.round(mw * dpr); mcanvas.height = Math.round(mh * dpr);
     mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
@@ -437,325 +366,372 @@
     mctx.lineWidth = 1;
     for (var i = 0; i < edges.length; i++) {
       var a = px(NODES[edges[i][0]]), b = px(NODES[edges[i][1]]);
-      mctx.strokeStyle = 'rgba(55,255,139,0.20)';
+      mctx.strokeStyle = 'rgba(249,115,22,0.22)';
       mctx.beginPath(); mctx.moveTo(a[0], a[1]); mctx.lineTo(b[0], b[1]); mctx.stroke();
     }
     for (var p = pulses.length - 1; p >= 0; p--) {
-      var pu = pulses[p];
-      pu.t += pu.sp;
+      var pu = pulses[p]; pu.t += pu.sp;
       if (pu.t >= 1) { pulses.splice(p, 1); continue; }
-      var ed = edges[pu.e];
-      var na = px(NODES[ed[0]]), nb = px(NODES[ed[1]]);
+      var ed = edges[pu.e], na = px(NODES[ed[0]]), nb = px(NODES[ed[1]]);
       var x = na[0] + (nb[0] - na[0]) * pu.t, y = na[1] + (nb[1] - na[1]) * pu.t;
-      mctx.fillStyle = 'rgba(210,255,230,0.9)';
-      mctx.beginPath(); mctx.arc(x, y, 1.7, 0, 6.2832); mctx.fill();
-      mctx.fillStyle = 'rgba(55,255,139,0.22)';
-      mctx.beginPath(); mctx.arc(x, y, 4.4, 0, 6.2832); mctx.fill();
+      mctx.fillStyle = 'rgba(255,220,180,.95)';
+      mctx.beginPath(); mctx.arc(x, y, 1.6, 0, 6.2832); mctx.fill();
+      mctx.fillStyle = 'rgba(249,115,22,.28)';
+      mctx.beginPath(); mctx.arc(x, y, 4.2, 0, 6.2832); mctx.fill();
     }
-    mctx.font = '9px ui-monospace, monospace';
-    mctx.textAlign = 'center';
+    mctx.font = '8px ui-monospace, monospace'; mctx.textAlign = 'center';
     for (var n = 0; n < NODES.length; n++) {
       var q = px(NODES[n]), core = n === 0;
-      mctx.fillStyle = 'rgba(55,255,139,0.15)';
-      mctx.beginPath(); mctx.arc(q[0], q[1], core ? 10 : 6, 0, 6.2832); mctx.fill();
-      mctx.fillStyle = core ? 'rgba(225,255,238,0.95)' : 'rgba(55,255,139,0.85)';
-      mctx.beginPath(); mctx.arc(q[0], q[1], core ? 3.2 : 2, 0, 6.2832); mctx.fill();
-      if (NODES[n][2]) {
-        mctx.fillStyle = 'rgba(120,255,180,0.5)';
-        mctx.fillText(NODES[n][2], q[0], q[1] + (core ? 22 : 14));
-      }
+      mctx.fillStyle = 'rgba(249,115,22,.16)';
+      mctx.beginPath(); mctx.arc(q[0], q[1], core ? 9 : 5.5, 0, 6.2832); mctx.fill();
+      mctx.fillStyle = core ? '#ffe6cc' : '#fb923c';
+      mctx.beginPath(); mctx.arc(q[0], q[1], core ? 3 : 1.9, 0, 6.2832); mctx.fill();
+      if (NODES[n][2]) { mctx.fillStyle = 'rgba(203,213,225,.65)'; mctx.fillText(NODES[n][2], q[0], q[1] + 13); }
     }
   }
 
   function mapFrame() {
     if (!mapOn) return;
-    pulseT++;
-    if (pulseT % 20 === 0 && edges.length) {
-      pulses.push({ e: (Math.random() * edges.length) | 0, t: 0, sp: 0.012 + Math.random() * 0.02 });
-    }
+    tick++;
+    if (tick % 18 === 0 && edges.length) pulses.push({ e: (rnd(edges.length)) | 0, t: 0, sp: 0.013 + rnd(0.02) });
     mapDraw();
-    mapRAF = requestAnimationFrame(mapFrame);
+    mraf = requestAnimationFrame(mapFrame);
   }
-  function startMap() {
-    mapOn = true; pulses = []; mapResize();
-    cancelAnimationFrame(mapRAF); mapRAF = requestAnimationFrame(mapFrame);
-  }
-  function stopMap() { mapOn = false; cancelAnimationFrame(mapRAF); }
+  function startMap() { mapOn = true; pulses = []; mapResize(); cancelAnimationFrame(mraf); mraf = requestAnimationFrame(mapFrame); }
+  function stopMap() { mapOn = false; cancelAnimationFrame(mraf); }
 
-  /* ---------------- scan rows ---------------- */
-  // Simulated hostnames only. Addresses are the RFC 5737 documentation
-  // ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24): reserved, never real.
-  var HOSTS = [
-    { h: 'db-customers.sim', ip: '192.0.2.11', delay: 0, dur: 1400, res: 'ok' },
-    { h: 'db-orders.sim', ip: '192.0.2.44', delay: 300, dur: 1900, res: 'ok' },
-    { h: 'media-store.sim', ip: '198.51.100.9', delay: 650, dur: 1700, res: 'ok' },
-    { h: 'auth-gate.sim', ip: '203.0.113.14', delay: 1000, dur: 2300, res: 'fail' },
-    { h: 'sessions.sim', ip: '198.51.100.61', delay: 1350, dur: 1600, res: 'ok' },
-    { h: 'backup.sim', ip: '203.0.113.88', delay: 1700, dur: 2100, res: 'ok' }
+  /* ---------------- natural typing terminal ---------------- */
+  var TERM = [
+    ['sess %SESS% :: tunnel to gw-04.demo-net:2222', 'ok'],
+    ['handshake ......................... ok (0.42s)', 'ok'],
+    ['token exchange .................... ok', 'ok'],
+    ['mount /var/demo/db -> /mnt/x1', ''],
+    ['scan 192.0.2.0/24 (demo range)', ''],
+    ['db-02.demo-net:3306 open', 'ok'],
+    ['db-05.demo-net:3306 filtered', 'w'],
+    ['waiting for lock release ...', 'w'],
+    ['lock acquired (pid 4417)', 'ok'],
+    ['dump customers.table 12,842 rows', 'ok'],
+    ['dump orders.table 31,207 rows', 'ok'],
+    ['checksum mismatch block 7 - retry', 'e'],
+    ['retry ok', 'ok'],
+    ['stream -> /mnt/x1/export/', ''],
+    ['uploading to relay-7.demo-net:8443', 'w'],
+    ['session %SESS% still attached', 'ok']
   ];
-  var LABEL = { ok: 'OK', fail: 'FAILED' };
-  var hostEls = [], scanTimer = 0, scanStart = 0;
+  var term = $('#term'), termTimer = 0, termIdx = 0, vclock = new Date();
 
-  function buildHosts() {
-    var box = $('#hosts');
-    box.innerHTML = '';
-    hostEls = [];
-    HOSTS.forEach(function (h) {
-      var row = document.createElement('div');
-      row.className = 'row';
-      row.innerHTML = '<span class="nm"></span><span class="st">PENDING</span>' +
-                      '<span class="track"><i class="fill"></i></span>';
-      row.querySelector('.nm').textContent = h.h;
-      box.appendChild(row);
-      hostEls.push({ st: row.querySelector('.st'), fill: row.querySelector('.fill'), done: false });
-    });
+  function stamp() {
+    vclock = new Date(vclock.getTime() + 1000 + rnd(2200));
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(vclock.getHours()) + ':' + p(vclock.getMinutes()) + ':' + p(vclock.getSeconds());
   }
 
-  function paint(i, p) {
-    var el = hostEls[i], h = HOSTS[i];
-    el.fill.style.transform = 'scaleX(' + p.toFixed(3) + ')';
-    if (!el.done && p > 0 && p < 1) el.st.textContent = 'READING';
-    if (p >= 1 && !el.done) {
-      el.done = true;
-      el.st.textContent = LABEL[h.res];
-      el.st.className = 'st ' + h.res;
-      el.fill.className = 'fill ' + h.res;
-      $('#scanCount').textContent = hostEls.filter(function (x) { return x.done; }).length + ' / ' + HOSTS.length;
-    }
-  }
+  function typeLine(text, cls, done) {
+    var line = document.createElement('div');
+    term.appendChild(line);
+    if (term.childNodes.length > 13) term.removeChild(term.firstChild);
+    var tspan = document.createElement('span');
+    tspan.className = 't';
+    tspan.textContent = stamp() + ' ';
+    line.appendChild(tspan);
+    var body = document.createElement('span');
+    body.className = cls || '';
+    line.appendChild(body);
+    var cur = document.createElement('span');
+    cur.className = 'cur';
+    line.appendChild(cur);
 
-  function scanTick() {
-    var now = performance.now();
-    for (var i = 0; i < HOSTS.length; i++) {
-      if (hostEls[i].done) continue;
-      var p = (now - scanStart - HOSTS[i].delay) / HOSTS[i].dur;
-      paint(i, p < 0 ? 0 : p > 1 ? 1 : p);
-    }
-  }
-
-  function scanStatic() {
-    var sample = [1, 1, 1, 0.55, 1, 0.2];
-    HOSTS.forEach(function (h, i) {
-      var el = hostEls[i], p = sample[i];
-      el.fill.style.transform = 'scaleX(' + p + ')';
-      if (p >= 1) {
-        el.done = true;
-        el.st.textContent = LABEL[h.res];
-        el.st.className = 'st ' + h.res;
-        el.fill.className = 'fill ' + h.res;
-      } else if (p > 0) { el.st.textContent = 'READING'; }
-    });
-    $('#scanCount').textContent = hostEls.filter(function (x) { return x.done; }).length + ' / ' + HOSTS.length;
-  }
-
-  /* ---------------- hack terminal ---------------- */
-  var LINES = [
-    ['> inject payload ....... ok', ''],
-    ['> session bypass ....... ok', ''],
-    ['> mounting demo-disk', ''],
-    ['> dumping table customers', ''],
-    ['> dumping table orders', ''],
-    ['> decrypting 128 keys .. 41%', 'w'],
-    ['> uplink saturated', 'r'],
-    ['> copying /demo/backup', '']
-  ];
-  var hacklog = $('#hacklog'), logTimer = 0;
-
-  function logAll() {
-    clearInterval(logTimer);
-    hacklog.innerHTML = LINES.map(function (l) {
-      return '<span class="' + l[1] + '">' + l[0] + '</span>';
-    }).join('\n') + '<span id="cursor"></span>';
-  }
-
-  function logType() {
-    var i = 0, j = 0, out = '';
-    clearInterval(logTimer);
-    hacklog.innerHTML = '';
-    logTimer = setInterval(function () {
-      if (i >= LINES.length) { clearInterval(logTimer); return; }
-      j += 2;
-      var txt = LINES[i][0];
-      if (j >= txt.length) {
-        out += '<span class="' + LINES[i][1] + '">' + txt + '</span>\n';
-        i++; j = 0;
+    var i = 0;
+    function step() {
+      if (i >= text.length) {
+        cur.remove();
+        var pause = 160 + rnd(520);
+        termTimer = setTimeout(function () { done && done(); }, pause);
+        return;
       }
-      hacklog.innerHTML = out + (i < LINES.length ? '<span class="' + LINES[i][1] + '">' + txt.slice(0, j) + '</span>' : '') + '<span id="cursor"></span>';
-    }, 22);
+      var ch = text[i];
+      if (Math.random() < 0.05 && /[a-z0-9]/.test(ch) && i < text.length - 2) {
+        var wrong = 'abcdefghijklmnopqrstuvwxyz0123456789'[(rnd(36)) | 0];
+        body.textContent += wrong;
+        termTimer = setTimeout(function () {
+          body.textContent = body.textContent.slice(0, -1);
+          termTimer = setTimeout(function () {
+            body.textContent += ch; i++;
+            termTimer = setTimeout(step, 22 + rnd(46));
+          }, 110 + rnd(150));
+        }, 120 + rnd(170));
+        return;
+      }
+      body.textContent += ch; i++;
+      var d = 13 + rnd(42);
+      if (ch === ' ') d *= 1.35;
+      if (Math.random() < 0.03) d += 170 + rnd(320);
+      termTimer = setTimeout(step, d);
+    }
+    step();
+  }
+
+  function runTerminal() {
+    clearTimeout(termTimer);
+    term.innerHTML = '';
+    termIdx = 0;
+    vclock = new Date();
+    nextLine();
+  }
+  function nextLine() {
+    if (termIdx >= TERM.length) { termTimer = setTimeout(nextLine2, 600); return; }
+    var row = TERM[termIdx++];
+    typeLine(row[0].replace('%SESS%', sessionId), row[1], nextLine);
+  }
+  function nextLine2() {
+    var extra = [
+      ['integrity check on export/ ..... 98%', 'w'],
+      ['relay accepted 3 of 4 blocks', 'w'],
+      ['retry block 7 -> ok', 'ok'],
+      ['handing off to node mesh', '']
+    ];
+    var row = extra[(rnd(extra.length)) | 0];
+    typeLine(row[0], row[1], function () { termTimer = setTimeout(nextLine2, 900 + rnd(1200)); });
+  }
+
+  /* ---------------- extraction list ---------------- */
+  var FILES = [
+    'customers.table', 'orders_2026.table', 'products.json', 'sessions.db',
+    'cart_items.json', 'invoices_11.csv', 'media/thumb_041.webp', 'media/thumb_072.webp',
+    'reviews.json', 'coupons.csv', 'shipments.csv', 'logs/access_14.log'
+  ];
+  var files = $('#files'), fCount = 0, fileTimer = 0, pctVal = 0;
+
+  function runFiles() {
+    files.innerHTML = ''; fCount = 0; pctVal = 0;
+    $('#fileCount').textContent = '0';
+    $('#pct').textContent = '0%';
+    $('#fileBar').style.transform = 'scaleX(0)';
+    clearInterval(fileTimer);
+    fileTimer = setInterval(function () {
+      var name = FILES[fCount % FILES.length];
+      var kb = 24 + ((rnd(9000)) | 0);
+      var row = document.createElement('div');
+      row.className = 'frow';
+      row.innerHTML = '<span></span><i class="' + (Math.random() < 0.18 ? 'w' : '') + '"></i>';
+      row.firstChild.textContent = '/mnt/x1/export/' + name;
+      row.lastChild.textContent = (kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB');
+      files.appendChild(row);
+      if (files.childNodes.length > 8) files.removeChild(files.firstChild);
+      fCount++;
+      $('#fileCount').textContent = fCount;
+      pctVal = Math.min(99, pctVal + 4 + rnd(7));
+      $('#pct').textContent = Math.round(pctVal) + '%';
+      $('#fileBar').style.transform = 'scaleX(' + (pctVal / 100).toFixed(3) + ')';
+    }, 420);
+  }
+
+  /* ---------------- damage ---------------- */
+  var GARBAGE = '0123456789#$%&@!?*+=/\\|<>';
+  var badgeTimer = 0, priceTimers = [];
+
+  function scramblePrice(card) {
+    var pr = card.querySelector('.pr');
+    if (!pr || pr.dataset.g) return;
+    pr.dataset.g = '1';
+    var t = setInterval(function () {
+      var out = '';
+      for (var i = 0; i < 5; i++) out += GARBAGE[(rnd(GARBAGE.length)) | 0];
+      pr.textContent = out;
+    }, 90);
+    priceTimers.push(t);
+  }
+
+  function hitCard(i) {
+    var c = cards[i];
+    if (!c) return;
+    c.classList.add('hit');
+    scramblePrice(c);
+  }
+  function killCard(i) {
+    var c = cards[i];
+    if (!c || c.classList.contains('dead')) return;
+    c.classList.add('dead');
+  }
+  function runBadge() {
+    clearInterval(badgeTimer);
+    badgeTimer = setInterval(function () {
+      $('#badge').textContent = 1 + ((rnd(999)) | 0);
+    }, 85);
   }
 
   /* ---------------- state machine ---------------- */
-  var state = 'start', timers = [], pctVal = 0, pctTimer = 0;
+  var sessionId = 'sess-' + Math.random().toString(16).slice(2, 10);
+  var timers = [], state = 'start';
 
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; }
-
-  function show(id) {
-    ['start', 'store', 'pwn'].forEach(function (s) {
-      // the mock shop stays visible underneath while the intrusion overlay plays
-      $('#' + s).classList.toggle('on', s === id || (s === 'store' && id === 'hack'));
-    });
-    $('#hack').classList.toggle('on', id === 'hack');
-    $('#hud').classList.toggle('on', id === 'hack' || id === 'pwn');
-    document.body.classList.toggle('light', id === 'store');
-  }
-
   function setMode(m) { $('#hudMode').textContent = m; }
 
-  function flashGlitch(el) {
-    el.classList.add('glitching');
-    setTimeout(function () { el.classList.remove('glitching'); }, 260);
+  function show(id) {
+    ['start', 'store'].forEach(function (s) { $('#' + s).classList.toggle('on', s === id || (s === 'store' && id === 'hack')); });
+    $('#pwn').classList.toggle('on', id === 'pwn');
+    $('#hud').classList.toggle('on', id === 'hack' || id === 'pwn');
   }
 
-  function resetVisuals() {
-    cards.forEach(function (c) { c.classList.remove('hit', 'looted'); });
+  function resetAll() {
+    cards.forEach(function (c) { c.classList.remove('hit', 'dead'); });
+    cards.forEach(function (c) { var pr = c.querySelector('.pr'); delete pr.dataset.g; });
+    priceTimers.forEach(clearInterval); priceTimers = [];
+    clearInterval(badgeTimer); clearInterval(fileTimer); clearTimeout(termTimer);
+    $('#badge').textContent = '3';
+    ['b1', 'b2', 'b3'].forEach(function (b) { $('#' + b).classList.remove('on'); });
+    ['termSheet', 'fileSheet', 'mapSheet'].forEach(function (s) { $('#' + s).classList.remove('on'); });
     $('#store').classList.remove('breach');
-    document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('on'); });
-    $('#mapWrap').classList.remove('on');
-    $('#dataBar').classList.remove('on');
-    $('#b1').classList.remove('on');
-    $('#b2').classList.remove('on');
-    hacklog.innerHTML = '';
-    clearInterval(logTimer);
-    clearInterval(scanTimer);
-    clearInterval(pctTimer);
-    stopMap(); stopRain();
-    pctVal = 0;
-    $('#pct').textContent = '0%';
-    $('#dataFill').style.transform = 'scaleX(0)';
-    $('#scanCount').textContent = '0 / ' + HOSTS.length;
+    grid.classList.remove('wobble');
+    term.innerHTML = '';
+    files.innerHTML = '';
+    stopMap();
+    setMode('IDLE');
   }
 
-  function goStart() {
-    clearTimers(); resetVisuals();
-    state = 'start'; show('start'); setMode('IDLE');
-  }
-
-  function goStore() {
-    clearTimers(); resetVisuals();
-    state = 'store'; show('store'); setMode('SHOP');
-    later(beginHack, 2200);
-  }
+  function goStart() { clearTimers(); resetAll(); state = 'start'; show('start'); }
+  function goStore() { clearTimers(); resetAll(); state = 'store'; show('store'); setMode('SHOP'); later(beginHack, 1500); }
 
   function beginHack() {
     clearTimers();
     state = 'hack';
-    show('hack'); setMode('INTRUSION');
-    startRain();
-    logType();
+    show('hack');
+    setMode('ATTACK');
+    $('#sessId').textContent = sessionId;
+    $('#store').classList.add('breach');
 
-    // the shop starts to break first, then the overlay panels drop in over it
-    later(function () {
-      cards.forEach(function (c) { c.classList.add('hit'); });
-      $('#store').classList.add('breach');
-    }, 250);
-    later(function () { flashGlitch($('#store')); }, 800);
-    later(function () { $('#b1').classList.add('on'); }, 1000);
-    later(function () { document.querySelectorAll('.panel')[0].classList.add('on'); }, 1500);
-    later(function () { document.querySelectorAll('.panel')[1].classList.add('on'); }, 2100);
+    // first visible break inside 2s of the tap
+    later(function () { hitCard(1); }, 100);
+    later(function () { $('#b1').classList.add('on'); }, 500);
+    later(function () { hitCard(0); runBadge(); }, 900);
+    later(function () { $('#termSheet').classList.add('on'); runTerminal(); }, 1200);
 
-    // scan rows
+    // progressive damage
+    later(function () { hitCard(2); }, 2200);
+    later(function () { $('#b2').classList.add('on'); }, 3000);
+    later(function () { hitCard(3); }, 3600);
+    later(function () { grid.classList.add('wobble'); }, 4200);
+    later(function () { killCard(1); }, 5000);
+    later(function () { $('#b3').classList.add('on'); }, 6000);
+    later(function () { killCard(3); }, 6600);
+    later(function () { killCard(0); }, 8000);
+    later(function () { killCard(2); }, 9000);
+    later(function () { $('#fileSheet').classList.add('on'); runFiles(); }, 9800);
+    later(function () { $('#mapSheet').classList.add('on'); startMap(); }, 15500);
     later(function () {
-      buildHosts();
-      scanStart = performance.now();
-      clearInterval(scanTimer);
-      scanTimer = setInterval(scanTick, 70);
-    }, 1900);
-
-    // network map + data pull
-    later(function () {
-      startMap();
-      $('#mapWrap').classList.add('on');
-      $('#dataBar').classList.add('on');
-      pctTimer = setInterval(function () {
-        pctVal = Math.min(99, pctVal + 1 + Math.random() * 2.2);
-        $('#pct').textContent = Math.round(pctVal) + '%';
-        $('#dataFill').style.transform = 'scaleX(' + (pctVal / 100).toFixed(3) + ')';
-      }, 120);
-    }, 4200);
-
-    later(function () { $('#b2').classList.add('on'); }, 5200);
-    later(function () {
-      cards.forEach(function (c, i) { if (i % 2 === 0) c.classList.add('looted'); });
-      flashGlitch($('#hack'));
-    }, 6800);
-    later(function () {
-      cards.forEach(function (c) { c.classList.add('looted'); });
       $('#pct').textContent = '100%';
-      $('#dataFill').style.transform = 'scaleX(1)';
-      $('#b1').querySelector('span:last-child').textContent = 'تم سحب البيانات';
-    }, 9000);
-
-    later(goPwn, 10200);
+      $('#fileBar').style.transform = 'scaleX(1)';
+    }, 20500);
+    later(goPwn, 22500);
   }
 
   function goPwn() {
-    clearTimers(); resetVisuals();
+    clearTimers(); resetAll();
     state = 'pwn'; show('pwn'); setMode('GRANTED');
-    flashGlitch($('#pwn'));
+    $('#pwn').classList.add('glitching');
+    setTimeout(function () { $('#pwn').classList.remove('glitching'); }, 250);
     later(goStart, 5200);
   }
 
   /* ---------------- clock ---------------- */
   function tickClock() {
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
-    $('#hudClock').textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    var s = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    $('#hudClock').textContent = s;
+    $('#termClock').textContent = s;
   }
 
-  /* ---------------- boot ---------------- */
-  $('#cartBtn').insertAdjacentHTML('afterbegin', ICON.cart);
-  $('#searchIcon').innerHTML = ICON.search;
   buildEdges();
-  buildHosts();
   tickClock();
   setInterval(tickClock, 1000);
 
-  var resizeTimer = 0;
+  var rt = 0;
   window.addEventListener('resize', function () {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () {
-      if (rainOn) rainResize();
-      if (mapOn) mapResize();
-    }, 150);
+    clearTimeout(rt);
+    rt = setTimeout(function () { if (mapOn) mapResize(); }, 150);
   });
 
-  $('#openBtn').addEventListener('click', function (e) {
-    e.stopPropagation();
-    goStore();
-  });
+  $('#openBtn').addEventListener('click', function (e) { e.stopPropagation(); goStore(); });
 
-  // tapping during playback jumps ahead (handy when showing it to someone)
   document.addEventListener('click', function () {
     if (seek) return;
     if (state === 'store' || state === 'hack') goPwn();
     else if (state === 'pwn') goStart();
   });
 
-  // deep links for stills: ?seek=start | store | hackshop | hack | pwn
+  /* ---------------- stills: ?seek=start|store|break|files|map|pwn ---------------- */
   if (seek === 'store') { show('store'); setMode('SHOP'); }
-  else if (seek === 'hackshop') {
-    show('hack'); setMode('INTRUSION');
+  else if (seek === 'break') {
+    show('hack'); setMode('ATTACK');
+    $('#sessId').textContent = sessionId;
     $('#store').classList.add('breach');
-    cards.forEach(function (c) { c.classList.add('hit'); });
-    cards.forEach(function (c, i) { if (i === 0 || i === 3) c.classList.add('looted'); });
-    $('#b1').classList.add('on');
-  }
-  else if (seek === 'hack') {
-    show('hack'); setMode('INTRUSION');
-    cards.forEach(function (c) { c.classList.add('hit'); });
-    cards.forEach(function (c, i) { if (i % 2 === 0) c.classList.add('looted'); });
+    hitCard(0); hitCard(1); hitCard(2); hitCard(3);
+    killCard(1);
     $('#b1').classList.add('on'); $('#b2').classList.add('on');
+    $('#badge').textContent = '614';
+    $('#termSheet').classList.add('on');
+    term.innerHTML = '<div><span class="t">21:47:02 </span><span class="ok">handshake ......................... ok (0.42s)</span></div>' +
+      '<div><span class="t">21:47:05 </span><span>mount /var/demo/db -> /mnt/x1</span></div>' +
+      '<div><span class="t">21:47:08 </span><span class="ok">db-02.demo-net:3306 open</span></div>' +
+      '<div><span class="t">21:47:11 </span><span class="w">waiting for lock release ...</span></div>' +
+      '<div><span class="t">21:47:14 </span><span class="ok">lock acquired (pid 4417)</span></div>' +
+      '<div><span class="t">21:47:17 </span><span>dump customers.table 12,842 rows</span></div>';
+  }
+  else if (seek === 'files') {
+    show('hack'); setMode('ATTACK');
     $('#store').classList.add('breach');
-    document.querySelectorAll('.panel').forEach(function (p) { p.classList.add('on'); });
-    $('#mapWrap').classList.add('on'); $('#dataBar').classList.add('on');
-    logAll();
-    scanStatic();
+    cards.forEach(function (c, i) { hitCard(i); if (i !== 3) killCard(i); });
+    $('#b1').classList.add('on'); $('#b2').classList.add('on'); $('#b3').classList.add('on');
+    $('#badge').textContent = '487';
+    $('#termSheet').classList.add('on');
+    term.innerHTML = '<div><span class="t">21:47:02 </span><span class="ok">handshake ......................... ok (0.42s)</span></div>' +
+      '<div><span class="t">21:47:05 </span><span>dump orders.table 31,207 rows</span></div>' +
+      '<div><span class="t">21:47:08 </span><span class="e">checksum mismatch block 7 - retry</span></div>' +
+      '<div><span class="t">21:47:11 </span><span class="ok">retry ok</span></div>';
+    $('#fileSheet').classList.add('on');
+    files.innerHTML = '';
+    ['customers.table 2.4 MB', 'orders_2026.table 8.1 MB', 'products.json 1.2 MB',
+     'sessions.db 640 KB', 'cart_items.json 312 KB', 'invoices_11.csv 1.9 MB',
+     'media/thumb_041.webp 88 KB'].forEach(function (t) {
+      var parts = t.split(' ');
+      var row = document.createElement('div');
+      row.className = 'frow';
+      row.innerHTML = '<span></span><i></i>';
+      row.firstChild.textContent = '/mnt/x1/export/' + parts[0];
+      row.lastChild.textContent = parts.slice(1).join(' ');
+      files.appendChild(row);
+    });
+    $('#fileCount').textContent = '7';
+    $('#pct').textContent = '38%';
+    $('#fileBar').style.transform = 'scaleX(.38)';
+  }
+  else if (seek === 'map') {
+    show('hack'); setMode('ATTACK');
+    $('#store').classList.add('breach');
+    cards.forEach(function (c, i) { hitCard(i); killCard(i); });
+    $('#b1').classList.add('on'); $('#b2').classList.add('on');
+    $('#fileSheet').classList.add('on');
+    files.innerHTML = '';
+    ['customers.table 2.4 MB', 'orders_2026.table 8.1 MB', 'products.json 1.2 MB',
+     'sessions.db 640 KB'].forEach(function (t) {
+      var parts = t.split(' ');
+      var row = document.createElement('div');
+      row.className = 'frow';
+      row.innerHTML = '<span></span><i></i>';
+      row.firstChild.textContent = '/mnt/x1/export/' + parts[0];
+      row.lastChild.textContent = parts.slice(1).join(' ');
+      files.appendChild(row);
+    });
+    $('#fileCount').textContent = '9';
+    $('#pct').textContent = '72%';
+    $('#fileBar').style.transform = 'scaleX(.72)';
+    $('#mapSheet').classList.add('on');
     startMap(); mapResize(); mapDraw();
-    $('#pct').textContent = '64%';
-    $('#dataFill').style.transform = 'scaleX(0.64)';
   }
   else if (seek === 'pwn') { show('pwn'); setMode('GRANTED'); }
-  else if (auto) { show('start'); later(goStore, 500); }
+  else if (auto) { show('start'); later(goStore, 600); }
   else { show('start'); }
 
 })();
