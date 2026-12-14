@@ -319,7 +319,7 @@ async function startCamera(){
     if(!hands) startHands();
   }catch(e){
     const last = (e && e.tried && e.tried.length) ? e.tried[e.tried.length - 1].split(': ')[1] : '';
-    const name = (e && e.name === 'all-attempts-failed') ? last : (e && e.name ? e.name : 'Error');
+    const name = (e && e.message === 'all-attempts-failed') ? last : (e && e.name ? e.name : 'Error');
     diag.camErr = name;
     diag.camTried = (e && e.tried) || [];
     errBox.innerHTML = '<div>' + cameraErrorArabic(name) + '</div>' +
