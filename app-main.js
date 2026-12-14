@@ -6762,7 +6762,7 @@ const noorExtraStyle=`<style>
     .public-chat-dock-trigger{width:46px;height:46px;display:grid;place-items:center;padding:0;text-align:center}
     .public-chat-dock-top,.public-chat-dock-lines{display:none!important}
     .public-chat-dock-trigger::before{
-        content:"\f086";font-family:"Font Awesome 6 Free";font-weight:900;
+        content:"\f086";font-family:"Noor Shop Icons";font-weight:900;
         font-size:18px;color:#fff;
     }
     .public-chat-dock.paused{background:#334155}
