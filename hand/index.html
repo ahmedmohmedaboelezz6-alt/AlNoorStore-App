@@ -56,6 +56,7 @@
 <div class="hud top">
   <div class="title">شوف المنتج بإيدك</div>
   <div class="badge"><span class="dot off" id="statusDot"></span><span id="statusText">جاهز</span> · <span id="fps">0</span> إطار/ث</div>
+  <div id="grabBadge" style="display:none;position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:6;background:#0a7d33;color:#fff;font-weight:700;font-size:18px;padding:10px 22px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.4)">✋ ماسك</div>
 </div>
 
 <div class="panel">
@@ -200,7 +201,7 @@ function loadObject(def){
     const maxDim = Math.max(size.x, size.y, size.z) || 1;
     objCm = def.cm;
     /* المقاس الحقيقي: أكبر بعد في النموذج = مقاس المنتج بالسنتيمتر */
-    object3d.userData.baseScale = (def.cm / 100) / maxDim;
+    object3d.userData.baseScale = ((def.cm * 1.6) / 100) / maxDim;   // أكبر شوية عشان يبان على مسافة ذراع
     object3d.scale.setScalar(object3d.userData.baseScale);
     object3d.position.set(0, 0, 0);
     holder.add(object3d);
@@ -262,7 +263,12 @@ async function startCamera(){
 }
 document.getElementById('startBtn').addEventListener('click', startCamera);
 
-function setStatus(ok, text){ statusDot.classList.toggle('off', !ok); statusText.textContent = text; }
+function setStatus(ok, text){
+  statusDot.classList.toggle('off', !ok);
+  statusText.textContent = text;
+  const gb = document.getElementById('grabBadge');
+  if(gb) gb.style.display = (text === 'ماسك المنتج') ? 'block' : 'none';
+}
 
 /* ---------------- تتبع الإيد ---------------- */
 let hands = null;
@@ -273,9 +279,10 @@ let targetPos = new THREE.Vector3(0, 0, 0);
 let lastCx = null, rotY = 0, targetRotY = 0;
 let lastLandmarks = null;
 
-const LPF = 0.22;          // كل ما قلّ، الحركة أنعم
-const PINCH_ON = 0.075;
-const PINCH_OFF = 0.115;
+const LPF = 0.18;          // كل ما قلّ، الحركة أنعم
+const PINCH_ON = 0.11;     // كريم: قرص واسع شوية بدل ما يكون دقيق
+const PINCH_OFF = 0.19;    // ما يفلتش غير لما يفتح إيده
+const MAX_JUMP = 0.09;     // أقصى قفزة للمنتج في الإطار الواحد (متر)
 
 function startHands(){
   if(typeof Hands === 'undefined'){
@@ -333,15 +340,20 @@ function onHands(results){
   if(!smooth.ok){ smooth.x = cx; smooth.y = cy; smooth.ok = true; }
   else { smooth.x += (cx - smooth.x) * LPF; smooth.y += (cy - smooth.y) * LPF; }
 
-  if(!grabbed && pinch < PINCH_ON){
+  /* كف الإيد: لو مركز الكف قريب من المنتج على الشاشة، نعتبره ماسك حتى لو القرص مش دقيق */
+  const palm = lm[9] || {x:cx, y:cy};
+  const palmNear = Math.hypot(palm.x - 0.5, palm.y - 0.5) < 0.28;
+  const wantGrab = pinch < PINCH_ON || palmNear;
+
+  if(!grabbed && wantGrab){
     grabbed = true;
-    grabPinch0 = Math.max(pinch, 0.02);
+    grabPinch0 = Math.max(pinch, 0.03);
     scaleAtGrab = holder.scale.x || 1;
     targetScale = scaleAtGrab;
     lastCx = smooth.x;
     setStatus(true, 'ماسك المنتج');
     hint.innerHTML = 'ماسك المنتج ✋ — <b>كبّر وصغّر</b> بفتح وقفل إصبعيك، وحرّك إيدك يتحرك معاها.';
-  }else if(grabbed && pinch > PINCH_OFF){
+  }else if(grabbed && pinch > PINCH_OFF && !palmNear){
     grabbed = false;
     setStatus(true, 'سبت المنتج');
     hint.innerHTML = 'المنتج اتثبّت. <b>اقرص</b> تاني عشان تحرّكه أو تكبّره.';
@@ -381,7 +393,13 @@ const pos = new THREE.Vector3(0,0,0);
 
 function tick(){
   if(grabbed){
+    const before = pos.clone();
     pos.lerp(targetPos, 0.22);
+    const jump = pos.distanceTo(before);
+    if(jump > MAX_JUMP){
+      const dirv = pos.clone().sub(before).normalize().multiplyScalar(MAX_JUMP);
+      pos.copy(before).add(dirv);
+    }
     const s = holder.scale.x + (targetScale - holder.scale.x) * 0.25;
     holder.scale.setScalar(s);
   }
