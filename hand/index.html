@@ -102,7 +102,7 @@ const OBJECTS = [
   { key:'shoe',    label:'صبانه',     url: KH+'MaterialsVariantsShoe/glTF-Binary/MaterialsVariantsShoe.glb', cm:26 },
   { key:'lantern', label:'فانوس',     url: KH+'Lantern/glTF-Binary/Lantern.glb',            cm:28 }
 ];
-let currentObj = OBJECTS[3];
+let currentObj = OBJECTS[1];   // العلبة صغيرة الحجم فبتحمّل بسرعة على نت الموبايل
 
 /* ---------------- المشاهد ---------------- */
 const SCENES = [
@@ -135,7 +135,7 @@ const placeholder = new THREE.Mesh(
 );
 placeholder.position.set(0, 0, 0);
 scene.add(placeholder);
-let object3d = null, objCm = 26;
+let object3d = null, objCm = 20, objNaturalSize = 0.3;
 
 const env = new THREE.Group(); scene.add(env);
 
@@ -200,6 +200,7 @@ function loadObject(def){
   currentObj = def;
   const myToken = ++loadToken;
   clearHolder();                       // بنفضّي المكان فورًا مع كل تبديل
+  errBox.textContent = 'جاري تحميل الموديل… 0%';
   loader.load(def.url, (gltf) => {
     if(myToken !== loadToken){ return; }   // تحميل قديم وصل متأخر: نرميه
     clearHolder();                          // تأكيد تاني قبل الإضافة
@@ -216,12 +217,20 @@ function loadObject(def){
     let sc = 0.30 / (maxDim > 0 && isFinite(maxDim) ? maxDim : 1);
     if(!isFinite(sc) || sc <= 0) sc = 1;
     object3d.userData.baseScale = sc;
+    objNaturalSize = maxDim * sc;      // أكبر بعد بالمتر بعد التحجيم */
+    if(!objNaturalSize || !isFinite(objNaturalSize)) objNaturalSize = 0.3;
     object3d.scale.setScalar(sc);
     holder.add(object3d);
     holder.position.set(0, 0, 0);
     placeholder.visible = false;
+    errBox.textContent = '';
     setStatus(true, 'الموديل اتحمّل');
-  }, undefined, () => {
+  }, (ev) => {
+    if(ev && ev.total){
+      const pct = Math.min(100, Math.round(ev.loaded * 100 / ev.total));
+      errBox.textContent = 'جاري تحميل الموديل… ' + pct + '%';
+    }
+  }, () => {
     errBox.textContent = 'تعذر تحميل الموديل. جرّب تحديث الصفحة.';
   });
 }
@@ -230,7 +239,7 @@ function loadObject(def){
 const objRow = document.getElementById('objRow');
 OBJECTS.forEach((o, i) => {
   const b = document.createElement('button');
-  b.className = 'chip' + (i === 3 ? ' on' : '');
+  b.className = 'chip' + (i === 1 ? ' on' : '');
   b.textContent = o.label;
   b.onclick = () => {
     [...objRow.children].forEach(c => c.classList.remove('on'));
@@ -497,6 +506,12 @@ function onHands(results){
   }
 
   if(grabbed){
+    /* مكان المنتج = منتصف القرص بالظبط، ومقاسه حوالي 18 سم */
+    const vFovG = camera.fov * Math.PI / 180;
+    const hG = 2 * Math.tan(vFovG/2) * camera.position.z;
+    const wG = hG * camera.aspect;
+    targetPos.set((0.5 - smooth.x) * wG, (0.5 - smooth.y) * hG, 0);
+    targetScale = 0.18 / Math.max(0.0001, objNaturalSize);
     const ratio = pinch / grabPinch0;
     const damped = targetScale + ((scaleAtGrab * Math.min(3, Math.max(0.35, ratio))) - targetScale) * 0.35;
     targetScale = damped;
@@ -570,6 +585,22 @@ function tick(){
 buildEnv();
 loadObject(currentObj);
 tick();
+
+/* ?test=1 — لاند ماركس صناعية في نص الشاشة عشان نتأكد إن المنتج بيترسم مكان الإيد */
+if(new URLSearchParams(location.search).get('test') === '1'){
+  const mkHand = () => {
+    const lm = [];
+    for(let i = 0; i < 21; i++) lm.push({ x: 0.5, y: 0.5, z: 0 });
+    lm[4]  = { x: 0.47, y: 0.50, z: 0 };   // الإبهام
+    lm[8]  = { x: 0.53, y: 0.50, z: 0 };   // السبابة (قرصة ضيقة = ماسك)
+    lm[9]  = { x: 0.5,  y: 0.52, z: 0 };   // كف الإيد
+    return lm;
+  };
+  setInterval(() => { try{ onHands({ multiHandLandmarks: [mkHand()] }); }catch(e){} }, 60);
+  document.getElementById('startScreen').style.display = 'none';
+  const el = document.getElementById('diagLine');
+  if(el) el.dataset.testmode = '1';
+}
 </script>
 </body>
 </html>
