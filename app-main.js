@@ -5232,6 +5232,16 @@ function noorAaMatch(question, liveList){
   if(!qWords.length) return null;
   const qJoined = " " + qWords.join(" ") + " ";
   const wordIndex = noorAaWordIndex(items);
+  /* كلمة واحدة بس وبتتكرر في أكتر من منتج؟ نسأل بدل ما نخمّن («حامل» لوحدها) */
+  if(qWords.length === 1){
+    let hits = 0;
+    items.forEach(function(p){
+      if(!p || p.active===false || p.hidden===true) return;
+      const nws = noorAaNameWords(p.name);
+      for(const nw of nws){ if(noorAaWordScore(nw, qWords[0]) > 0){ hits++; break; } }
+    });
+    if(hits > 1) return null;
+  }
   let best=null, bestTier=0, bestScore=0, secondTier=0;
   items.forEach(p=>{
     if(!p || p.active===false || p.hidden===true) return;
@@ -5252,6 +5262,18 @@ function noorAaMatch(question, liveList){
       if(okAll && matched){ tier=2; score=6+Math.min(1,(total/nameWords.length)-1); }
       /* كلمة واحدة ضعيفة مش كفاية: لازم كلمتين متطابقتين على الأقل عشان منعرضش منتج غلط */
       else if(distinctive && matched>=2){ tier=1; score=5+Math.min(1, matched/nameWords.length); }
+      /* كل كلمات السؤال موجودة في اسم المنتج بأي ترتيب: «حامل كنكة» تلاقي «حامل كنكه قهوه» */
+      let qAllInName = true;
+      for(const qw of qWords){
+        let w = 0;
+        for(const nw of nameWords){ const sc = noorAaWordScore(nw, qw); if(sc > w) w = sc; }
+        if(!w){ qAllInName = false; break; }
+      }
+      if(qAllInName){
+        const coverage = qWords.length / Math.max(1, nameWords.length);
+        const qScore = 6.5 + Math.min(1, coverage);
+        if(tier < 2 || (tier === 2 && qScore > score)){ tier = 2; score = qScore; }
+      }
     }
     if(tier>bestTier || (tier===bestTier && score>bestScore)){
       secondTier=bestTier; bestTier=tier; bestScore=score; best=p;
@@ -5261,6 +5283,7 @@ function noorAaMatch(question, liveList){
   if(secondTier>=bestTier) return null;
   return best;
 }
+try{ window.__noorAaMatch = noorAaMatch; }catch(_){}
 function noorAaAnswer(p, question){
   const q = noorAaNorm(question);
   const money = n => Number(n||0).toLocaleString("ar-EG") + " جنيه";
