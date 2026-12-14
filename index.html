@@ -5184,7 +5184,10 @@ html.noor-vintro-on body{overflow:hidden}
       try{
         if(document.getElementById('noorVIntro')) return;
         var host=document.createElement('div'); host.id='noorVIntro';
-        host.innerHTML='<video id="noorVIntroVideo" playsinline webkit-playsinline preload="auto" src="'+VIDEO+'"></video>'
+        var __conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection||null;
+        var __slow=!!(__conn && (__conn.saveData===true || /(^|-)2g$|slow-2g/.test(String(__conn.effectiveType||'')) || /(^|-)3g$/.test(String(__conn.effectiveType||''))));
+        window.__noorIntroSlow=__slow;
+        host.innerHTML=(__slow ? '' : '<video id="noorVIntroVideo" playsinline webkit-playsinline preload="none"></video>')
           +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="متجر النور"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">ابدأ أنيميشن متجر النور</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
           +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
@@ -5233,9 +5236,12 @@ html.noor-vintro-on body{overflow:hidden}
         try{ setInterval(function(){ if(!closing && vid && !vid.paused) LOG('tick'); },1000); }catch(_){}
         var brand=host.querySelector('#noorVIntroBrand'), btn=host.querySelector('#noorVIntroBtn'), skip=host.querySelector('#noorVIntroSkip');
         var shown=false, closing=false, started=false, resumes=0;
-        /* نبدأ تحميل الفيديو بدري، وقت السبلاش، مش لما العميل يدوس ابدأ */
-        try{ vid.preload='auto'; vid.load(); LOG('early-preload'); }catch(_){}
-        setTimeout(function(){ try{ if(!closing && vid && vid.readyState===0){ LOG('early-preload-retry'); vid.load(); } }catch(_){} },4000);
+        /* نت على بطيء أو Data Saver: بنعرض البوستر بس، من غير أي طلب للفيديو */
+        if(__slow){
+          LOG('skip-slow', String(__conn && __conn.effectiveType || ''));
+          setTimeout(function(){ try{ done(); }catch(_){} }, 900);
+          return;
+        }
         function done(){
           if(closing) return; closing=true;
           window.__noorIntroRunning=false;
@@ -5249,7 +5255,14 @@ html.noor-vintro-on body{overflow:hidden}
         skip.addEventListener('click',done);
         btn.addEventListener('click',async function(){
           startBox.style.display='none';
-          try{ vid.currentTime=0; await vid.play(); started=true; }catch(e){ startBox.style.display='flex'; btn.textContent='اضغط للتشغيل مرة أخرى'; }
+          try{
+            /* الفيديو مايتطلبش غير لما يبقى هيشتغل فعلاً */
+            if(!vid.getAttribute('src')){ vid.setAttribute('src',VIDEO); LOG('src-set'); }
+            vid.preload='auto';
+            try{ vid.load(); }catch(_){}
+            vid.currentTime=0;
+            await vid.play(); started=true;
+          }catch(e){ startBox.style.display='flex'; btn.textContent='اضغط للتشغيل مرة أخرى'; }
         });
         vid.addEventListener('timeupdate',function(){
           if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; brand.classList.add('show'); }
