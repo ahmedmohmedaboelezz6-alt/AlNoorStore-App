@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl" data-noor-gate="loading">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v67";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v239";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -919,6 +919,7 @@ a{
     transition:.3s;
 }
 
+#productModal.show{z-index:16001!important}
 .modal.show{
     opacity:1;
     visibility:visible;
@@ -4994,6 +4995,15 @@ function subscribeProducts(){
 }
 
 /* المنتجات بتيجي على صفحات: أول صفحة بس هي اللي بتأخّر أول رسم، والباقي بزرار "عرض المزيد" أو أول ما تبحث */
+const NOOR_CHILD_LIST_FIELDS=["name", "description", "price", "oldPrice", "category", "stock", "badge", "rating", "soldCount", "featured", "active", "hidden", "createdAt", "updatedAt", "image", "imageThumb", "thumb", "imageCompressedAt", "videoId", "videoUrl", "videoPoster", "colors", "sizes", "sizeStock", "fabric", "care", "weightLabel", "sellByWeight", "weights", "kiloPrice", "gallery", "media", "downloadUrl", "sku", "barcode", "kind", "sortOrder"];
+function noorChildProductValue(v){
+  if(v.nullValue!==undefined) return null;
+  if(v.integerValue!==undefined) return Number(v.integerValue);
+  if(v.arrayValue) return (v.arrayValue.values||[]).map(noorChildProductValue);
+  if(v.mapValue) return Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,val])=>[k,noorChildProductValue(val)]));
+  if(v.timestampValue) return {toMillis:()=>Date.parse(v.timestampValue),toDate:()=>new Date(v.timestampValue)};
+  return v.stringValue??v.booleanValue??v.doubleValue??null;
+}
 const NOOR_PRODUCTS_PAGE = 24;
 const NOOR_PRODUCTS_PAGE_FIRST = 8;
 let noorProductsLastDoc = null;
@@ -5034,25 +5044,33 @@ async function noorLoadProductsPage(){
     if(noorProductsLoading || noorProductsDone) return;
     noorProductsLoading = true;
     try{
-        const base = collection(db,"products");
-        const pageSize = noorProductsLastDoc ? NOOR_PRODUCTS_PAGE : NOOR_PRODUCTS_PAGE_FIRST;
-        const q = noorProductsLastDoc
-            ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
-            : query(base, limit(pageSize));
-        const snap = await getDocs(q);
-        if(!noorProductsLastDoc && noorCachedShown>0){
-            products = [];
-            filteredProducts = [];
-            noorCachedShown = 0;
+        const pageSize=noorProductsLastDoc?NOOR_PRODUCTS_PAGE:NOOR_PRODUCTS_PAGE_FIRST;
+        const fields=NOOR_CHILD_LIST_FIELDS.map(f=>'mask.fieldPaths='+f).join('&');
+        const path=(activeStoreId==='main'?'':'stores/'+encodeURIComponent(activeStoreId)+'/')+'products';
+        let listed=[];
+        try{
+          const result=await noorPhotoRead(path,'pageSize='+pageSize+'&'+fields+(noorProductsLastDoc?'&pageToken='+encodeURIComponent(noorProductsLastDoc):''));
+          for(const item of result.documents||[]){
+            const data=Object.fromEntries(Object.entries(item.fields||{}).map(([k,v])=>[k,noorChildProductValue(v)]));
+            listed.push({id:item.name.split('/').pop(),data});
+          }
+          noorProductsLastDoc=result.nextPageToken||null;
+          noorProductsDone=!noorProductsLastDoc;
+        }catch(restError){
+          console.warn('noor: masked product list unavailable, using SDK',restError);
+          const base=collection(db,'products');
+          const q=noorProductsLastDoc?query(base,startAfter(noorProductsLastDoc),limit(pageSize)):query(base,limit(pageSize));
+          const snap=await getDocs(q);
+          snap.forEach(item=>{ const data=item.data()||{}; delete data.extraImages; listed.push({id:item.id,data}); });
+          noorProductsLastDoc=snap.docs.length?snap.docs[snap.docs.length-1]:null;
+          noorProductsDone=snap.docs.length<pageSize;
         }
-        snap.forEach(item=>{
-            const data=item.data()||{};
-            if(data.active === false || data.hidden === true) return;
-            const basePrice=Number(data.price||0);
-            products.push({ id:item.id, ...data, basePrice, price:noorMarkupPrice(basePrice) });
-        });
-        if(snap.docs.length) noorProductsLastDoc = snap.docs[snap.docs.length-1];
-        if(snap.docs.length < pageSize) noorProductsDone = true;
+        for(const item of listed){
+          const data=item.data;
+          if(data.active===false||data.hidden===true) continue;
+          const basePrice=Number(data.price||0);
+          products.push({...data,id:item.id,basePrice,price:noorMarkupPrice(basePrice)});
+        }
         try{
             const slim=products.map(p=>({id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,
                 category:p.category,stock:p.stock,rating:p.rating,badge:p.badge,soldCount:p.soldCount,
@@ -6317,6 +6335,44 @@ window.updateInstallmentSummary=function(){
     amount.textContent=`حوالي ${money(monthly)} ${months===1?"لمدة شهر واحد":"شهريًا لمدة شهرين"}`;
 };
 
+async function noorPhotoRead(path,params){
+  const endpoint='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(firebaseConfig.projectId)+'/databases/(default)/documents/';
+  const response=await fetch(endpoint+path+'?'+params+'&key='+encodeURIComponent(firebaseConfig.apiKey),{cache:'no-store'});
+  if(!response.ok) throw new Error('product-read-'+response.status);
+  return response.json();
+}
+let noorGalleryOpenToken=null;
+async function noorLoadExtraProductImages(id, token){
+  try{
+    const path=(activeStoreId==='main'?'':'stores/'+encodeURIComponent(activeStoreId)+'/')+'products/'+encodeURIComponent(id);
+    const raw=await noorPhotoRead(path,'mask.fieldPaths=extraImages');
+    if(noorGalleryOpenToken!==token) return;
+    let stored=raw.fields?((raw.fields.extraImages?.arrayValue?.values||[]).map(v=>v.stringValue)):null;
+    if(stored===null){
+      /* صور قديمة اتحفظت في مستند منفصل: تتقري للمستخدم المسجّل بس، ومن غير أي كتابة */
+      if(!auth.currentUser) return;
+      const previous=await getDoc(doc(db,"products",id,"gallery","main"));
+      if(noorGalleryOpenToken!==token||!previous.exists()) return;
+      const legacy=previous.data().images;
+      stored=Array.isArray(legacy)?legacy:[];
+    }
+    const gallery=window.currentProductGallery;
+    const have=new Set(gallery.map(x=>x.url));
+    const extra=[];
+    for(const url of stored){
+      if(typeof url!=="string"||!/^data:image\/(?:jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/i.test(url)||have.has(url)) continue;
+      have.add(url); extra.push({type:"image",url});
+      if(extra.length===2) break;
+    }
+    if(!extra.length) return;
+    const at=gallery.findIndex(x=>x.type==="video");
+    const i=at<0?gallery.length:at;
+    if(window.currentGalleryIndex>=i) window.currentGalleryIndex+=extra.length;
+    gallery.splice(i,0,...extra);
+    renderProductGallery();
+  }catch(e){ console.warn("Extra product photos unavailable",e.code||e.message); }
+}
+
 window.openProduct = function(id){
     const product=products.map(normalizeProduct).find(p=>p.id===id)||noorCartExtraStore().get(String(id));
     if(!product) return;
@@ -6324,6 +6380,8 @@ window.openProduct = function(id){
     window.currentReviewRating=5;
     const galleryItems=[{type:"image",url:product.image},...(product.gallery||[]).map(item=>typeof item==="string"?{type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(item)?"video":"image",url:item}:{type:item.type||(item.video||item.url&&/\\.(mp4|webm|ogg)(\\?|$)/i.test(item.url)?"video":"image"),url:item.url||item.src||item.video}).filter(item=>item.url),...(product.videoUrl?[{type:"video",url:product.videoUrl}]:[])];
     window.currentProductGallery=galleryItems; window.currentGalleryIndex=0; renderProductGallery();
+    const galleryToken={}; noorGalleryOpenToken=galleryToken;
+    noorLoadExtraProductImages(product.id,galleryToken);
     document.getElementById("detailName").textContent=product.name;
     document.getElementById("detailCategory").textContent=product.category;
     document.getElementById("detailDescription").textContent=product.description;
@@ -6347,6 +6405,7 @@ window.openProduct = function(id){
 };
 
 window.closeProductModal = function(){
+    noorGalleryOpenToken=null;
 
     document
         .getElementById("productModal")

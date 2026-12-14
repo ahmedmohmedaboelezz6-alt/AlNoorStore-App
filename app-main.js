@@ -1817,30 +1817,21 @@ async function noorLoadProductsPage(){
     try{
         const firstPage = !noorProductsLastDoc && !noorRestPageToken;
         const pageSize = noorProductsQuiet ? 200 : (firstPage ? NOOR_PRODUCTS_PAGE_FIRST : NOOR_PRODUCTS_PAGE);
-        let rows = null;
-        if(!noorRestUsed){
-            const base = collection(db,"products");
-            const q = noorProductsLastDoc
-                ? query(base, startAfter(noorProductsLastDoc), limit(pageSize))
-                : query(base, limit(pageSize));
-            try{
-                const snap = await Promise.race([
-                    getDocs(q),
-                    new Promise(function(_,reject){ setTimeout(function(){ reject(new Error('noor-sdk-stall')); }, 3000); })
-                ]);
-                rows = snap.docs.map(function(d){ return { id:d.id, data:d.data()||{} }; });
-                if(snap.docs.length) noorProductsLastDoc = snap.docs[snap.docs.length-1];
-                if(snap.docs.length === 0) noorProductsDone = true;
-            }catch(stallError){
-                console.warn("noor: products SDK stalled, switching to REST", stallError);
-                noorRestUsed = true;
-            }
-        }
-        if(noorRestUsed){
-            const page = await noorRestProductsPage(pageSize);
-            rows = page.rows;
-            noorRestPageToken = page.token;
-            if(!page.token) noorProductsDone = true;
+        let rows=null;
+        try{
+            const page=await noorRestProductsPage(pageSize);
+            rows=page.rows;
+            noorRestUsed=true;
+            noorRestPageToken=page.token;
+            if(!page.token) noorProductsDone=true;
+        }catch(restError){
+            console.warn("noor: masked product list unavailable, using SDK", restError);
+            const base=collection(db,"products");
+            const q=noorProductsLastDoc?query(base,startAfter(noorProductsLastDoc),limit(pageSize)):query(base,limit(pageSize));
+            const snap=await getDocs(q);
+            rows=snap.docs.map(function(d){ const data=d.data()||{}; delete data.extraImages; return {id:d.id,data:data}; });
+            if(snap.docs.length) noorProductsLastDoc=snap.docs[snap.docs.length-1];
+            if(snap.docs.length===0) noorProductsDone=true;
         }
         (rows||[]).forEach(function(item){
             const data=item.data||{};
@@ -1883,9 +1874,9 @@ async function noorAutoLoadRest(){
     noorProductsQuiet = true;
     try{
         while(!noorProductsDone){
-            const before = noorProductsLastDoc;
+            const before = noorRestPageToken;
             await noorLoadProductsPage();
-            if(noorProductsLastDoc === before) break;
+            if(noorRestPageToken === before) break;
         }
     }catch(_){}
     finally{
@@ -3255,27 +3246,42 @@ window.updateInstallmentSummary=function(){
     amount.textContent=`حوالي ${money(monthly)} ${months===1?"لمدة شهر واحد":"شهريًا لمدة شهرين"}`;
 };
 
-let noorExtraImagesCache={};
-async function noorLoadExtraProductImages(product){
+async function noorPhotoRead(path,params){
+  const endpoint='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(firebaseConfig.projectId)+'/databases/(default)/documents/';
+  const response=await fetch(endpoint+path+'?'+params+'&key='+encodeURIComponent(firebaseConfig.apiKey),{cache:'no-store'});
+  if(!response.ok) throw new Error('product-read-'+response.status);
+  return response.json();
+}
+let noorGalleryOpenToken=null;
+async function noorLoadExtraProductImages(id, token){
   try{
-    const id=String(product&&product.id||"");
-    if(!id) return;
-    let list=noorExtraImagesCache[id];
-    if(!list){
-      const snap=await getDoc(doc(db,"products",id,"gallery","main"));
-      list=(snap&&snap.exists()&&Array.isArray(snap.data().images))?snap.data().images.filter(function(u){return typeof u==="string"&&u;}):[];
-      noorExtraImagesCache[id]=list;
+    const path=(activeStoreId==='main'?'':'stores/'+encodeURIComponent(activeStoreId)+'/')+'products/'+encodeURIComponent(id);
+    const raw=await noorPhotoRead(path,'mask.fieldPaths=extraImages');
+    if(noorGalleryOpenToken!==token) return;
+    let stored=raw.fields?((raw.fields.extraImages?.arrayValue?.values||[]).map(v=>v.stringValue)):null;
+    if(stored===null){
+      /* صور قديمة اتحفظت في مستند منفصل: تتقري للمستخدم المسجّل بس، ومن غير أي كتابة */
+      if(!auth.currentUser) return;
+      const previous=await getDoc(doc(db,"products",id,"gallery","main"));
+      if(noorGalleryOpenToken!==token||!previous.exists()) return;
+      const legacy=previous.data().images;
+      stored=Array.isArray(legacy)?legacy:[];
     }
-    if(!list.length) return;
-    if(!window.currentProductGallery || String(window.currentProductGallery.__pid||"")!==id){
-      /* لو المستخدم فتح منتج تاني بسرعة، منخلطش الصور */
+    const gallery=window.currentProductGallery;
+    const have=new Set(gallery.map(x=>x.url));
+    const extra=[];
+    for(const url of stored){
+      if(typeof url!=="string"||!/^data:image\/(?:jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/i.test(url)||have.has(url)) continue;
+      have.add(url); extra.push({type:"image",url});
+      if(extra.length===2) break;
     }
-    const have=(window.currentProductGallery||[]).map(function(x){return x.url;});
-    const add=list.filter(function(u){return have.indexOf(u)===-1;}).map(function(u){return {type:/^data:video|\.(mp4|webm|ogg)(\?|$)/i.test(u)?"video":"image",url:u};});
-    if(!add.length) return;
-    window.currentProductGallery=[...(window.currentProductGallery||[]),...add];
+    if(!extra.length) return;
+    const at=gallery.findIndex(x=>x.type==="video");
+    const i=at<0?gallery.length:at;
+    if(window.currentGalleryIndex>=i) window.currentGalleryIndex+=extra.length;
+    gallery.splice(i,0,...extra);
     renderProductGallery();
-  }catch(e){}
+  }catch(e){ console.warn("Extra product photos unavailable",e.code||e.message); }
 }
 
 /* ===== شوفه في مكانك: نماذج ثلاثية الأبعاد =====
@@ -3308,7 +3314,8 @@ window.openProduct = function(id){
     const galleryItems=[{type:"image",url:(noorProductFullUrl(product.id)||product.image)},...(product.gallery||[]).map(item=>typeof item==="string"?{type:/\\.(mp4|webm|ogg)(\\?|$)/i.test(item)?"video":"image",url:item}:{type:item.type||(item.video||item.url&&/\\.(mp4|webm|ogg)(\\?|$)/i.test(item.url)?"video":"image"),url:item.url||item.src||item.video}).filter(item=>item.url),...(product.videoUrl?[{type:"video",url:product.videoUrl}]:[])];
     window.currentProductGallery=galleryItems; window.currentGalleryIndex=0; renderProductGallery();
     /* صور إضافية للمنتج: مستند منفصل بيتحمّل وقت فتح المنتج بس، فقوايم المتجر تفضل خفيفة */
-    noorLoadExtraProductImages(product);
+    const galleryToken={}; noorGalleryOpenToken=galleryToken;
+    noorLoadExtraProductImages(product.id,galleryToken);
     document.getElementById("detailName").textContent=product.name;
     document.getElementById("detailCategory").textContent=product.category;
     document.getElementById("detailDescription").textContent=product.description;
@@ -3342,6 +3349,7 @@ window.openProduct = function(id){
 };
 
 window.closeProductModal = function(){
+    noorGalleryOpenToken=null;
 
     document
         .getElementById("productModal")
@@ -4624,7 +4632,7 @@ window.checkout = async function(){
         if(document.getElementById("trackOrderId")){document.getElementById("orderTrackingSection")?.scrollIntoView({behavior:"smooth",block:"center"});window.trackMyOrders();}
     }catch(error){
         console.error(error);
-        if(error.message==="PRICE_CHANGED"){toast("الأسعار اتحدّثت قبل إتمام الطلب. حدّث الصفحة وراجع السلة تاني.","error");try{noorProductsDone=false;noorProductsLastDoc=null;products=[];noorLoadProductsPage();}catch(e){}return;}
+        if(error.message==="PRICE_CHANGED"){toast("الأسعار اتحدّثت قبل إتمام الطلب. حدّث الصفحة وراجع السلة تاني.","error");try{noorProductsDone=false;noorProductsLastDoc=null;noorRestPageToken=null;products=[];noorLoadProductsPage();}catch(e){}return;}
         if(error.message==="INSTALLMENT_NOT_APPROVED"){toast("موافقة التقسيط لم تعد سارية. تحقق من الحالة في السلة.","error");return;}
         if(error.message==="COUPON_ALREADY_USED"){appliedCoupon=null;updateCartSummary();showDiscountMessage("تم استخدام كود الخصم من قبل. احذف الكود وجرّب كودًا آخر.","error");return;}
         if(error.message==="COUPON_INVALID"||error.message==="COUPON_NOT_YOURS"){appliedCoupon=null;updateCartSummary();showDiscountMessage("كود الخصم لم يعد صالحًا لهذا الطلب.","error");return;}
@@ -5583,8 +5591,9 @@ async function noorAaLiveProducts(){
     if(typeof products!=="undefined" && Array.isArray(products) && products.length) return products;
   }catch(e){}
   try{
-    const snap = await getDocs(collection(db,"products"));
-    return snap.docs.map(d=>({id:d.id, ...d.data()}));
+    const raw=await noorRestGet(noorRestPath('products?pageSize=200&'+['name','price','stock','active','hidden'].map(f=>'mask.fieldPaths='+f).join('&')));
+    const rows=(raw.documents||[]).map(noorRestDocToObj).filter(d=>d.data.active!==false&&d.data.hidden!==true);
+    return rows.map(d=>({id:d.id,...d.data}));
   }catch(e){ console.warn("aa live products", e); return []; }
 }
 /* ===== الحجوزات: العميل يحجز صنف مش متوفر، والمتجر يشوف مين مستني إيه ===== */
@@ -6511,7 +6520,7 @@ subscribeProducts();
    منسيبش العميل قدام سطر تحميل مالوش آخر — نعرض له زرار «حاول تاني» */
 window.noorRetryProducts=function(){
     try{
-        noorProductsDone=false; noorProductsLastDoc=null; noorProductsLoading=false; products=[];
+        noorProductsDone=false; noorProductsLastDoc=null; noorRestPageToken=null; noorProductsLoading=false; products=[];
         var g=document.getElementById('productsGrid');
         if(g) g.innerHTML='<div class="empty"><i class="fa-solid fa-box-open"></i><p>جاري تحميل المنتجات بسرعة...</p></div>';
         subscribeProducts();
