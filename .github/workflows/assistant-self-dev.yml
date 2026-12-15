@@ -1,0 +1,44 @@
+name: تطوير المساعد أسبوعيًا
+
+# يجمع الأسئلة التي لم يفهمها مساعد الدردشة من Firestore وينشئ/يحدّث
+# Issue في الريبو ليراجعها أحمد ويعلّم الردود في لوحة الإدارة.
+# السر الوحيد FIREBASE_SERVICE_ACCOUNT_JSON في GitHub Secrets؛ بدونه يعدّي بتحذير.
+# لا ردود تُنشر تلقائيًا دون مراجعة بشرية.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "تجربة من غير إنشاء Issue فعلي"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: assistant-self-dev
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: تقرير الأسئلة غير المفهومة
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: تجهيز Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: تجميع الأسئلة وإنشاء/تحديث الـIssue
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node .github/scripts/assistant-report.mjs
