@@ -2713,6 +2713,15 @@ function appendProductsChunk(token=productsRenderVersion){
             },{root:null,rootMargin:"650px 0px",threshold:0});
             productsLoadObserver.observe(sentinel);
         }
+        /* لو المراقب مش بيشتغل على جهاز معين، التمرير نفسه يكمل التحميل */
+        if(!window.__noorChunkScrollBound){
+            window.__noorChunkScrollBound=true;
+            window.addEventListener("scroll",function(){
+                if((window.innerHeight||0)+window.scrollY>=document.body.scrollHeight-700){
+                    try{ appendProductsChunk(productsRenderVersion); }catch(_){}
+                }
+            },{passive:true});
+        }
     }else if(sentinel){sentinel.remove();}
 }
 
