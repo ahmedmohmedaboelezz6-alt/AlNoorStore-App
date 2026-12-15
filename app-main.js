@@ -712,22 +712,35 @@ window.escapeHTML = function(text){
 
 
 window.toast = function(message, type = "success"){
-
-    const container =
-        document.getElementById("toastContainer");
-
+    const container = document.getElementById("toastContainer");
+    if(!container) return;
+    const icons = {success:"fa-circle-check", error:"fa-triangle-exclamation", warning:"fa-triangle-exclamation", notification:"fa-bell", info:"fa-circle-info"};
+    const kind = icons[type] ? type : "info";
+    // لا نكدّس التوستات فوق بعضها: أقصى أربعة في وقت واحد
+    while(container.children.length >= 4) container.firstElementChild.remove();
     const el = document.createElement("div");
-
-    el.className = "toast " + type;
-
-    el.innerHTML = message;
-
+    el.className = "toast " + kind;
+    el.setAttribute("role", kind === "error" ? "alert" : "status");
+    const duration = kind === "error" ? 6500 : 4500;
+    el.innerHTML = '<span class="toast-icon" aria-hidden="true"><i class="fa-solid ' + icons[kind] + '"></i></span>' +
+        '<div class="toast-body">' + message + '</div>' +
+        '<button type="button" class="toast-close" aria-label="إغلاق التنبيه"><i class="fa-solid fa-xmark"></i></button>' +
+        '<span class="toast-progress" aria-hidden="true"></span>';
+    const bar = el.querySelector(".toast-progress");
+    if(bar) bar.style.animationDuration = duration + "ms";
+    let timer = null;
+    const dismiss = () => {
+        if(el.classList.contains("toast-leaving")) return;
+        el.classList.add("toast-leaving");
+        setTimeout(()=>el.remove(), 320);
+    };
+    const start = () => { timer = setTimeout(dismiss, duration); };
+    el.querySelector(".toast-close")?.addEventListener("click", dismiss);
+    // إيقاف العدّ مؤقتًا أثناء تمرير المؤشر أو اللمس لقراءة التنبيه براحة
+    el.addEventListener("mouseenter", ()=>{ clearTimeout(timer); el.classList.add("toast-paused"); });
+    el.addEventListener("mouseleave", ()=>{ el.classList.remove("toast-paused"); start(); });
     container.appendChild(el);
-
-    setTimeout(()=>{
-        el.remove();
-    }, 4500);
-
+    start();
 };
 
 
@@ -937,46 +950,92 @@ window.noorGateContinueWithName=async function(){
 
 
 /* ================= NOTIFICATIONS ================= */
+function notificationDate(ts){
+    if(!ts) return null;
+    try{ const d = ts.toDate ? ts.toDate() : new Date(ts); return isNaN(d) ? null : d; }catch(e){ return null; }
+}
 function notificationTime(ts){
-    if(!ts) return "";
-    try{return (ts.toDate ? ts.toDate() : new Date(ts)).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"});}catch(e){return "";}
+    const d = notificationDate(ts);
+    if(!d) return "";
+    const diff = Date.now() - d.getTime();
+    const min = Math.floor(diff / 60000);
+    if(diff < 60000) return "الآن";
+    if(min < 60) return min === 1 ? "منذ دقيقة" : min === 2 ? "منذ دقيقتين" : "منذ " + min + " دقيقة";
+    const hours = Math.floor(min / 60);
+    if(hours < 24) return hours === 1 ? "منذ ساعة" : hours === 2 ? "منذ ساعتين" : "منذ " + hours + " ساعة";
+    const days = Math.floor(hours / 24);
+    if(days === 1) return "أمس";
+    if(days < 7) return days === 2 ? "منذ يومين" : "منذ " + days + " أيام";
+    try{ return d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"}); }catch(e){ return ""; }
+}
+function notificationFullTime(ts){
+    const d = notificationDate(ts);
+    if(!d) return "";
+    try{ return d.toLocaleString("ar-EG",{dateStyle:"full",timeStyle:"short"}); }catch(e){ return ""; }
 }
 function notificationKey(id){return "noor_notification_seen_"+id;}
 function isNotificationSeen(id){return localStorage.getItem(notificationKey(id)) === "1";}
 function markNotificationSeen(id){localStorage.setItem(notificationKey(id),"1");}
+function noorNotificationMeta(type, title){
+    const t = (String(type||"") + " " + String(title||"")).toLowerCase();
+    if(/order|طلب|شحن|توصيل/.test(t)) return {icon:"fa-bag-shopping", cls:"is-order", label:"طلب"};
+    if(/offer|discount|coupon|عرض|خصم|كوبون/.test(t)) return {icon:"fa-tags", cls:"is-offer", label:"عرض"};
+    if(/quote|price|تسعير|سعر/.test(t)) return {icon:"fa-camera", cls:"is-quote", label:"تسعير صورة"};
+    if(/chat|message|رسال/.test(t)) return {icon:"fa-comment-dots", cls:"is-chat", label:"رسالة"};
+    if(/loyalty|points|نقاط|ولاء/.test(t)) return {icon:"fa-star", cls:"is-loyalty", label:"نقاط"};
+    if(/restock|stock|توفر|مخزون/.test(t)) return {icon:"fa-box-open", cls:"is-stock", label:"توفر"};
+    if(/installment|تقسيط/.test(t)) return {icon:"fa-credit-card", cls:"is-installment", label:"تقسيط"};
+    if(/success|تم|نجاح/.test(t)) return {icon:"fa-circle-check", cls:"is-success", label:"تم"};
+    if(/warn|alert|تنبيه|تحذير/.test(t)) return {icon:"fa-triangle-exclamation", cls:"is-warning", label:"تنبيه"};
+    return {icon:"fa-bell", cls:"is-general", label:"إشعار"};
+}
 function renderNotificationList(){
     const list=document.getElementById("notificationList");
-    if(!allNotifications.length){list.innerHTML='<div class="notification-empty"><i class="fa-regular fa-bell-slash"></i><br>لا توجد إشعارات حتى الآن</div>';return;}
-    const noorNotifIcon=(type)=>{
-        const t=String(type||"").toLowerCase();
-        if(t.includes("order")) return "fa-bag-shopping";
-        if(t.includes("restock")) return "fa-box-open";
-        if(t.includes("installment")) return "fa-credit-card";
-        if(t.includes("loyalty")||t.includes("points")) return "fa-star";
-        if(t.includes("chat")||t.includes("message")) return "fa-comment-dots";
-        if(t.includes("quote")) return "fa-tags";
-        return "fa-bell";
-    };
-    list.innerHTML=allNotifications.map(n=>{
+    if(!list) return;
+    const markAll=document.getElementById("markAllNotifications");
+    const unread=allNotifications.filter(n=>!isNotificationSeen(n.id)).length;
+    if(markAll) markAll.hidden = unread === 0;
+    if(!allNotifications.length){
+        list.innerHTML='<div class="notification-empty"><span class="notification-empty-icon"><i class="fa-regular fa-bell"></i></span><strong>لا توجد إشعارات حتى الآن</strong><small>أي جديد عن طلبك أو عروض المتجر هيظهر هنا أول بأول</small></div>';
+        return;
+    }
+    list.innerHTML=allNotifications.map((n,i)=>{
         const seen=isNotificationSeen(n.id);
-        return `<div class="notification-item ${seen?"":"unread"}" onclick="readNotification('${n.id}')">
-            <div class="notification-icon"><i class="fa-solid ${noorNotifIcon(n.type)}"></i></div>
+        const meta=noorNotificationMeta(n.type,n.title);
+        const delay=Math.min(i,8)*45;
+        return `<div class="notification-item ${meta.cls} ${seen?"":"unread"}" style="animation-delay:${delay}ms" role="button" tabindex="0" aria-label="${escapeHTML(n.title||"إشعار")}${seen?"":" — غير مقروء"}" onclick="readNotification('${n.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();readNotification('${n.id}')}">
+            <div class="notification-icon"><i class="fa-solid ${meta.icon}"></i></div>
             <div class="notification-body">
-                <div class="notification-head"><strong>${escapeHTML(n.title||"إشعار جديد")}</strong>${seen?"":"<span class='unread-dot'></span>"}</div>
-                <p>${escapeHTML(n.message||"")}</p>
-                <small>${notificationTime(n.createdAt)}</small>
+                <div class="notification-head"><strong>${escapeHTML(n.title||"إشعار جديد")}</strong>${seen?"":"<span class='unread-dot' aria-hidden='true'></span>"}</div>
+                <p>${escapeHTML(n.message||n.body||"")}</p>
+                <div class="notification-meta"><span class="notification-chip">${meta.label}</span><small title="${escapeHTML(notificationFullTime(n.createdAt))}"><i class="fa-regular fa-clock"></i> ${notificationTime(n.createdAt)}</small></div>
             </div>
         </div>`;
     }).join("");
 }
 window.readNotification=function(id){markNotificationSeen(id);renderNotificationList();updateNotificationBadge();};
+window.markAllNotificationsRead=function(){
+    allNotifications.forEach(n=>markNotificationSeen(n.id));
+    renderNotificationList(); updateNotificationBadge();
+};
 function updateNotificationBadge(){
     unreadNotifications=allNotifications.filter(n=>!isNotificationSeen(n.id)).length;
-    const el=document.getElementById("notificationCount"); if(el) el.textContent=unreadNotifications;
+    const el=document.getElementById("notificationCount");
+    if(el){
+        el.textContent=unreadNotifications>99?"99+":unreadNotifications;
+        el.style.display=unreadNotifications?"":"none";
+        el.classList.toggle("notification-pulse",unreadNotifications>0);
+    }
+    const bell=document.getElementById("notificationBellBtn");
+    if(bell) bell.setAttribute("aria-label",unreadNotifications?("الإشعارات، "+unreadNotifications+" غير مقروء"):"الإشعارات");
+    const markAll=document.getElementById("markAllNotifications");
+    if(markAll) markAll.hidden = unreadNotifications === 0;
 }
 window.toggleNotifications=function(){
     if(!ensureCustomer()) return;
     const panel=document.getElementById("notificationPanel"); panel.classList.toggle("show");
+    const bell=document.getElementById("notificationBellBtn");
+    if(bell) bell.setAttribute("aria-expanded",panel.classList.contains("show")?"true":"false");
     if(panel.classList.contains("show")){
         // اللوحة تفتح تحت الهيدر ولا تغطيه
         const bar=document.querySelector(".top-bar");
@@ -988,8 +1047,25 @@ window.toggleNotifications=function(){
             panel.style.maxHeight=Math.max(180,Math.round(window.innerHeight-top-16))+"px";
         }
         if(!noorNotificationsLoaded){subscribeNotifications();noorNotificationsLoaded=true;}
+        renderNotificationList();
     }
 };
+// إغلاق لوحة الإشعارات بالضغط خارجها أو بزر Escape
+document.addEventListener("click",function(e){
+    const panel=document.getElementById("notificationPanel");
+    if(!panel||!panel.classList.contains("show")) return;
+    if(panel.contains(e.target)||e.target.closest("#notificationBellBtn")) return;
+    panel.classList.remove("show");
+    document.getElementById("notificationBellBtn")?.setAttribute("aria-expanded","false");
+});
+document.addEventListener("keydown",function(e){
+    if(e.key!=="Escape") return;
+    const panel=document.getElementById("notificationPanel");
+    if(panel&&panel.classList.contains("show")){
+        panel.classList.remove("show");
+        document.getElementById("notificationBellBtn")?.setAttribute("aria-expanded","false");
+    }
+});
 let notificationsReady = false;
 
 function subscribeNotifications(){
@@ -1075,7 +1151,7 @@ function mergeNotifications(items){
     const newest=items.find(n=>!isNotificationSeen(n.id)); if(newest && newest.createdAt) showNotificationBanner(newest.title||"إشعار جديد",newest.message||"");
 }
 function showNotificationBanner(title,message){
-    const htmlContent=`<div style="font-weight:800;margin-bottom:3px;color:var(--primary);"><i class="fa-solid fa-bell"></i> ${escapeHTML(title)}</div><div>${escapeHTML(message)}</div>`;
+    const htmlContent=`<strong class="toast-title">${escapeHTML(title)}</strong><span class="toast-text">${escapeHTML(message)}</span>`;
     toast(htmlContent,"notification");
 }
 

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v233";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v234";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=257">
+<link rel="modulepreload" href="./app-main.js?v=258">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2958,9 +2958,9 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
             <i class="fa-solid fa-magnifying-glass"></i>
         </button>
 
-        <button class="icon-btn" onclick="toggleNotifications()" title="الإشعارات">
+        <button class="icon-btn notification-bell-btn" id="notificationBellBtn" type="button" onclick="toggleNotifications()" title="الإشعارات" aria-label="الإشعارات" aria-haspopup="true" aria-expanded="false">
             <i class="fa-solid fa-bell"></i>
-            <span class="badge notification-count" id="notificationCount">0</span>
+            <span class="badge notification-count" id="notificationCount" style="display:none">0</span>
         </button>
 
         <button class="icon-btn" onclick="openFavorites()">
@@ -3285,9 +3285,15 @@ function noorApplyBanner(value, size){
 </section>
 
 <!-- NOTIFICATIONS -->
-<div class="notification-panel" id="notificationPanel">
-    <div class="notification-head"><strong><i class="fa-solid fa-bell" style="color:#f59e0b"></i> الإشعارات</strong><button class="close-btn" style="width:34px;height:34px" onclick="toggleNotifications()"><i class="fa-solid fa-xmark"></i></button></div>
-    <div id="notificationList"><div class="notification-empty">لا توجد إشعارات حتى الآن</div></div>
+<div class="notification-panel" id="notificationPanel" role="dialog" aria-label="إشعارات المتجر">
+    <div class="notification-panel-head">
+        <strong class="notification-panel-title"><span class="notification-panel-icon"><i class="fa-solid fa-bell"></i></span> الإشعارات</strong>
+        <div class="notification-panel-actions">
+            <button class="notification-mark-all" id="markAllNotifications" type="button" onclick="markAllNotificationsRead()" hidden><i class="fa-solid fa-check-double"></i> تعليم الكل كمقروء</button>
+            <button class="close-btn notification-panel-close" type="button" aria-label="إغلاق الإشعارات" onclick="toggleNotifications()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    </div>
+    <div id="notificationList"><div class="notification-empty"><span class="notification-empty-icon"><i class="fa-regular fa-bell"></i></span><strong>لا توجد إشعارات حتى الآن</strong><small>أي جديد عن طلبك أو عروض المتجر هيظهر هنا أول بأول</small></div></div>
 </div>
 
 <!-- FOOTER -->
@@ -3948,7 +3954,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=257"></script>
+<script type="module" src="./app-main.js?v=258"></script>
 
 
 <style id="noor-preview-theme">
@@ -5928,5 +5934,94 @@ footer a:hover{color:#8c1c1c;text-decoration:underline;text-underline-offset:4px
 }
 </style>
 
+<style id="noor-notifications-v234">
+/* ===== إشعارات جميلة v234: هوية دافئة كريمي/عنابي/ذهبي ===== */
+/* شارة العدد */
+.notification-count{background:linear-gradient(145deg,#d97706,#b91c1c)!important;color:#fff!important;border:2px solid #fff8ec;font-variant-numeric:tabular-nums}
+.notification-count.notification-pulse{animation:noorNotifPulse 2.2s ease-in-out infinite}
+@keyframes noorNotifPulse{0%,100%{box-shadow:0 0 0 0 rgba(217,119,6,.45)}55%{box-shadow:0 0 0 6px rgba(217,119,6,0)}}
+.notification-bell-btn:hover i{animation:noorBellSwing .6s ease;transform-origin:top center}
+@keyframes noorBellSwing{0%,100%{transform:rotate(0)}25%{transform:rotate(14deg)}55%{transform:rotate(-11deg)}80%{transform:rotate(5deg)}}
+/* لوحة الإشعارات */
+.notification-panel{background:linear-gradient(175deg,#fffdf7,#fff6e8 60%,#fdf0dc)!important;border:1px solid rgba(201,162,39,.45)!important;border-radius:24px!important;box-shadow:0 34px 80px rgba(72,38,16,.28),0 0 0 4px rgba(232,199,102,.12)!important;padding:10px!important;color:#3b2417}
+.notification-panel.show{animation:noorPanelIn .38s cubic-bezier(.2,1.2,.3,1) both}
+@keyframes noorPanelIn{from{opacity:0;transform:translateY(-12px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.notification-panel-head{position:sticky;top:-10px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 8px 12px;margin:-2px -2px 6px;background:linear-gradient(175deg,#fffdf7,#fff8ec);border-bottom:1px solid rgba(140,28,28,.12)}
+.notification-panel-title{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:900;color:#5b1616}
+.notification-panel-icon{width:36px;height:36px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#8c1c1c,#b45309);color:#ffe9b8;box-shadow:0 8px 18px rgba(140,28,28,.32);font-size:15px}
+.notification-panel-actions{display:flex;align-items:center;gap:6px}
+.notification-mark-all{border:1px solid rgba(140,28,28,.22);background:#fff8ec;color:#8c1c1c;border-radius:99px;padding:7px 12px;font-size:11.5px;font-weight:800;cursor:pointer;transition:background .2s,transform .2s;white-space:nowrap}
+.notification-mark-all:hover{background:#fdeeda;transform:translateY(-1px)}
+.notification-mark-all[hidden]{display:none!important}
+.notification-panel-close{width:34px;height:34px;border-radius:50%}
+/* بطاقات الإشعار */
+.notification-item{position:relative;background:rgba(255,255,255,.72)!important;border:1px solid rgba(140,28,28,.10)!important;border-radius:17px!important;padding:13px 14px!important;margin:8px 2px!important;box-shadow:0 4px 14px rgba(72,38,16,.05);animation:noorNotifItemIn .45s cubic-bezier(.2,1.15,.3,1) both;transition:transform .22s,box-shadow .22s,background .22s}
+@keyframes noorNotifItemIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.notification-item:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(72,38,16,.12)}
+.notification-item.unread{background:linear-gradient(160deg,#fff7e6,#ffeeda)!important;border-color:rgba(217,119,6,.38)!important;box-shadow:0 8px 22px rgba(217,119,6,.14)}
+.notification-item.unread::before{content:"";position:absolute;inset-inline-start:0;top:14px;bottom:14px;width:4px;border-radius:99px;background:linear-gradient(180deg,#e8c766,#d97706,#8c1c1c)}
+.notification-icon{width:42px!important;height:42px!important;border-radius:14px!important;font-size:16px!important;color:#fff!important;background:linear-gradient(145deg,#8c1c1c,#b45309);box-shadow:0 8px 16px rgba(140,28,28,.26)}
+.notification-item.is-order .notification-icon{background:linear-gradient(145deg,#8c1c1c,#c2410c)}
+.notification-item.is-offer .notification-icon{background:linear-gradient(145deg,#b45309,#e8c766);color:#4a2c05!important}
+.notification-item.is-quote .notification-icon{background:linear-gradient(145deg,#0f766e,#14b8a6)}
+.notification-item.is-chat .notification-icon{background:linear-gradient(145deg,#0369a1,#38bdf8)}
+.notification-item.is-loyalty .notification-icon{background:linear-gradient(145deg,#7c2d12,#d97706);color:#ffe9b8!important}
+.notification-item.is-stock .notification-icon{background:linear-gradient(145deg,#166534,#22c55e)}
+.notification-item.is-installment .notification-icon{background:linear-gradient(145deg,#581c87,#a855f7)}
+.notification-item.is-success .notification-icon{background:linear-gradient(145deg,#15803d,#4ade80)}
+.notification-item.is-warning .notification-icon{background:linear-gradient(145deg,#b45309,#f59e0b)}
+.notification-head strong{color:#3b2417!important;font-size:13.5px!important}
+.notification-item.unread .notification-head strong{color:#5b1616!important}
+.notification-item p{color:#6b4a35!important;font-size:12px!important}
+.unread-dot{background:radial-gradient(circle at 35% 35%,#fbbf24,#d97706)!important;box-shadow:0 0 0 3px rgba(217,119,6,.18),0 0 10px rgba(217,119,6,.65)!important;animation:noorDotPulse 1.8s ease-in-out infinite}
+@keyframes noorDotPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+.notification-meta{display:flex;align-items:center;gap:8px;margin-top:7px;flex-wrap:wrap}
+.notification-chip{font-size:10px;font-weight:900;color:#8c1c1c;background:rgba(232,199,102,.28);border:1px solid rgba(201,162,39,.4);padding:2px 9px;border-radius:99px}
+.notification-meta small{color:#a07a5c!important;font-size:10.5px!important;margin:0!important;display:inline-flex!important;align-items:center;gap:4px}
+/* حالة فارغة */
+.notification-empty{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:34px 16px 30px!important;color:#6b4a35}
+.notification-empty-icon{width:66px;height:66px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;color:#b45309;background:radial-gradient(circle at 35% 30%,#fff3d6,#fdeeda);border:1.5px dashed rgba(201,162,39,.65);box-shadow:inset 0 0 0 6px rgba(255,255,255,.55)}
+.notification-empty strong{font-size:14px;color:#5b1616}
+.notification-empty small{font-size:11.5px;line-height:1.8;color:#a07a5c;max-width:26ch}
+/* التوستات */
+.toast-container{gap:12px!important;max-width:min(400px,calc(100vw - 24px))}
+.toast{position:relative;overflow:hidden;display:flex;align-items:flex-start;gap:11px;min-width:280px;max-width:400px;padding:14px 15px 17px!important;border-radius:18px!important;border:1px solid rgba(255,233,184,.35)!important;color:#fff!important;line-height:1.75;font-size:13px;box-shadow:0 22px 48px rgba(48,24,10,.34)!important;animation:noorToastIn .45s cubic-bezier(.2,1.25,.3,1) both}
+.toast::before{content:none!important}
+.toast.success{background:linear-gradient(150deg,#166534,#1f7a4d 60%,#2f9e63)!important;border-right:none!important}
+.toast.error{background:linear-gradient(150deg,#7f1d1d,#b91c1c 60%,#dc2626)!important;border-right:none!important}
+.toast.warning{background:linear-gradient(150deg,#92400e,#d97706 60%,#f59e0b)!important;border-right:none!important}
+.toast.notification{background:linear-gradient(150deg,#5b1616,#8c1c1c 55%,#b45309)!important;border-right:none!important}
+.toast.info{background:linear-gradient(150deg,#3b2417,#6b4a35)!important;border-right:none!important}
+.toast-icon{flex:0 0 auto;width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.toast.notification .toast-icon{color:#ffe9b8;background:rgba(232,199,102,.22)}
+.toast-body{flex:1;min-width:0;padding-top:5px;word-break:break-word}
+.toast-title{display:block;font-weight:900;font-size:13.5px;color:#ffe9b8}
+.toast-text{display:block;font-size:12.5px;opacity:.95}
+.toast-close{flex:0 0 auto;width:28px;height:28px;border:none;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;transition:background .2s,transform .2s}
+.toast-close:hover{background:rgba(255,255,255,.3);transform:rotate(90deg)}
+.toast-progress{position:absolute;left:0;bottom:0;height:3.5px;width:100%;transform-origin:left;background:linear-gradient(90deg,#e8c766,#fff3d6);animation:noorToastProgress linear forwards}
+.toast.toast-paused .toast-progress{animation-play-state:paused}
+@keyframes noorToastProgress{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.toast.toast-leaving{animation:noorToastOut .32s ease both}
+@keyframes noorToastOut{to{opacity:0;transform:translateY(10px) scale(.96)}}
+/* إشعارات المحادثة العامة */
+.public-chat-notifications{background:linear-gradient(175deg,#fffdf7,#fff3e0)!important;border:1px solid rgba(201,162,39,.45)!important;border-radius:18px!important;box-shadow:0 24px 54px rgba(72,38,16,.26)!important}
+.public-chat-notification-item{background:rgba(255,255,255,.7);border:1px solid rgba(140,28,28,.09)!important;border-radius:13px;padding:10px 12px!important;margin:6px 0;color:#3b2417!important;transition:transform .2s}
+.public-chat-notification-item:hover{transform:translateY(-1px)}
+.public-chat-notification-item.unread{background:linear-gradient(160deg,#fff7e6,#ffeeda)!important;border-color:rgba(217,119,6,.35)!important}
+.public-chat-notification-item small{color:#a07a5c!important}
+/* موبايل */
+@media(max-width:640px){
+  .notification-panel{width:calc(100vw - 24px)!important;max-width:420px}
+  .toast-container{left:12px!important;right:12px;top:74px;max-width:none}
+  .toast{min-width:0;width:100%;max-width:none}
+  .notification-mark-all{padding:7px 9px;font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  .notification-panel.show,.notification-item,.toast,.toast.toast-leaving,.notification-count.notification-pulse,.unread-dot,.notification-bell-btn:hover i{animation:none!important}
+  .toast-progress{animation:none!important;opacity:.45}
+  .notification-item,.toast-close,.notification-mark-all{transition:none!important}
+}
+</style>
 </body>
 </html>
