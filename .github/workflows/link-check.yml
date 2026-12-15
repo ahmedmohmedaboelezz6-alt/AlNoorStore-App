@@ -41,7 +41,7 @@ jobs:
 
       - name: فتح Issue عند وجود روابط مكسورة
         if: steps.lychee.outputs.exit_code != 0
-        uses: peter-evans/create-issue-from-file@v5
+        uses: peter-evans/create-issue-from-file@v6
         with:
           title: "روابط مكسورة في المتجر — فحص أسبوعي"
           content-filepath: ./lychee/out.md
