@@ -2276,36 +2276,6 @@ function noorNavTimeline(status){
   const current=status==="delivered"?3:Math.max(0,stages.indexOf(String(status||"new")));
   return `<div class="noor-nav-timeline">${steps.map((s,i)=>`<span class="${i<=current?"done":""}">${s}</span>`).join("")}</div>`;
 }
-
-/* ================= فاتورة الطلب للعميل ================= */
-let noorReceiptLoading=null;
-function noorReceiptStoreName(){
-  const s=storeSettings||{};
-  return String(s.storeName||s.name||s.storeTitle||document.title||"متجر النور").trim();
-}
-function noorReceiptLogo(){
-  const s=storeSettings||{};
-  const own=String(s.logo||s.logoUrl||s.storeLogo||"").trim();
-  if(own) return own;
-  const el=document.getElementById("storeLogo");
-  return el?String(el.getAttribute("src")||""):"";
-}
-window.noorOpenReceipt=async function(orderId){
-  const order=(noorNavOrders||[]).find(o=>String(o.id)===String(orderId));
-  if(!order){ toast("الفاتورة بتتفتح من طلباتك أنت بس","error"); return; }
-  try{
-    if(!window.NoorReceipt){
-      if(!noorReceiptLoading) noorReceiptLoading=import("./receipt.js?v=1");
-      await noorReceiptLoading;
-    }
-    window.NoorReceipt.open(order,{
-      storeName:noorReceiptStoreName(), logo:noorReceiptLogo(), money:money,
-      date:(ts)=>{ try{ const d=ts&&ts.toDate?ts.toDate():(ts?new Date(ts):null); return d?d.toLocaleDateString("ar-EG",{day:"2-digit",month:"long",year:"numeric"}):""; }catch(_){ return ""; } },
-      statusLabel:noorNavStatusLabel(order.status), customerName:(customer&&customer.name)||order.customerName||""
-    });
-  }catch(e){ console.error("receipt",e); toast("تعذر فتح الفاتورة","error"); }
-};
-
 function noorNavOrderCard(order){
   const items=Array.isArray(order.items)?order.items:[];
   const itemRows=items.map(it=>{
@@ -2323,7 +2293,6 @@ function noorNavOrderCard(order){
     <div class="noor-nav-note">${escapeHTML(order.customerAddress||"")}</div>
     <div class="noor-nav-note">${escapeHTML(order.customerPhone||"")} · ${pay}</div>
     ${etaLine}
-    <div class="noor-nav-receipt"><button type="button" class="noor-nav-primary" onclick="noorOpenReceipt('${escapeHTML(order.id)}')">فاتورة</button></div>
   </article>`;
 }
 function noorNavSignOutMarkup(){
@@ -3469,7 +3438,7 @@ async function noorAssistantHandoff(context){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=4");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=5");
       await noorAssistantLoading;
     }
     window.NoorChatAssistant.mount({
@@ -3481,6 +3450,7 @@ async function noorAssistantOpen(){
       shipping:(subtotal)=>{ const d=shippingInfo(subtotal); return {fee:d.configured?d.fee:0,configured:d.configured}; },
       addToCart:noorAssistantAdd,
       submit:noorAssistantSubmit,
+      lookupOrder:async(key)=>{ const snap=await getDoc(doc(db,'orders',key)); return {exists:snap.exists()}; },
       whatsappLink:noorAssistantWaLink,
       handoff:noorAssistantHandoff,
       toast:toast,

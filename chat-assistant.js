@@ -199,6 +199,11 @@
         return confirmAndSubmit();
       }
       if (replyKind(n) === 'no') { state.preview = null; state.stage = 'idle'; addMessage('bot', 'تمام، لغيت الطلب. السلة زي ما هي، قولي لو عايز تعديل.'); return; }
+      if (/(حاله الطلب|حالة الطلب|اتسجل|وصل الطلب)/.test(n) || /^(حاله|حالة)$/.test(n)) return checkOrderStatus();
+      if (/(جرب تاني|جرب تانى|حاول تاني|حاول تانى|اعد المحاوله)/.test(n)) {
+        if (state.preview) return confirmAndSubmit();
+        return addMessage('bot', 'مفيش طلب جاهز أحاول بيه. اكتب «اطلبلي».');
+      }
       if (/(بكام|سعر|كام)/.test(n) && !/ضيف|هات|عايز/.test(n)) {
         const m = matchProduct(t, catalog());
         if (m.action === 'add') return addMessage('bot', m.product.name + ' بـ ' + deps.money(m.product.price) + '.');
@@ -259,6 +264,18 @@
     addMessage('bot', previewText(p));
   }
 
+  async function checkOrderStatus() {
+    const key = state.orderKey;
+    if (!key) return addMessage('bot', 'لسه مفيش طلب بدأته. اكتب «اطلبلي» الأول.');
+    try {
+      const found = await deps.lookupOrder(key);
+      if (found && found.exists) return addMessage('bot', 'الطلب مسجل فعلًا برقم ' + key + '. مفيش داعي تعمله تاني.');
+      return addMessage('bot', 'مفيش طلب مسجل بالرقم ' + key + ' لحد دلوقتي. تقدر تكتب «جرب تاني» وأنا أنفذه.');
+    } catch (e) {
+      return addMessage('bot', 'مش قادر أتحقق من حالة الطلب دلوقتي (' + String((e && (e.code || e.message)) || e).slice(0, 60) + '). جرّب «جرب تاني» أو كلّم صاحب المتجر.');
+    }
+  }
+
   async function confirmAndSubmit() {
     const current = currentPreview();
     const check = confirmationState(state, current);
@@ -273,10 +290,22 @@
       return addMessage('bot', 'اكتب «اطلبلي» عشان أجهز المعاينة.');
     }
     addMessage('bot', 'بنفذ الطلب…');
-    const res = await Promise.race([
-      deps.submit(check.preview),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('اتأخر الرد من السيرفر. الطلب مش اتسجل، جرب تاني.')), 25000))
-    ]);
+    const orderKey = 'chat_' + check.preview.fingerprint;
+    state.orderKey = orderKey;
+    let res;
+    try {
+      res = await Promise.race([
+        deps.submit(check.preview),
+        new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('TIMEOUT'), { code: 'UNKNOWN' })), 25000))
+      ]);
+    } catch (err) {
+      if (err && err.code === 'UNKNOWN') {
+        addMessage('bot', 'الرد اتأخر، ومش متأكد من هنا إذا الطلب اتسجل ولا لأ. الطلب مش هيتكرر لو حاولت تاني، لأن رقمه ثابت: ' + orderKey
+          + '\nاكتب «حالة الطلب» وأنا أفحصه، أو «جرب تاني» وأنا أحاول بنفس الرقم.');
+        return;
+      }
+      throw err;
+    }
     state.orderId = res.orderId; state.stage = 'done';
     const summary = previewText(check.preview).replace(/\nلو كل ده صح.*$/, '');
     addMessage('bot', 'تم تسجيل الطلب رقم ' + res.orderId + (res.existing ? ' (كان متسجل قبل كده، مفيش طلب جديد).' : '.') + '\n' + summary);
