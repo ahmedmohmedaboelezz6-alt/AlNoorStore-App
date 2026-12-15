@@ -561,7 +561,7 @@ let publicChatPresenceHandlersInstalled = false;
 let publicChatLastSentAt = 0;
 const PUBLIC_CHAT_MAX_FILE_BYTES = 5 * 1024 * 1024;
 const PUBLIC_CHAT_ALLOWED_FILE_TYPES = ["image/jpeg","image/png","image/webp","image/gif","application/pdf","text/plain"];
-let currentCustomerChatMode = "private";
+let currentCustomerChatMode = "assistant";
 let publicChatEnabled = true;
 let notificationsUnsubscribe = null;
 let customerQuoteRequestsUnsubscribe = null;
@@ -3482,18 +3482,8 @@ window.closeProductModal = function(){
 /* ================= مساعد المتجر (بيتحمّل أول ما يفتح بس) ================= */
 let noorAssistantLoading = null;
 function noorAssistantLauncher(){
-  if(document.getElementById('noorAssistantFab')) return;
-  if(!document.getElementById('noorAssistantFabStyle')){
-    const st=document.createElement('style'); st.id='noorAssistantFabStyle';
-    st.textContent='#noorAssistantFab{position:fixed;inset-inline-start:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:6900;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:11px 16px;background:#111827;color:#fff;font:inherit;font-weight:800;box-shadow:0 12px 30px rgba(0,0,0,.28);cursor:pointer}';
-    document.head.appendChild(st);
-  }
-  const b=document.createElement('button');
-  b.id='noorAssistantFab'; b.type='button';
-  b.setAttribute('aria-label','مساعد المتجر');
-  b.innerHTML='<i class="fa-solid fa-comment-dots"></i><span>مساعد المتجر</span>';
-  b.addEventListener('click',noorAssistantOpen);
-  document.body.appendChild(b);
+  /* الدردشة الواحدة داخل خدمة العملاء: لا زر عائم للمساعد */
+  const old=document.getElementById('noorAssistantFab'); if(old) old.remove();
 }
 function noorAssistantBridge(){
   return {
@@ -3515,10 +3505,10 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=11");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=12");
       await noorAssistantLoading;
     }
-    window.NoorChatAssistant.mount(noorAssistantBridge());
+    window.NoorChatAssistant.mount(Object.assign(noorAssistantBridge(),{container:document.getElementById('assistantChatPane')}));
   }catch(e){ console.error("assistant load",e); toast("تعذر تحميل المساعد","error"); }
 }
 setTimeout(noorAssistantLauncher,2500);
@@ -4923,26 +4913,14 @@ function renderAds(ads){
 
 /* ================= CHAT ENHANCED (TEXT, IMAGES, STICKERS, VOICE) ================= */
 
-window.openChat = function(){
-    // The existing floating support button continues to open the normal private chat.
+window.openChat = function(mode){
+    /* لوحة دردشة واحدة: المساعد والمتجر بتبويبين */
     if(!ensureCustomer()) return;
     document.getElementById("chatWindow").classList.add("open");
-    if(customer&&!noorCustomerChatLoaded){subscribeChat();noorCustomerChatLoaded=true;}
-    window.setCustomerChatMode("private");
+    window.setCustomerChatMode(mode==="store"||mode==="private"?"store":"assistant");
 };
 
-window.openPublicChatRoom = function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
-    // Public members chat has its own full-screen page; it never switches the private support window.
-    if(!ensureCustomer()) return;
-    const page=document.getElementById("publicChatPage");
-    if(!page) return;
-    page.classList.add("open");
-    page.setAttribute("aria-hidden","false");
-    document.body.classList.add("public-room-open");
-    subscribePublicChat();
-    updatePublicChatAvailability();
-    setTimeout(()=>document.getElementById("publicRoomInput")?.focus(),180);
-};
+window.openPublicChatRoom = function(){ window.openChat("store"); };
 window.closePublicChatRoom = function(){
     const page=document.getElementById("publicChatPage");
     if(page){page.classList.remove("open");page.setAttribute("aria-hidden","true");}
@@ -4990,29 +4968,25 @@ window.toggleStickerPicker = function(){
 
 
 window.setCustomerChatMode=function(mode){
-    if(!["private","public"].includes(mode)) mode="private";
+    if(mode==="private"||mode==="public") mode="store";
+    if(!["assistant","store"].includes(mode)) mode="assistant";
     currentCustomerChatMode=mode;
     const win=document.getElementById("chatWindow");
-    const privateTab=document.getElementById("privateChatTab");
-    const publicTab=document.getElementById("publicChatTab");
-    const privateMessages=document.getElementById("chatMessages");
-    const publicMessages=document.getElementById("publicChatMessages");
-    const input=document.getElementById("chatInput");
-    const send=document.querySelector("#chatWindow .chat-send");
-    if(win) win.classList.toggle("chat-public-mode",mode==="public");
-    if(privateTab) privateTab.classList.toggle("active",mode==="private");
-    if(publicTab) publicTab.classList.toggle("active",mode==="public");
-    if(privateMessages) privateMessages.hidden=mode!=="private";
-    if(publicMessages) publicMessages.hidden=mode!=="public";
-    if(input){input.placeholder=mode==="public"?(publicChatEnabled?"اكتب رسالة تظهر لكل العملاء...":"المحادثة العامة متوقفة مؤقتًا"):"اكتب رسالتك...";input.disabled=mode==="public"&&!publicChatEnabled;}
-    if(send) send.disabled=mode==="public"&&!publicChatEnabled;
-    if(mode==="public"){
-        // The group feed is live even while the private chat remains available separately.
-        subscribePublicChat();
-    }else{
-        if(customer){if(!noorCustomerChatLoaded){subscribeChat();noorCustomerChatLoaded=true;}markAdminMessagesRead();}
+    const assistantTab=document.getElementById("assistantChatTab");
+    const storeTab=document.getElementById("storeChatTab");
+    const assistantPane=document.getElementById("assistantChatPane");
+    const storeMessages=document.getElementById("chatMessages");
+    if(win) win.classList.toggle("chat-assistant-mode",mode==="assistant");
+    if(assistantTab){assistantTab.classList.toggle("active",mode==="assistant");assistantTab.setAttribute("aria-selected",mode==="assistant"?"true":"false");}
+    if(storeTab){storeTab.classList.toggle("active",mode==="store");storeTab.setAttribute("aria-selected",mode==="store"?"true":"false");}
+    if(assistantPane) assistantPane.hidden=mode!=="assistant";
+    if(storeMessages) storeMessages.hidden=mode!=="store";
+    if(mode==="assistant"){
+        if(typeof noorAssistantOpen==="function") noorAssistantOpen();
+    }else if(customer){
+        if(!noorCustomerChatLoaded){subscribeChat();noorCustomerChatLoaded=true;}
+        markAdminMessagesRead();
     }
-    updatePublicChatAvailability();
 };
 
 const NOOR_CHAT_BADGE_STYLES = [
@@ -5385,7 +5359,7 @@ function renderMessages(messages){
 
 function updateChatUnreadUI(){
     const badge=document.getElementById("chatUnread"), label=document.getElementById("chatUnreadLabel");
-    badge.textContent=unreadChatCount; badge.style.display=unreadChatCount?"flex":"none"; label.classList.toggle("show",unreadChatCount>0);
+    if(badge){badge.textContent=unreadChatCount; badge.style.display=unreadChatCount?"inline-flex":"none";} if(label) label.classList.toggle("show",unreadChatCount>0);
 }
 async function markAdminMessagesRead(){
     if(!customer) return;
@@ -6210,7 +6184,7 @@ window.noorArWords=noorArWords;
 
 window.sendMessage = async function(){
 
-    if(currentCustomerChatMode==="public"){await sendPublicChatMessage();return;}
+    
     if(!ensureCustomer()) return;
     if(!NOOR_GUEST_REST && !await verifyCustomerAllowed()) return;
 
@@ -8069,28 +8043,10 @@ function noorRenderService(){
   const phone=c.phone?'<a class="noor-service-card noor-service-wa" href="'+c.phoneHref+'"><i class="fa-solid fa-phone"></i><span><strong>اتصل بالمتجر</strong><small dir="ltr">'+escapeHTML(c.phone)+'</small></span></a>':'';
   body.innerHTML=
     '<div class="noor-service-page">'+
-      '<div class="noor-ic" id="noorInlineChat">'+
-        '<div class="noor-ic-head">'+
-          '<div class="noor-ic-title"><strong>محادثة '+escapeHTML(c.name)+'</strong><small><i class="fa-solid fa-circle" style="font-size:7px;color:#22c55e"></i> متصل</small></div>'+
-          '<button type="button" class="noor-ic-gear" onclick="noorInlineChatToggleSettings()" aria-label="إعدادات الشات"><i class="fa-solid fa-gear"></i></button>'+
-        '</div>'+
-        '<div class="noor-ic-settings" id="noorInlineChatSettings" hidden></div>'+
-        '<div class="noor-ic-list" id="noorInlineChatList"><div class="noor-ic-empty">جاري تحميل المحادثة...</div></div>'+
-        '<div class="noor-ic-stickers" id="noorInlineChatStickers" hidden></div>'+
-        '<div class="noor-ic-input">'+
-          '<button type="button" class="noor-ic-tool" onclick="document.getElementById(\'noorInlineChatFile\').click()" aria-label="إرسال صورة"><i class="fa-solid fa-camera"></i></button>'+
-          '<input type="file" id="noorInlineChatFile" accept="image/*" hidden onchange="noorInlineChatImage(event)">'+
-          '<button type="button" class="noor-ic-tool" onclick="noorInlineChatStickers()" aria-label="ملصقات"><i class="fa-regular fa-face-smile"></i></button>'+
-          '<input id="noorInlineChatInput" type="text" placeholder="اكتب رسالتك..." autocomplete="off">'+
-          '<button type="button" class="noor-ic-send" onclick="noorInlineChatSend()" aria-label="إرسال"><i class="fa-solid fa-paper-plane"></i></button>'+
-        '</div>'+
-      '</div>'+
+      '<button type="button" class="noor-service-chat-entry" onclick="openChat()"><i class="fa-solid fa-comments"></i><span><strong>دردشة متجر النور</strong><small>المساعد يرد عليك فورًا، وتقدر تكمل مع المتجر في نفس الدردشة</small></span></button>'+
       '<div class="noor-service-alt">'+(wa+phone)+'</div>'+
       '<div class="noor-service-info">'+(infoHTML?'<div class="noor-service-sub">بيانات المتجر</div>'+infoHTML:'')+'</div>'+
     '</div>';
-  const input=document.getElementById("noorInlineChatInput");
-  if(input) input.addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); noorInlineChatSend(); } });
-  noorInlineChatStart();
 }
 function noorEnsureCatsStrip(){
   const navbarEl=document.querySelector(".navbar");

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v236";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v237";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=260">
+<link rel="modulepreload" href="./app-main.js?v=261">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2850,6 +2850,24 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 #chatWindow.chat-public-mode #noorEmojiPicker,#chatWindow.chat-public-mode #noorWaQuoteBar{display:none!important}
 @media (prefers-reduced-motion:reduce){#noorWaTyping i{animation:none}}
 </style>
+<style id="noor-one-chat-v237">
+/* دردشة واحدة داخل خدمة العملاء: لوحة واحدة بتبويبين، بلا أزرار عائمة */
+.chat-float,#noorAssistantFab,.public-chat-dock{display:none!important}
+#chatWindow .chat-mode-tabs{display:flex!important;gap:8px;padding:10px 12px 4px}
+#chatWindow .chat-mode-tabs button{flex:1;border:1px solid rgba(148,163,184,.25);background:rgba(255,255,255,.04);color:#cbd5e1;border-radius:12px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:900;cursor:pointer}
+#chatWindow .chat-mode-tabs button.active{background:linear-gradient(135deg,var(--primary),var(--gold));color:#fff;border-color:transparent}
+#assistantChatPane{display:none;flex:1;min-height:0;flex-direction:column}
+#chatWindow.chat-assistant-mode #assistantChatPane{display:flex}
+#chatWindow.chat-assistant-mode #chatMessages,#chatWindow.chat-assistant-mode .chat-input-area,#chatWindow.chat-assistant-mode #stickerPicker{display:none!important}
+#assistantChatPane .nca{position:static;inset:auto;z-index:auto;display:flex;flex:1;min-height:0;background:transparent}
+#assistantChatPane .nca-head{display:none}
+#assistantChatPane .nca-list{background:radial-gradient(circle at 85% 8%,rgba(245,158,11,.07),transparent 34%),radial-gradient(circle at 12% 92%,rgba(185,28,28,.08),transparent 38%),#0b1220}
+#chatWindow .chat-messages{background:radial-gradient(circle at 85% 8%,rgba(245,158,11,.07),transparent 34%),radial-gradient(circle at 12% 92%,rgba(185,28,28,.08),transparent 38%),#0b1220!important;background-image:none}
+.noor-service-chat-entry{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:18px;padding:16px;background:linear-gradient(135deg,#7f1d1d,#b45309);color:#fff;font:inherit;text-align:right;cursor:pointer;box-shadow:0 12px 28px rgba(127,29,29,.28)}
+.noor-service-chat-entry i{font-size:24px}
+.noor-service-chat-entry strong{display:block;font-size:15px}
+.noor-service-chat-entry small{display:block;opacity:.88;font-size:11.5px;margin-top:3px;line-height:1.7}
+</style>
 </head>
 
 
@@ -3002,7 +3020,7 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
         <i class="fa-solid fa-bag-shopping"></i>
         اكتشف المنتجات
       </button>
-      <button class="secondary-btn" onclick="openChat()">
+      <button class="secondary-btn" onclick="noorOpenService()">
         <i class="fa-solid fa-headset"></i>
         اتكلم معانا
       </button>
@@ -3334,7 +3352,7 @@ function noorApplyBanner(value, size){
     <h2 id="closingCtaTitle">نلاقي اللي بتدور عليه معاك</h2>
     <p>لو مش لاقي المنتج اللي محتاجه، ابعتلنا صورة أو كلمة وهنرجعلك بالسعر والتوفر.</p>
     <div class="closing-actions">
-      <button type="button" class="primary-btn" onclick="openChat()"><i class="fa-solid fa-comments"></i> افتح المحادثة</button>
+      <button type="button" class="primary-btn" onclick="noorOpenService()"><i class="fa-solid fa-comments"></i> خدمة العملاء</button>
       <button type="button" class="secondary-btn" onclick="document.getElementById('imageQuoteSection').scrollIntoView({behavior:'smooth',block:'center'})">ابعت صورة منتج</button>
     </div>
   </div>
@@ -3366,8 +3384,6 @@ function noorApplyBanner(value, size){
                 <li><a href="#productsSection">المنتجات</a></li>
                 <li><a href="#adsSection">العروض</a></li>
                 <li onclick="openCart()">السلة</li>
-                <li><a href="#" onclick="event.preventDefault();openDedicatedChatPage()">الدردشة</a></li>
-                <li onclick="openChat()">نافذة خدمة العملاء</li>
                 <li><a href="#" onclick="event.preventDefault();noorOpenAbout()">مين احنا</a></li>
             </ul>
 
@@ -3378,7 +3394,7 @@ function noorApplyBanner(value, size){
             <div class="footer-title">خدمة العملاء</div>
 
             <ul>
-                <li>الدردشة المباشرة</li>
+                <li onclick="noorOpenService()">الدردشة في خدمة العملاء</li>
                 <li>متابعة الطلب</li>
                 <li>الاستفسارات</li>
                 <li>المساعدة</li>
@@ -3712,10 +3728,10 @@ function noorApplyBanner(value, size){
 
         <div class="chat-header-info">
 
-            <strong>خدمة عملاء النور</strong>
+            <strong>دردشة متجر النور</strong>
 
             <span class="chat-status" id="chatStatus">
-                يرد عادة خلال دقائق · يوميًا 9 صباحًا–11 مساءً
+                المساعد يرد فورًا · والمتجر يوميًا 9 صباحًا–11 مساءً
             </span>
 
         </div>
@@ -3733,10 +3749,11 @@ function noorApplyBanner(value, size){
     </div>
 
 
-    <div class="chat-mode-tabs" role="tablist" aria-label="نوع المحادثة">
-        <button type="button" id="privateChatTab" class="active" onclick="setCustomerChatMode('private')">محادثة خاصة</button>
-        <button type="button" id="publicChatTab" onclick="setCustomerChatMode('public')">محادثة عامة للكل <span id="publicChatLiveDot"></span></button>
+    <div class="chat-mode-tabs" role="tablist" aria-label="الدردشة">
+        <button type="button" id="assistantChatTab" class="active" role="tab" aria-selected="true" onclick="setCustomerChatMode('assistant')"><i class="fa-solid fa-robot"></i> المساعد</button>
+        <button type="button" id="storeChatTab" role="tab" aria-selected="false" onclick="setCustomerChatMode('store')"><i class="fa-solid fa-headset"></i> المتجر <span class="chat-unread" id="chatUnread" style="position:static">0</span><span id="chatUnreadLabel" hidden>يوجد رسالة جديدة</span></button>
     </div>
+    <div class="assistant-chat-pane" id="assistantChatPane"></div>
 
     <div class="chat-messages" id="chatMessages">
 
@@ -3746,10 +3763,6 @@ function noorApplyBanner(value, size){
         </div>
 
     </div>
-    <div class="chat-messages public-chat-messages" id="publicChatMessages" hidden>
-        <div class="empty" style="padding:30px 10px"><i class="fa-regular fa-comments"></i><p>جاري تحميل المحادثة العامة...</p></div>
-    </div>
-    <div class="public-chat-paused" id="publicChatPaused" hidden>المحادثة العامة متوقفة مؤقتًا من إدارة المتجر.</div>
 
 
     <!-- STICKER PICKER POPUP -->
@@ -3816,17 +3829,6 @@ function noorApplyBanner(value, size){
 </div>
 
 
-<button
-    class="chat-float"
-    onclick="openChat()"
-    aria-label="فتح المحادثة الخاصة مع خدمة العملاء">
-
-    <i class="fa-solid fa-headset"></i>
-
-    <span class="chat-unread" id="chatUnread">0</span>
-    <span class="chat-unread-label" id="chatUnreadLabel">يوجد رسالة جديدة</span>
-
-</button>
 
 
 <!-- Floating quick-cart button: movable by dragging its small grip. -->
@@ -3838,59 +3840,6 @@ function noorApplyBanner(value, size){
         <span id="floatingCartCount" class="noor-floating-cart-count" hidden>0</span>
     </button>
 </div>
-
-<!-- Public members chat preview, styled like the compact in-game chat feed. -->
-<aside class="public-chat-dock noor-floating-widget" id="publicChatDock" aria-label="رسائل الأعضاء العامة المباشرة">
-    <button type="button" class="noor-widget-drag-handle" data-drag-target="publicChatDock" aria-label="اسحب لتحريك محادثة الأعضاء" title="اسحب لتحريك المحادثة">⠿</button>
-    <button type="button" class="public-chat-dock-trigger" onclick="openPublicChatRoom()" aria-label="فتح المحادثة العامة لكل الأعضاء">
-        <span class="public-chat-dock-top">
-            <span class="public-chat-dock-title"><span class="public-chat-dock-live"></span> محادثة الأعضاء <span id="publicChatDockStatus">مباشر</span></span>
-            <span class="public-chat-dock-hint">اضغط للكتابة</span>
-        </span>
-        <span class="public-chat-dock-lines" id="publicChatDockLines" aria-live="polite">
-            <span class="public-chat-dock-empty">جاري تحميل رسائل الأعضاء...</span>
-        </span>
-    </button>
-</aside>
-
-
-<!-- Separate full-screen page for the public members chat. Private support chat stays unchanged. -->
-<section id="publicChatPage" class="public-chat-page" aria-hidden="true" aria-label="محادثة أعضاء متجر النور">
-  <div class="public-chat-page-shell">
-    <header class="public-room-header">
-      <button type="button" class="public-room-back" onclick="closePublicChatRoom()" aria-label="العودة للمتجر"><i class="fa-solid fa-arrow-right"></i></button>
-      <div class="public-room-avatar"><i class="fa-solid fa-users"></i></div>
-      <div class="public-room-title">
-        <strong>محادثة أعضاء متجر النور</strong>
-        <small><span id="publicRoomStatus" class="public-room-status">مباشرة الآن</span> · <span id="publicRoomOnlineCount">0 متصل</span></small>
-      </div>
-      <button class="public-room-icon-btn" type="button" onclick="togglePublicChatNotifications()" aria-label="إشعارات المحادثة"><i class="fa-regular fa-bell"></i><b id="publicChatUnreadBadge" hidden>0</b></button>
-      <button class="public-room-icon-btn" type="button" onclick="openMyPublicChatProfile()" aria-label="ملفي الشخصي"><i class="fa-regular fa-user"></i></button>
-    </header>
-    <div class="public-room-toolbar">
-      <input id="publicChatSearchInput" type="search" placeholder="ابحث في الرسائل المحمّلة..." oninput="filterPublicChatMessages(this.value)" aria-label="البحث في المحادثة">
-      <span id="publicChatTypingIndicator" class="public-chat-typing" aria-live="polite"></span>
-    </div>
-    <div id="publicChatPinnedBar" class="public-chat-pinned" hidden><i class="fa-solid fa-thumbtack"></i><span id="publicChatPinnedText"></span><button type="button" onclick="scrollToPinnedPublicMessage()" aria-label="الانتقال للرسالة المثبتة"><i class="fa-solid fa-arrow-down"></i></button></div>
-    <div id="publicChatNotificationsPanel" class="public-chat-notifications" hidden><div class="public-chat-panel-head"><strong>إشعارات المحادثة</strong><button type="button" onclick="togglePublicChatNotifications()">إغلاق</button></div><div id="publicChatNotificationsList"></div></div>
-    <div id="publicRoomMessages" class="public-room-messages" aria-live="polite" aria-relevant="additions">
-      <div class="public-room-empty"><i class="fa-regular fa-comments"></i><strong>أهلًا بك في محادثة الأعضاء</strong><span>اكتب رسالة وشاركها مع أعضاء المتجر.</span></div>
-    </div>
-    <div id="publicRoomPaused" class="public-room-paused" hidden>المحادثة العامة متوقفة حاليًا من إدارة المتجر. يمكنك قراءة الرسائل السابقة.</div>
-    <div id="publicChatReplyPreview" class="public-chat-reply-preview" hidden><div><small>الرد على</small><strong id="publicChatReplyName"></strong><span id="publicChatReplyText"></span></div><button type="button" onclick="clearPublicChatReply()" aria-label="إلغاء الرد"><i class="fa-solid fa-xmark"></i></button></div>
-    <div class="public-room-compose-hint" id="publicRoomComposeHint">يمكنك الرد والتفاعل، وتعديل أو حذف رسالتك خلال أول دقيقتين.</div>
-    <div class="public-room-compose">
-      <label class="public-chat-attach-btn" title="إرفاق صورة أو ملف"><i class="fa-solid fa-paperclip"></i><input id="publicRoomFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain" hidden onchange="handlePublicRoomFile(this.files?.[0])"></label>
-      <input id="publicRoomInput" type="text" maxlength="500" autocomplete="off" placeholder="اكتب رسالة لكل أعضاء المتجر..." onkeydown="handlePublicRoomKey(event)" oninput="handlePublicRoomTyping()">
-      <button id="publicRoomSend" type="button" onclick="sendPublicRoomMessage()" aria-label="إرسال الرسالة"><i class="fa-solid fa-paper-plane"></i></button>
-    </div>
-    <div id="publicChatFilePreview" class="public-chat-file-preview" hidden></div>
-  </div>
-</section>
-<div id="publicChatProfileModal" class="public-chat-modal" hidden>
-  <div class="public-chat-modal-card"><button class="public-chat-modal-close" onclick="closePublicChatProfileModal()" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button><div class="public-chat-profile-avatar" id="publicChatProfileAvatar">ن</div><h3 id="publicChatProfileTitle">الملف الشخصي</h3><p id="publicChatProfileSubtitle">عضو في متجر النور</p><label>الاسم الظاهر<input id="publicChatProfileName" maxlength="40"></label><label>نبذة قصيرة<input id="publicChatProfileBio" maxlength="120" placeholder="اكتب نبذة عنك"></label><div class="public-chat-profile-actions"><button type="button" class="btn btn-secondary" onclick="closePublicChatProfileModal()">إلغاء</button><button type="button" class="btn btn-primary" id="publicChatProfileSave" onclick="saveMyPublicChatProfile()">حفظ الملف</button></div></div>
-</div>
-
 
 <!-- NOOR LIVE VIEWER -->
 <div id="noorLiveViewerModal" class="noor-live-modal" role="dialog" aria-modal="true" aria-labelledby="noorLiveViewerTitle" onclick="if(event.target===this)closeNoorLiveViewer()">
@@ -3954,7 +3903,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=260"></script>
+<script type="module" src="./app-main.js?v=261"></script>
 
 
 <style id="noor-preview-theme">

@@ -617,7 +617,9 @@
 
   function mount(options) {
     deps = options;
-    if (document.getElementById('noorAssistantPanel')) return;
+    const host = options && options.container ? options.container : null;
+    const existing = document.getElementById('noorAssistantPanel');
+    if (existing) { existing.classList.add('open'); return; }
     try { chatKey = 'noor_asst_thread_' + String((deps && deps.storeId && deps.storeId()) || ''); } catch (_) { chatKey = null; }
     try {
       const saved = JSON.parse(localStorage.getItem(chatKey) || '[]');
@@ -631,7 +633,7 @@
     root.innerHTML = '<div class="nca-head"><div><strong>مساعد المتجر</strong><small class="nca-sub">محادثة خاصة بينك وبين المتجر</small></div><button type="button" class="nca-close" aria-label="إغلاق">×</button></div>'
       + '<div class="nca-list" id="ncaList"></div>'
       + '<form class="nca-form"><input id="ncaInput" autocomplete="off" placeholder="اكتب طلبك…"><button type="submit">إرسال</button></form>';
-    document.body.appendChild(root);
+    (host || document.body).appendChild(root);
     listEl = root.querySelector('#ncaList'); inputEl = root.querySelector('#ncaInput');
     root.querySelector('.nca-close').addEventListener('click', () => root.classList.remove('open'));
     root.querySelector('.nca-form').addEventListener('submit', ev => {
