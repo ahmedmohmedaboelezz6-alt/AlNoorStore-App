@@ -3625,7 +3625,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=14");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=15");
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -3644,7 +3644,7 @@ async function noorAssistantReply(text){
     try{ await noorMaybeAutoAnswer(text); }catch(_){}
     return;
   }
-  await window.NoorChatAssistant.sendMerged(text);
+  return await window.NoorChatAssistant.sendMerged(text);
 }
 window.noorAssistantHandoffSend=async function(btn){
   if(btn) btn.disabled=true;
@@ -5446,10 +5446,59 @@ function renderMessages(messages){
     }
     renderMergedChatMessages();
 }
+/* رياكت المساعد على رسالة العميل: محلي فقط، مرة واحدة لكل رسالة، بلا كتابة Firestore */
+function noorAssistantReactionsStore(){
+    try{
+        const raw=JSON.parse(localStorage.getItem("noor_assistant_reactions")||"{}");
+        return {byId:(raw&&raw.byId)||{}, pending:Array.isArray(raw&&raw.pending)?raw.pending:[]};
+    }catch(e){ return {byId:{},pending:[]}; }
+}
+function noorAssistantReactionsSave(store){
+    try{
+        const byId={}; Object.keys(store.byId||{}).slice(-300).forEach(k=>{byId[k]=store.byId[k];});
+        localStorage.setItem("noor_assistant_reactions",JSON.stringify({byId:byId,pending:(store.pending||[]).slice(-20)}));
+    }catch(e){}
+}
+function noorAssistantReactionFor(message){
+    if(!message||!message.id) return "";
+    return noorAssistantReactionsStore().byId[String(message.id)]||"";
+}
+function noorAssistantBindPending(items){
+    const store=noorAssistantReactionsStore();
+    if(!store.pending.length) return;
+    const now=Date.now(); let changed=false;
+    store.pending=store.pending.filter(pend=>{
+        if(!pend||!pend.text||!pend.emoji||now-(pend.at||0)>86400000){ changed=true; return false; }
+        const candidates=(items||[]).filter(m=>m._kind==="customer"&&m.id&&!store.byId[String(m.id)]
+            && String(m.text||"").trim()===String(pend.text).trim()
+            && (!m._ts || Math.abs(m._ts-(pend.at||0))<600000));
+        const match=candidates[candidates.length-1];
+        if(match){ store.byId[String(match.id)]=pend.emoji; changed=true; return false; }
+        return true;
+    });
+    if(changed) noorAssistantReactionsSave(store);
+}
+function noorAssistantReactToCustomer(text,emoji,sentAt){
+    const clean=String(text||"").trim();
+    if(!clean||!emoji) return;
+    const store=noorAssistantReactionsStore();
+    const at=Number(sentAt)||Date.now();
+    const candidates=(window.__noorStoreMsgs||[]).map(m=>Object.assign({},m,{_ts:noorChatMsgTimeMs(m)}))
+        .filter(m=>m.sender!=="admin"&&m.auto!==true&&m.id&&!store.byId[String(m.id)]
+            && String(m.text||"").trim()===clean
+            && (!m._ts || Math.abs(m._ts-at)<600000));
+    const match=candidates[candidates.length-1];
+    if(match) store.byId[String(match.id)]=emoji;
+    else if(!store.pending.some(x=>x.text===clean&&x.emoji===emoji&&Math.abs((x.at||0)-at)<600000))
+        store.pending.push({text:clean,emoji:emoji,at:at});
+    noorAssistantReactionsSave(store);
+    try{ renderMergedChatMessages(); }catch(e){}
+}
 function renderMergedChatMessages(){
     const container=document.getElementById("chatMessages");
     if(!container) return;
     const items=noorMergedChatItems();
+    try{ noorAssistantBindPending(items); }catch(e){}
     try{ window.__noorWaWasNearBottom = (container.scrollHeight - container.scrollTop - container.clientHeight) < 160; }catch(e){ window.__noorWaWasNearBottom = true; }
     if(!items.length){
         container.innerHTML = `<div class="empty" style="padding:30px 10px"><i class="fa-regular fa-comments"></i><p>أهلاً ${escapeHTML((customer&&customer.name)||"بيك")} 👋<br>اكتب رسالتك، المساعد هيرد عليك فورًا والمتجر هيكمل معاك هنا.</p></div>`;
@@ -5503,8 +5552,10 @@ function renderMergedChatMessages(){
         const waActions=(!message._local&&message.id)?`<div class="noor-wa-actions"><button type="button" onclick="noorWaReply(decodeURIComponent('${midArg}'))">↩ رد</button><button type="button" onclick="noorWaReact(decodeURIComponent('${midArg}'))" aria-label="تفاعل">❤️</button></div>`:"";
         const reaction=message.customerReaction||noorWaLocalReaction(message.id);
         const reactionBadge=reaction?`<span class="noor-wa-reaction">${escapeHTML(reaction)}</span>`:"";
+        const assistantReaction=isUser?noorAssistantReactionFor(message):"";
+        const assistantReactionBadge=assistantReaction?`<span class="noor-wa-reaction assistant-reaction" title="تفاعل المساعد" aria-label="تفاعل المساعد ${escapeHTML(assistantReaction)}">${escapeHTML(assistantReaction)}</span>`:"";
         const cls=isUser?"user":(kind==="assistant"?"admin assistant":"admin store");
-        return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${cls}"><small class="message-sender">${senderLabel}</small>${delBtn}${copyBtn}${contentHTML}<span class="message-time">${time}${receipt}</span>${waActions}${reactionBadge}</div>`;
+        return `${dayLabel?`<div class="chat-day">${escapeHTML(dayLabel)}</div>`:""}<div class="message ${cls}"><small class="message-sender">${senderLabel}</small>${delBtn}${copyBtn}${contentHTML}<span class="message-time">${time}${receipt}</span>${waActions}${reactionBadge}${assistantReactionBadge}</div>`;
     }).join("");
     try{
         const greet=document.getElementById("noorChatGreeting");
@@ -6200,6 +6251,7 @@ window.sendMessage = async function(){
     try{ localStorage.removeItem("noor_chat_draft"); }catch(e){}
     try{ noorWaAutoGrow(input); }catch(e){}
     const waReply = window.__noorWaReplyTo || null;
+    const sentAt = Date.now();
     try{ noorWaClearReply(); }catch(e){}
     try{ noorWaTyping(true); }catch(e){}
     try{
@@ -6222,7 +6274,8 @@ window.sendMessage = async function(){
         }catch(_){}
         /* المساعد الذكي يرد فورًا في نفس خط الدردشة المدمجة */
         try{
-            noorAssistantReply(text).then(function(){
+            noorAssistantReply(text).then(function(reaction){
+                try{ if(reaction) noorAssistantReactToCustomer(text,reaction,sentAt); }catch(_){}
                 if(!NOOR_GUEST_REST) return;
                 try{
                     noorRestMessagesRead(customer.id,100).then(function(msgs){

@@ -120,16 +120,19 @@
     whatsapp: '01273248029',
     fees: [['داخل المحلة', 30], ['الشون', 35], ['سمنود', 70], ['طنطا', 80]]
   };
-  const SOCIAL_REPLIES = ['دايمًا يا رب 😊 تحب أساعدك تدور على حاجة معينة؟', 'تمام كده، نورتنا. بتدور على منتج معين ولا أوريك أقسام المتجر؟', 'الحمد لله. قولي أقدر أساعدك في إيه النهارده؟'];
+  const SOCIAL_REPLIES = ['دايمًا يا رب 😊', 'تمام، نورتنا. قولي أقدر أساعدك في إيه؟', 'الحمد لله. بتدور على حاجة معينة ولا أوريك أقسام المتجر؟'];
   const SMALL_TALK = [
-    { kind: 'greeting', test: /^(السلام عليكم|سلام عليكم|وعليكم السلام|السلام)/, replies: ['وعليكم السلام ورحمة الله 🌙 نورت متجر النور، أقدر أساعدك في إيه؟', 'وعليكم السلام، أهلًا بيك. بتدور على حاجة معينة؟'] },
-    { kind: 'greeting', test: /^(اهلا|هلا|هاي|hi|hello|مرحبا)/, replies: ['أهلًا بيك في متجر النور 😊 تحت أمرك، بتدور على إيه؟', 'أهلًا وسهلًا، نورتنا. أقدر أساعدك إزاي؟'] },
-    { kind: 'greeting', test: /(صباح الخير|صباح النور|صباح الفل)/, replies: ['صباح النور ☀️ أقدر أساعدك في إيه؟', 'صباح الفل، نورت المتجر.'] },
-    { kind: 'greeting', test: /(مساء الخير|مساء النور|مساء الفل)/, replies: ['مساء النور 🌙 أقدر أساعدك في إيه؟', 'مساء الفل، نورت المتجر.'] },
-    { kind: 'howareyou', test: /(عامل ايه|عامله ايه|ازيك|اخبارك|ازاي حالك|عاملين ايه|اخباركم)/, replies: ['الحمد لله تمام، إنت عامل إيه؟ 😊', 'كل حاجة تمام الحمد لله، أخبارك إنت؟'] },
-    { kind: 'thanks', test: /(شكرا|متشكر|ميرسي|تسلم|thanks|جزاك الله)/, replies: ['العفو، تحت أمرك في أي وقت 😊', 'لا شكر على واجب، نورتنا.', 'تسلم إنت، لو احتجت حاجة أنا موجود.'] },
+    { kind: 'greeting', test: /^(السلام عليكم|سلام عليكم|وعليكم السلام|السلام)/, replies: ['وعليكم السلام ورحمة الله 🌙 نورت متجر النور. أقدر أساعدك في إيه؟', 'وعليكم السلام، أهلًا بيك. بتدور على حاجة معينة؟'] },
+    { kind: 'greeting', test: /^(اهلا|هلا|هاي|hi|hello|مرحبا|يا هلا|هلا والله|يا مرحبا|سلامات|تحياتي|اهلا وسهلا)/, replies: ['أهلًا بيك في متجر النور 😊 تحت أمرك، بتدور على إيه؟', 'أهلًا وسهلًا، نورتنا. أقدر أساعدك إزاي؟'] },
+    { kind: 'greeting', test: /(صباح الخير|صباح النور|صباح الفل|صباح الورد|صباح الياسمين|صباحك فل|صباحك ورد)/, replies: ['صباح النور ☀️ أقدر أساعدك في إيه؟', 'صباح الفل، نورت المتجر.'] },
+    { kind: 'greeting', test: /(مساء الخير|مساء النور|مساء الفل|مساء الورد|مساء الياسمين|مساك فل|مساك ورد|ليله سعيده|ليلتك سعيده)/, replies: ['مساء النور 🌙 أقدر أساعدك في إيه؟', 'مساء الفل، نورت المتجر.'] },
+    { kind: 'greeting', test: /^(منور|منوره|منورين|نورت|نورتنا|نورتونا|منور الدنيا)/, replies: ['ده نورك، نورت متجر النور 😊 أقدر أساعدك في إيه؟', 'منورنا دايمًا. بتدور على حاجة معينة؟'] },
+    { kind: 'greeting', test: /^(وحشتني|وحشتيني|وحشتونا|وحشتنا|وحشنا)/, replies: ['وإنت وحشتنا أكتر 😊 نورت متجر النور، أقدر أساعدك في إيه؟', 'وحشتنا إنت كمان. بتدور على حاجة معينة؟'] },
+    { kind: 'greeting', test: /^(كل سنه وانت طيب|كل سنه وانتو طيبين|جمعه مباركه|رمضان كريم|عيد سعيد|عيد مبارك)/, replies: ['وإنت طيب وبخير دايمًا 😊 نورت متجر النور، أقدر أساعدك في إيه؟'] },
+    { kind: 'howareyou', test: /(عامل ايه|عامله ايه|عاملين ايه|ازيك|ازيكم|اخبارك|اخباركم|اخبارك ايه|ايه الاخبار|اخبار الدنيا|ايه الدنيا|الدنيا ايه|الدنيا عامله ايه|عامله ايه الدنيا|ايه النظام|النظام ايه|ازاي حالك|ازاي الحال|الحال ايه|ايه يا عم|عامل ايه يا بطل|كله تمام|الدنيا تمام)/, replies: ['الحمد لله، تمام والدنيا حلوة 😊 إنت عامل إيه؟', 'كل حاجة تمام الحمد لله. أخبارك إنت؟', 'تمام الحمد لله، نورتنا. أقدر أساعدك في إيه؟'] },
+    { kind: 'thanks', test: /(شكرا|متشكر|ميرسي|تسلم|thanks|جزاك الله)/, replies: ['العفو، تحت أمرك 😊', 'لا شكر على واجب، نورتنا.', 'تسلم. لو احتجت أي حاجة أنا موجود.'] },
     { kind: 'bye', test: /^(باي|مع السلامه|سلام|bye|تصبح على خير)/, replies: ['في رعاية الله 👋 نورت المتجر.', 'سلام، ولو احتجت حاجة إحنا موجودين كل يوم لحد 11 بالليل.'] },
-    { kind: 'who', test: /(انت مين|مين حضرتك|اسمك ايه|انت روبوت|انت انسان)/, replies: ['أنا مساعد متجر النور هنا في الموقع: أقدر أدورلك على منتج، أقولك سعره، أضيفه للسلة وأجهز طلبك. ولو عايز صاحب المتجر نفسه، واتساب ' + STORE_FACTS.whatsapp + '.'] },
+    { kind: 'who', test: /(انت مين|مين حضرتك|اسمك ايه|انت روبوت|انت انسان)/, replies: ['أنا مساعد متجر النور: أدورلك على منتج، أقولك سعره، وأجهزلك الطلب. ولو عايز صاحب المتجر نفسه، واتساب ' + STORE_FACTS.whatsapp + '.'] },
     { kind: 'social', test: /^(كويس|كويسه|تمام|الحمد لله|تمام الحمد لله|ماشي|اوك|اوكي|حاضر|طيب|جميل|حلو|ممتاز|بخير|زي الفل|عال العال|ok|okay)( الحمد لله)?$/, replies: SOCIAL_REPLIES },
     { kind: 'social', test: /(انا كويس|انا تمام|بخير الحمد لله|تمام الحمد لله|كويس الحمد لله)/, replies: SOCIAL_REPLIES },
     { kind: 'decline', test: /^(مش عايز|مش عايزه|لا شكرا|مش محتاج|مش دلوقتي)$/, replies: ['تمام، براحتك خالص 😊 أنا موجود لو احتجت حاجة.'] }
@@ -312,11 +315,11 @@
     const money = deps.money;
     const rows = p.lines.map(l => '• ' + l.name + (l.size ? ' — ' + l.size : '') + (l.color ? ' / ' + l.color : '') + ' × ' + l.qty + ' = ' + money(l.price * l.qty));
     return ['الطلب:', ...rows,
-      'الشحن: ' + (p.shippingFee ? money(p.shippingFee) : 'مجاني'),
+      'التوصيل: ' + (p.shippingFee ? money(p.shippingFee) : 'مجاني'),
       'الإجمالي: ' + money(p.total),
       'الاسم: ' + (p.name || '—'), 'التليفون: ' + p.phone, 'العنوان: ' + p.address,
-      'الدفع: ' + (p.paymentMethod === 'vodafone_cash' ? 'تحويل' : 'عند الاستلام'),
-      'لو كل ده صح اكتب «تمام» وأنا أنفذ الطلب.'].join('\n');
+      'الدفع: ' + (p.paymentMethod === 'vodafone_cash' ? 'فودافون كاش' : 'كاش عند الاستلام'),
+      'راجع البيانات، ولو كل حاجة صح اكتب «تمام» وأنا أنفذ الطلب.'].join('\n');
   }
 
   function waNumber() {
@@ -335,10 +338,10 @@
     let zones = [];
     try { zones = (deps.shippingZones ? deps.shippingZones() : []) || []; } catch (_) {}
     const zone = zones.find(z => z && z.name && n.includes(norm(z.name)));
-    if (zone) return 'التوصيل لـ' + zone.name + ' بـ ' + deps.money(zone.fee || 0) + '. تحب أجهزلك طلب؟';
+    if (zone) return 'التوصيل لـ' + zone.name + ' بـ ' + deps.money(zone.fee || 0) + '. تحب تدور على منتج معين؟';
     if (zones.length) return 'رسوم التوصيل حسب المنطقة:\n' + zones.map(z => '• ' + z.name + ': ' + deps.money(z.fee || 0)).join('\n') + '\nإنت منين وأنا أقولك بالظبط؟';
     const named = STORE_FACTS.fees.find(([name]) => n.includes(norm(name.replace('داخل ', ''))));
-    if (named) return 'التوصيل لـ' + named[0] + ' بـ ' + deps.money(named[1]) + '، والتوصيل مجاني للطلبات اللي حوالين 1000 جنيه. تحب أجهزلك طلب؟';
+    if (named) return 'التوصيل لـ' + named[0] + ' بـ ' + deps.money(named[1]) + '، وبيبقى مجاني للطلبات اللي حوالين 1000 جنيه. بتدور على منتج معين؟';
     return 'رسوم التوصيل: ' + STORE_FACTS.fees.map(([name, fee]) => name + ' ' + deps.money(fee)).join('، ') + '، ومجاني للطلبات اللي حوالين 1000 جنيه. إنت منين؟';
   }
   /* ---- مصنّف نوايا بنقاط: صيغ عامية ومرادفات وأخطاء إملائية ---- */
@@ -415,13 +418,13 @@
     switch (hit.id) {
       case 'address':
         return pickVariant([
-          'إحنا في ' + STORE_FACTS.address + '، وشغالين ' + STORE_FACTS.hours + '. ولو تحب تطلب أونلاين ويوصلك لحد البيت، أنا أجهزلك الطلب من هنا.',
+          'إحنا في ' + STORE_FACTS.address + '، وشغالين ' + STORE_FACTS.hours + '. ولو أسهل لك، أجهزلك طلب أونلاين ويوصلك لحد البيت.',
           'مكاننا ' + STORE_FACTS.address + ' 📍 شغالين ' + STORE_FACTS.hours + '. تحب تيجي المحل ولا أجهزلك طلب توصيل؟'
         ]);
       case 'open_now': {
         const h = cairoHour(), open = h >= 9 && h < 23;
         return open ? 'أيوه، إحنا فاتحين دلوقتي ✅ وشغالين لحد 11 بالليل. أقدر أساعدك في إيه؟'
-                    : 'إحنا قافلين دلوقتي 🌙 مواعيدنا ' + STORE_FACTS.hours + '. تقدر تتصفح وتجهز طلبك هنا، وهنراجعه أول ما نفتح.';
+                    : 'إحنا قافلين دلوقتي 🌙 مواعيدنا ' + STORE_FACTS.hours + '. تقدر تتصفح وتجهز طلبك هنا، وهنراجعه لما نفتح.';
       }
       case 'hours':
         return pickVariant([
@@ -430,7 +433,7 @@
         ]);
       case 'delivery_time':
         return st.shippingPolicy ? String(st.shippingPolicy)
-          : 'معاد التوصيل بيتأكد مع صاحب المتجر بعد ما الطلب يتسجل، على حسب منطقتك وضغط الطلبات، عشان أقولك معاد مضبوط مش تخمين. تحب أجهزلك الطلب؟';
+          : 'معاد التوصيل بيتأكد بعد تسجيل الطلب، على حسب منطقتك وضغط الطلبات، عشان يبقى معاد مضبوط مش تخمين. تحب أجهزلك الطلب؟';
       case 'delivery': {
         const known = STORE_FACTS.fees.some(([name]) => n.includes(norm(name.replace('داخل ', ''))));
         let zones = []; try { zones = (deps.shippingZones ? deps.shippingZones() : []) || []; } catch (_) {}
@@ -440,33 +443,33 @@
         return shippingAnswer(n);
       }
       case 'installment':
-        return 'أيوه، في تقسيط على شهر أو شهرين بعد موافقة الإدارة: ضيف المنتج للسلة واختار التقسيط من صفحة السلة، والطلب بيروح للإدارة للمراجعة قبل الاعتماد. تحب أدورلك على منتج معين؟';
+        return 'أيوه، التقسيط متاح على شهر أو شهرين بعد موافقة الإدارة. ضيف المنتج للسلة، واختار التقسيط من صفحة السلة، والإدارة هتراجع الطلب قبل اعتماده. بتدور على منتج معين؟';
       case 'payment':
-        if (/فيزا|بطاقه|كارت/.test(n)) return 'الدفع بالفيزا مش متاح عندنا حاليًا. المتاح: كاش عند الاستلام، أو فودافون كاش. إيه اللي يناسبك؟';
+        if (/فيزا|بطاقه|كارت/.test(n)) return 'الفيزا مش متاحة حاليًا. تقدر تدفع كاش عند الاستلام، أو فودافون كاش.';
         if (/انستاباي/.test(n)) return 'المتاح المؤكد عندنا: كاش عند الاستلام أو فودافون كاش. لو تحب إنستاباي، اسأل صاحب المتجر على واتساب ' + waNumber() + ' قبل الطلب.';
-        return 'الدفع كاش عند الاستلام، أو فودافون كاش لو تحب تحوّل. إيه اللي يناسبك أكتر؟';
+        return 'تقدر تدفع كاش عند الاستلام، أو فودافون كاش لو تحب تحوّل قبلها.';
       case 'return':
         return st.returnPolicy ? String(st.returnPolicy)
-          : 'الاستبدال أو الاسترجاع بيتم بالتنسيق مع صاحب المتجر على واتساب ' + waNumber() + ': ابعتله اسم المنتج وتفاصيل المشكلة وهو هيظبطهالك على حسب الحالة.';
+          : 'الاستبدال والاسترجاع بيتموا بالتنسيق مع صاحب المتجر على واتساب ' + waNumber() + '. ابعت اسم المنتج وصورة المشكلة، وهو هيقولك أنسب حل على حسب الحالة.';
       case 'warranty':
-        return 'الضمان بيختلف من منتج للتاني، فمش هقدر أأكدلك مدة من عندي. ابعت اسم المنتج أو صورته على واتساب ' + waNumber() + ' وصاحب المتجر هيقولك ضمانه بالظبط.';
+        return 'الضمان بيختلف من منتج للتاني، فمش هأكدلك مدة من عندي. ابعت اسم المنتج أو صورته على واتساب ' + waNumber() + '، وصاحب المتجر هيقولك ضمانه بالظبط.';
       case 'photo_price':
-        return { text: 'ابعت صورة المنتج على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ 📷', link: { href: waHref('عايز أسعّر منتج، هبعت صورته'), label: 'ابعت الصورة على واتساب' } };
+        return { text: 'ابعت صورة واضحة للمنتج على واتساب ' + waNumber() + '، ولو فيه مقاس اكتبه معاها. وهنقولك سعره ومتوفر ولا لأ 📷', link: { href: waHref('عايز أسعّر منتج، هبعت صورته'), label: 'ابعت الصورة على واتساب' } };
       case 'offers':
-        return 'العروض والخصومات بتتغير على حسب المنتجات، فمش هخترعلك نسبة خصم. اكتب اسم المنتج اللي في بالك وأقولك سعره الحالي، ولو في عرض عليه هيبان في سعره. وتصفح قسم العروض في المتجر هتلاقي أحدث حاجة.';
+        return 'العروض بتتغير على حسب المنتج. اكتب اسم اللي في بالك وأقولك سعره الحالي، أو شوف قسم العروض في المتجر لأحدث الخصومات.';
       case 'wholesale':
-        return 'أسعار الجملة والكميات بتتحدد على حسب المنتج والكمية. ابعت اللي محتاجه وكميته على واتساب ' + waNumber() + ' وصاحب المتجر هيعملك سعر خاص.';
+        return 'سعر الجملة بيتحدد على حسب المنتج والكمية. ابعت اسم المنتج والكمية على واتساب ' + waNumber() + '، وصاحب المتجر هيعملك سعر خاص.';
       case 'bride':
-        return 'ألف مبروك 🎉 نقدر نساعدك في تجهيز المطبخ والحمام وأدوات البيت خطوة بخطوة. ابعتلنا قائمة اللي محتاجاه أو ميزانيتك التقريبية على واتساب ' + waNumber() + '، أو قولي هنا نبدأ بأنهي قسم: مطبخ ولا حمام ولا مفروشات؟';
+        return 'ألف مبروك 🎉 نساعدك تجهز المطبخ والحمام وأدوات البيت خطوة بخطوة. ابعت قائمة احتياجاتك أو ميزانيتك التقريبية على واتساب ' + waNumber() + '، أو نبدأ هنا: مطبخ ولا حمام ولا مفروشات؟';
       case 'track_order':
         return checkOrderStatusText();
       case 'cancel_order':
-        return 'لو الطلب لسه ما اتنفذش من هنا، اكتب «إلغاء» وأنا أوقفه. ولو الطلب اتسجل خلاص، كلم صاحب المتجر على واتساب ' + waNumber() + ' برقم الطلب وهو هيلغيهولك قبل الشحن.';
+        return 'لو لسه بنجهز الطلب هنا، اكتب «إلغاء» وأنا أوقفه. ولو اتسجل خلاص، ابعت رقمه لصاحب المتجر على واتساب ' + waNumber() + ' عشان يلغيه قبل الشحن.';
       case 'modify_order':
-        return 'تعديل طلب متسجل بيتم مع صاحب المتجر على واتساب ' + waNumber() + ': ابعت رقم الطلب والتعديل اللي عايزه. ولو لسه بتجهز الطلب هنا، قولي التعديل وأنا أعمله في السلة.';
+        return 'لو الطلب اتسجل، ابعت رقمه والتعديل لصاحب المتجر على واتساب ' + waNumber() + '. ولو لسه بنجهزه هنا، قولي التعديل وأنا أعمله في السلة.';
       case 'store_about': {
         const cats = [...new Set(catalog().map(p => p.category).filter(Boolean))].slice(0, 8);
-        return 'إحنا متجر أدوات منزلية وكهربائية في المحلة الكبرى' + (cats.length ? '، وعندنا أقسام زي: ' + cats.join('، ') : '') + '. بتدور على حاجة معينة؟ اكتب اسمها وأدورلك عليها.';
+        return 'إحنا متجر أدوات منزلية وكهربائية في المحلة الكبرى' + (cats.length ? '. أقسامنا: ' + cats.join('، ') : '') + '. بتدور على حاجة معينة؟ اكتب اسمها وأدورلك عليها.';
       }
       case 'contact':
         return { text: 'واتساب المتجر ' + waNumber() + '، كلمنا في أي وقت ' + STORE_FACTS.hours + '.', link: { href: waHref(''), label: 'افتح واتساب' } };
@@ -475,7 +478,7 @@
     }
   }
   function checkOrderStatusText() {
-    if (!state.orderKey) return 'لسه مفيش طلب بدأته معايا هنا. لو طلبت قبل كده، ابعت رقم الطلب أو رقم تليفونك على واتساب ' + waNumber() + ' وهنراجع حالته. ولو عايز تطلب دلوقتي اكتب «اطلبلي».';
+    if (!state.orderKey) return 'لسه مفيش طلب بدأته معايا هنا. لو طلبت قبل كده، ابعت رقم الطلب على واتساب ' + waNumber() + ' وهنراجع حالته. ولو عايز تطلب دلوقتي، اكتب «اطلبلي».';
     return null;
   }
   function isComplaint(n) {
@@ -486,28 +489,61 @@
     const hit = classifyIntent(fixTypos(n));
     return !!(hit && hit.id === 'human' && hit.score >= 4);
   }
+
+  /* رياكت المساعد على رسالة العميل: مرة واحدة، وللرسائل المناسبة بس */
+  function assistantReaction(text) {
+    const n = fixTypos(norm(text));
+    if (!n) return null;
+    const transactional = /(بكام|سعر|سعره|العنوان|عنوانكم|مكانكم|التوصيل|الشحن|الدفع|ادفع|عايز|عاوزه|عاوز|محتاج|محتاجه|ضيف|هات|اطلب|موجود|متوفر|مقاس|الوان|خامه|ماركه)/.test(n);
+    /* شكوى أو زعل: قلب داعم، من غير أي هزار */
+    if (isComplaint(n) || /(زعلان|زعلانه|مضايق|مضايقه|مش كويس|مش تمام|تعبان|تعبانه|حزين|حزينه|مش مبسوط|مش مبسوطه|قلقان|قلقانه|خايف|خايفه)/.test(n)) return '❤️';
+    /* فرحة أو مناسبة */
+    if (/(مبروك|فرحان|فرحانه|مبسوط|مبسوطه|سعيد|سعيده|نجحت|نجحنا|عيد ميلادي|خطوبتي|فرحي قرب|اتجوزت|استلمت الطلب|وصلني الطلب|الطلب وصل)/.test(n)) return '🎉';
+    /* تأكيد أو طلب صريح */
+    if (state.stage === 'confirm' && state.preview && replyKind(n) === 'yes') return '👍';
+    if (/^(تمام|ماشي|موافق|موافقه|اكد|اكدلي|يلا)( و | )(اطلب|اطلبلي|نفذ|نفذه|خلص|اعمل الطلب|كمل الطلب)$/.test(n) && /(اطلب|نفذ|خلص|اعمل|كمل)/.test(n)) return '👍';
+    if (/^(اطلبلي|اطلب|نفذ الطلب|اعمل الطلب|اكد الطلب|كمل الطلب|ضيفه|ضيفها|هاته|هاتها|احجزه|احجزها)$/.test(n)) return '👍';
+    /* شكر أو مدح */
+    if (/(شكرا|متشكر|متشكره|ميرسي|تسلم|تسلمي|جزاك الله|ربنا يبارك|بارك الله فيك)/.test(n)) return '❤️';
+    if (/(خدمه حلوه|تعامل راقي|تعامل جميل|احسن متجر|افضل متجر|عجبني التعامل|عجبتني الخدمه|برافو عليكم|عاش يا|شغل جميل|شغل ممتاز)/.test(n)) return '❤️';
+    if (!transactional && /(جميل اوي|جميل قوي|ممتاز|رائع|تحفه|عجبني|عجبتني|حلو اوي|حلو قوي)/.test(n)) return '❤️';
+    /* تحية ودودة أو سؤال عن الحال أو رد اجتماعي: من غير سؤال شراء في نفس الرسالة */
+    if (!transactional && /(عامل ايه|عامله ايه|عاملين ايه|ازيك|ازيكم|اخبارك|اخباركم|اخبارك ايه|ايه الاخبار|اخبار الدنيا|ايه الدنيا|الدنيا ايه|الدنيا عامله ايه|عامله ايه الدنيا|ايه النظام|النظام ايه|ازاي حالك|ازاي الحال|الحال ايه|وحشتني|وحشتيني|وحشتونا|وحشتنا|وحشنا)/.test(n)) return '❤️';
+    if (!transactional && /^(السلام عليكم|سلام عليكم|وعليكم السلام|اهلا|هلا|هاي|hi|hello|مرحبا|يا هلا|هلا والله|يا مرحبا|سلامات|تحياتي|اهلا وسهلا|منور|منوره|منورين|نورت|نورتنا|نورتونا|منور الدنيا|صباح الخير|صباح النور|صباح الفل|صباح الورد|صباح الياسمين|مساء الخير|مساء النور|مساء الفل|مساء الورد|مساء الياسمين|كل سنه وانت طيب|كل سنه وانتو طيبين|جمعه مباركه|رمضان كريم|عيد سعيد|عيد مبارك)( يا| بيك| بيكم| وسهلا| والله)?$/.test(n)) return '❤️';
+    if (/^(كويس|كويسه|تمام|الحمد لله|تمام الحمد لله|ماشي|اوك|اوكي|حاضر|طيب|جميل|حلو|ممتاز|بخير|زي الفل|عال العال|ok|okay)( الحمد لله)?$/.test(n)) return '❤️';
+    if (/^(انا كويس|انا كويسه|انا تمام|بخير الحمد لله|تمام الحمد لله|كويس الحمد لله|كويسه الحمد لله)$/.test(n)) return '❤️';
+    if (/^(باي|مع السلامه|سلام|bye|تصبح على خير|تصبحي على خير)$/.test(n)) return '❤️';
+    return null;
+  }
   function productAttrAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
     const wantsSize = /(مقاس|مقاسات|احجام|حجم)/.test(n);
     const wantsColor = /(لون|الوان|اشكال|شكل)/.test(n);
-    const wantsMaterial = /(خامه|ماده|مصنوع|ستانلس|بلاستيك|زجاج|خشب|سيليكون|تيفال|جرانيت|الومنيوم|نحاس)/.test(n);
+    const wantsMaterial = /(خامه|خامتها|خامته|ماده|مصنوع|مصنوعه|ستانلس|بلاستيك|زجاج|خشب|سيليكون|تيفال|جرانيت|الومنيوم|نحاس)/.test(n);
     const wantsBrand = /(ماركه|براند|صناعه|بلد المنشا|مستورد|محلي)/.test(n);
     if (!wantsSize && !wantsColor && !wantsMaterial && !wantsBrand) return null;
     let p = null;
     const m = matchProduct(t, catalog());
     if (m.action === 'add') p = m.product;
     else if (state.lastProduct) p = state.lastProduct;
-    if (!p) { const ci = classifyIntent(n); if (ci && ['return','warranty','complaint','human'].includes(ci.id)) return null; return 'تقصد أنهي منتج؟ اكتب اسمه وأقولك مقاساته وألوانه وخامته من بياناته.'; }
+    if (!p) { const ci = classifyIntent(n); if (ci && ['return','warranty','complaint','human'].includes(ci.id)) return null; return 'تقصد أنهي منتج؟ اكتب اسمه، وأقولك اللي مسجل عندي عن مقاساته وألوانه وخامته.'; }
     state.lastProduct = p;
-    const parts = [];
-    if (wantsSize) parts.push(p.sizes && p.sizes.length ? 'مقاسات ' + p.name + ': ' + p.sizes.join(' / ') : 'مفيش مقاسات مسجلة لـ' + p.name + ' في بياناته، فغالبًا مقاس واحد. للتأكيد ابعتلنا على واتساب ' + waNumber() + '.');
+    const parts = [], missing = [];
+    if (wantsSize) {
+      if (p.sizes && p.sizes.length) parts.push('المقاسات: ' + p.sizes.join(' / '));
+      else missing.push('المقاسات');
+    }
     if (wantsColor) {
       const cols = (p.colors || []).map(c => typeof c === 'string' ? c : (c && c.name)).filter(Boolean);
-      parts.push(cols.length ? 'ألوان ' + p.name + ': ' + cols.join(' / ') : 'مفيش ألوان مسجلة لـ' + p.name + ' في بياناته. ابعتلنا على واتساب ' + waNumber() + ' وهنصورلك المتاح.');
+      if (cols.length) parts.push('الألوان: ' + cols.join(' / ')); else missing.push('الألوان');
     }
-    if (wantsMaterial) parts.push(p.fabric ? 'خامة ' + p.name + ': ' + p.fabric : 'الخامة مش مسجلة في بيانات ' + p.name + ' عندي، فمش هخمن. اسألنا على واتساب ' + waNumber() + ' وهنأكدلك قبل الطلب.');
-    if (wantsBrand) parts.push(p.brand ? 'ماركة ' + p.name + ': ' + p.brand : 'الماركة مش مسجلة في بيانات ' + p.name + ' عندي. ابعتلنا على واتساب ' + waNumber() + ' وهنأكدلك الماركة وبلد الصنع.');
-    return parts.join('\n');
+    if (wantsMaterial) { if (p.fabric) parts.push('الخامة: ' + p.fabric); else missing.push('الخامة'); }
+    if (wantsBrand) { if (p.brand) parts.push('الماركة: ' + p.brand); else missing.push('الماركة'); }
+    const head = parts.length ? p.name + ' — ' + parts.join(' · ') + '.' : '';
+    const tail = missing.length
+      ? 'مش مسجل عندي ' + missing.join(' و') + ' لـ' + p.name + '، فمش هخمن. اسألنا على واتساب ' + waNumber() + ' وهنأكدلك قبل الطلب.'
+      : 'تحب أضيفه للسلة؟';
+    return [head, tail].filter(Boolean).join('\n');
   }
   function recommendationAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
@@ -521,10 +557,10 @@
     if (/(ارخص)/.test(n) && state.lastProduct) pool = pool.filter(p => Number(p.price) < Number(state.lastProduct.price));
     pool.sort((a, b) => Number(a.price) - Number(b.price));
     const top = pool.slice(0, 4);
-    if (!top.length) return 'مش لاقي بديل مناسب في البيانات اللي عندي دلوقتي. ابعت اللي في بالك وميزانيتك على واتساب ' + waNumber() + ' وهنرشحلك أقرب حاجة.';
+    if (!top.length) return 'مش لاقي بديل مناسب في اللي عندي دلوقتي. ابعت اللي في بالك وميزانيتك على واتساب ' + waNumber() + '، وهنرشحلك أقرب حاجة.';
     state.options = top; state.stage = 'ask_product'; state.pendingQty = 1;
     return (budgetM ? 'في حدود ' + budgetM[1] + ' جنيه، دي أقرب اختيارات عندنا:\n' : 'دي بدائل قريبة عندنا:\n')
-      + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو الاسم وأضيفهولك.';
+      + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك، أو قولي هتستخدمه في إيه وأرشحلك الأنسب.';
   }
   function contextAnswer(nRaw) {
     const n = fixTypos(nRaw).replace(/^(طب|طيب)\s+/, '');
@@ -548,12 +584,10 @@
   }
   function fallbackAnswer(t) {
     const near = classifyIntent(fixTypos(norm(t)));
-    const topics = near ? 'أقرب موضوع فهمته من كلامك حاجة تخص المتجر، بس مش متأكد من قصدك بالظبط.'
-      : 'مش متأكد إني فهمت قصدك بالظبط.';
     const variants = [
-      topics + ' تقصد تسأل عن منتج معين ولا عن العنوان والتوصيل والدفع؟ اكتب اسم المنتج أو سؤالك بكلمات تانية وأنا أجاوبك.',
-      'عشان أجاوبك صح: إنت بتدور على منتج، ولا عايز تعرف سعر أو توصيل أو عنوان؟ اكتب مثال زي «بكام الكنكة؟» أو «انتوا منين؟».',
-      'لسه مش واصلني قصدك. جرّب تكتبها بجملة قصيرة، أو ابعتلنا على واتساب ' + waNumber() + ' وصاحب المتجر هيرد عليك بنفسه.'
+      'مش متأكد إني فهمت قصدك. تقصد منتج معين، ولا سؤال عن العنوان أو التوصيل أو الدفع؟',
+      'عشان أجاوبك صح، اكتبها بجملة قصيرة زي: «بكام الكنكة؟» أو «انتوا منين؟».',
+      'لسه مش واصلني قصدك. جرّب صياغة تانية، أو اسأل صاحب المتجر على واتساب ' + waNumber() + '.'
     ];
     return { text: pickVariant(variants), link: { href: waHref('عندي سؤال: ' + t), label: 'اسأل على واتساب' } };
   }
@@ -564,7 +598,7 @@
     /* في الخط المدمج رسالة العميل موجودة أصلًا من مسار المتجر، فلا نكررها */
     if (!opts || opts.echoUser !== false) addMessage('user', t);
     const n = norm(t);
-    if (state.busy) { addMessage('bot', 'لحظة واحدة، بخلص اللي قبله.'); return; }
+    if (state.busy) { addMessage('bot', 'لحظة واحدة، هخلص اللي قبله وأرد عليك.'); return; }
     state.busy = true;
     try {
       /* سياق الاختيارات والمقاسات أولًا */
@@ -572,7 +606,7 @@
         const sizes = state.pendingProduct.sizes || [];
         const pick = sizes.find(s => norm(s) === n || n.split(' ').indexOf(norm(s)) !== -1);
         if (pick) { const prod = state.pendingProduct; state.pendingProduct = null; state.stage = 'idle'; state.size = pick; return stageProduct(prod, state.pendingQty || 1); }
-        if (!wantsHuman(n) && !faqAnswer(n)) return addMessage('bot', 'اختار مقاس من: ' + sizes.join(' / '));
+        if (!wantsHuman(n) && !faqAnswer(n)) return addMessage('bot', 'اختار مقاس ' + state.pendingProduct.name + ': ' + sizes.join(' / '));
         state.pendingProduct = null; state.stage = 'idle';
       }
       if (state.stage === 'ask_product' && state.options) {
@@ -584,7 +618,7 @@
         }
         if (!smallTalk(n) && !faqAnswer(n) && !wantsHuman(n)) {
           state.options = null; state.stage = 'idle';
-          addMessage('bot', 'تمام، هدور في كل المتجر على اللي كتبته.');
+          addMessage('bot', 'تمام، هدور على اللي كتبته في كل المتجر.');
         }
       }
       if (state.stage === 'collect' && !wantsHuman(n) && !isComplaint(n) && !/^(الغاء|الغي|بلاش|مش عايز)$/.test(n)) {
@@ -593,8 +627,8 @@
 
       /* إنسان أو شكوى */
       if (isComplaint(n)) {
-        addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 دي حاجة صاحب المتجر لازم يشوفها بنفسه، هجهزله ملخص المحادثة دلوقتي.');
-        return handoff();
+        addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 هجهز ملخص المحادثة لصاحب المتجر عشان يشوف المشكلة بنفسه.');
+        return handoff({ quiet: true });
       }
       if (wantsHuman(n)) return handoff();
 
@@ -603,7 +637,7 @@
       if (hasPreview && replyKind(n) === 'yes') return confirmAndSubmit();
       if ((hasPreview || state.stage === 'collect') && /^(لا|لأ|الغاء|الغي|بلاش|مش عايز|استني)$/.test(n)) {
         state.preview = null; state.stage = 'idle';
-        return addMessage('bot', 'تمام، لغيت الطلب. السلة زي ما هي، قولي لو عايز تعديل.');
+        return addMessage('bot', 'تمام، لغيت الطلب والسلة زي ما هي. قولي لو عايز تعدل حاجة.');
       }
 
       /* متابعات قصيرة بالسياق، ثم خصائص منتج وبدائل، ثم أسئلة عامة، ثم كلام عادي */
@@ -613,6 +647,11 @@
       if (attr) return addMessage('bot', attr);
       const rec = recommendationAnswer(n, t);
       if (rec) return addMessage('bot', rec);
+      const talkFirst = smallTalk(fixTypos(n));
+      if (talkFirst && !/(عايز|عاوز|محتاج|ضيف|هات|بكام|سعر|العنوان|عنوانكم|مكانكم|التوصيل|الشحن|الدفع|ادفع|اطلب|موجود|متوفر|مقاس|الوان|خامه|ماركه|عروض|خصم)/.test(n)) {
+        state.options = null; if (state.stage === 'ask_product') state.stage = 'idle'; state.lastIntent = 'smalltalk';
+        return addMessage('bot', talkFirst);
+      }
       const faq = faqAnswer(n);
       if (faq) {
         if (typeof faq === 'object') return addMessage('bot', faq.text, { link: faq.link });
@@ -623,7 +662,7 @@
       if (talk && !/(عايز|عاوز|محتاج|ضيف|هات|بكام|سعر)/.test(n)) { state.options = null; if (state.stage === 'ask_product') state.stage = 'idle'; state.lastIntent = 'smalltalk'; return addMessage('bot', talk); }
       if (/(جرب تاني|حاول تاني|اعد المحاوله)/.test(n)) {
         if (state.preview) return confirmAndSubmit();
-        return addMessage('bot', 'مفيش طلب جاهز أحاول بيه. اكتب «اطلبلي».');
+        return addMessage('bot', 'مفيش طلب جاهز للمحاولة دلوقتي. اكتب «اطلبلي» وأجهزهولك.');
       }
 
       /* ضمير راجع لآخر منتج */
@@ -634,7 +673,7 @@
           return addMessage('bot', 'في أكتر من واحد: ' + state.options.map((p, i) => (i + 1) + ') ' + p.name).join(' · ') + '\nاكتب الرقم أو اسم اللي تقصده.');
         }
         const pick = state.lastProduct || (state.options && state.options.length === 1 ? state.options[0] : null);
-        if (!pick) return addMessage('bot', 'تقصد أنهي منتج؟ اكتب اسمه وأنا أضيفه وأجهّز الطلب.');
+        if (!pick) return addMessage('bot', 'تقصد أنهي منتج؟ اكتب اسمه وأضيفه وأجهزلك الطلب.');
         return stageProduct(pick, 1);
       }
 
@@ -647,19 +686,19 @@
           state.lastProduct = m.product;
           if (stockAsk && !priceAsk) {
             const stock = Number(m.product.stock);
-            if (Number.isFinite(stock) && stock <= 0) return addMessage('bot', m.product.name + ' خلصان حاليًا للأسف. تحب أقترحلك بديل قريب؟');
-            return addMessage('bot', 'أيوه، ' + priceLine(m.product) + '. تحب أضيفه للسلة؟');
+            if (Number.isFinite(stock) && stock <= 0) return addMessage('bot', m.product.name + ' خلصان حاليًا للأسف. تحب أوريك بديل قريب منه؟');
+            return addMessage('bot', 'أيوه، متوفر. ' + priceLine(m.product) + '. تحب أضيفه للسلة؟');
           }
           return addMessage('bot', priceLine(m.product) + '. تحب أضيفه للسلة ولا تدور على حاجة تانية؟');
         }
         if (m.action === 'ask') {
           state.options = m.options; state.stage = 'ask_product'; state.pendingQty = 1; state.lastProduct = m.options[0];
-          return addMessage('bot', 'في أكتر من واحد قريب من اللي تقصده:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو الاسم.');
+          return addMessage('bot', 'في أكتر من اختيار قريب من اللي تقصده:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو الاسم.');
         }
         if (state.lastProduct && tokens(t).filter(x => !QUERY_STOP.has(x)).length <= 1)
           return addMessage('bot', priceLine(state.lastProduct) + '. تحب أضيفه للسلة؟');
         if (m.near && m.near.length)
-          return addMessage('bot', 'مش لاقي الاسم ده بالظبط، بس أقرب حاجة عندنا:\n' + m.near.map(p => '• ' + priceLine(p)).join('\n') + '\nواحد من دول اللي تقصده؟');
+          return addMessage('bot', 'مش لاقي الاسم ده بالظبط، بس دي أقرب حاجة عندنا:\n' + m.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nواحد من دول؟ اكتب رقمه.');
         return addMessage('bot', 'تقصد سعر أنهي منتج؟ اكتب اسمه، أو ابعت صورته على واتساب ' + waNumber() + ' وهنسعّرهولك.');
       }
 
@@ -675,16 +714,16 @@
       if (m.action === 'add') { state.lastProduct = m.product; return stageProduct(m.product, parseQty(t)); }
       if (wantsOrder) return startOrderFlow();
       if (m.near && m.near.length)
-        return addMessage('bot', 'مش لاقي «' + t + '» بالاسم ده، بس أقرب حاجة عندنا:\n' + m.near.map(p => '• ' + priceLine(p)).join('\n') + '\nواحد من دول؟ ولا ابعت صورة اللي تقصده على واتساب ' + waNumber() + ' وهنسعّرهولك.');
+        return addMessage('bot', 'مش لاقي «' + t + '» بالاسم ده، بس دي أقرب حاجة عندنا:\n' + m.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب رقم اللي تقصده، أو ابعت صورته على واتساب ' + waNumber() + ' وهنسعّرهولك.');
       if (wantsAdd)
-        return addMessage('bot', 'مش لاقي المنتج ده عندنا بالاسم ده 🤔 جرّب تكتب اسمه بطريقة تانية، أو ابعت صورته على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ.');
+        return addMessage('bot', 'مش لاقي المنتج ده بالاسم ده 🤔 جرّب اسم أقصر، أو ابعت صورته على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ.');
       const fb = fallbackAnswer(t);
       state.unknownCount = (state.unknownCount || 0) + 1;
       addMessage('bot', fb.text, { link: fb.link });
       if (state.unknownCount >= 2) { state.unknownCount = 0; return handoff(); }
       return;
     } catch (e) {
-      addMessage('bot', 'حصلت مشكلة: ' + String((e && (e.message || e.code)) || e).slice(0, 120));
+      addMessage('bot', 'حصلت مشكلة عندي ومقدرتش أكمل الرد. جرّب تاني، أو كلمنا على واتساب ' + waNumber() + '.');
     } finally {
       state.busy = false;
     }
@@ -694,44 +733,44 @@
     try {
       if (product.sizes && product.sizes.length && !state.size) {
         state.stage = 'ask_size'; state.pendingProduct = product; state.pendingQty = qty;
-        return addMessage('bot', 'المقاسات المتاحة: ' + product.sizes.join(' / ') + '. اكتب المقاس.');
+        return addMessage('bot', 'مقاسات ' + product.name + ': ' + product.sizes.join(' / ') + '. اختار مقاس.');
       }
       const ok = await assistantAdd(product, qty, { size: state.size, color: state.color });
       state.size = null;
-      if (!ok) return addMessage('bot', 'مقدرتش أضيفه، يمكن المخزون خلص أو محتاج مقاس.');
+      if (!ok) return addMessage('bot', 'مقدرتش أضيف ' + product.name + ' دلوقتي، يمكن خلص أو محتاج تختار مقاس. تحب أوريك بديل؟');
       state.preview = null; state.stage = 'idle'; state.lastProduct = product;
       const p = currentPreview();
-      addMessage('bot', 'ضفت ' + product.name + ' × ' + qty + ' للسلة.' + (p ? '\nالإجمالي الحالي: ' + deps.money(p.total) : ''));
-    } catch (e) { addMessage('bot', 'مقدرتش أضيفه: ' + String((e && e.message) || e).slice(0, 90)); }
+      addMessage('bot', 'ضفت ' + product.name + ' × ' + qty + ' للسلة ✅' + (p ? '\nالإجمالي لحد دلوقتي: ' + deps.money(p.total) : '') + '\nاكتب «اطلبلي» نكمل، أو كمل تسوق براحتك.');
+    } catch (e) { addMessage('bot', 'مقدرتش أضيفه دلوقتي. جرّب تاني، أو ضيفه من صفحة المنتج.'); }
   }
 
   function startOrderFlow() {
     const p = currentPreview();
-    if (!p) return addMessage('bot', 'السلة فاضية. قولي عايز تضيف إيه الأول.');
+    if (!p) return addMessage('bot', 'السلة فاضية لسه. قولي اسم منتج أضيفهولك الأول.');
     state.stage = 'collect';
     const ask = [];
     if (!state.phone) ask.push('رقم التليفون');
     if (!state.address) ask.push('العنوان بالتفصيل (الشارع والعمارة والدور)');
-    if (ask.length) return addMessage('bot', 'تمام. محتاج ' + ask.join(' و') + '، وبعدها أعرض عليك الطلب كامل قبل ما يتنفذ.');
+    if (ask.length) return addMessage('bot', 'تمام. ابعتلي ' + ask.join(' و') + '، وبعدها أعرض عليك الطلب كامل للمراجعة قبل التنفيذ.');
     showPreview();
   }
 
   function showPreview() {
     const p = currentPreview();
-    if (!p) return addMessage('bot', 'السلة فاضية.');
+    if (!p) return addMessage('bot', 'السلة فاضية لسه. قولي اسم منتج أضيفهولك.');
     state.preview = p; state.stage = 'confirm';
     addMessage('bot', previewText(p));
   }
 
   async function checkOrderStatus() {
     const key = state.orderKey;
-    if (!key) return addMessage('bot', 'لسه مفيش طلب بدأته. اكتب «اطلبلي» الأول.');
+    if (!key) return addMessage('bot', 'لسه مفيش طلب بدأته معايا. اكتب «اطلبلي» وأجهزهولك.');
     try {
       const found = await deps.lookupOrder(key);
-      if (found && found.exists) return addMessage('bot', 'الطلب مسجل فعلًا برقم ' + key + '. مفيش داعي تعمله تاني.');
-      return addMessage('bot', 'مفيش طلب مسجل بالرقم ' + key + ' لحد دلوقتي. تقدر تكتب «جرب تاني» وأنا أنفذه.');
+      if (found && found.exists) return addMessage('bot', 'طلبك مسجل فعلًا برقمه ' + key + ' ✅ مفيش داعي تعمله تاني. لو عايز تعديل، كلمنا على واتساب ' + waNumber() + '.');
+      return addMessage('bot', 'مش لاقي طلب مسجل بالرقم ' + key + ' لحد دلوقتي. اكتب «جرب تاني» وأنا أحاول أنفذه بنفس الرقم.');
     } catch (e) {
-      return addMessage('bot', 'مش قادر أتحقق من حالة الطلب دلوقتي (' + String((e && (e.code || e.message)) || e).slice(0, 60) + '). جرّب «جرب تاني» أو كلّم صاحب المتجر.');
+      return addMessage('bot', 'مش قادر أتحقق من حالة الطلب دلوقتي. جرّب «حالة الطلب» تاني بعد شوية، أو كلمنا على واتساب ' + waNumber() + '.');
     }
   }
 
@@ -739,16 +778,16 @@
     const current = currentPreview(state.preview ? state.preview.createdAt : undefined);
     const check = confirmationState(state, current);
     if (!check.ok) {
-      if (check.reason === 'changed') { state.preview = current; state.stage = 'confirm'; return addMessage('bot', 'السلة أو الإجمالي اتغير، فده طلب جديد. راجعه:\n' + previewText(current)); }
-      if (check.reason === 'phone_missing' || check.reason === 'address_missing') { state.stage = 'collect'; return addMessage('bot', 'محتاج رقم التليفون والعنوان بالتفصيل قبل التنفيذ.'); }
-      if (check.reason === 'cart_changed') return addMessage('bot', 'السلة اتغيرت. اكتب «اطلبلي» تاني عشان أجهز معاينة جديدة.');
+      if (check.reason === 'changed') { state.preview = current; state.stage = 'confirm'; return addMessage('bot', 'السلة اتغيرت من آخر معاينة، فجهزتلك معاينة جديدة. راجعها:\n' + previewText(current)); }
+      if (check.reason === 'phone_missing' || check.reason === 'address_missing') { state.stage = 'collect'; return addMessage('bot', 'قبل التنفيذ محتاج رقم تليفونك وعنوانك بالتفصيل (الشارع والعمارة والدور).'); }
+      if (check.reason === 'cart_changed') return addMessage('bot', 'السلة اتغيرت. اكتب «اطلبلي» وأجهزلك معاينة جديدة.');
       if (check.reason === 'no_preview') {
         if (!cartLines().length) return addMessage('bot', 'السلة فاضية. قولي عايز تضيف إيه الأول.');
         return startOrderFlow();
       }
       return addMessage('bot', 'اكتب «اطلبلي» عشان أجهز المعاينة.');
     }
-    addMessage('bot', 'بنفذ الطلب…');
+    addMessage('bot', 'تمام، بنفذ الطلب دلوقتي…');
     const orderKey = 'chat_' + check.preview.fingerprint;
     state.orderKey = orderKey;
     state.attempts = state.attempts || {};
@@ -764,40 +803,39 @@
       const code = String((err && (err.code || err.message)) || '');
       if (err && err.code === 'UNKNOWN') {
         state.attempts[orderKey] = 'unknown';
-        addMessage('bot', 'الرد اتأخر، ومش متأكد من هنا إذا الطلب اتسجل ولا لأ. الطلب مش هيتكرر لو حاولت تاني، لأن رقمه ثابت: ' + orderKey
-          + '\nاكتب «حالة الطلب» وأنا أفحصه، أو «جرب تاني» وأنا أحاول بنفس الرقم.');
+        addMessage('bot', 'الرد اتأخر، فمش متأكد لسه الطلب اتسجل ولا لأ. متقلقش، مش هيتكرر: رقمه ثابت ' + orderKey
+          + '\nاكتب «حالة الطلب» أفحصهولك، أو «جرب تاني» أحاول بنفس الرقم.');
         return;
       }
       if (/permission-denied|already-exists/i.test(code)) {
         if (previous === 'unknown' || previous === 'ok') {
           state.orderId = orderKey;
-          addMessage('bot', 'المتجر رفض يكتب الطلب تاني لأن الرقم ده متسجل عندك بالفعل. يبقى الطلب رقم ' + orderKey + ' محفوظ، ومفيش طلب جديد.');
+          addMessage('bot', 'طلبك مسجل بالفعل برقمه ' + orderKey + ' ✅ ومفيش طلب جديد اتعمل.');
           return;
         }
         state.attempts[orderKey] = 'denied';
-        addMessage('bot', 'المتجر رفض تسجيل الطلب (صلاحية غير كافية). مفيش طلب اتسجل، وكلّم صاحب المتجر لو الموضوع اتكرر.');
+        addMessage('bot', 'مقدرتش أسجل الطلب من هنا، ومفيش طلب اتسجل. كلمنا على واتساب ' + waNumber() + ' ونكمله معاك على طول.');
         return;
       }
       throw err;
     }
     state.orderId = res.orderId; state.stage = 'done';
     const summary = previewText(check.preview).replace(/\nلو كل ده صح.*$/, '');
-    addMessage('bot', 'تم تسجيل الطلب رقم ' + res.orderId + (res.existing ? ' (كان متسجل قبل كده، مفيش طلب جديد).' : '.') + '\n' + summary);
+    addMessage('bot', '🎉 تم تسجيل طلبك برقم ' + res.orderId + (res.existing ? ' (كان مسجل قبل كده، فمفيش طلب جديد).' : '.') + '\n' + summary + '\nاحتفظ برقم الطلب عشان تتابع بيه.');
     const wa = waLink(res.orderId, summary);
-    if (wa) addMessage('bot', 'الفاتورة جاهزة. تقدر تبعتها لصاحب المتجر من واتساب بتاعتك:', { link: { href: wa, label: 'ابعت الفاتورة على واتساب' } });
+    if (wa) addMessage('bot', 'تقدر تبعت فاتورة الطلب لصاحب المتجر على واتساب:', { link: { href: wa, label: 'ابعت الفاتورة على واتساب' } });
     try { await deps.afterOrder(res.orderId, summary, check.preview); } catch (_) {}
     deps.toast && deps.toast('تم تسجيل الطلب');
   }
 
-  async function handoff() {
+  async function handoff(opts) {
     const context = state.messages.slice(-12).map(m => (m.who === 'user' ? 'العميل: ' : 'المساعد: ') + m.text).join('\n');
-    addMessage('bot', 'تمام، هجهز ملخص المحادثة لصاحب المتجر. مش هيتبعت غير لما تضغط إرسال بنفسك.');
     if (deps && deps.merged) {
       state.pendingHandoff = context;
-      addMessage('bot', 'اضغط الزر ده عشان الملخص يوصل لصاحب المتجر في نفس الدردشة:', { action: 'handoff' });
-      addMessage('bot', 'ولو تحب تكلمه على طول، واتساب المتجر ' + waNumber() + '.', { link: { href: waHref(''), label: 'افتح واتساب' } });
+      addMessage('bot', 'جهزت ملخص المحادثة لصاحب المتجر. اضغط إرسال وهيوصله هنا في نفس الدردشة، أو كلمه على واتساب ' + waNumber() + '.', { action: 'handoff', link: { href: waHref(''), label: 'افتح واتساب' } });
       return;
     }
+    if (!opts || !opts.quiet) addMessage('bot', 'تمام، هجهز ملخص المحادثة لصاحب المتجر. مش هيتبعت غير لما تضغط إرسال بنفسك.');
     if (!listEl) { addMessage('bot', 'ولو تحب تكلمه على طول، واتساب المتجر ' + waNumber() + '.', { link: { href: waHref(''), label: 'افتح واتساب' } }); return; }
     const box = el('div', 'nca-handoff');
     const btn = el('button', 'nca-send', 'إرسال المحادثة لصاحب المتجر');
@@ -820,7 +858,7 @@
     const rest = raw.replace(phone || '', '').trim();
     if (!state.address && rest.length >= 5) state.address = rest;
     if (state.phone && state.address) { showPreview(); return true; }
-    addMessage('bot', !state.phone ? 'محتاج رقم تليفون صحيح.' : 'محتاج العنوان بالتفصيل (الشارع والعمارة والدور).');
+    addMessage('bot', !state.phone ? 'ابعت رقم تليفون صحيح أقدر أكلمك عليه، زي 01xxxxxxxxx.' : 'تمام، فاضل العنوان بالتفصيل: المنطقة والشارع والعمارة والدور.');
     return true;
   }
 
@@ -867,21 +905,23 @@
       else handle(v);
     });
     if (state.messages.length) { state.messages.forEach(function (m) { if (listEl) listEl.appendChild(renderMessage(m)); }); if (listEl) listEl.scrollTop = listEl.scrollHeight; }
-    else addMessage('bot', 'أهلًا بيك في متجر النور. أقدر أضيف للسلة وأجهز طلبك. اكتب مثلًا «ضيفلي في السلة …» أو «اطلبلي».');
+    else addMessage('bot', 'أهلًا بيك في متجر النور 😊 اكتب اسم منتج أدورلك عليه، أو «اطلبلي» أجهزلك طلبك.');
     root.classList.add('open');
     setTimeout(() => inputEl && inputEl.focus(), 200);
   }
   async function sendMerged(text) {
     const t = String(text || '').trim();
-    if (!t) return;
-    if (state.stage === 'collect' && !/^(الغاء|الغي|بلاش)$/.test(norm(t))) { await collectFields(t, true); return; }
+    if (!t) return null;
+    const reaction = assistantReaction(t);
+    if (state.stage === 'collect' && !/^(الغاء|الغي|بلاش)$/.test(norm(t))) { await collectFields(t, true); return reaction; }
     await handle(t, { echoUser: false });
+    return reaction;
   }
   async function sendHandoff() {
     const context = state.pendingHandoff || state.messages.slice(-12).map(m => (m.who === 'user' ? 'العميل: ' : 'المساعد: ') + m.text).join('\n');
     await handoffWrite(context);
     state.pendingHandoff = null;
-    addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ هيرد عليك هنا في نفس الدردشة.');
+    addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
-  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, handle, state, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, setDeps: d => { deps = d; } } };
 })();
