@@ -76,3 +76,6 @@ jobs:
           else
             echo "لا يوجد sitemap.xml بعد"
           fi
+
+      - name: اختبارات تراجع محادثة المساعد
+        run: node .github/scripts/chat-regression-tests.mjs
