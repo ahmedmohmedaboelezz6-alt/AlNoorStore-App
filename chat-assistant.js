@@ -150,7 +150,7 @@
   }
 
   /* ---------- الواجهة ---------- */
-  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {} };
+  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null };
   let deps = null, root = null, listEl = null, inputEl = null;
 
 
@@ -254,6 +254,20 @@
     if (state.busy) { addMessage('bot', 'لحظة واحدة، بخلص اللي قبله.'); return; }
     state.busy = true;
     try {
+      const pronoun = /^(اطلبها|اطلبه|اطلبيه|اطلبوها|اطلبها لي|اطلبها ليا|اطلبليها|هاتها|هاته|هاتيه|عايزها|عاوزها|عايزه|عاوزه)( لي| ليا)?$/.test(n);
+      if (pronoun) {
+        if (state.options && state.options.length > 1) {
+          state.stage = 'ask_product';
+          return addMessage('bot', 'في أكتر من واحد: ' + state.options.map((p, i) => (i + 1) + ') ' + p.name).join(' · ') + '\nاكتب اسم اللي تقصده.');
+        }
+        const pick = state.lastProduct || (state.options && state.options.length === 1 ? state.options[0] : null);
+        if (!pick) return addMessage('bot', 'تقصد أنهي منتج؟ اكتب اسمه وأنا أضيفه وأجهّز الطلب.');
+        const added = await assistantAdd(pick, 1, { size: state.size || undefined, color: state.color || undefined });
+        if (!added) return addMessage('bot', pick.name + ' محتاج مقاس أو الكمية مش متاحة. اكتب المقاس المطلوب.');
+        state.lastProduct = pick; state.preview = null; state.stage = 'idle';
+        addMessage('bot', 'ضفت ' + pick.name + ' للسلة.');
+        return startOrderFlow();
+      }
       if (state.stage === 'ask_size' && state.pendingProduct) {
         const sizes = state.pendingProduct.sizes || [];
         const pick = sizes.find(s => norm(s) === n || n.split(' ').indexOf(norm(s)) !== -1);
@@ -280,7 +294,8 @@
       }
       if (/(بكام|سعر|كام)/.test(n) && !/ضيف|هات|عايز/.test(n)) {
         const m = matchProduct(t, catalog());
-        if (m.action === 'add') return addMessage('bot', m.product.name + ' بـ ' + deps.money(m.product.price) + '.');
+        if (m.action === 'add') { state.lastProduct = m.product; return addMessage('bot', m.product.name + ' بـ ' + deps.money(m.product.price) + '.'); }
+        if (m.action === 'ask') { state.options = m.options; state.lastProduct = m.options[0]; return addMessage('bot', m.options.map(p => p.name + ' بـ ' + deps.money(p.price)).join('\n')); }
       }
       if (/(فين|وصل|الشحن|التوصيل|امتي)/.test(n)) {
         return addMessage('bot', 'التوصيل بيتأكد مع صاحب المتجر بعد الطلب. الشحن بيظهر في المعاينة قبل التأكيد.');
@@ -291,11 +306,12 @@
       if (wantsAdd || /^\S/.test(t)) {
         const m = matchProduct(t, catalog());
         if (m.action === 'ask') {
-          state.stage = 'ask_product'; state.options = m.options; state.pendingQty = parseQty(t);
+          state.stage = 'ask_product'; state.options = m.options; state.pendingQty = parseQty(t); state.lastProduct = m.options[0];
           return addMessage('bot', 'في أكتر من واحد ينفع:\n' + m.options.map((p, i) => (i + 1) + ') ' + p.name + ' — ' + deps.money(p.price)).join('\n') + '\nاكتب اسم اللي تقصده.');
         }
         if (m.action === 'add') return stageProduct(m.product, parseQty(t));
-        return addMessage('bot', 'مش لاقي المنتج ده. اكتب اسمه زي ما هو في المتجر، أو اكتب «عايز أكلم حد».');
+        const near = catalog().slice(0, 3).map(p => p.name);
+        return addMessage('bot', 'مش لاقي المنتج ده بالاسم ده. من المنتجات المتاحة: ' + near.join(' · ') + '.\nاكتب اسم أقرب واحد، أو «عايز أكلم حد».');
       }
       addMessage('bot', 'أقدر أضيف للسلة، أجهّز طلب، أو أوصلك بصاحب المتجر. اكتب مثلًا «ضيفلي في السلة …» أو «اطلبلي».');
     } catch (e) {
