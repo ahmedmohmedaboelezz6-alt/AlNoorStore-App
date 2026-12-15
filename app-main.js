@@ -229,6 +229,7 @@ function noorApplyMarkupToProducts(){
     return {...prod, basePrice: base, price: marked};
   });
   if(changed){
+    noorProductsChanged();
     try{ noorProductsApply(); }catch(e){ console.warn("markup products", e); }
     try{ renderCart(); }catch(e){ console.warn("markup cart", e); }
   }
@@ -2084,6 +2085,7 @@ function noorPricesFreshUpdate(){
 }
 
 function noorProductsApply(){
+    noorProductsChanged();
     filteredProducts = [...products];
     createCategories();
     filterProducts();
@@ -2106,7 +2108,10 @@ async function noorLoadOfferDiscounts(){
   }catch(_){ window.__noorOfferDiscounts=window.__noorOfferDiscounts||{}; window.__noorWeights=window.__noorWeights||{}; }
 }
 
+let noorProductsPersistTimer=null;
 function noorProductsPersistAndApply(){
+    noorPricesFresh=true; noorCachedShown=0; try{ noorPricesFreshUpdate(); }catch(_){}
+    const persist=()=>{
     try{
         const slim=products.map(p=>({id:p.id,name:p.name,price:p.price,oldPrice:p.oldPrice,
             category:p.category,stock:p.stock,rating:p.rating,badge:p.badge,soldCount:p.soldCount,
@@ -2120,9 +2125,12 @@ function noorProductsPersistAndApply(){
         const cacheStr=JSON.stringify({v:4,build:window.NOOR_BUILD,at:Date.now(),list:slim});
         if(cacheStr.length<3800000){
             localStorage.setItem("noor_products_cache_v1",cacheStr);
-            noorPricesFresh=true; noorCachedShown=0; noorPricesFreshUpdate();
         }
     }catch(_){}
+    };
+    clearTimeout(noorProductsPersistTimer);
+    if(window.requestIdleCallback) noorProductsPersistTimer=requestIdleCallback(persist,{timeout:2500});
+    else noorProductsPersistTimer=setTimeout(persist,350);
     noorProductsApply();
 }
 
@@ -2296,9 +2304,59 @@ function noorWeightPrice(id){ const w=noorWeightFor(id); if(!w) return null; con
 
 function noorDiscountedPrice(id,price){ try{ let m=window.__noorOfferDiscounts||null; if(!m){ const f=window.noorOfferDiscountMap; if(typeof f==='function'){ try{ m=f(); }catch(_){ m=null; } } } if(!m) return null; const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
 
-function normalizeProduct(product){
+/* تسريع المنتجات: تطبيع وفهرس بحث وفهرس بالمعرف مرة واحدة لكل نسخة كتالوج،
+   بدل إعادة تطبيع كل المنتجات مع كل بحث/رسم/تحديث أزرار. لا حذف لأي ميزة. */
+const noorNormalizeCache=new WeakMap();
+let noorProductsVersion=0;
+let noorNormalizedListCache={version:-1,length:-1,list:null,byId:null};
+function noorProductsChanged(){ noorProductsVersion++; noorNormalizedListCache={version:-1,length:-1,list:null,byId:null}; }
+function noorSearchNorm(value){
+    return String(value||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d))
+      .replace(/[\u064B-\u0652\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا")
+      .replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي")
+      .replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim().toLowerCase();
+}
+function noorNormalizedProducts(){
+    if(noorNormalizedListCache.version===noorProductsVersion && noorNormalizedListCache.length===products.length && noorNormalizedListCache.list)
+      return noorNormalizedListCache.list;
+    const list=products.map(normalizeProduct);
+    const byId=new Map(list.map(item=>[String(item.id),item]));
+    noorNormalizedListCache={version:noorProductsVersion,length:products.length,list,byId};
+    return list;
+}
+function noorProductById(id){
+    noorNormalizedProducts();
+    return noorNormalizedListCache.byId ? noorNormalizedListCache.byId.get(String(id)) : undefined;
+}
+window.noorProductsPerf=function(){
+    return {version:noorProductsVersion,products:products.length,rendered:productsRenderedCount,
+      filtered:filteredProducts.length,chunk:noorProductsChunkSize(),cacheReady:!!noorNormalizedListCache.list};
+};
+function noorProductsChunkSize(){
+    try{
+      const nav=navigator||{}, conn=nav.connection||{};
+      if(conn.saveData || /2g/.test(String(conn.effectiveType||""))) return 12;
+      if((nav.hardwareConcurrency||4)<=2 || (nav.deviceMemory||4)<=2) return 14;
+      if(window.innerWidth>=1100) return 28;
+      if(window.innerWidth<=520) return 16;
+    }catch(_){}
+    return PRODUCTS_RENDER_CHUNK;
+}
 
-    return {
+function normalizeProduct(product){
+    if(!product || typeof product!=="object") product={};
+    const __weight=noorWeightFor(product.id);
+    const __weightPrice=noorWeightPrice(product.id);
+    const __discount=noorDiscountedPrice(product.id, Number(product.price || 0));
+    const __stamp=[product.id,product.name,product.description,product.category,product.price,product.oldPrice,
+      product.stock,product.rating,product.badge,product.featured,product.soldCount,product.active,product.hidden,
+      product.imageThumb&&product.imageThumb.length,product.image&&product.image.length,product.videoUrl,
+      product.downloadUrl||product.fileUrl,product.fabric,product.care,
+      Array.isArray(product.colors)?JSON.stringify(product.colors):"",Array.isArray(product.sizes)?product.sizes.join("|"):"",
+      product.sizeStock?JSON.stringify(product.sizeStock):"",__weightPrice||"",__discount?__discount.price+"/"+__discount.old:""].join("|");
+    const __cached=noorNormalizeCache.get(product);
+    if(__cached && __cached.stamp===__stamp) return __cached.value;
+    const __normalized = {
 
         id:product.id,
 
@@ -2320,13 +2378,13 @@ function normalizeProduct(product){
             noorProductThumbUrl(product.id) || product.imageThumb || product.thumb || "",
 
         price:
-            (noorWeightPrice(product.id) || (noorDiscountedPrice(product.id, Number(product.price || 0)) || {price:Number(product.price || 0)}).price),
+            (__weightPrice || (__discount || {price:Number(product.price || 0)}).price),
 
         oldPrice:
-            (noorWeightFor(product.id) ? 0 : (noorDiscountedPrice(product.id, Number(product.price || 0)) || {old:Number(product.oldPrice || 0)}).old),
+            (__weight ? 0 : (__discount || {old:Number(product.oldPrice || 0)}).old),
 
         weightLabel:
-            noorWeightLabel((noorWeightFor(product.id)||{}).grams),
+            noorWeightLabel((__weight||{}).grams),
 
         rating:
             Math.max(0,Math.min(5,Number(product.rating || 0))),
@@ -2353,7 +2411,9 @@ function normalizeProduct(product){
         active:product.active !== false && product.hidden !== true
 
     };
-
+    __normalized._searchText=noorSearchNorm([__normalized.name,__normalized.description,__normalized.category,__normalized.badge,__normalized.fabric].join(" "));
+    noorNormalizeCache.set(product,{stamp:__stamp,value:__normalized});
+    return __normalized;
 }
 
 /* ================= NOOR PRODUCT VARIANTS (fashion store only) ================= */
@@ -3038,21 +3098,23 @@ window.selectCategory = function(category,button){
 
 
 let productFilterTimer=null;
-window.debouncedFilterProducts=function(){clearTimeout(productFilterTimer);productFilterTimer=setTimeout(()=>window.filterProducts(),180);};
+window.debouncedFilterProducts=function(){clearTimeout(productFilterTimer);productFilterTimer=setTimeout(()=>{requestAnimationFrame(()=>window.filterProducts());},90);};
 window.filterProducts = function(){
-    const search = (document.getElementById("searchInput")?.value || "").trim().toLowerCase();
+    const search = noorSearchNorm(document.getElementById("searchInput")?.value || "");
+    const searchTokens = search ? search.split(" ").filter(Boolean) : [];
     const minRaw = document.getElementById("minPriceFilter")?.value || "";
     const maxRaw = document.getElementById("maxPriceFilter")?.value || "";
     const minPrice = minRaw === "" ? null : Number(minRaw);
     const maxPrice = maxRaw === "" ? null : Number(maxRaw);
     const sort = document.getElementById("sortProducts")?.value || "popular";
 
-    filteredProducts = products.map(normalizeProduct).filter(product=>{
+    filteredProducts = noorNormalizedProducts().filter(product=>{
         const categoryMatch = currentCategory === "all" || product.category === currentCategory;
-        const text = `${product.name} ${product.description} ${product.category}`.toLowerCase();
+        const text = product._searchText || noorSearchNorm(`${product.name} ${product.description} ${product.category}`);
+        const searchMatch = !searchTokens.length || searchTokens.every(token=>text.includes(token));
         const minMatch = minPrice === null || !Number.isFinite(minPrice) || product.price >= minPrice;
         const maxMatch = maxPrice === null || !Number.isFinite(maxPrice) || product.price <= maxPrice;
-        return categoryMatch && text.includes(search) && minMatch && maxMatch;
+        return categoryMatch && searchMatch && minMatch && maxMatch;
     });
 
     const timeOf = value => value?.toDate ? value.toDate().getTime() : (typeof value === "number" ? value : Date.parse(value||"") || 0);
@@ -3073,8 +3135,11 @@ window.filterProducts = function(){
 
 let productsRenderSig="";
 function productsSignature(list){
-    return list.map(p=>[p.id,p.name,p.price,p.oldPrice,p.stock,p.rating,p.badge,p.category,
-        p.imageThumb?p.imageThumb.length:0].join("|")).join(";");
+    let hash=2166136261>>>0;
+    const mix=value=>{ const text=String(value??""); for(let i=0;i<text.length;i++){ hash^=text.charCodeAt(i); hash=Math.imul(hash,16777619)>>>0; } };
+    mix(noorProductsVersion); mix(list.length);
+    list.forEach(p=>{ mix(p.id); mix(p.price); mix(p.oldPrice); mix(p.stock); mix(p.rating); mix(p.badge); });
+    return hash.toString(36)+":"+list.length+":"+noorProductsVersion;
 }
 
 function renderProducts(){
@@ -3108,7 +3173,7 @@ function appendProductsChunk(token=productsRenderVersion){
     if(!grid||token!==productsRenderVersion)return;
     if(productsLoadObserver){productsLoadObserver.disconnect();productsLoadObserver=null;}
     const start=productsRenderedCount;
-    const end=Math.min(filteredProducts.length,start+PRODUCTS_RENDER_CHUNK);
+    const end=Math.min(filteredProducts.length,start+noorProductsChunkSize());
     if(end<=start)return;
     const oldSentinel=document.getElementById("productsLoadMore");
     if(oldSentinel)oldSentinel.remove();
@@ -3129,7 +3194,7 @@ function appendProductsChunk(token=productsRenderVersion){
         if("IntersectionObserver" in window){
             productsLoadObserver=new IntersectionObserver(entries=>{
                 if(entries.some(entry=>entry.isIntersecting))appendProductsChunk(token);
-            },{root:null,rootMargin:"650px 0px",threshold:0});
+            },{root:null,rootMargin:"900px 0px",threshold:0});
             productsLoadObserver.observe(sentinel);
         }
         /* لو المراقب مش بيشتغل على جهاز معين، التمرير نفسه يكمل التحميل */
@@ -3155,16 +3220,18 @@ window.changeProductBatch=function(direction){
 };
 
 function updateProductCardControls(){
+    const qtyById=new Map();
+    (cart||[]).forEach(row=>{ const key=String(row.id); qtyById.set(key,(qtyById.get(key)||0)+(Number(row.qty)||0)); });
     document.querySelectorAll("[data-qty-product]").forEach(el=>{
         const id=el.getAttribute("data-qty-product");
-        el.textContent=String(noorCartQtyFor(id));
+        el.textContent=String(qtyById.get(String(id))||0);
     });
     document.querySelectorAll("[data-add-cart]").forEach(button=>{
         const id=button.getAttribute("data-add-cart");
         const label=button.querySelector("[data-add-cart-label]");
         if(!label||button.disabled) return;
-        const product=products.map(normalizeProduct).find(p=>p.id===id);
-        const qty=noorCartQtyFor(id);
+        const product=noorProductById(id);
+        const qty=qtyById.get(String(id))||0;
         label.textContent=(qty>0&&product&&!noorHasVariants(product))?("في السلة ("+qty+")"):"أضف للسلة";
     });
     document.querySelectorAll("[data-fav-product]").forEach(button=>{
@@ -3180,9 +3247,10 @@ function updateProductCardControls(){
 function renderBestSellers(){
     const grid=document.getElementById("bestSellersGrid");
     if(!grid) return;
-    const all=products.map(normalizeProduct).filter(p=>p.stock>0);
+    const all=noorNormalizedProducts().filter(p=>p.stock>0);
     const withSales=all.filter(p=>p.soldCount>0).sort((a,b)=>b.soldCount-a.soldCount);
-    const curated=all.filter(p=>!withSales.some(x=>x.id===p.id)).sort((a,b)=>(Number(b.featured)-Number(a.featured))||(b.rating-a.rating));
+    const withSalesIds=new Set(withSales.map(x=>String(x.id)));
+    const curated=all.filter(p=>!withSalesIds.has(String(p.id))).sort((a,b)=>(Number(b.featured)-Number(a.featured))||(b.rating-a.rating));
     const list=[...withSales.slice(0,4),...curated].slice(0,4);
     const fallback=list.length?list:all.sort((a,b)=>b.rating-a.rating).slice(0,4);
     grid.innerHTML=fallback.length?fallback.map(productCard).join(""):'<div class="empty">ستظهر المنتجات هنا بعد توفر المنتجات في المتجر.</div>';
@@ -3191,10 +3259,10 @@ function renderBestSellers(){
 function renderRelatedProducts(currentId){
     const grid=document.getElementById("relatedProductsGrid");
     if(!grid) return;
-    const current=products.map(normalizeProduct).find(p=>p.id===currentId);
+    const current=noorProductById(currentId);
     if(!current){grid.innerHTML="";return;}
-    let list=products.map(normalizeProduct).filter(p=>p.id!==currentId&&p.stock>0&&p.category===current.category);
-    if(list.length<2) list=products.map(normalizeProduct).filter(p=>p.id!==currentId&&p.stock>0);
+    let list=noorNormalizedProducts().filter(p=>p.id!==currentId&&p.stock>0&&p.category===current.category);
+    if(list.length<2) list=noorNormalizedProducts().filter(p=>p.id!==currentId&&p.stock>0);
     list.sort((a,b)=>(Number(b.featured)-Number(a.featured))||(b.soldCount-a.soldCount)||(b.rating-a.rating));
     grid.innerHTML=list.slice(0,4).map(productCard).join("")||'<div class="shop-note">لا توجد منتجات مشابهة حاليًا.</div>';
 }
@@ -3319,6 +3387,7 @@ function productCard(product){
                     loading="lazy"
                     fetchpriority="low"
                     width="480" height="480"
+                    sizes="(max-width:700px) 43vw, (max-width:1100px) 24vw, 174px"
                     onload="this.classList.add('loaded')"
                 >
 
