@@ -1,0 +1,74 @@
+name: تحسين مصغّرات صور المنتجات
+
+# يعيد توليد مصغّرات المنتجات بمقاس 480×480 من النسخ الكاملة
+# products/full/ مع تحسين خفيف (إضاءة وتشبع وتباين وحدة)،
+# لأن المصغّرات القديمة 200×200 تظهر ضبابية على شاشات الموبايل
+# عالية الدقة. تشغيل يدوي فقط، ويحفظ commit فقط عند وجود تغيير
+# مع [skip ci] لمنع الحلقات.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: enhance-thumbs
+  cancel-in-progress: false
+
+jobs:
+  enhance:
+    name: توليد مصغّرات 480×480 محسّنة
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: تثبيت Pillow
+        run: pip install --quiet Pillow
+
+      - name: توليد المصغّرات المحسّنة من النسخ الكاملة
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import sys
+
+          from PIL import Image, ImageEnhance, ImageFilter
+
+          sources = sorted(glob.glob("products/full/*.webp"))
+          if not sources:
+              sys.exit("لا توجد صور في products/full/")
+
+          os.makedirs("products/thumbs", exist_ok=True)
+          done = 0
+          for src in sources:
+              dst = os.path.join("products/thumbs", os.path.basename(src))
+              with Image.open(src) as im:
+                  im = im.convert("RGB")
+                  # تحسين خفيف مطابق للعينة المحلية المعتمدة
+                  im = ImageEnhance.Brightness(im).enhance(1.01)  # إضاءة +1%
+                  im = ImageEnhance.Color(im).enhance(1.06)       # تشبع +6%
+                  im = ImageEnhance.Contrast(im).enhance(1.04)    # تباين خفيف
+                  im = im.resize((480, 480), Image.LANCZOS)
+                  im = im.filter(
+                      ImageFilter.UnsharpMask(radius=2, percent=80, threshold=2)
+                  )
+                  im.save(dst, "WEBP", quality=80, method=6)
+              done += 1
+              print(f"{src} -> {dst}")
+
+          print(f"تم توليد {done} مصغّرة محسّنة")
+          PY
+
+      - name: حفظ التغيير إن وُجد فقط
+        run: |
+          if git diff --quiet -- products/thumbs; then
+            echo "المصغّرات محدّثة أصلًا، لا حاجة لحفظ"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add products/thumbs
+          git commit -m "Sharper product images: 480px enhanced thumbnails [skip ci]"
+          git push
