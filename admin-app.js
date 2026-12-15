@@ -3664,6 +3664,76 @@ async function noorFeaturesSave(){
 setTimeout(noorFeaturesMount,1600);
 setTimeout(noorFeaturesMount,5200);
 
+
+/* ================= نسخة احتياطية للبيانات (تصدير) ================= */
+function noorBackupStamp(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes()); }
+function noorBackupValue(v){
+  if(v===null||v===undefined) return v;
+  if(typeof v.toDate==='function'){ try{ return v.toDate().toISOString(); }catch(_){ return null; } }
+  if(Array.isArray(v)) return v.map(noorBackupValue);
+  if(typeof v==='object'){
+    if(v.constructor && v.constructor.name==='DocumentReference') return {__ref:v.path||String(v)};
+    const out={}; Object.keys(v).forEach(function(k){ out[k]=noorBackupValue(v[k]); }); return out;
+  }
+  return v;
+}
+async function noorBackupCollection(path){
+  const col=firestoreCollection(db, ...String(path).split('/'));
+  const rows=[]; let last=null;
+  for(;;){
+    const q=last?query(col, orderBy('__name__'), startAfter(last), limit(200)):query(col, orderBy('__name__'), limit(200));
+    const snap=await getDocs(q);
+    snap.forEach(function(d){ rows.push({id:d.id, data:noorBackupValue(d.data()||{})}); });
+    if(snap.size<200) break;
+    last=snap.docs[snap.docs.length-1];
+    if(rows.length>5000) break;
+  }
+  return rows;
+}
+window.noorExportBackup=async function(){
+  const st=document.getElementById('noorBackupStatus');
+  const btn=document.getElementById('noorBackupBtn');
+  const paths=['products','orders','customers','coupons','ads','shippingZones','installmentRequests','loyaltyRequests'];
+  if(activeAdminStoreId==='main') paths.push('storeJoinRequests');
+  if(btn){ btn.disabled=true; btn.textContent='جاري التجهيز…'; }
+  const dump={storeId:activeAdminStoreId,exportedAt:new Date().toISOString(),build:window.NOOR_BUILD||'',collections:{},errors:{}};
+  for(const path of paths){
+    try{ dump.collections[path]=await noorBackupCollection(path); }
+    catch(e){ dump.errors[path]=String((e&&(e.code||e.message))||e).slice(0,120); }
+    if(st) st.textContent='بيتجمّع: '+path;
+  }
+  try{
+    const snap=await getDoc(firestoreDoc(db,'settings','store'));
+    if(snap&&snap.exists()) dump.settings=noorBackupValue(snap.data());
+  }catch(e){ dump.errors.settings=String((e&&(e.code||e.message))||e).slice(0,120); }
+  const blob=new Blob([JSON.stringify(dump,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='noor-backup-'+activeAdminStoreId+'-'+noorBackupStamp()+'.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
+  const counts=Object.keys(dump.collections).map(function(k){ return k+' '+dump.collections[k].length; }).join(' · ');
+  const failed=Object.keys(dump.errors);
+  if(st){ st.style.color=failed.length?'#fbbf24':'#34d399'; st.textContent=(failed.length?'ناقص: '+failed.join(', ')+' — ':'')+'اتنزل الملف. '+counts; }
+  if(btn){ btn.disabled=false; btn.textContent='نزّل نسخة احتياطية'; }
+};
+function noorBackupMount(){
+  try{
+    const page=document.getElementById('page-stores');
+    if(!page||document.getElementById('noorBackupCard')||activeAdminStoreId!=='main') return;
+    const card=document.createElement('div');
+    card.id='noorBackupCard'; card.className='panel'; card.style.marginBottom='18px'; card.style.color='#f8fafc';
+    card.innerHTML='<h3 style="margin:0 0 6px">نسخة احتياطية</h3>'
+      +'<p style="font-size:12px;color:#94a3b8;margin:0 0 10px">بتنزّل ملف JSON فيه المنتجات والطلبات والعملاء والكوبونات والإعلانات ومناطق الشحن وطلبات التقسيط والنقاط وإعدادات المتجر. الملف بيتحفظ عندك، والاسترجاع منه يدوي.</p>'
+      +'<button type="button" class="btn btn-primary" id="noorBackupBtn">نزّل نسخة احتياطية</button>'
+      +'<div id="noorBackupStatus" style="font-size:12px;margin-top:8px;color:#94a3b8"></div>';
+    page.insertBefore(card,page.firstChild);
+    document.getElementById('noorBackupBtn').addEventListener('click',window.noorExportBackup);
+  }catch(e){ console.warn('backup mount',e); }
+}
+setTimeout(noorBackupMount,1800);
+setTimeout(noorBackupMount,5200);
+
 /* ===== مميزات المتاجر في «إدارة المتاجر»: اختار متجر وشغّل/اقفل ميزاته ===== */
 function noorFeatureStoreRef(id){
   try{
