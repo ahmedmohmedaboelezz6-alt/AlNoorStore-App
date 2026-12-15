@@ -137,7 +137,7 @@ const requestedStoreId = String(
 const hasExplicitStoreRoute = noorUrlParams.has("store") || noorUrlParams.has("storeId") || noorUrlParams.has("store_id");
 const activeStoreId = requestedStoreId === "main" ? "main" : (/^[A-Za-z0-9_-]{1,150}$/.test(requestedStoreId) ? requestedStoreId : "invalid");
 const noorChatPageMode = noorUrlParams.get("view") === "chat";
-const isStoreChoiceLanding = !hasExplicitStoreRoute && !noorChatPageMode;
+const isStoreChoiceLanding = noorUrlParams.get("view") === "stores" && !noorChatPageMode;
 function noorBuildStoreUrl(storeId="main", extra={}){
     const targetFile = String(storeId || "main") === "main" ? "index.html" : "storefront.html";
     const url = new URL("./" + targetFile, window.location.href);
@@ -150,6 +150,7 @@ function noorBuildStoreUrl(storeId="main", extra={}){
 }
 window.noorBackToStoreChoice=function(){
     const url=new URL("./index.html",window.location.href);
+    url.searchParams.set("view","stores");
     window.location.assign(url.href);
 };
 if(noorChatPageMode){document.documentElement.classList.add("chat-page-mode");document.body?.classList.add("chat-page-mode");}
@@ -706,7 +707,7 @@ window.signInWithGoogle=async function(){
         toast("تم تسجيل الدخول بحساب جوجل. أهلاً " + (saved?.name||""));
     }catch(error){
         console.error("Google sign-in failed",error);
-        const msg=error?.code==="auth/unauthorized-domain"?"أضف نطاق الموقع إلى Authorized domains في Firebase Authentication.":error?.code==="auth/popup-closed-by-user"?"تم إغلاق نافذة تسجيل الدخول قبل اكتمال العملية.":"تعذر تسجيل الدخول بجوجل. تأكد من تفعيل Google في Firebase Authentication.";
+        const msg=error?.code==="auth/unauthorized-domain"?"تعذر تسجيل الدخول من هذا الرابط حاليًا.":error?.code==="auth/popup-closed-by-user"?"تم إغلاق نافذة تسجيل الدخول قبل اكتمال العملية.":"تعذر تسجيل الدخول بجوجل. حاول مرة أخرى أو سجّل باسمك.";
         toast(msg,"error");
     }
 };
@@ -865,8 +866,7 @@ function showEntryGate(){
     setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },250);
 }
 
-/* افتح البوابة لو داخل جديد */
-setTimeout(function(){ try{ if(!customer) showEntryGate(); }catch(_){} }, window.__noorGateLocked ? 0 : 700);
+/* لا بوابة عند الدخول: showEntryGate بتتفتح بس من ensureCustomer عند إجراء يحتاج هوية */
 
 window.noorGateStoreName=noorGateStoreName;
 
@@ -1577,7 +1577,7 @@ function subscribeStoresDirectory(){
         renderStoresDirectory(rows);
     },error=>{
         console.warn("Stores directory listener:",error);
-        if(isStoreChoiceLanding)renderStoreChoices([],"تعذر تحميل المتاجر الإضافية. يمكنك دخول متجر النور الآن، وتحقق من صلاحيات قراءة stores في Firebase.");
+        if(isStoreChoiceLanding)renderStoreChoices([],"تعذر تحميل المتاجر الإضافية. يمكنك دخول متجر النور الآن، وحاول مرة أخرى بعد شوية.");
         const section=document.getElementById("storesDirectorySection");if(section)section.hidden=true;
     });
 }
@@ -1679,7 +1679,7 @@ document.addEventListener('error', function(event){
 },true);
 /* الحقول اللي بتيجي في قائمة المنتجات — كل حاجة ما عدا image و imageThumb */
 const NOOR_LIST_FIELDS=["name","description","price","oldPrice","category","stock","badge","rating","soldCount","featured","active","hidden","createdAt","updatedAt","imageCompressedAt","videoId","videoUrl","videoPoster","colors","sizes","sizeStock","fabric","care","weightLabel","sellByWeight","weights","kiloPrice","gallery","media","downloadUrl","sku","barcode","kind","sortOrder"];
-const NOOR_PRODUCTS_PAGE_FIRST = 4;
+const NOOR_PRODUCTS_PAGE_FIRST = 24;
 let noorProductsLastDoc = null;
 let noorProductsDone = false;
 let noorProductsLoading = false;
@@ -1844,12 +1844,12 @@ async function noorLoadProductsPage(){
         if(!noorProductsQuiet) noorProductsPersistAndApply();
     }catch(error){
         console.error(error);
-        toast("تعذر تحميل المنتجات من Firebase","error");
+        toast("تعذر تحميل المنتجات، راجع اتصال الإنترنت وحاول مرة أخرى","error");
     }finally{
         noorProductsLoading = false;
         if(!noorProductsQuiet && !noorProductsDone && !noorAutoRestScheduled){
             noorAutoRestScheduled = true;
-            setTimeout(function(){ noorAutoLoadRest(); }, 500);
+            setTimeout(function(){ noorAutoLoadRest(); }, 50);
         }
     }
 }
@@ -1951,7 +1951,7 @@ function normalizeProduct(product){
             noorWeightLabel((noorWeightFor(product.id)||{}).grams),
 
         rating:
-            Number(product.rating || 5),
+            Math.max(0,Math.min(5,Number(product.rating || 0))),
 
         stock:
             Number(product.stock ?? 999),
@@ -2742,6 +2742,14 @@ function updateProductCardControls(){
         const id=el.getAttribute("data-qty-product");
         el.textContent=String(noorCartQtyFor(id));
     });
+    document.querySelectorAll("[data-add-cart]").forEach(button=>{
+        const id=button.getAttribute("data-add-cart");
+        const label=button.querySelector("[data-add-cart-label]");
+        if(!label||button.disabled) return;
+        const product=products.map(normalizeProduct).find(p=>p.id===id);
+        const qty=noorCartQtyFor(id);
+        label.textContent=(qty>0&&product&&!noorHasVariants(product))?("في السلة ("+qty+")"):"أضف للسلة";
+    });
     document.querySelectorAll("[data-fav-product]").forEach(button=>{
         const id=button.getAttribute("data-fav-product");
         const liked=favorites.includes(id);
@@ -2978,25 +2986,6 @@ function productCard(product){
                     ${noorStockLabel(product.stock)}
                 </div>
 
-                <div class="rating">
-
-                    ${
-                        Array.from(
-                            {length:5},
-                            (_,i)=>
-                                `<i class="fa-${i < Math.round(product.rating)
-                                    ?"solid"
-                                    :"regular"} fa-star"></i>`
-                        ).join("")
-                    }
-
-                    <span style="color:#64748b">
-                        (${product.rating})
-                    </span>
-
-                </div>
-
-
                 <div class="price-row">
 
                     <div>
@@ -3020,10 +3009,12 @@ function productCard(product){
 
                     <button
                         class="add-cart"
-                        title="${product.stock<=0?"نفد المخزون":"اختيار الكمية وإضافة للسلة"}"
+                        data-add-cart="${escapeHTML(product.id)}"
+                        title="${product.stock<=0?"نفد المخزون":"إضافة للسلة"}"
                         ${product.stock<=0?"disabled":""}
-                        onclick="event.stopPropagation();addToCart('${product.id}')">
-                        <i class="fa-solid ${product.stock<=0?"fa-ban":"fa-cart-plus"}"></i>
+                        aria-label="${product.stock<=0?"نفد المخزون":"أضف للسلة"}"
+                        onclick="event.stopPropagation();noorCardAdd('${product.id}')">
+                        <i class="fa-solid ${product.stock<=0?"fa-ban":"fa-cart-plus"}" aria-hidden="true"></i><span data-add-cart-label>${product.stock<=0?"نفد المخزون":(noorCartQtyFor(product.id)>0&&!noorHasVariants(product)?"في السلة ("+noorCartQtyFor(product.id)+")":"أضف للسلة")}</span>
                     </button>
 
                 </div>
@@ -3077,7 +3068,7 @@ function subscribeCustomerQuoteRequests(){
         renderCustomerQuoteRequests(items);
     }, error=>{
         console.error("Customer quote requests listener:",error);
-        if(container) container.innerHTML = '<div style="color:#fca5a5;font-size:13px">تعذر تحميل طلباتك الآن. تأكد من اتصال الإنترنت وصلاحيات Firebase.</div>';
+        if(container) container.innerHTML = '<div style="color:#fca5a5;font-size:13px">تعذر تحميل طلباتك الآن. تأكد من اتصال الإنترنت وحاول مرة أخرى.</div>';
     });
 }
 
@@ -3190,8 +3181,8 @@ window.submitCustomerImageQuote = async function(){
         if(status) status.textContent="✅ تم إرسال الصورة بنجاح! الإدارة هتراجعها وتبعتلك السعر في إشعارات المتجر.";
     }catch(error){
         console.error("Customer image quote failed:",error);
-        if(status) status.textContent="تعذر إرسال الصورة. راجع اتصال الإنترنت وصلاحيات Firebase ثم حاول مرة أخرى.";
-        toast(error?.message || "تعذر إرسال الصورة. حاول مرة أخرى", "error");
+        if(status) status.textContent="تعذر إرسال الصورة. راجع اتصال الإنترنت ثم حاول مرة أخرى.";
+        toast("تعذر إرسال الصورة. حاول مرة أخرى", "error");
     }finally{
         if(button){button.disabled=false;button.innerHTML='<i class="fa-solid fa-paper-plane"></i> إرسال الصورة للإدارة وطلب السعر';}
     }
@@ -3239,7 +3230,7 @@ window.renderProductGallery=function(){
     const item=items[idx]||{type:"image",url:""};
     stage.innerHTML=item.type==="video"
       ? `<video src="${escapeHTML(item.url)}" controls playsinline preload="metadata" aria-label="فيديو المنتج"></video>`
-      : `<img id="detailImage" src="${escapeHTML(item.url)}" alt="صورة المنتج" loading="lazy" decoding="async">`;
+      : `<img id="detailImage" src="${escapeHTML(item.url)}" alt="صورة المنتج" loading="eager" fetchpriority="high" decoding="async">`;
     const multiple=items.length>1;
     document.getElementById("galleryPrev").hidden=!multiple; document.getElementById("galleryNext").hidden=!multiple;
     dots.innerHTML=multiple?items.map((_,i)=>`<button class="gallery-dot ${i===idx?"active":""}" aria-label="عرض الوسيط ${i+1}" onclick="goGallery(${i})"></button>`).join(""):"";
@@ -3332,7 +3323,7 @@ window.openProduct = function(id){
     document.getElementById("detailDescription").textContent=product.description;
     window.currentInstallmentProductPrice=Number(product.price)||0;
     window.updateInstallmentSummary();
-    document.getElementById("detailRating").innerHTML=`${Array.from({length:5},(_,i)=>`<i class="fa-${i<Math.round(product.rating)?"solid":"regular"} fa-star"></i>`).join("")}<span>${product.rating}/5</span>`;
+    document.getElementById("detailRating").innerHTML='<span style="color:#64748b">جاري تحميل التقييمات...</span>';
     const noorDp=(window.noorDiscountedPrice?window.noorDiscountedPrice(product.id,Number(product.price)||0):null);
     document.getElementById("detailPrice").innerHTML=`<div class="price">${money(noorDp?noorDp.price:product.price)}</div>${noorDp?`<span class="old-price">${money(noorDp.old)}</span>`:(product.oldPrice>product.price?`<span class="old-price">${money(product.oldPrice)}</span>`:"")}<div class="stock-line ${product.stock<=0?"out":""}"><i class="fa-solid fa-boxes-stacked"></i> ${noorStockLabel(product.stock)}</div>`;
     const detailDownload=document.getElementById("detailDownloadButton");
@@ -3361,12 +3352,18 @@ window.openProduct = function(id){
 
 window.closeProductModal = function(){
     noorGalleryOpenToken=null;
-
-    document
-        .getElementById("productModal")
-        .classList.remove("show");
-
+    document.getElementById("productModal")?.classList.remove("show");
 };
+(function(){
+    const modal=document.getElementById("productModal");
+    if(modal&&!modal.dataset.noorCloseBound){
+        modal.dataset.noorCloseBound="1";
+        modal.addEventListener("click",function(ev){ if(ev.target===modal) window.closeProductModal(); });
+        document.addEventListener("keydown",function(ev){
+            if(ev.key==="Escape"&&modal.classList.contains("show")) window.closeProductModal();
+        });
+    }
+})();
 
 
 
@@ -3427,9 +3424,11 @@ function subscribeProductReviews(productId){
 }
 function renderProductReviews(reviews){
     const list=document.getElementById("reviewsList"), summary=document.getElementById("reviewSummary");
-    if(!reviews.length){summary.textContent="لا توجد تقييمات بعد";list.innerHTML='<div class="notification-empty">كن أول عميل اشترى المنتج ويقيّمه ⭐</div>';return;}
+    const detailRating=document.getElementById("detailRating");
+    if(!reviews.length){summary.textContent="لا توجد تقييمات بعد";if(detailRating)detailRating.innerHTML='<span style="color:#64748b">لا توجد تقييمات بعد</span>';list.innerHTML='<div class="notification-empty">كن أول عميل اشترى المنتج ويقيّمه ⭐</div>';return;}
     const avg=reviews.reduce((a,r)=>a+Number(r.rating||0),0)/reviews.length;
     summary.innerHTML=`${avg.toFixed(1)}/5 ⭐ — ${reviews.length} تقييم`;
+    if(detailRating)detailRating.innerHTML=`${Array.from({length:5},(_,i)=>`<i class="fa-${i<Math.round(avg)?"solid":"regular"} fa-star"></i>`).join("")}<span>${avg.toFixed(1)}/5 (${reviews.length} تقييم)</span>`;
     list.innerHTML=reviews.map(r=>{
         const rating=Math.max(0,Math.min(5,Number(r.rating||0)));
         const date=r.createdAt?.toDate?r.createdAt.toDate().toLocaleDateString("ar-EG"):"";
@@ -3458,7 +3457,7 @@ window.submitProductReview=async function(){
         await addDoc(ref,{customerId:customer.id,customerName:customer.name,rating,comment,verifiedPurchase:true,purchasedProductName:product?.name||purchase.items.find(item=>String(item.productId||item.id||"")===String(currentReviewProductId))?.name||"المنتج",orderId:purchase.id,createdAt:serverTimestamp()});
         document.getElementById("reviewComment").value="";
         toast("تم نشر تقييم الشراء وتعليقك بنجاح ⭐");
-    }catch(e){console.error(e);toast("تعذر التحقق من الشراء أو حفظ التقييم. راجع صلاحيات Firebase.","error");}
+    }catch(e){console.error(e);toast("تعذر التحقق من الشراء أو حفظ التقييم. حاول مرة أخرى بعد شوية.","error");}
 };
 
 /* ================= FAVORITES ================= */
@@ -3589,6 +3588,14 @@ window.addToCart = function(id){
     return true;
 };
 
+
+/* زر البطاقة: أول ضغطة تضيف، وبعدها يفتح السلة بدل ما يزوّد الكمية من غير ما العميل ياخد باله
+   (الزيادة المقصودة من زرار + اللي على الصورة). المنتجات ذات المتغيرات تستثنى. */
+window.noorCardAdd=function(id){
+    const product=products.map(normalizeProduct).find(p=>p.id===id);
+    if(product&&!noorHasVariants(product)&&noorCartQtyFor(id)>0){ try{ window.openCart(); }catch(_){} return; }
+    addToCart(id);
+};
 
 window.quickQty=function(id,change){
     const item=cart.find(x=>x.id===id);
@@ -4530,7 +4537,7 @@ window.checkout = async function(){
             watchInstallmentRequest(approvedInstallmentRequest.id,signature,"approved");
         }catch(installmentError){
             console.error("Installment request error:",installmentError);
-            toast("تعذر التحقق من طلب التقسيط. راجع اتصال وصلاحيات Firebase.","error");
+            toast("تعذر التحقق من طلب التقسيط. راجع اتصال الإنترنت وحاول مرة أخرى.","error");
             return;
         }
     }
@@ -4991,7 +4998,7 @@ window.editOwnPublicChatMessage=async function(id){
         if(!next) return toast("لا يمكن حفظ رسالة فارغة","error");
         await updateDoc(ref,{text:next,edited:true,editedAt:serverTimestamp()});
         toast("تم تعديل رسالتك");
-    }catch(error){console.error("Edit public message:",error);toast("تعذر تعديل الرسالة. تحقق من صلاحيات Firebase.","error");}
+    }catch(error){console.error("Edit public message:",error);toast("تعذر تعديل الرسالة. حاول مرة أخرى بعد شوية.","error");}
 };
 window.deleteOwnPublicChatMessage=async function(id){
     if(!ensureCustomer()) return;
@@ -5006,7 +5013,7 @@ window.deleteOwnPublicChatMessage=async function(id){
         if(age<0||age>PUBLIC_CHAT_EDIT_WINDOW_MS) return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
         await deleteDoc(ref);
         toast("تم حذف رسالتك");
-    }catch(error){console.error("Delete public message:",error);toast("تعذر حذف الرسالة. تحقق من صلاحيات Firebase.","error");}
+    }catch(error){console.error("Delete public message:",error);toast("تعذر حذف الرسالة. حاول مرة أخرى بعد شوية.","error");}
 };
 
 /* ===== الشات: مستمع بيموت بعد خطأ صلاحيات/انقطاع لازم يرجع لوحده بدل ما يحتاج ريفريش ===== */
@@ -5039,7 +5046,7 @@ function subscribePublicChat(){
             publicChatUnsubscribe=null; noorChatRetrySchedule("public");
             const box=document.getElementById("publicChatMessages");
             const lines=document.getElementById("publicChatDockLines");
-            if(box)box.innerHTML='<div class="notification-empty">تعذر تحميل المحادثة العامة. راجع صلاحيات Firebase.</div>';
+            if(box)box.innerHTML='<div class="notification-empty">تعذر تحميل المحادثة العامة. حاول مرة أخرى بعد شوية.</div>';
             if(lines)lines.innerHTML='<span class="public-chat-dock-empty">تعذر تحميل الرسائل حاليًا</span>';
         });
     }
@@ -5059,7 +5066,7 @@ async function sendPublicChatMessage(){
     if(!text) return;
     input.value="";
     try{await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عميل",text,createdAt:serverTimestamp()});}
-    catch(error){console.error(error);toast("تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase.","error");}
+    catch(error){console.error(error);toast("تعذر إرسال الرسالة العامة. حاول مرة أخرى بعد شوية.","error");}
 }
 
 window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
@@ -5075,7 +5082,7 @@ window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat"))
         if(!publicChatEnabled){toast("المحادثة العامة متوقفة حاليًا من إدارة المتجر","error");return;}
         await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عضو",text,createdAt:serverTimestamp()});
         input.value="";
-    }catch(error){console.error(error);toast("تعذر التحقق من حالة المحادثة أو إرسال الرسالة. راجع اتصال وصلاحيات Firebase.","error");}
+    }catch(error){console.error(error);toast("تعذر التحقق من حالة المحادثة أو إرسال الرسالة. راجع اتصال الإنترنت وحاول مرة أخرى.","error");}
 };
 
 function subscribeChat(){
@@ -6329,7 +6336,7 @@ function subscribePublicChatDock(){
 }
 
 subscribePublicChat = function(){
-    if(!publicChatUnsubscribe){publicChatUnsubscribe=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(100)),snap=>{const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>publicChatSortTime(x.createdAt)-publicChatSortTime(y.createdAt));window.__noorPublicChatLatestMessages=rows;renderPublicChatMessages(rows);},err=>{console.error("Public chat listener",err);publicChatUnsubscribe=null;noorChatRetrySchedule("public");const el=document.getElementById("publicRoomMessages");if(el)el.innerHTML='<div class="public-room-empty">تعذر تحميل الرسائل. راجع صلاحيات Firestore.</div>';});}
+    if(!publicChatUnsubscribe){publicChatUnsubscribe=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(100)),snap=>{const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>publicChatSortTime(x.createdAt)-publicChatSortTime(y.createdAt));window.__noorPublicChatLatestMessages=rows;renderPublicChatMessages(rows);},err=>{console.error("Public chat listener",err);publicChatUnsubscribe=null;noorChatRetrySchedule("public");const el=document.getElementById("publicRoomMessages");if(el)el.innerHTML='<div class="public-room-empty">تعذر تحميل الرسائل. حاول مرة أخرى بعد شوية.</div>';});}
     if(!publicChatVerifiedUnsubscribe){publicChatVerifiedUnsubscribe=onSnapshot(collection(db,"publicChatVerifiedMembers"),snap=>{publicChatVerifiedMembers=new Map(snap.docs.filter(d=>d.data()?.verified===true).map(d=>[d.id,{id:d.id,...d.data()}]));renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);},err=>console.warn("Verified badge listener",err));}
     if(!publicChatReactionUnsubscribe){publicChatReactionUnsubscribe=onSnapshot(query(collection(db,"publicChatReactions"),orderBy("updatedAt","desc"),limit(180)),snap=>{publicChatReactionRows=snap.docs.map(d=>({id:d.id,...d.data()}));renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);},err=>console.warn("Public reactions listener",err));}
     if(!publicChatProfilesUnsubscribe){publicChatProfilesUnsubscribe=onSnapshot(query(collection(db,"publicChatProfiles"),orderBy("updatedAt","desc"),limit(100)),snap=>{publicChatProfiles=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]));renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);},err=>console.warn("Public profiles listener",err));}
@@ -6346,8 +6353,8 @@ function noorPublicChatStopPresence(){publicChatRoomIsActive=false;if(publicChat
 window.handlePublicRoomTyping=function(){if(!customer?.id||!publicChatEnabled)return;if(!window.__noorPublicChatTypingActive){window.__noorPublicChatTypingActive=true;setDoc(doc(db,"publicChatPresence",customer.id),{customerId:customer.id,name:customer.name||"عضو",isOnline:true,isTyping:true,lastSeen:serverTimestamp(),typingAt:serverTimestamp()},{merge:true}).catch(()=>{});}if(publicChatTypingTimer)clearTimeout(publicChatTypingTimer);publicChatTypingTimer=setTimeout(()=>{window.__noorPublicChatTypingActive=false;setDoc(doc(db,"publicChatPresence",customer.id),{isTyping:false,lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});},2600);};
 window.setPublicChatReply=function(id){const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===id);if(!m)return;publicChatCurrentReply={messageId:m.id,customerId:m.customerId||"",name:m.sender==="admin"?"إدارة متجر النور":(publicChatProfiles.get(String(m.customerId||""))?.displayName||m.customerName||"عضو"),text:String(m.text||m.attachment?.name||"مرفق").slice(0,120)};const p=document.getElementById("publicChatReplyPreview");if(p)p.hidden=false;document.getElementById("publicChatReplyName").textContent=publicChatCurrentReply.name;document.getElementById("publicChatReplyText").textContent=publicChatCurrentReply.text;document.getElementById("publicRoomInput")?.focus();};
 window.clearPublicChatReply=function(){publicChatCurrentReply=null;const p=document.getElementById("publicChatReplyPreview");if(p)p.hidden=true;};
-window.togglePublicChatReaction=async function(messageId,emoji){if(!ensureCustomer())return;try{const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===messageId);if(!m)return;const rid=encodeURIComponent(messageId)+"__"+encodeURIComponent(customer.id);const ref=doc(db,"publicChatReactions",rid);const old=publicChatReactionRows.find(x=>x.messageId===messageId&&x.customerId===customer.id);if(old?.emoji===emoji){await deleteDoc(ref);return;}await setDoc(ref,{messageId,customerId:customer.id,customerName:customer.name||"عضو",emoji,updatedAt:serverTimestamp()},{merge:true});if(m.customerId&&m.customerId!==customer.id)await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:m.customerId,type:"reaction",text:`${customer.name||"عضو"} تفاعل ${emoji} مع رسالتك`,messageId,read:false,createdAt:serverTimestamp()});}catch(e){console.error(e);toast("تعذر تسجيل التفاعل. راجع صلاحيات Firebase.","error");}};
-window.reportPublicChatMessage=async function(messageId){if(!ensureCustomer())return;const reason=prompt("ما سبب الإبلاغ عن هذه الرسالة؟\nمثال: إساءة، إعلان مزعج، محتوى غير مناسب");if(reason===null)return;const clean=String(reason).trim().slice(0,240);if(!clean)return toast("اكتب سبب الإبلاغ","error");const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===messageId);try{await addDoc(collection(db,"publicChatReports"),{messageId,reporterId:customer.id,reporterName:customer.name||"عضو",targetCustomerId:m?.customerId||"",targetName:m?.customerName||"الإدارة",reason:clean,status:"open",createdAt:serverTimestamp()});toast("تم إرسال البلاغ للإدارة للمراجعة");}catch(e){console.error(e);toast("تعذر إرسال البلاغ. راجع صلاحيات Firebase.","error");}};
+window.togglePublicChatReaction=async function(messageId,emoji){if(!ensureCustomer())return;try{const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===messageId);if(!m)return;const rid=encodeURIComponent(messageId)+"__"+encodeURIComponent(customer.id);const ref=doc(db,"publicChatReactions",rid);const old=publicChatReactionRows.find(x=>x.messageId===messageId&&x.customerId===customer.id);if(old?.emoji===emoji){await deleteDoc(ref);return;}await setDoc(ref,{messageId,customerId:customer.id,customerName:customer.name||"عضو",emoji,updatedAt:serverTimestamp()},{merge:true});if(m.customerId&&m.customerId!==customer.id)await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:m.customerId,type:"reaction",text:`${customer.name||"عضو"} تفاعل ${emoji} مع رسالتك`,messageId,read:false,createdAt:serverTimestamp()});}catch(e){console.error(e);toast("تعذر تسجيل التفاعل. حاول مرة أخرى بعد شوية.","error");}};
+window.reportPublicChatMessage=async function(messageId){if(!ensureCustomer())return;const reason=prompt("ما سبب الإبلاغ عن هذه الرسالة؟\nمثال: إساءة، إعلان مزعج، محتوى غير مناسب");if(reason===null)return;const clean=String(reason).trim().slice(0,240);if(!clean)return toast("اكتب سبب الإبلاغ","error");const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===messageId);try{await addDoc(collection(db,"publicChatReports"),{messageId,reporterId:customer.id,reporterName:customer.name||"عضو",targetCustomerId:m?.customerId||"",targetName:m?.customerName||"الإدارة",reason:clean,status:"open",createdAt:serverTimestamp()});toast("تم إرسال البلاغ للإدارة للمراجعة");}catch(e){console.error(e);toast("تعذر إرسال البلاغ. حاول مرة أخرى بعد شوية.","error");}};
 window.filterPublicChatMessages=function(value){window.__noorPublicChatFilter=String(value||"").trim().toLowerCase();renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);};
 window.scrollToPinnedPublicMessage=function(){const id=publicChatPinnedMessage?.messageId;if(!id)return;document.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({behavior:"smooth",block:"center"});};
 window.togglePublicChatNotifications=function(){publicChatNotificationsOpen=!publicChatNotificationsOpen;const p=document.getElementById("publicChatNotificationsPanel");if(p)p.hidden=!publicChatNotificationsOpen;};
@@ -6355,7 +6362,7 @@ window.openPublicChatNotification=async function(id){const n=publicChatNotificat
 window.openMyPublicChatProfile=async function(){if(!ensureCustomer())return;let p=publicChatProfiles.get(customer.id)||{};try{const snap=await getDoc(doc(db,"publicChatProfiles",customer.id));if(snap.exists())p=snap.data();}catch(e){}const modal=document.getElementById("publicChatProfileModal");modal.dataset.profileId=customer.id;document.getElementById("publicChatProfileTitle").textContent="ملفي الشخصي";document.getElementById("publicChatProfileSubtitle").textContent="تعديل بيانات ظهورك في محادثة الأعضاء";document.getElementById("publicChatProfileName").value=p.displayName||customer.name||"عضو";document.getElementById("publicChatProfileBio").value=p.bio||"";document.getElementById("publicChatProfileName").disabled=false;document.getElementById("publicChatProfileBio").disabled=false;document.getElementById("publicChatProfileSave").hidden=false;document.getElementById("publicChatProfileAvatar").textContent=String(customer.name||"ن").trim().charAt(0);modal.hidden=false;};
 window.openPublicChatMemberProfile=async function(id,name){if(!id)return;let p=publicChatProfiles.get(id)||{};try{if(!p.displayName){const snap=await getDoc(doc(db,"publicChatProfiles",id));if(snap.exists())p=snap.data();}}catch(e){}const modal=document.getElementById("publicChatProfileModal");modal.dataset.profileId=id;modal.dataset.readonly="true";document.getElementById("publicChatProfileTitle").textContent=p.displayName||name||"عضو";document.getElementById("publicChatProfileSubtitle").textContent="عضو في مجتمع متجر النور";document.getElementById("publicChatProfileName").value=p.displayName||name||"عضو";document.getElementById("publicChatProfileBio").value=p.bio||"لم يضف نبذة بعد";document.getElementById("publicChatProfileName").disabled=true;document.getElementById("publicChatProfileBio").disabled=true;document.getElementById("publicChatProfileSave").hidden=true;document.getElementById("publicChatProfileAvatar").textContent=String(p.displayName||name||"ن").trim().charAt(0);modal.hidden=false;};
 window.closePublicChatProfileModal=function(){document.getElementById("publicChatProfileModal").hidden=true;};
-window.saveMyPublicChatProfile=async function(){if(!customer?.id)return;const displayName=String(document.getElementById("publicChatProfileName").value||"").trim().slice(0,40);const bio=String(document.getElementById("publicChatProfileBio").value||"").trim().slice(0,120);if(displayName.length<2)return toast("الاسم يجب أن يكون حرفين على الأقل","error");if(/admin|ادارة|إدارة|مدير|مشرف/i.test(displayName))return toast("لا يمكن استخدام أسماء توحي بأنك من الإدارة","error");try{const data={customerId:customer.id,displayName,bio,updatedAt:serverTimestamp()};await setDoc(doc(db,"publicChatProfiles",customer.id),data,{merge:true});publicChatProfiles.set(customer.id,data);document.getElementById("publicChatProfileAvatar").textContent=displayName.charAt(0);toast("تم حفظ ملفك الشخصي");closePublicChatProfileModal();}catch(e){console.error(e);toast("تعذر حفظ الملف الشخصي. راجع صلاحيات Firestore.","error");}};
+window.saveMyPublicChatProfile=async function(){if(!customer?.id)return;const displayName=String(document.getElementById("publicChatProfileName").value||"").trim().slice(0,40);const bio=String(document.getElementById("publicChatProfileBio").value||"").trim().slice(0,120);if(displayName.length<2)return toast("الاسم يجب أن يكون حرفين على الأقل","error");if(/admin|ادارة|إدارة|مدير|مشرف/i.test(displayName))return toast("لا يمكن استخدام أسماء توحي بأنك من الإدارة","error");try{const data={customerId:customer.id,displayName,bio,updatedAt:serverTimestamp()};await setDoc(doc(db,"publicChatProfiles",customer.id),data,{merge:true});publicChatProfiles.set(customer.id,data);document.getElementById("publicChatProfileAvatar").textContent=displayName.charAt(0);toast("تم حفظ ملفك الشخصي");closePublicChatProfileModal();}catch(e){console.error(e);toast("تعذر حفظ الملف الشخصي. حاول مرة أخرى بعد شوية.","error");}};
 window.handlePublicRoomFile=async function(file){if(!file)return;if(!PUBLIC_CHAT_ALLOWED_FILE_TYPES.includes(file.type))return toast("نوع الملف غير مسموح. ارفع صورة أو PDF أو TXT.","error");if(file.size>PUBLIC_CHAT_MAX_FILE_BYTES)return toast("أقصى حجم للملف 5 ميجابايت","error");publicChatPendingFile=file;const preview=document.getElementById("publicChatFilePreview");if(preview){preview.hidden=false;preview.innerHTML=`<i class="fa-solid fa-paperclip"></i> ${escapeHTML(file.name)} · ${(file.size/1024/1024).toFixed(2)} MB <button type="button" onclick="clearPublicRoomFile()">إزالة</button>`;}};
 window.clearPublicRoomFile=function(){publicChatPendingFile=null;const input=document.getElementById("publicRoomFile");if(input)input.value="";const preview=document.getElementById("publicChatFilePreview");if(preview){preview.hidden=true;preview.innerHTML="";}};
 async function noorUploadPublicChatFile(file,ownerId){const safeName=String(file.name||"attachment").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const path=`publicChatAttachments/${encodeURIComponent(ownerId)}/${Date.now()}_${safeName}`;const ref=storageRef(noorChatStorage,storeStoragePath(path));const snap=await uploadBytes(ref,file,{contentType:file.type,customMetadata:{ownerId:String(ownerId)}});const url=await getDownloadURL(snap.ref);return {url,name:file.name,type:file.type,size:file.size,path};}
@@ -6371,7 +6378,7 @@ window.sendPublicRoomMessage=async function(){if(!noorFeatureOn("publicChat")){ 
         const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:publicName,text,attachment,replyTo:reply,createdAt:serverTimestamp()});
         if(reply?.customerId&&reply.customerId!==customer.id)await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"reply",text:`${publicName} رد على رسالتك`,messageId:ref.id,read:false,createdAt:serverTimestamp()});
         input.value="";clearPublicRoomFile();clearPublicChatReply();setDoc(doc(db,"publicChatPresence",customer.id),{isTyping:false,lastSeen:serverTimestamp(),isOnline:true},{merge:true}).catch(()=>{});
-    }catch(e){console.error("Send public room message",e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في صلاحيات Firebase Storage.":"تعذر إرسال الرسالة. راجع اتصال وقواعد Firebase.","error");}
+    }catch(e){console.error("Send public room message",e);toast(e?.code==="storage/unauthorized"?"تعذر رفع الملف حاليًا، حاول مرة أخرى.":"تعذر إرسال الرسالة. راجع اتصال الإنترنت وحاول مرة أخرى.","error");}
 };
 window.openPublicChatRoom=(function(previous){return function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}if(!ensureCustomer())return;const page=document.getElementById("publicChatPage");if(!page)return;page.classList.add("open");page.setAttribute("aria-hidden","false");document.body.classList.add("public-room-open");subscribePublicChat();noorPublicChatStartPresence();updatePublicChatAvailability();setTimeout(()=>document.getElementById("publicRoomInput")?.focus(),160);};})(window.openPublicChatRoom);
 window.closePublicChatRoom=(function(previous){return function(){
@@ -6593,14 +6600,19 @@ setTimeout(function(){
     }catch(_){}
 }, 8000);
 
-    subscribeAds();
     subscribeStoreSettings();
     subscribeStoreBanner();
-    subscribeNoorAutoAnswer();
     subscribeActiveStoreStatus();
-    subscribeNoorWheel();
-    subscribePublicChatDock();
-    subscribeStoresDirectory();
+    /* اشتراكات ثانوية بعد أول رسم للمنتجات، عشان ما تزاحمش تحميلها على الشبكة */
+    const noorDeferSecondary=function(){
+        try{ subscribeAds(); }catch(_){}
+        try{ subscribeNoorAutoAnswer(); }catch(_){}
+        try{ subscribeNoorWheel(); }catch(_){}
+        try{ subscribePublicChatDock(); }catch(_){}
+        try{ subscribeStoresDirectory(); }catch(_){}
+    };
+    if(window.requestIdleCallback) requestIdleCallback(noorDeferSecondary,{timeout:2500});
+    else setTimeout(noorDeferSecondary,1200);
     if(noorChatPageMode){
         document.title = `الدردشة - ${storeSettings.name||"المتجر"}`;
         setTimeout(()=>{if(typeof window.openChat==="function")window.openChat();},80);
@@ -6734,9 +6746,9 @@ const noorLiveIceConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls
 function noorLiveSetStatus(text,isError=false){const el=document.getElementById("noorLiveViewerStatus");if(el){el.textContent=text;el.classList.toggle("noor-live-error",!!isError);}}
 function noorLiveUpdateCommentsAccess(){const enabled=noorLiveState?.commentsEnabled!==false;const input=document.getElementById("noorLiveCommentInput"),send=document.querySelector(".noor-live-comment-form button"),note=document.getElementById("noorLiveCommentsDisabledNote");if(input)input.disabled=!enabled;if(send)send.disabled=!enabled;if(note)note.hidden=enabled;if(input)input.placeholder=enabled?"اكتب تعليقًا للجميع...":"التعليقات مغلقة من الإدارة";const area=document.getElementById("noorLiveSpeakerArea"),request=document.getElementById("noorLiveSpeakerRequestBtn");if(area)area.hidden=!noorLiveViewerJoined||noorLiveState?.speakerEnabled===false;if(request)request.disabled=noorLiveState?.speakerEnabled===false;}
 function noorLiveRenderComments(){const list=document.getElementById("noorLiveCommentList"),overlay=document.getElementById("noorLiveCommentOverlay");const rows=noorLiveCommentsRows.slice(-80);if(list){list.innerHTML=rows.length?rows.map(m=>`<div class="noor-live-comment ${m.role==="admin"?"admin":""}"><strong>${window.escapeHTML(m.name||"عضو")}${m.role==="admin"?" ✓":""}</strong>${window.escapeHTML(m.text||"")}</div>`).join(""):'<div class="noor-live-comment">لا توجد تعليقات حتى الآن. كن أول من يشارك!</div>';list.scrollTop=list.scrollHeight;}if(overlay){overlay.innerHTML=(!noorLiveCommentsHidden&&noorLiveState?.commentsEnabled!==false)?rows.slice(-4).map(m=>`<div class="noor-live-overlay-line"><b>${window.escapeHTML(m.name||"عضو")}:</b>${window.escapeHTML(m.text||"")}</div>`).join(""):"";overlay.hidden=!overlay.innerHTML;}}
-function noorLiveSubscribeComments(){if(noorLiveCommentsUnsubscribe)return;noorLiveCommentsUnsubscribe=onSnapshot(query(collection(db,"liveBroadcasts","current","comments"),orderBy("createdAt","desc"),limit(80)),snap=>{noorLiveCommentsRows=snap.docs.map(d=>({id:d.id,...d.data()})).reverse();noorLiveRenderComments();},err=>{console.warn("Live comments",err);noorLiveSetStatus("تعذر تحميل تعليقات البث. راجع صلاحيات Firebase.",true);});}
+function noorLiveSubscribeComments(){if(noorLiveCommentsUnsubscribe)return;noorLiveCommentsUnsubscribe=onSnapshot(query(collection(db,"liveBroadcasts","current","comments"),orderBy("createdAt","desc"),limit(80)),snap=>{noorLiveCommentsRows=snap.docs.map(d=>({id:d.id,...d.data()})).reverse();noorLiveRenderComments();},err=>{console.warn("Live comments",err);noorLiveSetStatus("تعذر تحميل تعليقات البث. حاول مرة أخرى بعد شوية.",true);});}
 window.toggleNoorLiveComments=function(){noorLiveCommentsHidden=!noorLiveCommentsHidden;const box=document.getElementById("noorLiveCommentBox"),button=document.getElementById("noorLiveHideCommentsBtn");if(box)box.classList.toggle("local-hidden",noorLiveCommentsHidden);if(button)button.textContent=noorLiveCommentsHidden?"إظهار التعليقات":"إخفاء التعليقات";noorLiveRenderComments();};
-window.sendNoorLiveComment=async function(){const input=document.getElementById("noorLiveCommentInput"),text=String(input?.value||"").trim();if(!text)return;if(noorLiveState?.commentsEnabled===false)return toast("التعليقات مغلقة من الإدارة","error");if(Date.now()-noorLiveCommentLastSentAt<1800)return toast("انتظر قليلًا قبل إرسال تعليق آخر","error");if(!noorLiveState?.isLive)return toast("انتهى البث المباشر","error");try{noorLiveCommentLastSentAt=Date.now();await addDoc(collection(db,"liveBroadcasts","current","comments"),{text:text.slice(0,300),name:String(customer?.name||"زائر المتجر").slice(0,40),customerId:customer?.id||null,role:"member",createdAt:serverTimestamp()});if(input)input.value="";}catch(e){console.error(e);toast("تعذر إرسال التعليق. راجع صلاحيات Firebase.","error");}};
+window.sendNoorLiveComment=async function(){const input=document.getElementById("noorLiveCommentInput"),text=String(input?.value||"").trim();if(!text)return;if(noorLiveState?.commentsEnabled===false)return toast("التعليقات مغلقة من الإدارة","error");if(Date.now()-noorLiveCommentLastSentAt<1800)return toast("انتظر قليلًا قبل إرسال تعليق آخر","error");if(!noorLiveState?.isLive)return toast("انتهى البث المباشر","error");try{noorLiveCommentLastSentAt=Date.now();await addDoc(collection(db,"liveBroadcasts","current","comments"),{text:text.slice(0,300),name:String(customer?.name||"زائر المتجر").slice(0,40),customerId:customer?.id||null,role:"member",createdAt:serverTimestamp()});if(input)input.value="";}catch(e){console.error(e);toast("تعذر إرسال التعليق. حاول مرة أخرى بعد شوية.","error");}};
 function noorLiveUpdateUI(data){noorLiveState=data||null;const banner=document.getElementById("noorLiveBanner"),title=document.getElementById("noorLiveBannerTitle"),modalTitle=document.getElementById("noorLiveViewerTitle"),live=!!(data&&data.isLive===true);if(banner)banner.hidden=!live;if(title)title.textContent=data?.title||"متجر النور مباشر الآن";if(modalTitle)modalTitle.textContent=data?.title||"بث متجر النور المباشر";noorLiveUpdateCommentsAccess();noorLiveRenderComments();if(!live&&noorLiveViewerDoc){noorLiveSetStatus("انتهى البث المباشر.");cleanupNoorLiveViewer(false);}if(!live&&noorLiveSpeakerRequestRef)cleanupNoorLiveGuest(false);}
 function noorLiveSubscribeViewerCount(){
     if(noorLiveViewersUnsubscribe)return;
@@ -6757,13 +6769,13 @@ function initNoorLiveViewer(){
 }
 window.openNoorLiveViewer=function(){if(!noorLiveState?.isLive){toast("لا يوجد بث مباشر حاليًا","error");return;}const modal=document.getElementById("noorLiveViewerModal");if(modal)modal.classList.add("open");noorLiveSetStatus("اضغط للانضمام إلى البث.");noorLiveSubscribeComments();noorLiveSubscribeViewerCount();noorLiveUpdateCommentsAccess();const join=document.getElementById("noorLiveJoinButton");if(join){join.hidden=false;join.disabled=false;join.textContent=noorLiveViewerJoined?"أنت تشاهد البث":"انضم للمشاهدة";}};
 async function cleanupNoorLiveGuest(updateRequest=true){try{noorLiveSpeakerRequestUnsub?.();noorLiveGuestCandidatesUnsub?.();}catch(e){}noorLiveSpeakerRequestUnsub=null;noorLiveGuestCandidatesUnsub=null;if(noorLiveGuestPc){try{noorLiveGuestPc.close();}catch(e){}noorLiveGuestPc=null;}if(noorLiveGuestStream){noorLiveGuestStream.getTracks().forEach(t=>t.stop());noorLiveGuestStream=null;}const preview=document.getElementById("noorLiveGuestPreview");if(preview){preview.pause();preview.srcObject=null;preview.style.display="none";}if(updateRequest&&noorLiveSpeakerRequestRef){try{await updateDoc(noorLiveSpeakerRequestRef,{status:"left",leftAt:serverTimestamp()});}catch(e){}}noorLiveSpeakerRequestRef=null;noorLiveGuestPendingIce=[];noorLiveGuestRemoteSet=false;const req=document.getElementById("noorLiveSpeakerRequestBtn"),start=document.getElementById("noorLiveSpeakerStartBtn"),leave=document.getElementById("noorLiveSpeakerLeaveBtn");if(req){req.hidden=false;req.disabled=noorLiveState?.speakerEnabled===false;}if(start)start.hidden=true;if(leave)leave.hidden=true;}
-window.requestNoorLiveSpeaker=async function(){if(!noorLiveViewerJoined)return toast("انضم للمشاهدة أولًا قبل طلب المشاركة","error");if(noorLiveState?.speakerEnabled===false)return toast("المشاركة بالصوت والصورة مغلقة من الإدارة","error");if(noorLiveSpeakerRequestRef)return toast("لديك طلب مشاركة بالفعل");const btn=document.getElementById("noorLiveSpeakerRequestBtn"),status=document.getElementById("noorLiveSpeakerStatus");if(btn)btn.disabled=true;try{noorLiveSpeakerRequestRef=await addDoc(collection(db,"liveBroadcasts","current","speakerRequests"),{name:String(customer?.name||"عضو متجر النور").slice(0,40),customerId:customer?.id||null,viewerSessionId:noorLiveViewerSessionId,status:"pending",requestedAt:serverTimestamp()});if(status)status.textContent="تم إرسال طلبك للإدارة. انتظر الموافقة.";noorLiveSpeakerRequestUnsub=onSnapshot(noorLiveSpeakerRequestRef,async snap=>{if(!snap.exists())return;const d=snap.data();if(d.status==="invited"){if(status)status.textContent="وافقت الإدارة! اضغط للانضمام بالصوت والصورة.";const b=document.getElementById("noorLiveSpeakerStartBtn");if(b)b.hidden=false;}else if(d.status==="connecting"){if(status)status.textContent="جاري توصيل الصوت والصورة بالبث...";}else if(d.status==="connected"){if(status)status.textContent=d.hostMuted?"أنت على البث، لكن الإدارة كتمت صوتك مؤقتًا.":"أنت الآن مشارك في البث المباشر.";const b=document.getElementById("noorLiveSpeakerLeaveBtn");if(b)b.hidden=false;}else if(["rejected","removed","ended"].includes(d.status)){if(status)status.textContent=d.status==="rejected"?"لم تتم الموافقة على طلب المشاركة.":"أنهت الإدارة مشاركتك.";await cleanupNoorLiveGuest(false);}if(d.answer&&!noorLiveGuestRemoteSet&&noorLiveGuestPc){try{await noorLiveGuestPc.setRemoteDescription(new RTCSessionDescription(d.answer));noorLiveGuestRemoteSet=true;for(const c of noorLiveGuestPendingIce.splice(0)){try{await noorLiveGuestPc.addIceCandidate(c);}catch(e){}}}catch(e){console.error("Apply host answer",e);if(status)status.textContent="تعذر إكمال اتصال الصوت والصورة.";}}});toast("تم إرسال طلب المشاركة");}catch(e){console.error(e);if(btn)btn.disabled=false;noorLiveSpeakerRequestRef=null;toast("تعذر إرسال طلب المشاركة. راجع صلاحيات Firebase.","error");}};
+window.requestNoorLiveSpeaker=async function(){if(!noorLiveViewerJoined)return toast("انضم للمشاهدة أولًا قبل طلب المشاركة","error");if(noorLiveState?.speakerEnabled===false)return toast("المشاركة بالصوت والصورة مغلقة من الإدارة","error");if(noorLiveSpeakerRequestRef)return toast("لديك طلب مشاركة بالفعل");const btn=document.getElementById("noorLiveSpeakerRequestBtn"),status=document.getElementById("noorLiveSpeakerStatus");if(btn)btn.disabled=true;try{noorLiveSpeakerRequestRef=await addDoc(collection(db,"liveBroadcasts","current","speakerRequests"),{name:String(customer?.name||"عضو متجر النور").slice(0,40),customerId:customer?.id||null,viewerSessionId:noorLiveViewerSessionId,status:"pending",requestedAt:serverTimestamp()});if(status)status.textContent="تم إرسال طلبك للإدارة. انتظر الموافقة.";noorLiveSpeakerRequestUnsub=onSnapshot(noorLiveSpeakerRequestRef,async snap=>{if(!snap.exists())return;const d=snap.data();if(d.status==="invited"){if(status)status.textContent="وافقت الإدارة! اضغط للانضمام بالصوت والصورة.";const b=document.getElementById("noorLiveSpeakerStartBtn");if(b)b.hidden=false;}else if(d.status==="connecting"){if(status)status.textContent="جاري توصيل الصوت والصورة بالبث...";}else if(d.status==="connected"){if(status)status.textContent=d.hostMuted?"أنت على البث، لكن الإدارة كتمت صوتك مؤقتًا.":"أنت الآن مشارك في البث المباشر.";const b=document.getElementById("noorLiveSpeakerLeaveBtn");if(b)b.hidden=false;}else if(["rejected","removed","ended"].includes(d.status)){if(status)status.textContent=d.status==="rejected"?"لم تتم الموافقة على طلب المشاركة.":"أنهت الإدارة مشاركتك.";await cleanupNoorLiveGuest(false);}if(d.answer&&!noorLiveGuestRemoteSet&&noorLiveGuestPc){try{await noorLiveGuestPc.setRemoteDescription(new RTCSessionDescription(d.answer));noorLiveGuestRemoteSet=true;for(const c of noorLiveGuestPendingIce.splice(0)){try{await noorLiveGuestPc.addIceCandidate(c);}catch(e){}}}catch(e){console.error("Apply host answer",e);if(status)status.textContent="تعذر إكمال اتصال الصوت والصورة.";}}});toast("تم إرسال طلب المشاركة");}catch(e){console.error(e);if(btn)btn.disabled=false;noorLiveSpeakerRequestRef=null;toast("تعذر إرسال طلب المشاركة. حاول مرة أخرى بعد شوية.","error");}};
 window.startNoorLiveGuestParticipation=async function(){if(!noorLiveSpeakerRequestRef)return;if(noorLiveState?.speakerEnabled===false)return toast("المشاركة متوقفة من الإدارة","error");const btn=document.getElementById("noorLiveSpeakerStartBtn");if(btn){btn.disabled=true;btn.textContent="جاري تشغيل الكاميرا...";}try{if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error("secure-context");const useCamera=document.getElementById("noorLiveGuestVideoEnabled")?.checked!==false;noorLiveGuestStream=await navigator.mediaDevices.getUserMedia({video:useCamera?{width:{ideal:640},height:{ideal:360},frameRate:{ideal:20,max:24}}:false,audio:{echoCancellation:true,noiseSuppression:true}});const preview=document.getElementById("noorLiveGuestPreview");if(preview){preview.srcObject=noorLiveGuestStream;preview.style.display="block";preview.play().catch(()=>{});}noorLiveGuestPc=new RTCPeerConnection(noorLiveIceConfig);noorLiveGuestStream.getTracks().forEach(track=>noorLiveGuestPc.addTrack(track,noorLiveGuestStream));noorLiveGuestPc.onicecandidate=async ev=>{if(ev.candidate&&noorLiveSpeakerRequestRef)try{await addDoc(collection(noorLiveSpeakerRequestRef,"guestCandidates"),ev.candidate.toJSON());}catch(e){console.warn("Guest ICE",e);}};noorLiveGuestPc.onconnectionstatechange=()=>{const state=noorLiveGuestPc?.connectionState;if(state==="connected"){const status=document.getElementById("noorLiveSpeakerStatus");if(status)status.textContent="أنت الآن على الهواء مباشرة.";const leave=document.getElementById("noorLiveSpeakerLeaveBtn");if(leave)leave.hidden=false;}else if(state==="failed"||state==="disconnected"){const status=document.getElementById("noorLiveSpeakerStatus");if(status)status.textContent="انقطع اتصال المشاركة. جرّب مغادرة المشاركة وطلبها مرة أخرى.";}};let answerApplied=false;noorLiveGuestCandidatesUnsub=onSnapshot(collection(noorLiveSpeakerRequestRef,"adminCandidates"),snap=>{snap.docChanges().forEach(async change=>{if(change.type!=="added")return;const cand=new RTCIceCandidate(change.doc.data());if(noorLiveGuestRemoteSet)try{await noorLiveGuestPc.addIceCandidate(cand);}catch(e){console.warn(e);}else noorLiveGuestPendingIce.push(cand);});},e=>console.warn("Admin guest candidates",e));const offer=await noorLiveGuestPc.createOffer();await noorLiveGuestPc.setLocalDescription(offer);await updateDoc(noorLiveSpeakerRequestRef,{offer:{type:offer.type,sdp:offer.sdp},status:"connecting",connectingAt:serverTimestamp()});if(btn){btn.hidden=true;btn.disabled=false;btn.textContent="انضم بالصوت والصورة";} // process answer through request listener
 }catch(e){console.error("Guest participation",e);if(noorLiveGuestStream)noorLiveGuestStream.getTracks().forEach(t=>t.stop());noorLiveGuestStream=null;if(btn){btn.disabled=false;btn.textContent="حاول الانضمام مرة أخرى";}toast("تعذر تشغيل المشاركة. تأكد من السماح بالكاميرا والميكروفون.","error");}};
 window.leaveNoorLiveGuestParticipation=async function(){await cleanupNoorLiveGuest(true);const status=document.getElementById("noorLiveSpeakerStatus");if(status)status.textContent="غادرت المشاركة بالصوت والصورة.";};
 async function cleanupNoorLiveViewer(updateSession=true){await cleanupNoorLiveGuest(true);try{noorLiveViewerDocUnsub?.();}catch(e){}try{noorLiveAdminCandidatesUnsub?.();}catch(e){}noorLiveViewerDocUnsub=null;noorLiveAdminCandidatesUnsub=null;if(noorLiveViewerPc){try{noorLiveViewerPc.ontrack=null;noorLiveViewerPc.close();}catch(e){}noorLiveViewerPc=null;}if(updateSession&&noorLiveViewerDoc){try{await updateDoc(noorLiveViewerDoc,{status:"left",leftAt:serverTimestamp()});}catch(e){}}const video=document.getElementById("noorLiveViewerVideo");if(video){video.pause();video.srcObject=null;}noorLiveViewerDoc=null;noorLiveViewerSessionId=null;noorLiveViewerJoined=false;noorLiveViewerRemoteStream=null;const join=document.getElementById("noorLiveJoinButton");if(join){join.hidden=false;join.disabled=false;join.textContent="انضم للمشاهدة";}const area=document.getElementById("noorLiveSpeakerArea");if(area)area.hidden=true;return true;}
 window.closeNoorLiveViewer=async function(){const modal=document.getElementById("noorLiveViewerModal");if(modal)modal.classList.remove("open");await cleanupNoorLiveViewer(true);if(noorLiveCommentsUnsubscribe){noorLiveCommentsUnsubscribe();noorLiveCommentsUnsubscribe=null;}if(noorLiveViewersUnsubscribe){noorLiveViewersUnsubscribe();noorLiveViewersUnsubscribe=null;}};
-window.joinNoorLiveBroadcast=async function(){if(noorLiveViewerJoined)return;if(!noorLiveState?.isLive)return toast("انتهى البث أو لم يبدأ بعد","error");const btn=document.getElementById("noorLiveJoinButton");if(btn){btn.disabled=true;btn.textContent="جاري الاتصال...";}noorLiveSetStatus("جاري الاتصال بالبث المباشر...");try{const viewersRef=collection(db,"liveBroadcasts","current","viewers");noorLiveViewerDoc=await addDoc(viewersRef,{name:customer?.name||"مشاهد",customerId:customer?.id||null,status:"requesting",joinedAt:serverTimestamp()});noorLiveViewerSessionId=noorLiveViewerDoc.id;noorLiveViewerPc=new RTCPeerConnection(noorLiveIceConfig);noorLiveViewerRemoteStream=new MediaStream();noorLiveViewerPc.addTransceiver("video",{direction:"recvonly"});noorLiveViewerPc.addTransceiver("audio",{direction:"recvonly"});noorLiveViewerPc.ontrack=event=>{const video=document.getElementById("noorLiveViewerVideo");if(!video)return;const tracks=event.streams?.[0]?.getTracks?.()||[event.track];tracks.forEach(t=>{if(!noorLiveViewerRemoteStream.getTracks().some(x=>x.id===t.id))noorLiveViewerRemoteStream.addTrack(t);});video.srcObject=noorLiveViewerRemoteStream;video.play().catch(()=>noorLiveSetStatus("اضغط تشغيل الفيديو لبدء المشاهدة."));};noorLiveViewerPc.onicecandidate=async event=>{if(event.candidate&&noorLiveViewerDoc){try{await addDoc(collection(noorLiveViewerDoc,"viewerCandidates"),event.candidate.toJSON());}catch(e){console.warn("Viewer ICE candidate",e);}}};noorLiveViewerPc.onconnectionstatechange=()=>{const state=noorLiveViewerPc?.connectionState;if(state==="connected"){noorLiveViewerJoined=true;noorLiveSetStatus("أنت تشاهد البث المباشر الآن.");if(btn){btn.disabled=false;btn.hidden=true;}noorLiveUpdateCommentsAccess();}else if(state==="failed"||state==="disconnected"){noorLiveSetStatus("انقطع الاتصال. أغلق نافذة البث وحاول الانضمام مرة أخرى.",true);if(btn){btn.disabled=false;btn.hidden=false;btn.textContent="إعادة الاتصال";}}};let appliedOffer=false;noorLiveViewerDocUnsub=onSnapshot(noorLiveViewerDoc,async snap=>{if(!snap.exists())return;const d=snap.data();if(d.status==="ended"){noorLiveSetStatus("انتهى البث المباشر.");await cleanupNoorLiveViewer(false);return;}if(d.offer&&!appliedOffer){appliedOffer=true;try{await noorLiveViewerPc.setRemoteDescription(new RTCSessionDescription(d.offer));const answer=await noorLiveViewerPc.createAnswer();await noorLiveViewerPc.setLocalDescription(answer);await updateDoc(noorLiveViewerDoc,{answer:{type:answer.type,sdp:answer.sdp},status:"offered",answeredAt:serverTimestamp()});}catch(e){console.error(e);noorLiveSetStatus("تعذر إعداد الاتصال بالبث. راجع صلاحيات Firestore.",true);}}});noorLiveAdminCandidatesUnsub=onSnapshot(collection(noorLiveViewerDoc,"adminCandidates"),snap=>{snap.docChanges().forEach(async change=>{if(change.type!=="added")return;try{if(noorLiveViewerPc?.remoteDescription)await noorLiveViewerPc.addIceCandidate(new RTCIceCandidate(change.doc.data()));}catch(e){console.warn("Admin ICE candidate",e);}});},err=>console.warn("Admin ICE listener",err));}catch(error){console.error("Join live broadcast",error);await cleanupNoorLiveViewer(false);noorLiveSetStatus("تعذر الاتصال بالبث. راجع صلاحيات Firestore واتصال الشبكة.",true);if(btn){btn.disabled=false;btn.textContent="حاول مرة أخرى";}toast("تعذر الانضمام للبث المباشر","error");}};
+window.joinNoorLiveBroadcast=async function(){if(noorLiveViewerJoined)return;if(!noorLiveState?.isLive)return toast("انتهى البث أو لم يبدأ بعد","error");const btn=document.getElementById("noorLiveJoinButton");if(btn){btn.disabled=true;btn.textContent="جاري الاتصال...";}noorLiveSetStatus("جاري الاتصال بالبث المباشر...");try{const viewersRef=collection(db,"liveBroadcasts","current","viewers");noorLiveViewerDoc=await addDoc(viewersRef,{name:customer?.name||"مشاهد",customerId:customer?.id||null,status:"requesting",joinedAt:serverTimestamp()});noorLiveViewerSessionId=noorLiveViewerDoc.id;noorLiveViewerPc=new RTCPeerConnection(noorLiveIceConfig);noorLiveViewerRemoteStream=new MediaStream();noorLiveViewerPc.addTransceiver("video",{direction:"recvonly"});noorLiveViewerPc.addTransceiver("audio",{direction:"recvonly"});noorLiveViewerPc.ontrack=event=>{const video=document.getElementById("noorLiveViewerVideo");if(!video)return;const tracks=event.streams?.[0]?.getTracks?.()||[event.track];tracks.forEach(t=>{if(!noorLiveViewerRemoteStream.getTracks().some(x=>x.id===t.id))noorLiveViewerRemoteStream.addTrack(t);});video.srcObject=noorLiveViewerRemoteStream;video.play().catch(()=>noorLiveSetStatus("اضغط تشغيل الفيديو لبدء المشاهدة."));};noorLiveViewerPc.onicecandidate=async event=>{if(event.candidate&&noorLiveViewerDoc){try{await addDoc(collection(noorLiveViewerDoc,"viewerCandidates"),event.candidate.toJSON());}catch(e){console.warn("Viewer ICE candidate",e);}}};noorLiveViewerPc.onconnectionstatechange=()=>{const state=noorLiveViewerPc?.connectionState;if(state==="connected"){noorLiveViewerJoined=true;noorLiveSetStatus("أنت تشاهد البث المباشر الآن.");if(btn){btn.disabled=false;btn.hidden=true;}noorLiveUpdateCommentsAccess();}else if(state==="failed"||state==="disconnected"){noorLiveSetStatus("انقطع الاتصال. أغلق نافذة البث وحاول الانضمام مرة أخرى.",true);if(btn){btn.disabled=false;btn.hidden=false;btn.textContent="إعادة الاتصال";}}};let appliedOffer=false;noorLiveViewerDocUnsub=onSnapshot(noorLiveViewerDoc,async snap=>{if(!snap.exists())return;const d=snap.data();if(d.status==="ended"){noorLiveSetStatus("انتهى البث المباشر.");await cleanupNoorLiveViewer(false);return;}if(d.offer&&!appliedOffer){appliedOffer=true;try{await noorLiveViewerPc.setRemoteDescription(new RTCSessionDescription(d.offer));const answer=await noorLiveViewerPc.createAnswer();await noorLiveViewerPc.setLocalDescription(answer);await updateDoc(noorLiveViewerDoc,{answer:{type:answer.type,sdp:answer.sdp},status:"offered",answeredAt:serverTimestamp()});}catch(e){console.error(e);noorLiveSetStatus("تعذر إعداد الاتصال بالبث. حاول مرة أخرى بعد شوية.",true);}}});noorLiveAdminCandidatesUnsub=onSnapshot(collection(noorLiveViewerDoc,"adminCandidates"),snap=>{snap.docChanges().forEach(async change=>{if(change.type!=="added")return;try{if(noorLiveViewerPc?.remoteDescription)await noorLiveViewerPc.addIceCandidate(new RTCIceCandidate(change.doc.data()));}catch(e){console.warn("Admin ICE candidate",e);}});},err=>console.warn("Admin ICE listener",err));}catch(error){console.error("Join live broadcast",error);await cleanupNoorLiveViewer(false);noorLiveSetStatus("تعذر الاتصال بالبث. حاول مرة أخرى بعد شوية واتصال الشبكة.",true);if(btn){btn.disabled=false;btn.textContent="حاول مرة أخرى";}toast("تعذر الانضمام للبث المباشر","error");}};
 window.addEventListener("pagehide",()=>{cleanupNoorLiveViewer(true);});
 initNoorLiveViewer();
 
@@ -6904,7 +6916,7 @@ window.noorSubmitReturn=async function(){
   if(hasActive){toast('يوجد بالفعل طلب إرجاع أو استبدال قيد المراجعة لهذا الطلب','error');return;}
   await addDoc(collection(db,'returnRequests'),{orderId,customerId:customer.id,customerName:o.customerName||customer.name||'',customerPhone:phoneDigits,type,reason,status:'pending',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
   toast('تم إرسال طلبك للإدارة للمراجعة');noorCloseExtra();
- }catch(e){console.error(e);toast('تعذر إرسال الطلب. راجع اتصال Firebase وصلاحيات الطلبات','error');}
+ }catch(e){console.error(e);toast('تعذر إرسال الطلب. راجع اتصال الإنترنت وحاول مرة أخرى','error');}
 };
 window.noorShareWishlist=async function(){
  const ids=Array.isArray(favorites)?favorites:[];const list=products.map(normalizeProduct).filter(p=>ids.includes(p.id));if(!list.length){toast('قائمة المفضلة فارغة','error');return;}

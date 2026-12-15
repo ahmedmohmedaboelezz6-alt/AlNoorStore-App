@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v227";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v228";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -26,6 +26,8 @@ window.addEventListener('appinstalled', function () {
 <title>متجر النور | أدوات منزلية فاخرة</title>
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="modulepreload" href="./app-main.js?v=252">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2527,8 +2529,8 @@ html.store-choice-mode #loader{display:none!important}
 <script>
 try{
   const p=new URLSearchParams(location.search);
-  const hasStore=p.has('store')||p.has('storeId')||p.has('store_id');
-  if(!hasStore&&p.get('view')!=='chat'){
+  /* الزائر يدخل متجر النور مباشرة؛ صفحة اختيار المتاجر متاحة عند الطلب بـ ?view=stores */
+  if(p.get('view')==='stores'){
     document.documentElement.classList.add('store-choice-mode');
     document.title='اختيار المتجر | متاجر النور';
   }
@@ -2654,15 +2656,11 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
 <script>
 (function(){
   const root=document.documentElement;
-  window.__noorGateLocked=true;
-  try{
-    const identity=JSON.parse(localStorage.getItem('noor_gate_identity')||'null');
-    if(identity&&typeof identity.id==='string'&&identity.id.trim()&&typeof identity.name==='string'&&identity.name.trim().length>=2){
-      window.__noorGateLocked=false;
-      root.removeAttribute('data-noor-gate');
-    }
-  }catch(_){ /* Keep the loading screen until the form is ready. */ }
-  if(!window.__noorGateLocked) return;
+  /* التصفح مفتوح من غير بوابة دخول: الاسم/تسجيل الدخول بيطلب بس عند إجراء يحتاجه
+     (طلب، دردشة، تسعير) عبر ensureCustomer في app-main.js. */
+  window.__noorGateLocked=false;
+  root.removeAttribute('data-noor-gate');
+  return;
   window.noorGateStartStatus=function(){
     const fallback=document.getElementById('noorGateStatusText');
     let ticks=0;
@@ -2773,6 +2771,19 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 @media(max-width:700px){#productsGrid.products-grid>.product-card .price{font-size:17px!important;letter-spacing:.7px!important}}
 @media(max-width:380px){#productsGrid.products-grid>.product-card .price{font-size:16px!important;letter-spacing:.5px!important}}
 .cart-empty-suggestion-grid>.product-card .price{font-size:15px!important;font-weight:900!important;letter-spacing:.5px!important}
+</style>
+<style id="noor-ux-speed-fix">
+/* زر إغلاق واضح بنص في مودال المنتج */
+#productModal .close-btn{width:auto;height:40px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+/* زر إضافة للسلة بنص واضح بدل أيقونة بس */
+.products-grid>.product-card .add-cart,.product-card .add-cart{width:auto!important;height:40px!important;min-width:0!important;padding:0 14px!important;border-radius:999px!important;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12.5px;font-weight:900;white-space:nowrap;cursor:pointer}
+.cart-empty-suggestion-grid>.product-card .add-cart{padding:0 10px!important;height:34px!important;font-size:11.5px}
+/* هيكل تحميل للمنتجات بدل رسالة بس */
+.noor-skeleton-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;width:100%}
+.noor-skeleton-card{border-radius:16px;overflow:hidden;background:var(--paper-2,#f3ece1);min-height:230px;position:relative}
+.noor-skeleton-card:after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);background-size:220% 100%;animation:noorSkeleton 1.3s infinite}
+@keyframes noorSkeleton{from{background-position:180% 0}to{background-position:-60% 0}}
+@media(prefers-reduced-motion:reduce){.noor-skeleton-card:after{animation:none}}
 </style>
 </head>
 
@@ -3141,7 +3152,7 @@ function noorApplyBanner(value, size){
     <div class="nv-filters" id="nvFilters" hidden></div>
 
     <div class="products-grid" id="productsGrid" aria-live="polite" aria-busy="true">
-        <div class="empty"><i class="fa-solid fa-box-open"></i><p>جاري تحميل المنتجات بسرعة...</p></div>
+        <div class="noor-skeleton-grid" aria-hidden="true"><div class="noor-skeleton-card"></div><div class="noor-skeleton-card"></div><div class="noor-skeleton-card"></div><div class="noor-skeleton-card"></div><div class="noor-skeleton-card"></div><div class="noor-skeleton-card"></div><div class="noor-skeleton-card"></div><div class="noor-skeleton-card"></div></div><p class="empty" style="padding:14px">جاري تحميل المنتجات...</p>
     </div>
 
 </section>
@@ -3467,8 +3478,8 @@ function noorApplyBanner(value, size){
 
             <strong>تفاصيل المنتج</strong>
 
-            <button class="close-btn" onclick="closeProductModal()">
-                <i class="fa-solid fa-xmark"></i>
+            <button type="button" class="close-btn" onclick="closeProductModal()" aria-label="إغلاق تفاصيل المنتج" title="إغلاق">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i><span>إغلاق</span>
             </button>
 
         </div>
@@ -3862,7 +3873,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=251"></script>
+<script type="module" src="./app-main.js?v=252"></script>
 
 
 <style id="noor-preview-theme">
@@ -5175,6 +5186,11 @@ html.noor-vintro-on body{overflow:hidden}
       __CFG=__INTROS[__sid]||null;
     }catch(_){}
     if(!__CFG) return;
+    /* الأنيميشن ما يوقفش الزائر عن المنتجات: يشتغل بس عند الطلب (?intro=1 أو ضغط الشعار) */
+    try{
+      var __wantIntro=__p.get('intro')==='1'||sessionStorage.getItem(__CFG.key+'_force')==='1';
+      if(!__wantIntro) return;
+    }catch(_){ return; }
     var VK=__CFG.key;
     /* الأنيميشن كان بيقطع في النص (تحديث تلقائي للصفحة) وما كانش بيرجع تاني لأن الزيارة اتسجلت.
        بقى بيسجّل إنه بدأ، ولو الصفحة اتعملها تحميل وهو شغال بيرجع يكمّل من الأول. */
