@@ -30,7 +30,11 @@
     ['دفايه','مدفاه'], ['مكواه','مكوي'], ['جردل','دلو'], ['مقشه','مكنسه'], ['شرشوبه','ممسحه'],
     ['سجاده','بساط'], ['ستاره','ستائر'], ['مرايه','مراه'], ['طبق','صحون','اطباق'], ['علبة','علبه','حافظه'],
     ['زجاجه','ازازه','قاروره'], ['ترمس','ثيرموس'], ['منشر','حامل غسيل'], ['كرسي','مقعد'], ['ترابيزه','طاوله'],
-    ['سرير','مرتبه'], ['مخده','وساده'], ['شامبو','صابون'], ['فرشه','فرشاة'], ['مشط','فرشه شعر']
+    ['سرير','مرتبه'], ['مخده','وساده'], ['شامبو','صابون'], ['فرشه','فرشاة'], ['مشط','فرشه شعر'], ['كنكه','kettle','coffee pot'], ['طاسه','pan','frying pan'], ['حله','pot','cooking pot'],
+    ['كوب','mug','cup'], ['طبق','plate','plates'], ['معلقه','spoon'], ['شوكه','fork'], ['سكينه','knife'],
+    ['خلاط','blender'], ['غلايه','electric kettle'], ['مروحه','fan'], ['لمبه','lamp','bulb'], ['شبشب','slippers'],
+    ['فوطه','towel'], ['بطانيه','blanket'], ['مخده','pillow'], ['سجاده','rug','carpet'], ['مرايه','mirror'],
+    ['كرسي','chair'], ['ترابيزه','table'], ['براد','teapot'], ['صينيه','tray'], ['مصفاه','strainer'], ['مبشره','grater']
   ].map(g => g.map(x => norm(x)));
   const SYNONYMS = {};
   SYNONYM_GROUPS.forEach(g => g.forEach(w => { SYNONYMS[w] = g; }));
@@ -218,7 +222,7 @@
   }
 
   /* ---------- الواجهة ---------- */
-  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null, lastIntent: null, lastBotText: '', fallbackTurn: 0 };
+  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null, lastIntent: null, lastBotText: '', fallbackTurn: 0, budget: null, prefCategory: null, complaints: [], rating: null };
   let deps = null, root = null, listEl = null, inputEl = null, chatKey = null;
 
 
@@ -254,7 +258,7 @@
     try { if (chatKey) localStorage.setItem(chatKey, JSON.stringify(state.messages.slice(-60))); } catch (_) {}
   }
   function addMessage(who, text, opts) {
-    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null, action: (opts && opts.action) || null, ts: Date.now() };
+    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null, action: (opts && opts.action) || null, products: (opts && opts.products) || null, chips: (opts && opts.chips) || null, ts: Date.now() };
     state.messages.push(m);
     if (who === 'bot') state.lastBotText = text;
     saveThread();
@@ -358,26 +362,26 @@
     return n.split(' ').map(w => TYPO_FIX[w] || w).join(' ');
   }
   const INTENT_DEFS = [
-    { id: 'address', keys: { 'انتوا منين':6,'انتو منين':6,'منين':4,'العنوان':4,'عنوانكم':5,'عنوان المحل':6,'عنوان المتجر':6,'مكانكم':5,'مكان المحل':6,'المحل فين':6,'المتجر فين':6,'فين المحل':6,'فين المتجر':6,'اجيلكم ازاي':6,'اجي ازاي':5,'اوصل ازاي':5,'ازاي اوصل':5,'ازاي اجيلكم':6,'لوكيشن':5,'الموقع فين':5,'انتوا في المحله':6,'في المحله':3,'كفر الثعبانيه':4,'جنب ايه':4,'بجانب ايه':4,'الفرع فين':5,'عندكم فرع':4,'محلكم':4,'مكانكم فين':6,'عنوانه فين':6,'موجودين فين':6,'اقرب فرع':6,'مكانه فين':6,'اروح فين':5,'اجي المحل':5,'عنوانه':4,'مكانه':4 } },
-    { id: 'open_now', keys: { 'شغالين دلوقتي':6,'فاتحين دلوقتي':6,'مفتوح دلوقتي':6,'قافلين':5,'فاتحين':4,'مفتوح':4,'شغالين':3,'لسه فاتحين':6,'فتحتوا':4 } },
-    { id: 'hours', keys: { 'مواعيد':5,'بتفتحوا امتى':6,'بتقفلوا امتى':6,'بتفتحوا':4,'بتقفلوا':4,'شغالين لحد':5,'شغالين من':4,'امتى بتفتح':6,'امتى بتقفل':6,'الساعه كام بتفتحوا':6,'مواعيدكم':6,'بتشتغلوا امتى':6,'اجازه امتى':5,'شغالين الجمعه':5,'يوم الجمعه':3,'اخر معاد':5,'اجازه':4,'اخر وقت':4 } },
-    { id: 'delivery_time', keys: { 'بيوصل امتى':6,'هيوصل امتى':6,'يوصل امتى':6,'مده التوصيل':6,'التوصيل بياخد':5,'بياخد قد ايه':5,'هيوصل في قد ايه':6,'معاد التوصيل':5,'التوصيل امتى':6,'الشحن بياخد':5,'يوصل في يوم':4,'نفس اليوم':3 } },
-    { id: 'delivery', keys: { 'التوصيل':4,'الشحن':4,'بتوصلوا':5,'توصلوا':5,'توصيل':3,'شحن':3,'رسوم التوصيل':6,'مصاريف الشحن':6,'الشحن بكام':6,'التوصيل بكام':6,'بيوصل لحد البيت':5,'لحد البيت':3,'مناطق التوصيل':6,'بتشحنوا':5,'دليفري':5,'التوصيل مجاني':5,'شحن مجاني':5 } },
-    { id: 'installment', keys: { 'تقسيط':6,'اقسط':5,'بالقسط':6,'قسط شهري':6,'ادفع على دفعات':7,'الدفع على دفعات':7,'على دفعات':6,'دفعات':4 } },
-    { id: 'payment', keys: { 'الدفع':4,'ادفع ازاي':6,'الدفع ازاي':6,'طرق الدفع':6,'في فيزا':6,'فيزا':5,'كاش':4,'فودافون كاش':5,'انستاباي':5,'عند الاستلام':5,'تحويل':3,'ادفع':3,'بطاقه':4,'كارت':3 } },
-    { id: 'return', keys: { 'استبدال':6,'استرجاع':6,'ارجاع':5,'ارجع المنتج':6,'ابدل':5,'اغير المنتج':5,'غيرت رايي':5,'مقاس غلط':5,'سياسه الارجاع':6,'يرجع':3,'استبدل':5,'رجوع':3,'المنتج مش عاجبني':5 } },
-    { id: 'warranty', keys: { 'ضمان':6,'الضمان':6,'عيب صناعه':6,'لو باظ':5,'لو طلع عيب':6,'صيانه':5,'تصليح':4,'قطع غيار':5,'فيه عيب':6,'طلع عيب':6,'عيب':4 } },
-    { id: 'photo_price', keys: { 'ابعت صوره':6,'ابعتلك صوره':6,'عندي صوره':6,'تسعير':5,'اسعر':5,'سعر الصوره':6,'الصوره دي بكام':6,'ده بكام في الصوره':5,'صوره منتج':5,'مش لاقي المنتج':4,'بدور على منتج مش لاقيه':6 } },
-    { id: 'offers', keys: { 'عروض':5,'خصومات':5,'خصم':5,'تخفيضات':5,'اوفر':4,'عرض':3,'كوبون':5,'كود خصم':6,'تنزيلات':5,'سيل':4 } },
-    { id: 'wholesale', keys: { 'جمله':6,'بالجمله':6,'كميات':5,'سعر خاص للكميه':6,'تاجر':4,'محل تاني':3,'اخد كميه':5 } },
-    { id: 'bride', keys: { 'تجهيز عرايس':7,'عرايس':6,'جهاز عروسه':7,'قائمه جهاز':6,'ليسته جهاز':6,'بجهز':4,'فرحي':4,'عروسه':5,'جهازي':4 } },
-    { id: 'track_order', keys: { 'حاله الطلب':6,'تتبع الطلب':6,'الطلب وصل فين':6,'طلبي فين':6,'اتسجل الطلب':5,'وصل الطلب':4,'رقم الطلب':4,'الاوردر فين':6,'طلبت ومفيش':5 } },
-    { id: 'cancel_order', keys: { 'الغي الطلب':7,'الغاء الطلب':7,'مش عايز الطلب':6,'كنسل الطلب':7,'اوقف الطلب':6 } },
-    { id: 'modify_order', keys: { 'اعدل الطلب':7,'اغير الطلب':6,'ازود على الطلب':6,'اشيل من الطلب':6,'تعديل الطلب':7,'اغير العنوان':5,'اغير الرقم':5 } },
-    { id: 'store_about', keys: { 'بتبيعوا ايه':6,'عندكم ايه':5,'اقسام المتجر':6,'منتجاتكم':5,'بتشتغلوا في ايه':6,'المتجر بيبيع':6,'انواع المنتجات':5,'في ايه عندكم':6 } },
-    { id: 'contact', keys: { 'رقمكم':5,'رقم الواتساب':6,'واتساب':4,'تليفونكم':5,'رقم التليفون':5,'ازاي اكلمكم':6,'للتواصل':4,'موبايلكم':5 } },
-    { id: 'complaint', keys: { 'شكوى':6,'زعلان':5,'مكسور':5,'تالف':5,'بايظ':5,'مش شغال':5,'وصل غلط':6,'وصل ناقص':6,'اتاخر الطلب':6,'تاخير':4,'وحش':3,'مش راضي':5,'غلط في الطلب':6,'خدمه وحشه':6 } },
-    { id: 'human', keys: { 'اكلم حد':6,'عايز حد':5,'موظف':5,'صاحب المتجر':5,'خدمه العملاء':5,'انسان':5,'بشري':5,'كلموني':5,'حد يرد':6,'المدير':4,'مسؤول':4 } }
+    { id: 'address', keys: { 'address':5,'where are you':6,'location':5,'where is the store':6,'directions':5,'انتوا منين':6,'انتو منين':6,'منين':4,'العنوان':4,'عنوانكم':5,'عنوان المحل':6,'عنوان المتجر':6,'مكانكم':5,'مكان المحل':6,'المحل فين':6,'المتجر فين':6,'فين المحل':6,'فين المتجر':6,'اجيلكم ازاي':6,'اجي ازاي':5,'اوصل ازاي':5,'ازاي اوصل':5,'ازاي اجيلكم':6,'لوكيشن':5,'الموقع فين':5,'انتوا في المحله':6,'في المحله':3,'كفر الثعبانيه':4,'جنب ايه':4,'بجانب ايه':4,'الفرع فين':5,'عندكم فرع':4,'محلكم':4,'مكانكم فين':6,'عنوانه فين':6,'موجودين فين':6,'اقرب فرع':6,'مكانه فين':6,'اروح فين':5,'اجي المحل':5,'عنوانه':4,'مكانه':4 } },
+    { id: 'open_now', keys: { 'are you open':6,'open now':6,'شغالين دلوقتي':6,'فاتحين دلوقتي':6,'مفتوح دلوقتي':6,'قافلين':5,'فاتحين':4,'مفتوح':4,'شغالين':3,'لسه فاتحين':6,'فتحتوا':4 } },
+    { id: 'hours', keys: { 'opening hours':6,'when do you open':6,'when do you close':6,'working hours':6,'مواعيد':5,'بتفتحوا امتى':6,'بتقفلوا امتى':6,'بتفتحوا':4,'بتقفلوا':4,'شغالين لحد':5,'شغالين من':4,'امتى بتفتح':6,'امتى بتقفل':6,'الساعه كام بتفتحوا':6,'مواعيدكم':6,'بتشتغلوا امتى':6,'اجازه امتى':5,'شغالين الجمعه':5,'يوم الجمعه':3,'اخر معاد':5,'اجازه':4,'اخر وقت':4 } },
+    { id: 'delivery_time', keys: { 'how long delivery':6,'when will it arrive':6,'delivery time':6,'بيوصل امتى':6,'هيوصل امتى':6,'يوصل امتى':6,'مده التوصيل':6,'التوصيل بياخد':5,'بياخد قد ايه':5,'هيوصل في قد ايه':6,'معاد التوصيل':5,'التوصيل امتى':6,'الشحن بياخد':5,'يوصل في يوم':4,'نفس اليوم':3 } },
+    { id: 'delivery', keys: { 'delivery':5,'shipping':5,'delivery fee':6,'do you deliver':6,'التوصيل':4,'الشحن':4,'بتوصلوا':5,'توصلوا':5,'توصيل':3,'شحن':3,'رسوم التوصيل':6,'مصاريف الشحن':6,'الشحن بكام':6,'التوصيل بكام':6,'بيوصل لحد البيت':5,'لحد البيت':3,'مناطق التوصيل':6,'بتشحنوا':5,'دليفري':5,'التوصيل مجاني':5,'شحن مجاني':5 } },
+    { id: 'installment', keys: { 'installments':6,'pay in installments':7,'تقسيط':6,'اقسط':5,'بالقسط':6,'قسط شهري':6,'ادفع على دفعات':7,'الدفع على دفعات':7,'على دفعات':6,'دفعات':4 } },
+    { id: 'payment', keys: { 'payment':5,'how to pay':6,'cash on delivery':6,'visa':5,'credit card':5,'الدفع':4,'ادفع ازاي':6,'الدفع ازاي':6,'طرق الدفع':6,'في فيزا':6,'فيزا':5,'كاش':4,'فودافون كاش':5,'انستاباي':5,'عند الاستلام':5,'تحويل':3,'ادفع':3,'بطاقه':4,'كارت':3 } },
+    { id: 'return', keys: { 'return policy':6,'exchange':5,'refund':5,'return':4,'استبدال':6,'استرجاع':6,'ارجاع':5,'ارجع المنتج':6,'ابدل':5,'اغير المنتج':5,'غيرت رايي':5,'مقاس غلط':5,'سياسه الارجاع':6,'يرجع':3,'استبدل':5,'رجوع':3,'المنتج مش عاجبني':5 } },
+    { id: 'warranty', keys: { 'warranty':6,'guarantee':5,'ضمان':6,'الضمان':6,'عيب صناعه':6,'لو باظ':5,'لو طلع عيب':6,'صيانه':5,'تصليح':4,'قطع غيار':5,'فيه عيب':6,'طلع عيب':6,'عيب':4 } },
+    { id: 'photo_price', keys: { 'price by photo':6,'send a photo':5,'ابعت صوره':6,'ابعتلك صوره':6,'عندي صوره':6,'تسعير':5,'اسعر':5,'سعر الصوره':6,'الصوره دي بكام':6,'ده بكام في الصوره':5,'صوره منتج':5,'مش لاقي المنتج':4,'بدور على منتج مش لاقيه':6 } },
+    { id: 'offers', keys: { 'offers':5,'discount':5,'sale':4,'coupon':5,'عروض':5,'خصومات':5,'خصم':5,'تخفيضات':5,'اوفر':4,'عرض':3,'كوبون':5,'كود خصم':6,'تنزيلات':5,'سيل':4 } },
+    { id: 'wholesale', keys: { 'wholesale':6,'bulk price':6,'جمله':6,'بالجمله':6,'كميات':5,'سعر خاص للكميه':6,'تاجر':4,'محل تاني':3,'اخد كميه':5 } },
+    { id: 'bride', keys: { 'bridal':5,'wedding list':6,'تجهيز عرايس':7,'عرايس':6,'جهاز عروسه':7,'قائمه جهاز':6,'ليسته جهاز':6,'بجهز':4,'فرحي':4,'عروسه':5,'جهازي':4 } },
+    { id: 'track_order', keys: { 'متابعه طلب':7,'متابعه الطلب':7,'track my order':6,'order status':6,'where is my order':6,'حاله الطلب':6,'تتبع الطلب':6,'الطلب وصل فين':6,'طلبي فين':6,'اتسجل الطلب':5,'وصل الطلب':4,'رقم الطلب':4,'الاوردر فين':6,'طلبت ومفيش':5 } },
+    { id: 'cancel_order', keys: { 'cancel my order':7,'cancel order':7,'الغي الطلب':7,'الغاء الطلب':7,'مش عايز الطلب':6,'كنسل الطلب':7,'اوقف الطلب':6 } },
+    { id: 'modify_order', keys: { 'change my order':6,'modify order':6,'اعدل الطلب':7,'اغير الطلب':6,'ازود على الطلب':6,'اشيل من الطلب':6,'تعديل الطلب':7,'اغير العنوان':5,'اغير الرقم':5 } },
+    { id: 'store_about', keys: { 'what do you sell':6,'categories':5,'products':3,'بتبيعوا ايه':6,'عندكم ايه':5,'اقسام المتجر':6,'منتجاتكم':5,'بتشتغلوا في ايه':6,'المتجر بيبيع':6,'انواع المنتجات':5,'في ايه عندكم':6 } },
+    { id: 'contact', keys: { 'whatsapp number':6,'phone number':5,'contact':4,'رقمكم':5,'رقم الواتساب':6,'واتساب':4,'تليفونكم':5,'رقم التليفون':5,'ازاي اكلمكم':6,'للتواصل':4,'موبايلكم':5 } },
+    { id: 'complaint', keys: { 'complaint':6,'broken':5,'damaged':5,'wrong item':6,'late order':5,'شكوى':6,'زعلان':5,'مكسور':5,'تالف':5,'بايظ':5,'مش شغال':5,'وصل غلط':6,'وصل ناقص':6,'اتاخر الطلب':6,'تاخير':4,'وحش':3,'مش راضي':5,'غلط في الطلب':6,'خدمه وحشه':6 } },
+    { id: 'human', keys: { 'talk to a human':7,'customer service':6,'agent':5,'employee':5,'manager':4,'اكلم حد':6,'عايز حد':5,'موظف':5,'صاحب المتجر':5,'خدمه العملاء':5,'انسان':5,'بشري':5,'كلموني':5,'حد يرد':6,'المدير':4,'مسؤول':4 } }
   ];
   function classifyIntent(nRaw) {
     const n = fixTypos(nRaw);
@@ -550,17 +554,20 @@
     const budgetM = n.match(/(?:ميزانيتي|ميزانيه|حدود|لحد|اقل من|تحت|معايا|في حدود)\s*(\d{2,6})/) || n.match(/(\d{2,6})\s*(?:جنيه)?\s*(?:بس|حد اقصى)/);
     const wantsAlt = /(بديل|ارخص|اقترح|تنصحني|رشحلي|ايه الاحسن|ايه الافضل|مناسب ل)/.test(n);
     if (!wantsAlt && !budgetM) return null;
+    if (budgetM) { state.budget = Number(budgetM[1]); saveMemory(); }
+    const budget = budgetM ? Number(budgetM[1]) : (wantsAlt ? state.budget : null);
     let pool = catalog().filter(p => Number(p.price) > 0);
     if (state.lastProduct && state.lastProduct.category)
       pool = pool.filter(p => p.category === state.lastProduct.category && String(p.id) !== String(state.lastProduct.id));
-    if (budgetM) pool = pool.filter(p => Number(p.price) <= Number(budgetM[1]));
+    if (budget) pool = pool.filter(p => Number(p.price) <= budget);
     if (/(ارخص)/.test(n) && state.lastProduct) pool = pool.filter(p => Number(p.price) < Number(state.lastProduct.price));
     pool.sort((a, b) => Number(a.price) - Number(b.price));
     const top = pool.slice(0, 4);
     if (!top.length) return 'مش لاقي بديل مناسب في اللي عندي دلوقتي. ابعت اللي في بالك وميزانيتك على واتساب ' + waNumber() + '، وهنرشحلك أقرب حاجة.';
     state.options = top; state.stage = 'ask_product'; state.pendingQty = 1;
-    return (budgetM ? 'في حدود ' + budgetM[1] + ' جنيه، دي أقرب اختيارات عندنا:\n' : 'دي بدائل قريبة عندنا:\n')
-      + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك، أو قولي هتستخدمه في إيه وأرشحلك الأنسب.';
+    return { text: (budget ? 'في حدود ' + budget + ' جنيه، دي أقرب اختيارات عندنا:\n' : 'دي بدائل قريبة عندنا:\n')
+      + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك، أو قولي هتستخدمه في إيه وأرشحلك الأنسب.',
+      products: cardsOf(top), chips: optionChips(top) };
   }
   function contextAnswer(nRaw) {
     const n = fixTypos(nRaw).replace(/^(طب|طيب)\s+/, '');
@@ -592,21 +599,255 @@
     return { text: pickVariant(variants), link: { href: waHref('عندي سؤال: ' + t), label: 'اسأل على واتساب' } };
   }
 
+  /* ================= مرحلة 1: فرانكو/إنجليزي + ذاكرة + مقارنة + سلة + شكاوى ================= */
+  const FRANCO_PHRASES = [
+    ['3amel eh','عامل ايه'],['3amla eh','عامله ايه'],['ezayak','ازيك'],['ezayek','ازيك'],['eh el donia','ايه الدنيا'],
+    ['eh el akhbar','ايه الاخبار'],['sabah el kheir','صباح الخير'],['masa2 el kheir','مساء الخير'],
+    ['el salam 3aleikom','السلام عليكم'],['assalamu alaikum','السلام عليكم'],['ahlan','اهلا'],['shokran','شكرا'],
+    ['enta feen','انتوا منين'],['entou feen','انتوا منين'],['el 3enwan','العنوان'],['3enwankom','عنوانكم'],
+    ['bekam','بكام'],['bikam','بكام'],['se3r','سعر'],['3ayez','عايز'],['3ayza','عايزه'],['3awz','عاوز'],
+    ['me7tag','محتاج'],['ashtry','اشتري'],['otlob','اطلب'],['el tawseel','التوصيل'],['tawseel','توصيل'],
+    ['el daf3','الدفع'],['edfa3','ادفع'],['mawgood','موجود'],['motawafar','متوفر'],['shaghalen','شغالين'],
+    ['fate7en','فاتحين'],['emta','امتى'],['feen','فين'],['ezay','ازاي'],['keda','كده'],['awel','اول'],
+    ['kenka','كنكه'],['tasa','طاسه'],['7alla','حله'],['siniya','صينيه'],['kobaya','كوبايه'],['ma3la2a','معلقه'],
+    ['khalat','خلاط'],['ghalaya','غلايه'],['marwa7a','مروحه'],['lamba','لمبه'],['shibshib','شبشب'],
+    ['fota','فوطه'],['batanya','بطانيه'],['makhada','مخده'],['segada','سجاده'],['meraya','مرايه'],
+    ['korsi','كرسي'],['tarabeza','ترابيزه'],['tab2','طبق'],['shokwa','شكوى'],['mowazaf','موظف'],
+    ['motab3et talab','متابعه طلب'],['talab','طلب'],['montagat','منتجات'],['taqyeem','تقييم'],['mashy','ماشي'],
+    ['tamam','تمام'],['kwayes','كويس'],['el 7amd lellah','الحمد لله'],['ma3 el salama','مع السلامه']
+  ];
+  function francoToArabic(text) {
+    let t = ' ' + String(text || '').toLowerCase() + ' ';
+    if (!/[a-z]/.test(t)) return String(text || '');
+    for (const [fr, ar] of FRANCO_PHRASES) {
+      t = t.split(' ' + fr + ' ').join(' ' + ar + ' ');
+      t = t.split(' ' + fr + '?').join(' ' + ar + '?');
+    }
+    return t.trim();
+  }
+  function productCard(p) {
+    if (!p) return null;
+    return { id: String(p.id), name: p.name || '', price: Number(p.price) || 0,
+      image: p.imageThumb || p.image || '', stock: Number(p.stock ?? 999), category: p.category || '' };
+  }
+  function cardsOf(list) { return (list || []).map(productCard).filter(Boolean); }
+  function optionChips(list) { return (list || []).map((p, i) => ({ label: (i + 1) + ' · ' + p.name, send: String(i + 1) })); }
+
+  /* ذاكرة سياق محلية: اسم/تليفون/عنوان/ميزانية/قسم مفضل/آخر منتج/شكاوى/تقييم */
+  function memoryKey() { try { return 'noor_asst_memory_' + String((deps && deps.storeId && deps.storeId()) || 'main'); } catch (_) { return 'noor_asst_memory_main'; } }
+  function saveMemory() {
+    try {
+      localStorage.setItem(memoryKey(), JSON.stringify({
+        name: state.name || null, phone: state.phone || null, address: state.address || null,
+        budget: state.budget || null, prefCategory: state.prefCategory || null,
+        lastProduct: state.lastProduct ? productCard(state.lastProduct) : null,
+        complaints: (state.complaints || []).slice(-10), rating: state.rating || null, orderKey: state.orderKey || null
+      }));
+    } catch (_) {}
+  }
+  function loadMemory() {
+    try {
+      const m = JSON.parse(localStorage.getItem(memoryKey()) || '{}');
+      if (m.name) state.name = m.name;
+      if (m.phone) state.phone = m.phone;
+      if (m.address) state.address = m.address;
+      if (m.budget) state.budget = m.budget;
+      if (m.prefCategory) state.prefCategory = m.prefCategory;
+      if (Array.isArray(m.complaints)) state.complaints = m.complaints;
+      if (m.rating) state.rating = m.rating;
+      if (m.orderKey) state.orderKey = m.orderKey;
+      if (m.lastProduct && m.lastProduct.id) {
+        const found = catalog().find(p => String(p.id) === String(m.lastProduct.id));
+        state.lastProduct = found || m.lastProduct;
+      }
+    } catch (_) {}
+  }
+  function memoryAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    const nameM = String(t).match(/(?:اسمي|انا اسمي|my name is)\s+([\u0600-\u06FFa-zA-Z ]{2,30})/i);
+    if (nameM && !/(عايز|عاوز|محتاج|بكام)/.test(n)) {
+      state.name = nameM[1].trim().replace(/\s+/g, ' '); saveMemory();
+      return 'اتشرفت بيك يا ' + state.name.split(' ')[0] + ' 😊 هافتكر اسمك هنا. أقدر أساعدك في إيه؟';
+    }
+    if (/(افتكر اني|خليك فاكر|سجل عندك)/.test(n)) {
+      const rest = String(t).replace(/.*(افتكر اني|خليك فاكر|سجل عندك)\s*/, '').trim();
+      if (rest) { state.note = rest.slice(0, 160); try { localStorage.setItem(memoryKey() + '_note', state.note); } catch (_) {} saveMemory(); }
+      return rest ? 'تمام، سجلتها عندي هنا: «' + rest.slice(0, 120) + '».' : 'قولي اللي عايزني أفتكره في جملة واحدة.';
+    }
+    if (/(انت فاكرني|فاكرني|تعرفني|ايه اللي تعرفه عني|بياناتي عندك)/.test(n)) {
+      const bits = [];
+      if (state.name) bits.push('اسمك ' + state.name);
+      if (state.phone) bits.push('تليفونك ' + state.phone);
+      if (state.address) bits.push('عنوانك ' + state.address);
+      if (state.budget) bits.push('ميزانيتك حوالين ' + state.budget + ' جنيه');
+      if (state.prefCategory) bits.push('مهتم بقسم ' + state.prefCategory);
+      if (state.lastProduct) bits.push('آخر منتج سألت عنه ' + state.lastProduct.name);
+      let note = ''; try { note = localStorage.getItem(memoryKey() + '_note') || ''; } catch (_) {}
+      if (note) bits.push('ملحوظتك: ' + note);
+      return bits.length ? 'أيوه فاكرك 😊 اللي مسجله عندي هنا: ' + bits.join('، ') + '. تحب نكمل منين؟'
+        : 'لسه ما سجلتش عندي حاجة عنك. قولي اسمك أو المنتج اللي بتدور عليه وأنا أفتكره هنا.';
+    }
+    if (/(امسح بياناتي|انسى بياناتي|امسح اللي تعرفه)/.test(n)) {
+      state.name = state.phone = state.address = state.budget = state.prefCategory = null; state.lastProduct = null;
+      try { localStorage.removeItem(memoryKey()); localStorage.removeItem(memoryKey() + '_note'); } catch (_) {}
+      return 'تمام، مسحت اللي كان مسجل عندي هنا على الجهاز ده.';
+    }
+    return null;
+  }
+
+  function compareAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (!/(قارن|مقارنه|انهي احسن|انهي افضل|ايه الفرق بين|ولا|compare|which is better|difference between)/.test(n)) return null;
+    if (!/(قارن|مقارنه|انهي|الفرق|compare|better|difference)/.test(n)) return null;
+    const parts = String(t).split(/\s+(?:و|ولا|او|vs|versus|and|or)\s+/i).map(x => x.trim()).filter(x => x.length > 2);
+    let found = [];
+    for (const part of parts) {
+      const m = matchProduct(part.replace(/^(قارن بين|مقارنه بين|ايه الفرق بين|compare)\s*/i, ''), catalog());
+      if (m.action === 'add' && !found.some(p => String(p.id) === String(m.product.id))) found.push(m.product);
+    }
+    if (found.length < 2) {
+      const nn = ' ' + norm(t) + ' ';
+      for (const prod of catalog()) {
+        const nameT = tokens(prod.name).filter(x => x.length > 2);
+        const hit = nameT.some(x => nn.includes(' ' + x + ' ') || nn.includes(' ال' + x + ' ') || nn.includes(' و' + x + ' ') || nn.includes(' وال' + x + ' '));
+        if (hit && !found.some(p => String(p.id) === String(prod.id))) found.push(prod);
+        if (found.length >= 2) break;
+      }
+    }
+    if (found.length < 2 && state.lastProduct) {
+      const m = matchProduct(t, catalog());
+      if (m.action === 'add' && String(m.product.id) !== String(state.lastProduct.id)) found = [state.lastProduct, m.product];
+    }
+    if (found.length < 2) return 'قولي اسم المنتجين اللي عايز تقارن بينهم، زي: «قارن بين الكنكة والبراد».';
+    const [a, b] = found.slice(0, 2);
+    state.options = [a, b]; state.stage = 'ask_product'; state.pendingQty = 1; state.lastProduct = a;
+    const line = p => '• ' + p.name + ': ' + deps.money(p.price)
+      + (Number(p.stock) <= 0 ? ' (خلصان)' : ' (متوفر)')
+      + (p.category ? ' · ' + p.category : '')
+      + (p.sizes && p.sizes.length ? ' · مقاسات: ' + p.sizes.join(' / ') : '')
+      + (p.fabric ? ' · خامة: ' + p.fabric : '');
+    const cheaper = Number(a.price) === Number(b.price) ? null : (Number(a.price) < Number(b.price) ? a : b);
+    const inStock = [a, b].filter(p => Number(p.stock) > 0);
+    let verdict = '';
+    if (inStock.length === 1) verdict = 'المتوفر دلوقتي هو ' + inStock[0].name + '، فهو الاختيار العملي.';
+    else if (cheaper) verdict = 'الأرخص هو ' + cheaper.name + ' بفرق ' + deps.money(Math.abs(Number(a.price) - Number(b.price))) + '.';
+    else verdict = 'سعرهم زي بعض، فاختار حسب المقاس والخامة اللي تناسبك.';
+    return { text: 'المقارنة:\n' + line(a) + '\n' + line(b) + '\n' + verdict + '\nاكتب 1 أو 2 أضيفهولك.',
+      products: cardsOf([a, b]), chips: optionChips([a, b]) };
+  }
+
+  function categoryAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    const cats = [...new Set(catalog().map(p => p.category).filter(Boolean))];
+    const wantsList = /^(منتجات|عرض المنتجات|اعرض المنتجات|وريني المنتجات|الاقسام|اقسام|products|categories|show products)$/.test(n)
+      || /(منتجات|اعرض|وريني|عايز اشوف|show)/.test(n);
+    if (!wantsList) return null;
+    const cat = cats.find(c => n.includes(norm(c))) ||
+      (/مطبخ|kitchen/.test(n) ? cats.find(c => /مطبخ|kitchen/i.test(c)) : null) ||
+      (/حمام|bathroom/.test(n) ? cats.find(c => /حمام/i.test(c)) : null) ||
+      (/كهربا|electric/.test(n) ? cats.find(c => /كهرب/i.test(c)) : null) ||
+      (/تنظيف|cleaning/.test(n) ? cats.find(c => /تنظيف|نظاف/i.test(c)) : null);
+    if (!cat) {
+      if (/^(منتجات|عرض المنتجات|اعرض المنتجات|وريني المنتجات|الاقسام|اقسام|products|categories|show products)$/.test(n)) {
+        return { text: 'أقسام المتجر: ' + (cats.join('، ') || 'لسه بتتحمل') + '.\nاختار قسم وأعرضلك منتجاته، أو اكتب اسم منتج على طول.',
+          chips: cats.slice(0, 6).map(c => ({ label: c, send: 'منتجات ' + c })) };
+      }
+      return null;
+    }
+    state.prefCategory = cat; saveMemory();
+    let pool = catalog().filter(p => p.category === cat && Number(p.price) > 0);
+    if (/(ارخص|cheapest)/.test(n)) pool.sort((x, y) => Number(x.price) - Number(y.price));
+    else if (/(اغلى|most expensive)/.test(n)) pool.sort((x, y) => Number(y.price) - Number(x.price));
+    else pool.sort((x, y) => (Number(y.soldCount || 0) - Number(x.soldCount || 0)) || (Number(x.price) - Number(y.price)));
+    const top = pool.slice(0, 4);
+    if (!top.length) return 'قسم ' + cat + ' لسه مفيهوش منتجات معروضة هنا. اسألنا على واتساب ' + waNumber() + '.';
+    state.options = top; state.stage = 'ask_product'; state.pendingQty = 1;
+    return { text: 'من قسم ' + cat + ':\n' + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك، أو اكتب اسم منتج معين.',
+      products: cardsOf(top), chips: optionChips(top) };
+  }
+
+  function cartAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    const lines = cartLines();
+    if (/(السله فيها ايه|سلة التسوق|عرض السله|وريني السله|اجمالي السله|حساب السله|my cart|cart total)/.test(n)) {
+      if (!lines.length) return 'السلة فاضية لسه. اكتب اسم منتج أضيفهولك.';
+      const p = currentPreview();
+      return 'اللي في السلة:\n' + lines.map(l => '• ' + l.name + ' × ' + l.qty + ' = ' + deps.money(l.price * l.qty)).join('\n')
+        + (p ? '\nالإجمالي مع التوصيل: ' + deps.money(p.total) : '') + '\nاكتب «اطلبلي» نكمل، أو «فضي السلة» لو عايز تبدأ من جديد.';
+    }
+    if (/^(فضي السله|امسح السله|شيل كل حاجه من السله|clear cart)$/.test(n)) {
+      try { const cart = deps.cart(); cart.length = 0; deps.helpers.saveCart(); deps.helpers.renderCart(); deps.helpers.updateCards(); } catch (_) {}
+      state.preview = null; state.stage = 'idle';
+      return 'تمام، فضيت السلة. قولي عايز تضيف إيه.';
+    }
+    const removeM = n.match(/^(?:شيل|احذف|امسح|remove)\s+(.+?)(?:\s+من السله)?$/);
+    if (removeM && /(من السله|شيل|احذف)/.test(n)) {
+      const m = matchProduct(removeM[1], catalog());
+      const cart = deps.cart();
+      const idx = m.action === 'add' ? cart.findIndex(l => String(l.id) === String(m.product.id)) : -1;
+      if (idx === -1) return 'مش لاقي المنتج ده في السلة. اكتب «السلة فيها إيه» أوريك اللي فيها.';
+      const removed = cart.splice(idx, 1)[0];
+      try { deps.helpers.saveCart(); deps.helpers.renderCart(); deps.helpers.updateCards(); } catch (_) {}
+      state.preview = null;
+      return 'شلت ' + (m.product.name || removed.name || 'المنتج') + ' من السلة ✅';
+    }
+    return null;
+  }
+
+  function complaintTicket(details) {
+    const id = 'NR-' + Date.now().toString(36).toUpperCase().slice(-6);
+    const ticket = { id, details: String(details || '').slice(0, 300), at: Date.now(), status: 'قيد المتابعة' };
+    state.complaints = (state.complaints || []).concat(ticket).slice(-10);
+    saveMemory();
+    return ticket;
+  }
+  function complaintStatusAnswer(nRaw) {
+    const m = String(nRaw).toUpperCase().match(/NR-[A-Z0-9]{4,8}/);
+    if (!m && !/(حاله الشكوى|متابعه الشكوى|الشكوى وصلت لايه)/.test(fixTypos(nRaw))) return null;
+    const list = state.complaints || [];
+    const ticket = m ? list.find(x => x.id === m[0]) : list[list.length - 1];
+    if (!ticket) return 'مش لاقي شكوى مسجلة هنا برقم ده. لو لسه عندك مشكلة، اكتب «شكوى» واشرحها وأسجلها لك برقم متابعة.';
+    return 'شكواك رقم ' + ticket.id + ' حالتها: ' + ticket.status + ' عند صاحب المتجر. للمتابعة السريعة ابعت الرقم على واتساب ' + waNumber() + '.';
+  }
+
+  function replyOut(out) {
+    if (!out) return null;
+    if (typeof out === 'object') return addMessage('bot', out.text, { link: out.link || null, products: out.products || null, chips: out.chips || null, action: out.action || null });
+    return addMessage('bot', out);
+  }
   async function handle(text, opts) {
-    const t = String(text || '').trim();
-    if (!t) return;
+    const rawT = String(text || '').trim();
+    if (!rawT) return;
+    const t = francoToArabic(rawT);
     /* في الخط المدمج رسالة العميل موجودة أصلًا من مسار المتجر، فلا نكررها */
-    if (!opts || opts.echoUser !== false) addMessage('user', t);
+    if (!opts || opts.echoUser !== false) addMessage('user', rawT);
     const n = norm(t);
     if (state.busy) { addMessage('bot', 'لحظة واحدة، هخلص اللي قبله وأرد عليك.'); return; }
     state.busy = true;
     try {
+      if (state.stage === 'complaint_collect') {
+        state.stage = 'idle';
+        const ticket = complaintTicket(t);
+        addMessage('bot', 'سجلت شكواك برقم متابعة ' + ticket.id + ' 🙏 وجهزت ملخصها لصاحب المتجر. اضغط إرسال وهيوصله هنا، أو ابعت الرقم على واتساب ' + waNumber() + '.');
+        return handoff({ quiet: true });
+      }
+      if (state.stage === 'rate_collect') {
+        const stars = (t.match(/⭐|★/g) || []).length || (/^[1-5]$/.test(n) ? Number(n) : (/👍/.test(t) ? 5 : (/👎/.test(t) ? 1 : 0)));
+        if (stars) {
+          state.stage = 'idle'; state.rating = stars; saveMemory();
+          return addMessage('bot', stars >= 4 ? 'شكرًا على تقييمك ' + stars + '/5 ⭐ نورتنا، ولو احتجت حاجة أنا موجود.'
+            : 'شكرًا لصراحتك، تقييمك ' + stars + '/5 وصل. قولي إيه اللي ضايقك وأسجله شكوى برقم متابعة؟');
+        }
+        state.stage = 'idle';
+      }
       /* سياق الاختيارات والمقاسات أولًا */
       if (state.stage === 'ask_size' && state.pendingProduct) {
         const sizes = state.pendingProduct.sizes || [];
         const pick = sizes.find(s => norm(s) === n || n.split(' ').indexOf(norm(s)) !== -1);
         if (pick) { const prod = state.pendingProduct; state.pendingProduct = null; state.stage = 'idle'; state.size = pick; return stageProduct(prod, state.pendingQty || 1); }
-        if (!wantsHuman(n) && !faqAnswer(n)) return addMessage('bot', 'اختار مقاس ' + state.pendingProduct.name + ': ' + sizes.join(' / '));
+        const unrelated = wantsHuman(n) || isComplaint(n) || !!faqAnswer(n) || !!smallTalk(fixTypos(n))
+          || /(منتجات|قارن|مقارنه|السله|شكوى|تقييم|بكام|سعر|موجود|متوفر|مقاسات|خامه|ميزانيه|بديل|ارخص|طلب موظف|متابعه)/.test(n);
+        if (!unrelated) return addMessage('bot', 'اختار مقاس ' + state.pendingProduct.name + ': ' + sizes.join(' / '));
         state.pendingProduct = null; state.stage = 'idle';
       }
       if (state.stage === 'ask_product' && state.options) {
@@ -626,8 +867,19 @@
       }
 
       /* إنسان أو شكوى */
+      if (/^(شكوي|عندي شكوي|عايز اشتكي|عاوزه اشتكي|complaint)$/.test(n)) {
+        state.stage = 'complaint_collect';
+        return addMessage('bot', 'أنا آسف إن في مشكلة 🙏 اشرحها في رسالة واحدة: المنتج وإيه اللي حصل، وأسجلها لك برقم متابعة وأوصلها لصاحب المتجر.');
+      }
+      if (/^(تقييم|قيم المحادثه|قيم|rate|rating)$/.test(n)) {
+        state.stage = 'rate_collect';
+        return addMessage('bot', 'قيّم المحادثة من 1 لـ5، أو اضغط 👍 / 👎 تحت الدردشة.', { chips: [1,2,3,4,5].map(x => ({ label: x + ' ⭐', send: String(x) })) });
+      }
+      const cStatus = complaintStatusAnswer(t);
+      if (cStatus) return addMessage('bot', cStatus);
       if (isComplaint(n)) {
-        addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 هجهز ملخص المحادثة لصاحب المتجر عشان يشوف المشكلة بنفسه.');
+        const ticket = complaintTicket(t);
+        addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 سجلت شكواك برقم متابعة ' + ticket.id + ' وجهزت ملخصها لصاحب المتجر عشان يشوف المشكلة بنفسه.');
         return handoff({ quiet: true });
       }
       if (wantsHuman(n)) return handoff();
@@ -640,13 +892,30 @@
         return addMessage('bot', 'تمام، لغيت الطلب والسلة زي ما هي. قولي لو عايز تعدل حاجة.');
       }
 
+      /* ذاكرة ومقارنة وأقسام وسلة قبل الأسئلة العامة */
+      const mem = memoryAnswer(n, t);
+      if (mem) return replyOut(mem);
+      const cmp = compareAnswer(n, t);
+      if (cmp) return replyOut(cmp);
+      const cartOut = cartAnswer(n, t);
+      if (cartOut) return replyOut(cartOut);
+      const catOut = categoryAnswer(n, t);
+      if (catOut) return replyOut(catOut);
+      /* سؤالين في رسالة: سعر + توصيل */
+      if (/(بكام|سعر)/.test(n) && /(التوصيل|الشحن|بتوصلوا)/.test(n)) {
+        const m2 = matchProduct(t.replace(/و?التوصيل.*$/,'').replace(/و?الشحن.*$/,''), catalog());
+        if (m2.action === 'add') {
+          state.lastProduct = m2.product;
+          return addMessage('bot', priceLine(m2.product) + '.\n' + shippingAnswer(n), { products: cardsOf([m2.product]), chips: [{ label: 'ضيفه للسلة', send: 'ضيفه' }, { label: 'بديل أرخص', send: 'بديل ارخص' }] });
+        }
+      }
       /* متابعات قصيرة بالسياق، ثم خصائص منتج وبدائل، ثم أسئلة عامة، ثم كلام عادي */
       const ctx = contextAnswer(n);
       if (ctx) return addMessage('bot', ctx);
       const attr = productAttrAnswer(n, t);
       if (attr) return addMessage('bot', attr);
       const rec = recommendationAnswer(n, t);
-      if (rec) return addMessage('bot', rec);
+      if (rec) return replyOut(rec);
       const talkFirst = smallTalk(fixTypos(n));
       if (talkFirst && !/(عايز|عاوز|محتاج|ضيف|هات|بكام|سعر|العنوان|عنوانكم|مكانكم|التوصيل|الشحن|الدفع|ادفع|اطلب|موجود|متوفر|مقاس|الوان|خامه|ماركه|عروض|خصم)/.test(n)) {
         state.options = null; if (state.stage === 'ask_product') state.stage = 'idle'; state.lastIntent = 'smalltalk';
@@ -678,8 +947,8 @@
       }
 
       /* سعر أو توفر */
-      const priceAsk = /(بكام|بكم|سعر|سعره|كام تمن|تمن|تمنه|ثمن|عامل كام|عامله كام|تكلفته)/.test(fixTypos(n));
-      const stockAsk = /(موجود|متوفر|عندكم|عندك|عندكوا|في منه|خلصان|لسه موجود)/.test(fixTypos(n));
+      const priceAsk = /(بكام|بكم|سعر|سعره|كام تمن|تمن|تمنه|ثمن|عامل كام|عامله كام|تكلفته|price|how much|cost)/.test(fixTypos(n));
+      const stockAsk = /(موجود|متوفر|عندكم|عندك|عندكوا|في منه|خلصان|لسه موجود|available|in stock)/.test(fixTypos(n));
       if ((priceAsk || stockAsk) && !/(ضيف|هات)/.test(n)) {
         const m = matchProduct(t, catalog());
         if (m.action === 'add') {
@@ -689,11 +958,11 @@
             if (Number.isFinite(stock) && stock <= 0) return addMessage('bot', m.product.name + ' خلصان حاليًا للأسف. تحب أوريك بديل قريب منه؟');
             return addMessage('bot', 'أيوه، متوفر. ' + priceLine(m.product) + '. تحب أضيفه للسلة؟');
           }
-          return addMessage('bot', priceLine(m.product) + '. تحب أضيفه للسلة ولا تدور على حاجة تانية؟');
+          return addMessage('bot', priceLine(m.product) + '. تحب أضيفه للسلة ولا تدور على حاجة تانية؟', { products: cardsOf([m.product]), chips: [{ label: 'ضيفه للسلة', send: 'ضيفه' }, { label: 'بديل أرخص', send: 'بديل ارخص' }, { label: 'قارن بغيره', send: 'قارن بين ' + m.product.name + ' و' }] });
         }
         if (m.action === 'ask') {
           state.options = m.options; state.stage = 'ask_product'; state.pendingQty = 1; state.lastProduct = m.options[0];
-          return addMessage('bot', 'في أكتر من اختيار قريب من اللي تقصده:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو الاسم.');
+          return addMessage('bot', 'في أكتر من اختيار قريب من اللي تقصده:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو الاسم.', { products: cardsOf(m.options), chips: optionChips(m.options) });
         }
         if (state.lastProduct && tokens(t).filter(x => !QUERY_STOP.has(x)).length <= 1)
           return addMessage('bot', priceLine(state.lastProduct) + '. تحب أضيفه للسلة؟');
@@ -709,12 +978,13 @@
       const m = matchProduct(t, catalog());
       if (m.action === 'ask') {
         state.stage = 'ask_product'; state.options = m.options; state.pendingQty = parseQty(t); state.lastProduct = m.options[0];
-        return addMessage('bot', 'في أكتر من واحد ينفع:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو اسم اللي تقصده.');
+        return addMessage('bot', 'في أكتر من واحد ينفع:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو اسم اللي تقصده.', { products: cardsOf(m.options), chips: optionChips(m.options) });
       }
       if (m.action === 'add') { state.lastProduct = m.product; return stageProduct(m.product, parseQty(t)); }
       if (wantsOrder) return startOrderFlow();
       if (m.near && m.near.length)
-        return addMessage('bot', 'مش لاقي «' + t + '» بالاسم ده، بس دي أقرب حاجة عندنا:\n' + m.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب رقم اللي تقصده، أو ابعت صورته على واتساب ' + waNumber() + ' وهنسعّرهولك.');
+        state.options = m.near; state.stage = 'ask_product'; state.pendingQty = 1;
+        return addMessage('bot', 'مش لاقي «' + t + '» بالاسم ده، بس دي أقرب حاجة عندنا:\n' + m.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب رقم اللي تقصده، أو ابعت صورته على واتساب ' + waNumber() + ' وهنسعّرهولك.', { products: cardsOf(m.near), chips: optionChips(m.near) });
       if (wantsAdd)
         return addMessage('bot', 'مش لاقي المنتج ده بالاسم ده 🤔 جرّب اسم أقصر، أو ابعت صورته على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ.');
       const fb = fallbackAnswer(t);
@@ -759,7 +1029,7 @@
     const p = currentPreview();
     if (!p) return addMessage('bot', 'السلة فاضية لسه. قولي اسم منتج أضيفهولك.');
     state.preview = p; state.stage = 'confirm';
-    addMessage('bot', previewText(p));
+    addMessage('bot', previewText(p), { chips: [{ label: 'تمام، نفذ الطلب ✅', send: 'تمام' }, { label: 'إلغاء', send: 'الغاء' }] });
   }
 
   async function checkOrderStatus() {
@@ -819,7 +1089,7 @@
       }
       throw err;
     }
-    state.orderId = res.orderId; state.stage = 'done';
+    state.orderId = res.orderId; state.stage = 'done'; saveMemory();
     const summary = previewText(check.preview).replace(/\nلو كل ده صح.*$/, '');
     addMessage('bot', '🎉 تم تسجيل طلبك برقم ' + res.orderId + (res.existing ? ' (كان مسجل قبل كده، فمفيش طلب جديد).' : '.') + '\n' + summary + '\nاحتفظ برقم الطلب عشان تتابع بيه.');
     const wa = waLink(res.orderId, summary);
@@ -857,7 +1127,7 @@
     if (phone && !state.phone) state.phone = phone.replace(/\D/g, '');
     const rest = raw.replace(phone || '', '').trim();
     if (!state.address && rest.length >= 5) state.address = rest;
-    if (state.phone && state.address) { showPreview(); return true; }
+    if (state.phone && state.address) { saveMemory(); showPreview(); return true; }
     addMessage('bot', !state.phone ? 'ابعت رقم تليفون صحيح أقدر أكلمك عليه، زي 01xxxxxxxxx.' : 'تمام، فاضل العنوان بالتفصيل: المنطقة والشارع والعمارة والدور.');
     return true;
   }
@@ -877,6 +1147,7 @@
         } catch (_) {}
       }
       state.open = true;
+      loadMemory();
       try { if (typeof deps.onMessage === 'function') deps.onMessage(null); } catch (_) {}
       return;
     }
@@ -886,6 +1157,7 @@
       const saved = JSON.parse(localStorage.getItem(chatKey) || '[]');
       if (Array.isArray(saved)) state.messages = saved.filter(function (m) { return m && m.who && typeof m.text === 'string'; }).slice(-60);
     } catch (_) {}
+    loadMemory();
     injectCss();
     root = el('div', 'nca');
     root.id = 'noorAssistantPanel';
@@ -923,5 +1195,5 @@
     state.pendingHandoff = null;
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
-  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, saveMemory, loadMemory, setDeps: d => { deps = d; } } };
 })();

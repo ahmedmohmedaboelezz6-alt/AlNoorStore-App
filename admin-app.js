@@ -4090,7 +4090,7 @@ function noorExtraReset(){
 setTimeout(noorExtraMount,1800);
 setTimeout(noorExtraMount,5000);
 
-function notificationPayload(title,message,type,targetType,storeId){
+function notificationPayload(title,message,type,targetType,storeId,remindAfterMinutes){
     return {
         target:"all",
         targetId:null,
@@ -4101,6 +4101,7 @@ function notificationPayload(title,message,type,targetType,storeId){
         targetType:targetType || "all",
         scope:"all",
         storeId:storeId || null,
+        remindAfterMinutes: Number(remindAfterMinutes)||0,
         read:false,
         readByCustomer:false,
         createdBy:"admin",
@@ -4143,13 +4144,13 @@ function initNotificationScope(){
     window.selectNotificationScope(notificationScope);
 }
 
-async function sendNotificationToEveryStore(title,message,type,targetType){
+async function sendNotificationToEveryStore(title,message,type,targetType,remindAfterMinutes){
     const rows = activeManagedStoreRows();
-    await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,null));
+    await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,null,remindAfterMinutes));
     for(const row of rows){
         await addDoc(
             firestoreCollection(db,"stores",String(row.id),"notifications"),
-            notificationPayload(title,message,type,targetType,String(row.id))
+            notificationPayload(title,message,type,targetType,String(row.id),remindAfterMinutes)
         );
     }
     return rows.length + 1;
@@ -4287,6 +4288,9 @@ document
             )
             .value;
 
+        const remindAfterMinutes =
+            Number(document.getElementById("notificationRemindAfter")?.value || 0) || 0;
+
         if(!title || !message){
             toast("اكتب عنوان الإشعار ورسالة الإشعار", "error");
             return;
@@ -4313,7 +4317,8 @@ document
                     customerId,
                     title,
                     message,
-                    type
+                    type,
+                    remindAfterMinutes
                 );
 
                 toast("تم إرسال الإشعار للعميل مباشرة 🔔");
@@ -4331,7 +4336,8 @@ document
                         title,
                         message,
                         type,
-                        targetType
+                        targetType,
+                        remindAfterMinutes
                     );
 
                     toast("تم إرسال الإشعار إلى " + sent + " متجر 🔔");
@@ -4342,7 +4348,8 @@ document
                         title,
                         message,
                         type,
-                        targetType
+                        targetType,
+                        remindAfterMinutes
                     );
 
                     toast(
@@ -4377,7 +4384,8 @@ async function addCustomerNotification(
     customerId,
     title,
     message,
-    type="general"
+    type="general",
+    remindAfterMinutes=0
 ){
 
     /*
@@ -4396,6 +4404,7 @@ async function addCustomerNotification(
             title:title || "إشعار جديد",
             message:message || "",
             type:type || "general",
+            remindAfterMinutes: Number(remindAfterMinutes)||0,
             read:false,
             readByCustomer:false,
             createdBy:"admin",
@@ -4410,7 +4419,8 @@ async function sendNotificationToAll(
     title,
     message,
     type,
-    targetType="all"
+    targetType="all",
+    remindAfterMinutes=0
 ){
 
     /*
@@ -4427,6 +4437,7 @@ async function sendNotificationToAll(
             message:message || "",
             type:type || "general",
             targetType:targetType || "all",
+            remindAfterMinutes: Number(remindAfterMinutes)||0,
             read:false,
             readByCustomer:false,
             createdBy:"admin",
@@ -4508,7 +4519,7 @@ function renderGlobalNotifications(list){
                     <small style="color:var(--muted)">${n.target==="all"?"كل العملاء":"عميل محدد"} · ${formatDate(n.createdAt)}</small>
                     <div class="notification-actions">
                       <button class="btn btn-secondary" onclick="editNotification('${String(n.id).replace(/'/g,"&#39;")}')"><i class="fa-solid fa-pen"></i> تعديل</button>
-                      <button class="btn btn-primary" onclick="resendNotification('${String(n.id).replace(/'/g,"&#39;")}')"><i class="fa-solid fa-rotate"></i> إعادة إرسال</button>
+                      <button class="btn btn-primary" onclick="resendNotification('${String(n.id).replace(/'/g,"&#39;")}')"><i class="fa-solid fa-rotate"></i> إعادة إرسال / تذكير</button>
                       <button class="btn btn-danger" onclick="deleteNotification('${String(n.id).replace(/'/g,"&#39;")}')"><i class="fa-solid fa-trash"></i> حذف</button>
                     </div>
                 </div>
@@ -5044,7 +5055,7 @@ document.addEventListener("submit", function(ev){
     }
   }catch(e){}
 }, true);
-window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
+window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
 
 /* حقول رفع الملفات بتظهر بالإنجليزي من المتصفح: بنستبدلها بزر عربي واسم الملف المختار */
 (function noorArabicFileInputs(){

@@ -971,6 +971,118 @@ window.noorGateContinueWithName=async function(){
 };
 
 
+
+/* ================= أصوات التنبيه (WebAudio، بلا ملفات) =================
+   صوت إرسال خفيف، وصوت وصول مختلف، وصوت تذكير. لا صوت قبل أول تفاعل،
+   ولا تكرار لنفس الإشعار، وكتم/تشغيل محفوظ عند العميل. */
+const NOOR_SOUND_PREF_KEY="noor_sound_enabled_v1";
+const NOOR_SOUND_PLAYED_KEY="noor_sound_played_v1";
+let noorAudioCtx=null, noorAudioUnlocked=false;
+function noorSoundsEnabled(){
+    try{ if(window.__noorChat && window.__noorChat.sound===false) return false; }catch(e){}
+    try{ return localStorage.getItem(NOOR_SOUND_PREF_KEY)!=="0"; }catch(e){ return true; }
+}
+function noorSoundPlayedSet(){
+    try{ const a=JSON.parse(localStorage.getItem(NOOR_SOUND_PLAYED_KEY)||"[]"); return new Set(Array.isArray(a)?a:[]); }catch(e){ return new Set(); }
+}
+function noorSoundMarkPlayed(key){
+    if(!key) return;
+    try{ const set=noorSoundPlayedSet(); set.add(String(key));
+        localStorage.setItem(NOOR_SOUND_PLAYED_KEY,JSON.stringify([...set].slice(-300))); }catch(e){}
+}
+function noorAudioEnsure(){
+    if(!noorAudioUnlocked) return null;
+    try{
+        if(!noorAudioCtx){
+            const AC=window.AudioContext||window.webkitAudioContext;
+            if(!AC) return null;
+            noorAudioCtx=new AC();
+        }
+        if(noorAudioCtx.state==="suspended") noorAudioCtx.resume().catch(function(){});
+        return noorAudioCtx;
+    }catch(e){ return null; }
+}
+(function noorAudioUnlockBoot(){
+    const unlock=function(){ noorAudioUnlocked=true; noorAudioEnsure(); };
+    document.addEventListener("pointerdown",unlock,{passive:true});
+    document.addEventListener("keydown",unlock);
+    document.addEventListener("touchstart",unlock,{passive:true});
+})();
+function noorTone(ctx,freq,start,dur,vol){
+    const osc=ctx.createOscillator(), gain=ctx.createGain();
+    osc.type="sine"; osc.frequency.setValueAtTime(freq,start);
+    gain.gain.setValueAtTime(0.0001,start);
+    gain.gain.exponentialRampToValueAtTime(vol,start+0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001,start+dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(start); osc.stop(start+dur+0.05);
+}
+/* kind: send | receive | reminder ; dedupeKey يمنع تكرار صوت نفس الإشعار */
+function noorPlaySound(kind,dedupeKey){
+    try{
+        if(!noorSoundsEnabled()) return false;
+        if(dedupeKey && noorSoundPlayedSet().has(String(dedupeKey))) return false;
+        const ctx=noorAudioEnsure(); if(!ctx) return false;
+        const t=ctx.currentTime+0.01;
+        if(kind==="send"){ noorTone(ctx,880,t,0.09,0.05); noorTone(ctx,1318,t+0.07,0.12,0.045); }
+        else if(kind==="reminder"){ noorTone(ctx,523,t,0.14,0.06); noorTone(ctx,659,t+0.13,0.14,0.06); noorTone(ctx,784,t+0.26,0.2,0.06); }
+        else { noorTone(ctx,659,t,0.13,0.06); noorTone(ctx,988,t+0.12,0.18,0.055); }
+        if(dedupeKey) noorSoundMarkPlayed(dedupeKey);
+        return true;
+    }catch(e){ return false; }
+}
+window.noorPlaySound=noorPlaySound;
+function noorSyncSoundButtons(){
+    const on=noorSoundsEnabled();
+    document.querySelectorAll(".noor-sound-toggle").forEach(function(btn){
+        btn.innerHTML='<i class="fa-solid '+(on?"fa-volume-high":"fa-volume-xmark")+'"></i>';
+        btn.title=on?"كتم أصوات التنبيه":"تشغيل أصوات التنبيه";
+        btn.setAttribute("aria-label",btn.title);
+        btn.setAttribute("aria-pressed",on?"true":"false");
+    });
+}
+window.noorToggleSounds=function(){
+    const next=!noorSoundsEnabled();
+    try{ localStorage.setItem(NOOR_SOUND_PREF_KEY,next?"1":"0"); }catch(e){}
+    noorSyncSoundButtons();
+    if(next){ noorAudioUnlocked=true; noorPlaySound("receive"); }
+    toast(next?"أصوات التنبيه شغالة 🔊":"أصوات التنبيه مكتومة 🔇");
+};
+window.__noorSoundTest={enabled:noorSoundsEnabled,played:noorSoundPlayedSet,play:noorPlaySound};
+
+/* تذكير إشعار غير مقروء: مرة واحدة بعد مهلة يحددها صاحب المتجر عند الإرسال */
+const NOOR_REMINDER_DONE_KEY="noor_notification_reminded_v1";
+function noorReminderDoneSet(){
+    try{ const a=JSON.parse(localStorage.getItem(NOOR_REMINDER_DONE_KEY)||"[]"); return new Set(Array.isArray(a)?a:[]); }catch(e){ return new Set(); }
+}
+function noorReminderDue(n,now,reminded){
+    if(!n||!n.id) return false;
+    const mins=Number(n.remindAfterMinutes||0);
+    if(!(mins>0)) return false;
+    if(reminded && reminded.has(String(n.id))) return false;
+    const created=noorNotificationTimeMs(n);
+    if(!created) return false;
+    return (Number(now)||Date.now())-created >= mins*60000;
+}
+window.__noorReminderDue=noorReminderDue;
+function noorCheckNotificationReminders(){
+    try{
+        if(!Array.isArray(allNotifications)||!allNotifications.length) return;
+        const reminded=noorReminderDoneSet();
+        const due=allNotifications.filter(n=>!isNotificationSeen(n.id)&&noorReminderDue(n,Date.now(),reminded));
+        if(!due.length) return;
+        const n=due.sort((a,b)=>noorNotificationTimeMs(b)-noorNotificationTimeMs(a))[0];
+        reminded.add(String(n.id));
+        try{ localStorage.setItem(NOOR_REMINDER_DONE_KEY,JSON.stringify([...reminded].slice(-300))); }catch(e){}
+        const title="تذكير: "+(n.title||"إشعار من متجر النور");
+        const message=n.message||n.body||"لسه عندك إشعار غير مقروء من المتجر";
+        toast('<strong class="toast-title">'+escapeHTML(title)+'</strong><span class="toast-text">'+escapeHTML(message)+'</span>',"notification");
+        if(!noorChatIsOpen()) noorPlaySound("reminder","reminder|"+n.id);
+    }catch(e){}
+}
+window.noorCheckNotificationReminders=noorCheckNotificationReminders;
+setInterval(function(){ try{ noorCheckNotificationReminders(); }catch(e){} },5*60*1000);
+
 /* ================= NOTIFICATIONS ================= */
 function notificationDate(ts){
     if(!ts) return null;
@@ -1168,6 +1280,7 @@ function subscribeNotifications(){
 
             renderNotificationList();
             updateNotificationBadge();
+            try{ noorCheckNotificationReminders(); }catch(e){}
 
             // بعد أول تحميل فقط، أي إشعار جديد من لوحة التحكم يظهر فورًا كتنبية.
             if(notificationsReady){
@@ -1234,6 +1347,8 @@ function showNotificationBanner(title,message,opts){
     if(isChat && noorChatIsOpen()) return;
     const htmlContent=`<strong class="toast-title">${escapeHTML(title)}</strong><span class="toast-text">${escapeHTML(message)}</span>`;
     toast(htmlContent,"notification");
+    /* صوت وصول مرة واحدة لنفس الإشعار، ولا صوت والدردشة مفتوحة */
+    if(!noorChatIsOpen()) noorPlaySound("receive", idKey||contentKey);
 }
 
 /* ================= موسيقى المتجر (في الهيدر، مطفية افتراضيًا) ================= */
@@ -3625,7 +3740,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=15");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=16");
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -3644,7 +3759,13 @@ async function noorAssistantReply(text){
     try{ await noorMaybeAutoAnswer(text); }catch(_){}
     return;
   }
-  return await window.NoorChatAssistant.sendMerged(text);
+  try{ window.__noorTypingLabel="المساعد بيكتب"; noorWaTyping(true); }catch(e){}
+  try{
+    await new Promise(function(r){ setTimeout(r, Math.min(900, 300+String(text||"").length*8)); });
+    return await window.NoorChatAssistant.sendMerged(text);
+  }finally{
+    try{ noorWaTyping(false); window.__noorTypingLabel=""; }catch(e){}
+  }
 }
 window.noorAssistantHandoffSend=async function(btn){
   if(btn) btn.disabled=true;
@@ -5085,6 +5206,7 @@ function noorMountMergedChat(host){
     markAdminMessagesRead();
     if(typeof noorAssistantOpen==="function") noorAssistantOpen();
     renderMergedChatMessages();
+    try{ noorSyncSoundButtons(); setTimeout(noorChatScrollRestore,80); }catch(e){}
     setTimeout(()=>{ try{ document.getElementById("chatInput")?.focus({preventScroll:true}); }catch(_){} },250);
     return true;
 }
@@ -5422,7 +5544,7 @@ function noorMergedChatItems(){
         .filter(m=>m && m.who==="bot" && typeof m.text==="string")
         .map(m=>({
             id:"asst_"+m.id, _kind:"assistant", _local:true, type:"text", text:m.text,
-            link:m.link||null, action:m.action||null, _ts:Number(m.ts)||0
+            link:m.link||null, action:m.action||null, products:m.products||null, chips:m.chips||null, _ts:Number(m.ts)||0
         }))
         /* رد مساعد محلي ونسخته القديمة المكتوبة في Firestore لا يظهران مرتين */
         .filter(m=>!store.some(x=>x._kind==="assistant" && String(x.text||"").trim()===String(m.text||"").trim()
@@ -5532,6 +5654,25 @@ function renderMergedChatMessages(){
         if(message.action==="handoff"){
             contentHTML+=`<button type="button" class="noor-merged-handoff" onclick="noorAssistantHandoffSend(this)">إرسال المحادثة لصاحب المتجر</button>`;
         }
+        if(Array.isArray(message.products)&&message.products.length){
+            contentHTML+='<div class="noor-asst-cards">'+message.products.slice(0,4).map(function(pr){
+                const pid=escapeHTML(String(pr.id||""));
+                return '<div class="noor-chat-prod noor-asst-card">'
+                  +(pr.image?'<img decoding="async" loading="lazy" src="'+escapeHTML(pr.image)+'" alt="" onerror="noorChatImgFail(this)">':"")
+                  +'<div class="noor-chat-prod-info"><strong>'+escapeHTML(pr.name||"منتج")+'</strong>'
+                  +(Number(pr.price)>0?'<span>'+Number(pr.price).toLocaleString("ar-EG")+' جنيه</span>':"")
+                  +(Number(pr.stock)<=0?'<small class="noor-asst-out">خلصان حاليًا</small>':"")
+                  +'</div><div class="noor-asst-card-btns">'
+                  +'<button type="button" class="noor-chat-prod-btn" onclick="noorOpenChatProduct(\''+pid+'\')">عرض</button>'
+                  +(Number(pr.stock)>0?'<button type="button" class="noor-chat-prod-btn add" onclick="noorChatAddProduct(\''+pid+'\')">أضف للسلة</button>':"")
+                  +'</div></div>';
+            }).join("")+'</div>';
+        }
+        if(Array.isArray(message.chips)&&message.chips.length){
+            contentHTML+='<div class="noor-asst-chips">'+message.chips.slice(0,6).map(function(ch){
+                return '<button type="button" onclick="noorSendQuickText(decodeURIComponent(\''+encodeURIComponent(String(ch.send||ch.label||""))+'\'))">'+escapeHTML(ch.label||ch.send||"")+'</button>';
+            }).join("")+'</div>';
+        }
         if(message.replyTo && (message.replyTo.text||message.replyTo.name)){
             contentHTML=`<div class="noor-wa-quote"><strong>${escapeHTML(message.replyTo.name||"رسالة")}</strong><span>${escapeHTML(String(message.replyTo.text||"").slice(0,140))}</span></div>`+contentHTML;
         }
@@ -5565,6 +5706,63 @@ function renderMergedChatMessages(){
 }
 window.renderMergedChatMessages=renderMergedChatMessages;
 
+
+
+window.noorSendQuickText=function(text){
+    const inp=document.getElementById("chatInput");
+    if(!inp||!text) return;
+    inp.value=String(text);
+    try{ sendMessage(); }catch(e){ console.warn("quick text",e); }
+};
+window.noorChatAddProduct=function(id){
+    try{
+        const ok=window.addToCart(id);
+        if(ok!==false){ try{ noorPlaySound("send"); }catch(e){} toast("اتضاف للسلة ✅ اكتب «اطلبلي» في الدردشة نكمل الطلب"); }
+    }catch(e){ toast("تعذر الإضافة دلوقتي","error"); }
+};
+/* بحث داخل المحادثة: يبرز الرسائل المطابقة ويخفي الباقي مؤقتًا */
+window.noorToggleChatSearch=function(){
+    let bar=document.getElementById("noorChatSearchBar");
+    if(!bar){
+        const win=document.getElementById("chatWindow"); if(!win) return;
+        bar=document.createElement("div"); bar.id="noorChatSearchBar"; bar.className="noor-chat-search";
+        bar.innerHTML='<input type="search" id="noorChatSearchInput" placeholder="ابحث في المحادثة..." aria-label="ابحث في المحادثة" oninput="noorChatSearch(this.value)"><span id="noorChatSearchCount"></span><button type="button" aria-label="إغلاق البحث" onclick="noorToggleChatSearch()">✕</button>';
+        const msgs=document.getElementById("chatMessages");
+        win.insertBefore(bar,msgs);
+    }
+    const show=!bar.classList.contains("show");
+    bar.classList.toggle("show",show);
+    if(show){ const inp=document.getElementById("noorChatSearchInput"); if(inp) inp.focus(); }
+    else window.noorChatSearch("");
+};
+window.noorChatSearch=function(q){
+    const query=String(q||"").trim();
+    const container=document.getElementById("chatMessages"); if(!container) return;
+    let hits=0;
+    container.querySelectorAll(".message").forEach(function(el){
+        const match=!query||el.textContent.indexOf(query)!==-1;
+        el.style.display=match?"":"none";
+        el.classList.toggle("noor-search-hit",!!query&&match);
+        if(query&&match) hits++;
+    });
+    container.querySelectorAll(".chat-day").forEach(function(el){ el.style.display=query?"none":""; });
+    const count=document.getElementById("noorChatSearchCount");
+    if(count) count.textContent=query?(hits?hits+" نتيجة":"مفيش نتائج"):"";
+};
+/* حفظ مكان المحادثة واستعادته عند الرجوع لها */
+function noorChatScrollSave(){
+    const c=document.getElementById("chatMessages"); if(!c) return;
+    try{ sessionStorage.setItem("noor_chat_scroll",String(c.scrollTop)); }catch(e){}
+}
+function noorChatScrollRestore(){
+    const c=document.getElementById("chatMessages"); if(!c) return;
+    try{
+        const v=Number(sessionStorage.getItem("noor_chat_scroll")||0);
+        if(v>0 && v<c.scrollHeight-c.clientHeight-160) c.scrollTop=v;
+    }catch(e){}
+}
+window.noorChatScrollSave=noorChatScrollSave;
+window.noorChatScrollRestore=noorChatScrollRestore;
 
 function updateChatUnreadUI(){
     const badge=document.getElementById("chatUnread"), label=document.getElementById("chatUnreadLabel");
@@ -5756,7 +5954,7 @@ function noorAaAnswer(p, question){
 }
 
 /* ===== noor chat pack v102 (storefront): welcome, chips, rating, copy, product cards, receipts ===== */
-window.__noorChat = {welcome:"", quick:["أريد طلب منتج","ما سعر الشحن؟","أين موقعكم؟","عايز أسعّر منتج بصورة 📷","الدفع عند الاستلام؟","تحدث مع موظف"], showName:true, showPhoto:true, readReceipts:false, sound:true, storeName:"متجر النور", logo:"", isOpen:true, avgReply:"خلال دقائق"};
+window.__noorChat = {welcome:"", quick:["طلب موظف","متابعة طلب","منتجات","شكوى","تقييم","عايز أسعّر منتج بصورة 📷","ما سعر الشحن؟","أين موقعكم؟"], showName:true, showPhoto:true, readReceipts:false, sound:true, storeName:"متجر النور", logo:"", isOpen:true, avgReply:"خلال دقائق"};
 window.__noorDeleteWin = 0;
 function noorCfgRefIndex(){ try{ return activeStoreId==="main" ? doc(db,"settings","store") : doc(db,"stores",activeStoreId,"settings","store"); }catch(e){ return doc(db,"settings","store"); } }
 function noorChatCfgApply(d){
@@ -5948,7 +6146,7 @@ function noorWaTyping(on){
   const c=document.getElementById("chatMessages"); if(!c) return;
   let t=document.getElementById("noorWaTyping");
   if(on){
-    if(!t){ t=document.createElement("div"); t.id="noorWaTyping"; t.innerHTML="<span>جاري الإرسال</span><i></i><i></i><i></i>"; }
+    if(!t){ t=document.createElement("div"); t.id="noorWaTyping"; t.innerHTML="<span>"+(window.__noorTypingLabel||"جاري الإرسال")+"</span><i></i><i></i><i></i>"; }
     c.appendChild(t); t.classList.add("show"); c.scrollTop=c.scrollHeight;
   }else if(t){ t.classList.remove("show"); t.remove(); }
 }
@@ -5964,6 +6162,7 @@ function noorWaAfterRender(container){
     container.addEventListener("scroll",function(){
       const atBottom=(container.scrollHeight-container.scrollTop-container.clientHeight)<160;
       if(atBottom) btn.classList.remove("show");
+      try{ noorChatScrollSave(); }catch(e){}
     },{passive:true});
   }
   if(near){ container.scrollTop=container.scrollHeight; btn.classList.remove("show"); }
@@ -6263,6 +6462,7 @@ window.sendMessage = async function(){
             await saveMessageToFirestore({text, type:"text"});
         }
         try{ noorWaTyping(false); }catch(e){}
+        try{ noorPlaySound("send"); }catch(e){}
         /* الزائر: قائمة الرسائل بتتحدّث من REST لأن الـsnapshot معلّق */
         try{
             if(NOOR_GUEST_REST){
@@ -6307,6 +6507,7 @@ window.sendSticker = async function(stickerUrl){
         type: "sticker",
         text: "[ملصق]"
     });
+    try{ noorPlaySound("send"); }catch(e){}
 
 };
 
@@ -6379,6 +6580,7 @@ window.handleImageUpload = async function(event){
             type: "image",
             text: "[صورة]"
         });
+        try{ noorPlaySound("send"); }catch(e){}
         toast("تم إرسال الصورة بنجاح");
     }catch(error){
         console.error("Chat image send:", error);
