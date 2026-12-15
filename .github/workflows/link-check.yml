@@ -1,0 +1,50 @@
+name: فحص الروابط المكسورة
+
+on:
+  schedule:
+    - cron: "0 3 * * 0" # كل أحد 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: link-check
+  cancel-in-progress: true
+
+jobs:
+  link-check:
+    name: فحص روابط الموقع
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: فحص الروابط في ملفات HTML وMarkdown
+        id: lychee
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --no-progress
+            --max-retries 2
+            --timeout 20
+            --accept 200,206,301,302,403,429
+            --exclude "wa.me"
+            --exclude "facebook.com"
+            --exclude "localhost"
+            "./*.html"
+            "./*.md"
+            "./docen/**/*.html"
+          fail: false
+
+      - name: فتح Issue عند وجود روابط مكسورة
+        if: steps.lychee.outputs.exit_code != 0
+        uses: peter-evans/create-issue-from-file@v5
+        with:
+          title: "روابط مكسورة في المتجر — فحص أسبوعي"
+          content-filepath: ./lychee/out.md
+          labels: |
+            bug
+            links

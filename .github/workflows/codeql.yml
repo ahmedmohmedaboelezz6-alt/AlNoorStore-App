@@ -1,0 +1,39 @@
+name: تحليل أمان الكود (CodeQL)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "30 2 * * 1" # كل اثنين 02:30 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: تحليل JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: تهيئة CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+
+      - name: تنفيذ التحليل
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"

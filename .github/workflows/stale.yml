@@ -1,0 +1,42 @@
+name: تنبيه البلاغات الخاملة
+
+on:
+  schedule:
+    - cron: "0 5 * * 3" # كل أربعاء 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: stale
+  cancel-in-progress: true
+
+jobs:
+  stale:
+    name: وسم الخامل وإغلاقه بعد مهلة
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/stale@v9
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          days-before-issue-stale: 45
+          days-before-issue-close: 14
+          days-before-pr-stale: 30
+          days-before-pr-close: 14
+          stale-issue-label: "خامل"
+          stale-pr-label: "خامل"
+          stale-issue-message: >
+            البلاغ ده بقاله فترة من غير نشاط. لو المشكلة لسه موجودة رد علينا
+            عشان نكمل متابعته، وإلا هيتقفل تلقائيًا بعد 14 يوم.
+          close-issue-message: >
+            اتقفل البلاغ لعدم النشاط. لو المشكلة رجعت افتح بلاغ جديد.
+          stale-pr-message: >
+            طلب الدمج ده بقاله فترة من غير نشاط وهيتقفل بعد 14 يوم لو ما اتحدثش.
+          close-pr-message: >
+            اتقفل طلب الدمج لعدم النشاط.
+          exempt-issue-labels: "مهم,security"
+          exempt-pr-labels: "مهم,security"
+          operations-per-run: 50
