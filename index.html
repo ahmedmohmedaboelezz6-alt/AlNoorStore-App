@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v255";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v256";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,11 +52,12 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=279">
+<link rel="modulepreload" href="./app-main.js?v=280">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800;900&display=swap" rel="stylesheet"></noscript>
 
 <link rel="stylesheet"
 href="./assets/noor-icons/css/noor-icons-v1.css">
@@ -1642,6 +1643,28 @@ footer ul{
 }
 </style>
 
+<style id="noorGoogleLuxuryStyles">
+/* زر جوجل فخم بخفة CSS فقط: تدرج عنابي/ذهبي ولمعان، بلا صور أو مكتبات */
+.google-login-btn.noor-google-luxury{position:relative;overflow:hidden;isolation:isolate;min-height:56px;border:1px solid rgba(232,199,102,.85);border-radius:18px;color:#fff8e7;background:linear-gradient(120deg,#5f1212 0%,#8c1c1c 42%,#b45309 78%,#c9a227 130%);box-shadow:0 16px 38px rgba(95,18,18,.30),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -10px 24px rgba(0,0,0,.18);letter-spacing:.1px;transition:transform .28s cubic-bezier(.22,.9,.28,1),box-shadow .28s,filter .28s}
+.google-login-btn.noor-google-luxury::before{content:"";position:absolute;inset:1px;border-radius:17px;border:1px solid rgba(255,243,214,.35);pointer-events:none}
+.google-login-btn.noor-google-luxury .noor-google-shine{position:absolute;top:-40%;bottom:-40%;width:38%;inset-inline-start:-55%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:noorGoogleShine 3.8s ease-in-out infinite;pointer-events:none}
+.google-login-btn.noor-google-luxury .noor-google-icon{position:relative;z-index:1;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:rgba(255,248,231,.96);box-shadow:0 6px 18px rgba(0,0,0,.22),inset 0 0 0 1px rgba(201,162,39,.45)}
+.google-login-btn.noor-google-luxury .noor-google-icon i{color:#b45309;font-size:18px}
+.google-login-btn.noor-google-luxury .noor-google-label{position:relative;z-index:1;text-shadow:0 1px 8px rgba(0,0,0,.28)}
+.google-login-btn.noor-google-luxury .noor-google-spark{position:relative;z-index:1;color:#ffe9a8;animation:noorGoogleSpark 2.4s ease-in-out infinite}
+.google-login-btn.noor-google-luxury:hover{transform:translateY(-2px) scale(1.01);filter:brightness(1.06);box-shadow:0 22px 48px rgba(95,18,18,.38),0 0 0 3px rgba(232,199,102,.22),inset 0 1px 0 rgba(255,255,255,.4)}
+.google-login-btn.noor-google-luxury:active{transform:translateY(0) scale(.985)}
+.google-login-btn.noor-google-luxury:focus-visible{outline:3px solid #e8c766;outline-offset:3px}
+.google-login-btn.noor-google-luxury.is-loading{cursor:wait;filter:saturate(.85) brightness(.96)}
+.google-login-btn.noor-google-luxury.is-loading .noor-google-icon i{animation:noorGoogleSpin .8s linear infinite}
+.google-login-btn.noor-google-luxury:disabled{opacity:.86}
+@keyframes noorGoogleShine{0%,55%{inset-inline-start:-55%}85%,100%{inset-inline-start:125%}}
+@keyframes noorGoogleSpark{0%,100%{opacity:.45;transform:scale(.85) rotate(0deg)}50%{opacity:1;transform:scale(1.18) rotate(18deg)}}
+@keyframes noorGoogleSpin{to{transform:rotate(360deg)}}
+html.noor-low-net .google-login-btn.noor-google-luxury .noor-google-shine,
+html.noor-low-net .google-login-btn.noor-google-luxury .noor-google-spark{animation:none}
+@media(prefers-reduced-motion:reduce){.google-login-btn.noor-google-luxury,.google-login-btn.noor-google-luxury .noor-google-shine,.google-login-btn.noor-google-luxury .noor-google-spark,.google-login-btn.noor-google-luxury.is-loading .noor-google-icon i{animation:none!important;transition:none!important}}
+</style>
 <link rel="manifest" href="./manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3277,7 +3300,7 @@ function noorApplyBanner(value, size){
 }
 </script>
 <section class="noor-ad-banner" id="noorAdBanner" data-size="medium" style="display:none" aria-label="إعلان متجر النور">
-  <img src="ad-square-1080.jpg" alt="إعلان متجر النور: غداً يبدأ البيع على المتجر — سيتم إضافة المنتجات اليوم" width="1080" height="1080" decoding="async" onerror="var s=document.getElementById('noorAdBanner'); if(s) s.remove();">
+  <img src="ad-square-1080.jpg" loading="lazy" fetchpriority="low" alt="إعلان متجر النور: غداً يبدأ البيع على المتجر — سيتم إضافة المنتجات اليوم" width="1080" height="1080" decoding="async" onerror="var s=document.getElementById('noorAdBanner'); if(s) s.remove();">
 </section>
 
 <!-- PRODUCTS -->
@@ -3779,8 +3802,11 @@ function noorApplyBanner(value, size){
             </div>
 
             <div id="nameModalGuest">
-                <button type="button" class="google-login-btn" onclick="signInWithGoogle()">
-                    <i class="fa-brands fa-google"></i> الدخول بجوجل
+                <button type="button" class="google-login-btn noor-google-luxury" id="noorGoogleLoginBtn" onclick="signInWithGoogle()" aria-live="polite">
+                    <span class="noor-google-shine" aria-hidden="true"></span>
+                    <span class="noor-google-icon"><i class="fa-brands fa-google"></i></span>
+                    <span class="noor-google-label">الدخول بجوجل</span>
+                    <span class="noor-google-spark" aria-hidden="true">✦</span>
                 </button>
                 <div class="login-divider"><span>أو</span></div>
                 <input id="gateGuestName" type="text" maxlength="40" autocomplete="name"
@@ -3991,7 +4017,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=279"></script>
+<script type="module" src="./app-main.js?v=280"></script>
 
 
 <style id="noor-preview-theme">
@@ -5330,9 +5356,9 @@ html.noor-vintro-on body{overflow:hidden}
         if(/[?&]vintro=fast/.test(location.search)) __slow=false;   // للتجربة: نجرّب مسار النت السريع
         window.__noorIntroSlow=__slow;
         host.innerHTML=(__slow ? '' : '<video id="noorVIntroVideo" playsinline webkit-playsinline preload="none"></video>')
-          +'<div class="noor-vintro-start"><img class="noor-vintro-logo" src="'+LOGO+'" alt="'+__CFG.alt+'"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">'+__CFG.btn+'</button></div>'
+          + '<div class="noor-vintro-start"><img class="noor-vintro-logo" decoding="async" fetchpriority="low" src="'+LOGO+'" alt="'+__CFG.alt+'"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">'+__CFG.btn+'</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
-          +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img src="'+LOGO+'" alt=""></div>';
+          +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img decoding="async" fetchpriority="low" src="'+LOGO+'" alt=""></div>';
         window.__noorIntroRunning=true;
         document.documentElement.classList.add('noor-vintro-on');
         host.style.setProperty('display','flex','important');

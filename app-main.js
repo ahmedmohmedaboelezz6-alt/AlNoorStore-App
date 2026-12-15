@@ -2,7 +2,6 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 
 import {
     getFirestore,
@@ -160,7 +159,26 @@ try {
     }
 }
 
-const noorChatStorage = getStorage(app);
+/* إنترنت ضعيف: لا نحمّل Firebase Storage إلا عند رفع ملف فعليًا */
+let noorStorageModulePromise=null;
+let noorChatStorage=null; /* توافق: يُهيأ كسولًا عند أول رفع */
+async function noorStorageUpload(path, blob, metadata){
+    if(!noorStorageModulePromise) noorStorageModulePromise=import("https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js");
+    const mod=await noorStorageModulePromise;
+    const storage=mod.getStorage(app); noorChatStorage=storage;
+    const ref=mod.ref(storage,storeStoragePath(path));
+    const snap=await mod.uploadBytes(ref,blob,metadata);
+    return {url:await mod.getDownloadURL(snap.ref),path:path};
+}
+function noorIsLowNet(){
+    try{
+      if(localStorage.getItem("noor_low_net")==="1") return true;
+      const c=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+      return !!(c&&(c.saveData===true||/(^|-)2g$|slow-2g|(^|-)3g$/.test(String(c.effectiveType||""))));
+    }catch(_){ return false; }
+}
+try{ if(noorIsLowNet()) document.documentElement.classList.add("noor-low-net"); }catch(_){}
+window.noorIsLowNet=noorIsLowNet;
 
 /* ================= MULTI-STORE / CUSTOMER SESSION ISOLATION ================= */
 const noorUrlParams = new URLSearchParams(location.search);
@@ -759,6 +777,12 @@ window.toast = function(message, type = "success"){
 /* ================= CUSTOMER ================= */
 
 window.signInWithGoogle=async function(){
+    const btn=document.getElementById("noorGoogleLoginBtn");
+    const label=btn?btn.querySelector(".noor-google-label"):null;
+    const oldLabel=label?label.textContent:"";
+    if(btn&&btn.disabled) return;
+    if(btn){ btn.disabled=true; btn.classList.add("is-loading"); btn.setAttribute("aria-busy","true"); }
+    if(label) label.textContent="جاري الدخول بجوجل…";
     try{
         const result=await signInWithPopup(auth,googleProvider);
         const saved=await saveGoogleCustomer(result.user);
@@ -768,6 +792,9 @@ window.signInWithGoogle=async function(){
         console.error("Google sign-in failed",error);
         const msg=error?.code==="auth/unauthorized-domain"?"تعذر تسجيل الدخول من هذا الرابط حاليًا.":error?.code==="auth/popup-closed-by-user"?"تم إغلاق نافذة تسجيل الدخول قبل اكتمال العملية.":"تعذر تسجيل الدخول بجوجل. حاول مرة أخرى أو سجّل باسمك.";
         toast(msg,"error");
+    }finally{
+        if(btn){ btn.disabled=false; btn.classList.remove("is-loading"); btn.removeAttribute("aria-busy"); }
+        if(label) label.textContent=oldLabel||"الدخول بجوجل";
     }
 };
 
@@ -2204,7 +2231,7 @@ async function noorLoadProductsPage(){
     noorProductsLoading = true;
     try{
         const firstPage = !noorProductsLastDoc && !noorRestPageToken;
-        const pageSize = noorProductsQuiet ? 200 : (firstPage ? NOOR_PRODUCTS_PAGE_FIRST : NOOR_PRODUCTS_PAGE);
+        const pageSize = noorProductsQuiet ? (noorIsLowNet()?60:200) : (firstPage ? (noorIsLowNet()?12:NOOR_PRODUCTS_PAGE_FIRST) : NOOR_PRODUCTS_PAGE);
         let rows=null;
         try{
             const page=await noorRestProductsPage(pageSize);
@@ -2235,7 +2262,7 @@ async function noorLoadProductsPage(){
         noorProductsLoading = false;
         if(!noorProductsQuiet && !noorProductsDone && !noorAutoRestScheduled){
             noorAutoRestScheduled = true;
-            setTimeout(function(){ noorAutoLoadRest(); }, 50);
+            setTimeout(function(){ noorAutoLoadRest(); }, noorIsLowNet()?2500:50);
         }
     }
 }
@@ -3979,7 +4006,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=26").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=27").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -7267,7 +7294,7 @@ window.closePublicChatProfileModal=function(){document.getElementById("publicCha
 window.saveMyPublicChatProfile=async function(){if(!customer?.id)return;const displayName=String(document.getElementById("publicChatProfileName").value||"").trim().slice(0,40);const bio=String(document.getElementById("publicChatProfileBio").value||"").trim().slice(0,120);if(displayName.length<2)return toast("الاسم يجب أن يكون حرفين على الأقل","error");if(/admin|ادارة|إدارة|مدير|مشرف/i.test(displayName))return toast("لا يمكن استخدام أسماء توحي بأنك من الإدارة","error");try{const data={customerId:customer.id,displayName,bio,updatedAt:serverTimestamp()};await setDoc(doc(db,"publicChatProfiles",customer.id),data,{merge:true});publicChatProfiles.set(customer.id,data);document.getElementById("publicChatProfileAvatar").textContent=displayName.charAt(0);toast("تم حفظ ملفك الشخصي");closePublicChatProfileModal();}catch(e){console.error(e);toast("تعذر حفظ الملف الشخصي. حاول مرة أخرى بعد شوية.","error");}};
 window.handlePublicRoomFile=async function(file){if(!file)return;if(!PUBLIC_CHAT_ALLOWED_FILE_TYPES.includes(file.type))return toast("نوع الملف غير مسموح. ارفع صورة أو PDF أو TXT.","error");if(file.size>PUBLIC_CHAT_MAX_FILE_BYTES)return toast("أقصى حجم للملف 5 ميجابايت","error");publicChatPendingFile=file;const preview=document.getElementById("publicChatFilePreview");if(preview){preview.hidden=false;preview.innerHTML=`<i class="fa-solid fa-paperclip"></i> ${escapeHTML(file.name)} · ${(file.size/1024/1024).toFixed(2)} MB <button type="button" onclick="clearPublicRoomFile()">إزالة</button>`;}};
 window.clearPublicRoomFile=function(){publicChatPendingFile=null;const input=document.getElementById("publicRoomFile");if(input)input.value="";const preview=document.getElementById("publicChatFilePreview");if(preview){preview.hidden=true;preview.innerHTML="";}};
-async function noorUploadPublicChatFile(file,ownerId){const safeName=String(file.name||"attachment").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const path=`publicChatAttachments/${encodeURIComponent(ownerId)}/${Date.now()}_${safeName}`;const ref=storageRef(noorChatStorage,storeStoragePath(path));const snap=await uploadBytes(ref,file,{contentType:file.type,customMetadata:{ownerId:String(ownerId)}});const url=await getDownloadURL(snap.ref);return {url,name:file.name,type:file.type,size:file.size,path};}
+async function noorUploadPublicChatFile(file,ownerId){const safeName=String(file.name||"attachment").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const path=`publicChatAttachments/${encodeURIComponent(ownerId)}/${Date.now()}_${safeName}`;const up=await noorStorageUpload(path,file,{contentType:file.type,customMetadata:{ownerId:String(ownerId)}});return {url:up.url,name:file.name,type:file.type,size:file.size,path};}
 function noorPublicChatCheckSpam(text){const now=Date.now();if(now-publicChatLastSentAt<1700)return "انتظر قليلًا قبل إرسال رسالة أخرى";let history=[];try{history=JSON.parse(localStorage.getItem(storeLocalKey("noor_public_chat_rate_")+customer.id)||"[]");}catch(e){}history=history.filter(t=>now-t<60000);if(history.length>=6)return "أرسلت رسائل كثيرة خلال دقيقة. حاول بعد قليل";if(text&&history.length&&localStorage.getItem(storeLocalKey("noor_public_chat_last_text"))==text)return "لا ترسل الرسالة نفسها عدة مرات";history.push(now);localStorage.setItem(storeLocalKey("noor_public_chat_rate_")+customer.id,JSON.stringify(history));if(text)localStorage.setItem(storeLocalKey("noor_public_chat_last_text"),text);publicChatLastSentAt=now;return "";}
 async function noorPublicChatCheckModeration(){if(!customer?.id)return "سجل دخولك أولًا";const snap=await getDoc(doc(db,"publicChatModeration",customer.id));const d=snap.exists()?snap.data():{};publicChatModerationState=d;if(d.blocked===true)return "تم منعك من استخدام المحادثة العامة";const until=d.mutedUntil?.toDate?d.mutedUntil.toDate().getTime():Number(d.mutedUntil||0);if(until>Date.now())return `أنت مكتوم حتى ${new Date(until).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}`;return "";}
 window.sendPublicRoomMessage=async function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
@@ -7515,8 +7542,8 @@ setTimeout(function(){
         try{ subscribePublicChatDock(); }catch(_){}
         try{ subscribeStoresDirectory(); }catch(_){}
     };
-    if(window.requestIdleCallback) requestIdleCallback(noorDeferSecondary,{timeout:2500});
-    else setTimeout(noorDeferSecondary,1200);
+    if(window.requestIdleCallback) requestIdleCallback(noorDeferSecondary,{timeout:noorIsLowNet()?9000:2500});
+    else setTimeout(noorDeferSecondary,noorIsLowNet()?5000:1200);
     if(noorChatPageMode){
         document.title = `الدردشة - ${storeSettings.name||"المتجر"}`;
         setTimeout(()=>{if(typeof window.openChat==="function")window.openChat();},80);
@@ -8638,9 +8665,8 @@ window.noorInlineChatImage=async function(ev){
     try{
       const blob=await new Promise(function(res){ canvas.toBlob(res,"image/jpeg",0.82); });
       const path="chatImages/"+cust.id+"/"+Date.now()+".jpg";
-      const ref=storageRef(noorChatStorage,storeStoragePath(path));
-      const snap=await uploadBytes(ref,blob,{contentType:"image/jpeg"});
-      imageUrl=await getDownloadURL(snap.ref);
+      const up=await noorStorageUpload(path,blob,{contentType:"image/jpeg"});
+      imageUrl=up.url;
     }catch(e){
       console.warn("chat image storage upload failed, inline fallback:",e&&e.code,e&&e.message);
     }

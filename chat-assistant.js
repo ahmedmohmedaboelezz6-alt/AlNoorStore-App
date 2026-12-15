@@ -1124,6 +1124,97 @@
     return null;
   }
 
+
+  /* ================= مرحلة 16: محادثة عامة ووسائط واحترافية وأداء ================= */
+  function phase16Answer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (/(وضع توفير النت|وفر النت|النت ضعيف|انترنت ضعيف|نت بطيء|low data|data saver)/.test(n)) {
+      try { localStorage.setItem('noor_low_net', '1'); document.documentElement.classList.add('noor-low-net'); } catch (_) {}
+      return 'تمام، فعّلت وضع توفير النت على جهازك 📶 المتجر هيفتح من الكاش أسرع، والصور والمنتجات هتتحمل على دفعات أصغر، والحاجات غير الضرورية هتتأجل. اكتب «الغي توفير النت» لو عايز ترجع للوضع العادي.';
+    }
+    if (/(الغي توفير النت|وقف توفير النت|النت كويس)/.test(n)) {
+      try { localStorage.removeItem('noor_low_net'); document.documentElement.classList.remove('noor-low-net'); } catch (_) {}
+      return 'تمام، لغيت وضع توفير النت اليدوي. لو الشبكة نفسها بطيئة، المتجر هيكمل يفتح من الكاش تلقائيًا.';
+    }
+    if (/(ساعدني اقرر|مش عارف اختار|محتار بين|قرار صعب)/.test(n)) {
+      return 'نقررها بهدوء 😊 قولي الاختيارين، وميزانيتك، وهتستخدمه في إيه أكتر. هعملك مقارنة عملية من بيانات المنتجات الحقيقية لو دي منتجات، أو مميزات وعيوب لو قرار عام.';
+    }
+    if (/(نظم يومي|خطه لليوم|روتين يومي|ابدأ يومي ازاي)/.test(n)) {
+      return 'خطة يوم خفيفة:\n1) أهم 3 مهام بس، وابدأ بأصعب واحدة 25 دقيقة.\n2) راحة 5 دقائق بعد كل تركيز.\n3) رسائل ومكالمات في وقت واحد بدل طول اليوم.\n4) آخر اليوم اكتب اللي خلص وخطوة بكرة الأولى.\nقولي يومك شكله إيه وأظبطها عليك.';
+    }
+    if (/(افكار جديده|عصف ذهني|اقترح افكار|فكره مشروع)/.test(n)) {
+      return 'نعمل عصف ذهني سريع 💡 قولي المجال والميزانية والوقت المتاح، وأطلعلك أفكار مرتبة: أسرع فكرة، أرخص فكرة، وأقوى فكرة على المدى الطويل.';
+    }
+    if (/(حلل الصوره|حلل الصورة|الصوره دي ايه|الصورة دي ايه|اقرا الصوره)/.test(n)) {
+      return 'ابعت الصورة هنا وأنا أحلل محليًا ألوانها وأبعادها وأقرب منتجات عندنا بالاسم/اللون، بصراحة من غير ما أدعي تعرّف بصري مؤكد. لو عايز تسعير دقيق، ابعتها واتساب ' + waNumber() + '.';
+    }
+    if (/(صغر الصوره|اضغط الصوره|حجم الصوره كبير)/.test(n)) {
+      return 'على نت ضعيف، صغّر الصورة قبل الإرسال أو ابعت لقطة واحدة واضحة بدل صور كتير. في الدردشة هنا الصورة بتتحلل محليًا للألوان والأبعاد، والتسعير الدقيق على واتساب ' + waNumber() + '.';
+    }
+    return null;
+  }
+
+
+  /* نية حيرة/تردد: تعاطف، طلب الاسمين أو الصور، ومقارنة مباشرة إن وُجد منتجان في السياق */
+  function hesitationProductsInText(t) {
+    const nn = ' ' + norm(t) + ' ';
+    const found = [];
+    for (const prod of catalog()) {
+      const hit = tokens(prod.name).filter(x => x.length > 2).some(x => nn.includes(' ' + x + ' ') || nn.includes(' ال' + x + ' ') || nn.includes(' و' + x + ' ') || nn.includes(' وال' + x + ' '));
+      if (hit && !found.some(p => String(p.id) === String(prod.id))) found.push(prod);
+      if (found.length >= 3) break;
+    }
+    return found;
+  }
+  function hesitationCompare(list) {
+    const items = list.slice(0, 3);
+    state.options = items; state.stage = 'ask_product'; state.pendingQty = 1; state.lastProduct = items[0]; state.hesitationFirst = null;
+    items.forEach(trackSeen); rememberLastProducts(items); saveMemory();
+    const ranked = items.slice().sort((a, b) => compareScore(b) - compareScore(a));
+    const best = ranked[0];
+    const cheapest = items.slice().sort((a, b) => Number(a.price) - Number(b.price))[0];
+    return { text: 'حاسس بيك، الحيرة دي طبيعية 😊 خلينا نحسمها بالمقارنة:\n' + items.map(compareDetailLine).join('\n')
+      + '\nترشيحي: ' + best.name + ' من ناحية السعر والتوفر والبيانات المسجلة، والأرخص هو ' + cheapest.name + '.'
+      + '\nلو استخدامك أو ميزانيتك مختلفة قولي، أو اكتب الرقم أضيفهولك للسلة.',
+      products: cardsOf(items), chips: optionChips(items) };
+  }
+  function hesitationAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (state.stage === 'collect_hesitation') {
+      if (/^(هكتب الاسمين|هكتب الاسمين|هبعت صور|هبعت صوره)$/.test(n)) return 'تمام 😊 أنا مستنيك: اكتب الاسمين في رسالة واحدة أو ابعت الصور، وأقارنلك على طول.';
+      if (/^(سيبك|خلاص|بلاش|الغي|مش مهم)$/.test(n)) { state.stage = 'idle'; state.hesitationFirst = null; return 'تمام، سيبنا الحيرة دلوقتي 😊 قولي أقدر أساعدك في إيه تاني؟'; }
+      const named = hesitationProductsInText(t);
+      if (state.hesitationFirst && named.length) {
+        const first = catalog().find(p => String(p.id) === String(state.hesitationFirst.id));
+        const second = named.find(p => String(p.id) !== String(state.hesitationFirst.id));
+        if (first && second) return hesitationCompare([first, second]);
+      }
+      if (named.length >= 2) return hesitationCompare(named);
+      if (named.length === 1) {
+        state.hesitationFirst = productCard(named[0]); saveMemory();
+        return 'تمام، أول اختيار هو ' + named[0].name + ' ✅ قولي اسم الحاجة التانية أو ابعت صورتها، وأقارنلك بينهم على طول.';
+      }
+      if (/(العنوان|التوصيل|الدفع|مواعيد|ساعات|شكوي|موظف|الحمد|السلام|عامل ايه)/.test(n)) { state.stage = 'idle'; state.hesitationFirst = null; return null; }
+      return 'لسه محتاج أعرف الحاجتين عشان أقارن صح 😊 اكتب اسميهما، زي «الكنكة والبراد»، أو ابعت صورة كل واحدة.';
+    }
+    if (!/(محتار|متردد|حيره|مش عارف (اختار|اقرر)|ساعدني (اقرر|اختار)|انهي (احسن|افضل|اختار|اجيب|اخد)|اخد انهي|اجيب انهي|اختار انهي)/.test(n)) return null;
+    const named = hesitationProductsInText(t);
+    if (named.length >= 2) return hesitationCompare(named);
+    const recent = [];
+    for (const card of (state.lastProducts || [])) {
+      const prod = catalog().find(p => String(p.id) === String(card && card.id)) || (card && card.name ? card : null);
+      if (prod && !recent.some(p => String(p.id) === String(prod.id))) recent.push(prod);
+    }
+    if (recent.length >= 2) return hesitationCompare(recent.slice(-2));
+    if (named.length === 1) {
+      state.stage = 'collect_hesitation'; state.hesitationFirst = productCard(named[0]); saveMemory();
+      return 'حاسس بيك 😊 أول اختيار عندك ' + named[0].name + '. قولي اسم الحاجة التانية أو ابعت صورتها، وأقارنلك بينهم وأقترح الأنسب.';
+    }
+    state.stage = 'collect_hesitation'; state.hesitationFirst = null; saveMemory();
+    return { text: 'حاسس بيك، الحيرة بين حاجتين بتحصل لنا كلنا 😊 قولي اسم الحاجتين أو ابعت صورة كل واحدة، وأنا أقارنلك بينهم في السعر والتوفر والاستخدام وأقترح الأنسب ليك. ولو تقولي ميزانيتك وهتستخدمهم في إيه، الترشيح هيبقى أدق.',
+      chips: [{ label: 'هكتب الاسمين', send: 'هكتب الاسمين' }, { label: 'هبعت صور', send: 'هبعت صور' }] };
+  }
+
   /* مرحلة 9: مقارنة موسعة حتى 3 منتجات من بيانات الكتالوج الحقيقية فقط */
   function compareDetailLine(p, idx) {
     const cols = (p.colors || []).map(c => typeof c === 'string' ? c : (c && c.name)).filter(Boolean);
@@ -2715,10 +2806,14 @@
       if (resvEarly) return replyOut(resvEarly);
       const alertOut = priceAlertAnswer(n, t);
       if (alertOut) return replyOut(alertOut);
+      const hesitationOut = hesitationAnswer(n, t);
+      if (hesitationOut) return replyOut(hesitationOut);
       const pickerOut = pickerAnswer(n, t);
       if (pickerOut) return replyOut(pickerOut);
       const occasionOut = occasionBundleAnswer(n, t);
       if (occasionOut) return replyOut(occasionOut);
+      const phase16Out = phase16Answer(n, t);
+      if (phase16Out) return replyOut(phase16Out);
       const phase14Out = await phase14Answer(n, t);
       if (phase14Out) return replyOut(phase14Out);
       const phase13Out = phase13Answer(n, t);
@@ -3059,5 +3154,5 @@
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
   async function imageMerged(meta) { const out = imageMetaAnswer(meta || {}); if (out.products && out.products.length) { state.options = out.products.map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean); state.stage = 'ask_product'; state.pendingQty = 1; } return replyOut(out); }
-  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, phase16Answer, hesitationAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
 })();

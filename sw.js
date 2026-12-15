@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v245";
+const VERSION = "noor-v256";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -11,7 +11,7 @@ const ASSET_CACHE = VERSION + "-assets";
    على نت ضعيف الصفحة بتبقى محفوظة عند المستخدم، فمش منطقي نستنى تحميل كامل. */
 /* شبكة أولًا: لو النت شغال بنجيب أحدث HTML دايمًا، والكاش يخدم بس لما الشبكة تفشل.
    الرقم ده أقصى وقت نستنى فيه الشبكة قبل ما نعتبرها فشلت. */
-const NAV_TIMEOUT_MS = 12000;
+const NAV_TIMEOUT_MS = 8000;
 
 /* صفحات HTML مش هنا عن قصد: بتتجاب من الشبكة أول ما تفتح وبتتحفظ وقتها.
    تحميل صفحات كاملة وقت التثبيت كان بيعلّق التثبيت أحيانًا، فالعامل ما كانش بيكمل. */
@@ -20,8 +20,7 @@ const SHELL = [
     "./icon-180.png",
     "./icon-192.png",
     "./icon-512.png",
-    "./icon-maskable-512.png",
-    "./ad-square-1080.jpg"
+    "./icon-maskable-512.png"
 ];
 
 /* أي تحميل بياخد وقت أكتر من كده بنسيبه ونكمل، عشان التثبيت ما يعلّقش أبدًا */
@@ -143,19 +142,17 @@ async function networkFirstNavigation(request) {
         return response;
     }).catch(() => undefined);
 
-    const timeout = new Promise(resolve => setTimeout(() => resolve(undefined), NAV_TIMEOUT_MS));
-    const winner = await Promise.race([network, timeout]);
-
-    /* لو الشبكة رجعت أي رد — حتى لو اتأخر — بنعرضه، عشان ما يفضلش على بناء قديم */
-    if (winner) return winner;
-
+    /* إنترنت ضعيف: لو عندنا نسخة محفوظة نفتح بيها فورًا، والجديد يتحفظ
+       في الخلفية للزيارة الجاية بدل ما العميل يستنى الشبكة. */
     if (cached) {
-        /* بنعرض المحفوظ بس عشان الصفحة تفتح، وبنجيب الجديد في الخلفية عشان الزيارة الجاية */
         network.then(fresh => {
             if (fresh && self.registration) self.registration.update().catch(() => undefined);
         }).catch(() => undefined);
         return cached;
     }
+    const timeout = new Promise(resolve => setTimeout(() => resolve(undefined), NAV_TIMEOUT_MS));
+    const winner = await Promise.race([network, timeout]);
+    if (winner) return winner;
     return offlinePage();
 }
 
