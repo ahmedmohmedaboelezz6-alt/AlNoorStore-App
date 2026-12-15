@@ -48,6 +48,41 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
+/* ===== Google Analytics (قياس الزيارات والمبيعات فقط، بدون أي بيانات شخصية) ===== */
+let noorAnalytics=null, noorLogEvent=null;
+function noorTrack(name, params){
+    try{ if(noorAnalytics && noorLogEvent) noorLogEvent(noorAnalytics, name, params||{}); }catch(_){}
+}
+function noorAnalyticsItem(product, qty, price){
+    try{
+        const item={ item_id:String(product?.id||""), item_name:String(product?.name||"").slice(0,100),
+            price:Number(price!==undefined?price:product?.price)||0, quantity:Math.max(1,Number(qty)||1) };
+        if(product?.category) item.item_category=String(product.category).slice(0,100);
+        const variant=[product?.color,product?.size].filter(Boolean).join(" / ");
+        if(variant) item.item_variant=variant.slice(0,100);
+        return item;
+    }catch(_){ return { item_id:"", item_name:"", price:0, quantity:1 }; }
+}
+function noorTrackCartEvent(name, items, value, extra){
+    try{
+        noorTrack(name, Object.assign({ currency:"EGP", value:Number(value)||0,
+            items:(items||[]).map(it=>noorAnalyticsItem(it, it.qty, it.price)) }, extra||{}));
+    }catch(_){}
+}
+try{
+    if(firebaseConfig.measurementId && typeof window!=="undefined"){
+        import("https://www.gstatic.com/firebasejs/11.0.2/firebase-analytics.js")
+            .then(async mod=>{
+                try{
+                    if(mod.isSupported && !(await mod.isSupported())) return;
+                    noorAnalytics=mod.getAnalytics(app);
+                    noorLogEvent=mod.logEvent;
+                }catch(_){}
+            }).catch(()=>{});
+    }
+}catch(_){}
+
+
 /* ===== دخول مجهول: عشان الزائر اللي مش داخل بجوجل يقدر يفتح الشات ويبعت ===== */
 let noorAnonymousPending=null;
 async function noorAnonSignIn(){
@@ -3347,6 +3382,7 @@ window.openProduct = function(id){
     setReviewRating(5);
     subscribeProductReviews(product.id);
     renderRelatedProducts(product.id);
+    try{ const vp=noorDp?noorDp.price:product.price; noorTrack("view_item",{currency:"EGP",value:Number(vp)||0,items:[noorAnalyticsItem(product,1,vp)]}); }catch(_){}
     document.getElementById("productModal").classList.add("show");
 };
 
@@ -3551,6 +3587,7 @@ window.addToCart = function(id){
         renderCart();
         updateProductCardControls();
 
+        try{ noorTrack("add_to_cart",{currency:"EGP",value:Number(product.price)||0,items:[noorAnalyticsItem({...product,color:sel.color||"",size:sel.size||""},1)]}); }catch(_){}
         toast(
             "تمت إضافة " +
             escapeHTML(product.name) +
@@ -3579,6 +3616,7 @@ window.addToCart = function(id){
     renderCart();
     updateProductCardControls();
 
+    try{ noorTrack("add_to_cart",{currency:"EGP",value:Number(product.price)||0,items:[noorAnalyticsItem(product,1)]}); }catch(_){}
     toast(
         "تمت إضافة " +
         escapeHTML(product.name) +
@@ -4487,6 +4525,7 @@ window.checkout = async function(){
             : "وسيلة الدفع دي غير متاحة حاليًا.","error");
         return;
     }
+    try{ noorTrackCartEvent("begin_checkout", items, total); }catch(_){}
     if(paymentMethod === "vodafone_cash"){
         if(installmentMonths){toast("التحويل متاح للشراء الكامل فقط.","error");return;}
         if(!window.__noorCheckoutZone?.id){toast("اختر منطقة التوصيل أولًا حتى يظهر إجمالي الطلب.","error");return;}
@@ -4678,6 +4717,7 @@ window.checkout = async function(){
             : "تم إرسال طلبك بنجاح. رقم طلبك: "+orderRef.id+" — احتفظ بالرقم لمتابعة حالة الطلب.";
         await addDoc(collection(db,"notifications"),{targetId:customer.id,target:"customer",title:installmentMonths?"تم تأكيد طلب التقسيط":"تم استلام طلبك",message:successMessage,type:"order",orderId:orderRef.id,createdAt:serverTimestamp()});
         toast(installmentMonths?"تم إتمام الطلب بعد الموافقة على التقسيط ✅":(earnedPoints>0?`تم إرسال طلبك بنجاح ✅ لديك ${earnedPoints} نقطة بانتظار موافقة الإدارة`:`تم إرسال طلبك بنجاح ✅`));
+        try{ noorTrackCartEvent("purchase", items, total, {transaction_id:String(orderRef.id), shipping:Number(shippingFee)||0, discount:Number(discount)||0}); }catch(_){}
         const trackPhoneEl=document.getElementById("trackPhone");
         const trackOrderEl=document.getElementById("trackOrderId");
         if(trackPhoneEl) trackPhoneEl.value=checkoutPhone;
