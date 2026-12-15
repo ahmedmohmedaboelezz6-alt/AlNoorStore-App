@@ -76,6 +76,79 @@
     return { ok: true, preview: state.preview };
   }
 
+
+  /* ---- تنفيذ الطلب من غير أي كود في الملف الأساسي ---- */
+  async function assistantAdd(product, qty, opts) {
+    opts = opts || {};
+    const b = deps, H = b.helpers;
+    const p = H.normalize(product);
+    const colors = H.colors(p), sizes = H.sizes(p);
+    const size = opts.size || (sizes.length ? sizes[0] : '');
+    if (sizes.length && !opts.size) return false;
+    const color = opts.color || (colors.length ? colors[0].name : '');
+    const cap = H.cartCap(p, size);
+    if (cap <= 0) return false;
+    const q = Math.max(1, Math.min(Number(qty) || 1, cap));
+    const key = `${p.id}|${colors.length ? colors.findIndex(c => c.name === color) : -1}|${sizes.length ? sizes.indexOf(size) : -1}`;
+    const cart = b.cart();
+    const line = cart.find(item => H.lineKey(item) === key);
+    if (line) line.qty = Math.min(cap, line.qty + q); else cart.push({ id: p.id, qty: q, key: key, color: color, size: size, snap: H.cartSnapshot(p) });
+    H.saveCart(); H.renderCart(); H.updateCards();
+    return true;
+  }
+
+  async function assistantSubmit(preview) {
+    const b = deps, F = b.fb, H = b.helpers;
+    const orderRef = F.doc(F.collection(F.db, 'orders'), 'chat_' + preview.fingerprint);
+    return F.runTransaction(F.db, async tx => {
+      const reads = [];
+      for (const l of preview.lines) {
+        const ref = F.doc(F.db, 'products', l.productId), snap = await tx.get(ref);
+        if (!snap.exists()) throw new Error('PRODUCT_NOT_FOUND:' + l.name);
+        const d = snap.data() || {}, stock = Number(d.stock ?? 999);
+        if (stock < l.qty) throw new Error('OUT_OF_STOCK:' + l.name + ':' + stock);
+        const vs = (l.size && d.sizeStock && typeof d.sizeStock === 'object' && (l.size in d.sizeStock)) ? Number(d.sizeStock[l.size]) : null;
+        if (vs !== null && vs < l.qty) throw new Error('OUT_OF_STOCK:' + l.name + ':' + vs);
+        if (Math.abs(H.markupPrice(Number(d.price) || 0) - l.price) > 0.01) throw new Error('PRICE_CHANGED:' + l.name);
+        reads.push({ line: l, basePrice: Number(d.price) || 0, markup: Math.round((l.price - (Number(d.price) || 0)) * 100) / 100 });
+      }
+      const subtotal = Math.round(reads.reduce((s, r) => s + r.line.price * r.line.qty, 0) * 100) / 100;
+      if (Math.abs(subtotal - preview.subtotal) > 0.01) throw new Error('PRICE_CHANGED');
+      const total = Math.round((subtotal + preview.shippingFee) * 100) / 100;
+      if (Math.abs(total - preview.total) > 0.01) throw new Error('PRICE_CHANGED');
+      const markupTotal = Math.round(reads.reduce((s, r) => s + r.markup * r.line.qty, 0) * 100) / 100;
+      const storeMarkup = H.storeMarkup() || { type: 'none', value: 0 };
+      const cutPerItem = storeMarkup.type === 'fixed' ? (Number(storeMarkup.value) || 0) : 0;
+      const cust = H.customer();
+      tx.set(orderRef, {
+        storeId: b.storeId(), source: 'chat_assistant', assistantKey: preview.fingerprint, inventoryHandled: false,
+        cutPerItem, platformCut: markupTotal, markupTotal, storeMarkup: { type: storeMarkup.type || 'none', value: Number(storeMarkup.value) || 0 },
+        baseSubtotal: Math.round((subtotal - markupTotal) * 100) / 100,
+        itemCount: preview.itemCount, customerId: cust ? cust.id : null, customerName: preview.name, customerPhone: preview.phone,
+        customerPhoneNormalized: preview.phone.replace(/\D/g, ''), customerAddress: preview.address,
+        items: reads.map(r => ({ productId: r.line.productId, name: r.line.name, price: r.line.price, quantity: r.line.qty, color: r.line.color || null, size: r.line.size || null, basePrice: r.basePrice, markup: r.markup })),
+        subtotal, discount: 0, shippingFee: preview.shippingFee, total, shippingZoneId: preview.shippingZoneId || null,
+        status: 'new', paymentMethod: preview.paymentMethod, paymentStatus: H.paymentStatusFor(preview.paymentMethod), paymentCurrency: 'EGP',
+        createdAt: new Date(preview.createdAt || Date.now())
+      });
+      return { orderId: orderRef.id, existing: false };
+    });
+  }
+
+  function waLink(orderId, summary) {
+    const raw = String((deps.storeSettings() || {}).whatsapp || '').trim();
+    if (!raw) return '';
+    let digits = raw.replace(/\D/g, ''); if (digits.startsWith('0')) digits = '20' + digits.slice(1);
+    return 'https://wa.me/' + digits + '?text=' + encodeURIComponent('طلب رقم ' + orderId + '\n' + summary);
+  }
+
+  async function handoffWrite(context) {
+    const F = deps.fb, H = deps.helpers, cust = H.customer();
+    if (!cust) throw new Error('NO_CUSTOMER');
+    await F.addDoc(F.collection(F.db, 'customers', cust.id, 'messages'), { sender: 'customer', type: 'text', text: context, readByCustomer: true, createdAt: F.serverTimestamp() });
+    await F.setDoc(F.doc(F.db, 'customers', cust.id), { lastMessage: String(context).slice(0, 120), lastMessageAt: F.serverTimestamp() }, { merge: true });
+  }
+
   /* ---------- الواجهة ---------- */
   const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {} };
   let deps = null, root = null, listEl = null, inputEl = null;
@@ -238,7 +311,7 @@
         state.stage = 'ask_size'; state.pendingProduct = product; state.pendingQty = qty;
         return addMessage('bot', 'المقاسات المتاحة: ' + product.sizes.join(' / ') + '. اكتب المقاس.');
       }
-      const ok = await deps.addToCart(product, qty, { size: state.size, color: state.color });
+      const ok = await assistantAdd(product, qty, { size: state.size, color: state.color });
       state.size = null;
       if (!ok) return addMessage('bot', 'مقدرتش أضيفه، يمكن المخزون خلص أو محتاج مقاس.');
       state.preview = null; state.stage = 'idle';
@@ -298,7 +371,7 @@
     let res;
     try {
       res = await Promise.race([
-        deps.submit(check.preview),
+        assistantSubmit(check.preview),
         new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('TIMEOUT'), { code: 'UNKNOWN' })), 25000))
       ]);
       state.attempts[orderKey] = 'ok';
@@ -325,7 +398,7 @@
     state.orderId = res.orderId; state.stage = 'done';
     const summary = previewText(check.preview).replace(/\nلو كل ده صح.*$/, '');
     addMessage('bot', 'تم تسجيل الطلب رقم ' + res.orderId + (res.existing ? ' (كان متسجل قبل كده، مفيش طلب جديد).' : '.') + '\n' + summary);
-    const wa = deps.whatsappLink(res.orderId, summary);
+    const wa = waLink(res.orderId, summary);
     if (wa) addMessage('bot', 'الفاتورة جاهزة. تقدر تبعتها لصاحب المتجر من واتساب بتاعتك:', { link: { href: wa, label: 'ابعت الفاتورة على واتساب' } });
     try { await deps.afterOrder(res.orderId, summary, check.preview); } catch (_) {}
     deps.toast && deps.toast('تم تسجيل الطلب');
@@ -339,7 +412,7 @@
     btn.type = 'button';
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      try { await deps.handoff(context); btn.textContent = 'اتبعتت ✓'; }
+      try { await handoffWrite(context); btn.textContent = 'اتبعتت ✓'; }
       catch (e) { btn.disabled = false; btn.textContent = 'مقدرتش أبعت، جرب تاني'; }
     });
     box.appendChild(btn); listEl.appendChild(box); listEl.scrollTop = listEl.scrollHeight;

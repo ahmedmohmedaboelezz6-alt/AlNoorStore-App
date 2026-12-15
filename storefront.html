@@ -6430,80 +6430,29 @@ function noorAssistantLauncher(){
   b.addEventListener('click',noorAssistantOpen);
   document.body.appendChild(b);
 }
-async function noorAssistantAdd(product,qty,opts){
-  opts=opts||{};
-  const p=normalizeProduct(product);
-  const colors=noorProductColors(p), sizes=noorProductSizes(p);
-  const size=opts.size||(sizes.length?sizes[0]:'');
-  if(sizes.length&&!opts.size) return false;
-  const color=opts.color||(colors.length?colors[0].name:'');
-  const cap=noorCartCap(p,size);
-  if(cap<=0) return false;
-  const q=Math.max(1,Math.min(Number(qty)||1,cap));
-  const key=`${p.id}|${colors.length?colors.findIndex(c=>c.name===color):-1}|${sizes.length?sizes.indexOf(size):-1}`;
-  const line=cart.find(item=>noorLineKey(item)===key);
-  if(line) line.qty=Math.min(cap,line.qty+q); else cart.push({id:p.id,qty:q,key:key,color:color,size:size,snap:noorCartSnapshot(p)});
-  saveCart(); renderCart(); updateProductCardControls();
-  return true;
-}
-async function noorAssistantSubmit(preview){
-  const orderRef=doc(collection(db,"orders"),'chat_'+preview.fingerprint);
-  return runTransaction(db,async tx=>{
-    const reads=[];
-    for(const l of preview.lines){
-      const ref=doc(db,"products",l.productId), snap=await tx.get(ref);
-      if(!snap.exists()) throw new Error("PRODUCT_NOT_FOUND:"+l.name);
-      const d=snap.data()||{}, stock=Number(d.stock??999);
-      if(stock<l.qty) throw new Error("OUT_OF_STOCK:"+l.name+":"+stock);
-      const vs=(l.size&&d.sizeStock&&typeof d.sizeStock==="object"&&(l.size in d.sizeStock))?Number(d.sizeStock[l.size]):null;
-      if(vs!==null&&vs<l.qty) throw new Error("OUT_OF_STOCK:"+l.name+":"+vs);
-      if(Math.abs(noorMarkupPrice(Number(d.price)||0)-l.price)>0.01) throw new Error("PRICE_CHANGED:"+l.name);
-      reads.push({line:l,data:d,basePrice:Number(d.price)||0,markup:Math.round((l.price-(Number(d.price)||0))*100)/100});
-    }
-    const subtotal=Math.round(reads.reduce((s,r)=>s+r.line.price*r.line.qty,0)*100)/100;
-    if(Math.abs(subtotal-preview.subtotal)>0.01) throw new Error("PRICE_CHANGED");
-    const total=Math.round((subtotal+preview.shippingFee)*100)/100;
-    if(Math.abs(total-preview.total)>0.01) throw new Error("PRICE_CHANGED");
-    const markupTotal=Math.round(reads.reduce((s,r)=>s+r.markup*r.line.qty,0)*100)/100;
-    const cutPerItem=(noorStoreMarkup&&noorStoreMarkup.type==="fixed")?(Number(noorStoreMarkup.value)||0):0;
-    tx.set(orderRef,{storeId:activeStoreId,source:"chat_assistant",assistantKey:preview.fingerprint,inventoryHandled:false,
-      cutPerItem,platformCut:markupTotal,markupTotal,storeMarkup:{type:(noorStoreMarkup&&noorStoreMarkup.type)||"none",value:Number((noorStoreMarkup&&noorStoreMarkup.value)||0)},
-      baseSubtotal:Math.round((subtotal-markupTotal)*100)/100,
-      itemCount:preview.itemCount,customerId:customer?customer.id:null,customerName:preview.name,customerPhone:preview.phone,
-      customerPhoneNormalized:preview.phone.replace(/\D/g,""),customerAddress:preview.address,
-      items:reads.map(r=>({productId:r.line.productId,name:r.line.name,price:r.line.price,quantity:r.line.qty,color:r.line.color||null,size:r.line.size||null,basePrice:r.basePrice,markup:r.markup})),
-      subtotal,discount:0,shippingFee:preview.shippingFee,total,shippingZoneId:preview.shippingZoneId||null,
-      status:"new",paymentMethod:preview.paymentMethod,paymentStatus:paymentStatusFor(preview.paymentMethod),paymentCurrency:"EGP",createdAt:new Date(preview.createdAt||Date.now())});
-    return {orderId:orderRef.id,existing:false};
-  });
-}
-function noorAssistantWaLink(orderId,summary){
-  const raw=String((storeSettings&&storeSettings.whatsapp)||"").trim();
-  if(!raw) return "";
-  let digits=raw.replace(/\D/g,""); if(digits.startsWith("0")) digits="20"+digits.slice(1);
-  return "https://wa.me/"+digits+"?text="+encodeURIComponent("طلب رقم "+orderId+"\n"+summary);
-}
-async function noorAssistantHandoff(context){
-  if(!customer) throw new Error("NO_CUSTOMER");
-  await addDoc(collection(db,"customers",customer.id,"messages"),{sender:"customer",type:"text",text:context,readByCustomer:true,createdAt:serverTimestamp()});
-  await setDoc(doc(db,"customers",customer.id),{lastMessage:String(context).slice(0,120),lastMessageAt:serverTimestamp()},{merge:true});
+function noorAssistantBridge(){
+  return {
+    catalog:()=>noorCatalog().map(normalizeProduct),
+    cart:()=>cart, money:money, storeId:()=>activeStoreId,
+    shipping:(subtotal)=>{ const d=shippingInfo(subtotal); return {fee:d.configured?d.fee:0,configured:d.configured}; },
+    defaultName:()=>String((customer&&customer.name)||'').trim(),
+    toast:toast,
+    afterOrder:async()=>{ try{ document.querySelector('[data-noor-tab="account"]')?.click(); }catch(_){} },
+    lookupOrder:async(key)=>{ const snap=await getDoc(doc(db,'orders',key)); return {exists:snap.exists()}; },
+    storeSettings:()=>storeSettings,
+    fb:{db:db,doc:doc,collection:collection,runTransaction:runTransaction,serverTimestamp:serverTimestamp,addDoc:addDoc,setDoc:setDoc,getDoc:getDoc},
+    helpers:{markupPrice:noorMarkupPrice,paymentStatusFor:paymentStatusFor,storeMarkup:()=>noorStoreMarkup,customer:()=>customer,
+      lineKey:noorLineKey,cartCap:noorCartCap,cartSnapshot:noorCartSnapshot,colors:noorProductColors,sizes:noorProductSizes,
+      normalize:normalizeProduct,saveCart:saveCart,renderCart:renderCart,updateCards:updateProductCardControls}
+  };
 }
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=6");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=7");
       await noorAssistantLoading;
     }
-    window.NoorChatAssistant.mount({
-      catalog:()=>products.map(normalizeProduct),
-      defaultName:()=>String((customer&&customer.name)||'').trim(),
-      cart:()=>cart, money:money, storeId:()=>activeStoreId,
-      shipping:(subtotal)=>{ const d=shippingInfo(subtotal); return {fee:d.configured?d.fee:0,configured:d.configured}; },
-      addToCart:noorAssistantAdd, submit:noorAssistantSubmit, whatsappLink:noorAssistantWaLink,
-      lookupOrder:async(key)=>{ const snap=await getDoc(doc(db,'orders',key)); return {exists:snap.exists()}; },
-      handoff:noorAssistantHandoff, toast:toast,
-      afterOrder:async()=>{ try{ document.querySelector('[data-noor-tab="account"]')?.click(); }catch(_){} }
-    });
+    window.NoorChatAssistant.mount(noorAssistantBridge());
   }catch(e){ console.error("assistant load",e); toast("تعذر تحميل المساعد","error"); }
 }
 setTimeout(noorAssistantLauncher,2500);
