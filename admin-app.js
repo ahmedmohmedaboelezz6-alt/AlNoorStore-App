@@ -1806,7 +1806,13 @@ function renderChatCustomers(){
     }
 
     container.innerHTML =
-        customers.map(c=>`
+        customers.slice().sort(function(a,b){
+            const d = noorChatPriority(b).score - noorChatPriority(a).score;
+            if(d) return d;
+            const ta = a.lastMessageAt && a.lastMessageAt.toMillis ? a.lastMessageAt.toMillis() : 0;
+            const tb = b.lastMessageAt && b.lastMessageAt.toMillis ? b.lastMessageAt.toMillis() : 0;
+            return tb - ta;
+        }).map(c=>`
 
             <div
                 class="customer-item
@@ -1828,7 +1834,7 @@ function renderChatCustomers(){
                     </strong>
 
                     <small>
-                        ${c.blocked === true ? "⛔ هذا العميل محظور" : escapeHTML(c.lastMessage || "لا توجد رسائل")}${Array.isArray(c.complaintTickets)&&c.complaintTickets.some(t=>t&&t.status!=="تم الحل")?" · 🎫 شكوى مفتوحة":""}
+                        ${c.blocked === true ? "⛔ هذا العميل محظور" : escapeHTML(c.lastMessage || "لا توجد رسائل")}${Array.isArray(c.complaintTickets)&&c.complaintTickets.some(t=>t&&t.status!=="تم الحل")?" · 🎫 شكوى مفتوحة":""}${noorPriorityBadge(c)}
                     </small>
 
                 </div>
@@ -1888,6 +1894,95 @@ function noorRenderComplaintTickets(customer){
                 +'<select onchange="noorUpdateComplaintStatus(\''+escapeHTML(String(t.id||""))+'\',this.value)" style="padding:5px 8px;border-radius:8px">'+opts+'</select></div>';
         }).join("")+'</div>';
 }
+
+
+/* ===== مرحلة 5: طابور أولوية المحادثات + ردود مقترحة للموظف =====
+   الأولوية من بيانات حقيقية على مستند العميل: شكوى مفتوحة، تنبيهات،
+   أسئلة لم تُفهم، كلمات عاجلة في آخر رسالة، ومدة الانتظار. */
+function noorChatPriority(c, nowMs){
+    const now = Number(nowMs) || Date.now();
+    let score = 0; const reasons = [];
+    if(!c || c.blocked === true) return {score:-100, level:"عادي", reasons:[]};
+    const openTickets = (Array.isArray(c.complaintTickets)?c.complaintTickets:[]).filter(t=>t&&t.status!=="تم الحل").length;
+    if(openTickets){ score += 50 + openTickets*5; reasons.push("🎫 شكوى مفتوحة"); }
+    (Array.isArray(c.assistantTraining)?c.assistantTraining:[]).slice(-10).forEach(function(e){
+        if(!e) return;
+        if(e.kind==="spam_alert"){ score += 15; if(!reasons.includes("⚠️ تنبيه سبام")) reasons.push("⚠️ تنبيه سبام"); }
+        else if(e.kind==="bad_reply"){ score += 10; if(!reasons.includes("👎 رد غير مفيد")) reasons.push("👎 رد غير مفيد"); }
+        else if(e.kind==="unknown"){ score += 6; if(!reasons.includes("❓ سؤال لم يُفهم")) reasons.push("❓ سؤال لم يُفهم"); }
+    });
+    const last = String(c.lastMessage||"");
+    if(/(شكوى|شكوي|زعلان|غضبان|مكسور|تالف|بايظ|غلط|اتأخر|تأخير)/.test(last)){ score += 25; reasons.push("رسالة عاجلة"); }
+    else if(/(بكام|سعر|اطلب|طلب|موجود|متوفر|توصيل|شحن)/.test(last)){ score += 12; reasons.push("نية شراء"); }
+    const at = c.lastMessageAt && c.lastMessageAt.toMillis ? c.lastMessageAt.toMillis()
+        : (c.lastMessageAt ? new Date(c.lastMessageAt).getTime() : 0);
+    if(at && last){
+        const waitH = (now - at) / 36e5;
+        if(waitH >= 1){ score += Math.min(20, Math.floor(waitH)*2); reasons.push("مستني من " + (waitH>=24?Math.floor(waitH/24)+" يوم":Math.floor(waitH)+" ساعة")); }
+    }
+    return {score:score, level: score>=50?"عاجل":score>=15?"مهم":"عادي", reasons:reasons.slice(0,3)};
+}
+function noorPriorityBadge(c){
+    const pr = noorChatPriority(c);
+    if(pr.level==="عادي") return "";
+    const icon = pr.level==="عاجل" ? "🔴" : "🟡";
+    return ' <span class="noor-tag-mini" title="'+escapeHTML(pr.reasons.join(" · "))+'">'+icon+" "+pr.level+(pr.reasons.length?" · "+escapeHTML(pr.reasons[0]):"")+"</span>";
+}
+window.__noorChatPriority = noorChatPriority;
+/* ردود مقترحة من سياق آخر رسالة عميل: تملأ خانة الكتابة ولا تُرسل وحدها */
+function noorSuggestedReplies(customer, messages){
+    const msgs = Array.isArray(messages) ? messages : [];
+    const lastCust = msgs.slice().reverse().find(m=>m && m.sender==="customer" && !m.auto && m.text);
+    const t = String((lastCust && lastCust.text) || (customer && customer.lastMessage) || "");
+    const name = String((customer && customer.name) || "").trim().split(" ")[0];
+    const hello = name ? ("أهلًا يا " + name + " 😊 ") : "أهلًا بيك 😊 ";
+    const out = [];
+    if(/(شكوى|شكوي|زعلان|مكسور|تالف|بايظ|غلط|اتأخر)/.test(t)){
+        out.push(hello + "أنا آسف جدًا على اللي حصل 🙏 دي مش تجربتنا المعتادة. ابعتلي صورة المشكلة ورقم الطلب، وهنحلها معاك على طول.");
+        out.push("حقك عليا، سجلت شكواك وبتابعها بنفسي. هرد عليك هنا أول ما أوصل لحل.");
+    } else if(/(بكام|سعر|كام تمن|ثمن)/.test(t)){
+        out.push(hello + "السعر الحالي هأكدهولك دلوقتي من صفحة المنتج. تحب أضيفهولك للسلة ولا تدور على مقاس/لون معين؟");
+        out.push("لو تبعت صورة المنتج أو اسمه بالظبط، أقولك سعره ومتوفر ولا لأ على طول 📷");
+    } else if(/(توصيل|شحن|بتوصلوا|يوصل)/.test(t)){
+        out.push(hello + "بنوصل في المحلة والغربية، ورسوم التوصيل حسب المنطقة وبتظهر قبل تأكيد الطلب. إنت منين وأقولك الرقم بالظبط؟");
+    } else if(/(عنوان|موقعكم|مكانكم|منين|المحل فين)/.test(t)){
+        out.push(hello + "إحنا في كفر الثعبانية بجانب مكتبة الشحات – المحلة الكبرى، وشغالين يوميًا من 9 الصبح لحد 11 بالليل. تنورنا في المحل أو نجهزلك طلب توصيل.");
+    } else if(/(مواعيد|بتفتحوا|بتقفلوا|فاتحين)/.test(t)){
+        out.push(hello + "شغالين يوميًا من 9 الصبح لحد 11 بالليل. أقدر أساعدك في إيه؟");
+    } else if(/(دفع|ادفع|كاش|فيزا|فودافون)/.test(t)){
+        out.push(hello + "الدفع كاش عند الاستلام، أو فودافون كاش لو تحب تحوّل قبلها. تحب نكمل الطلب؟");
+    } else if(/(طلب|اوردر|وصل|متابعه|حاله)/.test(t)){
+        out.push(hello + "ابعتلي رقم الطلب وأراجعلك حالته على طول. ولو طلبت من الشات هنا، الرقم بيبدأ بـ chat_.");
+    } else if(/(صوره|صورة|اسعر|تسعير)/.test(t)){
+        out.push(hello + "ابعت صورة واضحة للمنتج هنا أو على واتساب، ولو فيه مقاس اكتبه معاها، وهنقولك سعره ومتوفر ولا لأ 📷");
+    } else if(/(شكرا|تسلم|جزاك)/.test(t)){
+        out.push("العفو، تحت أمرك دايمًا 😊 نورت متجر النور، ولو احتجت أي حاجة إحنا موجودين.");
+    } else if(/(سلام|اهلا|ازيك|عامل ايه|صباح|مساء)/.test(t)){
+        out.push(hello + "نورت متجر النور. بتدور على حاجة معينة ولا أوريك أقسام المتجر؟");
+    }
+    out.push(hello + "تحت أمرك، قولي أقدر أساعدك في إيه بالظبط؟");
+    return out.slice(0,3);
+}
+window.__noorSuggestedReplies = noorSuggestedReplies;
+let noorSuggestedCache = [];
+function noorRenderSuggestedReplies(customer, messages){
+    const box = document.getElementById("adminSuggestedReplies");
+    if(!box) return;
+    if(!customer){ box.innerHTML=""; return; }
+    noorSuggestedCache = noorSuggestedReplies(customer, messages);
+    box.innerHTML = '<span style="font-size:11px;color:#64748b;font-weight:700">💡 ردود مقترحة (تملأ الخانة، راجعها قبل الإرسال):</span> '
+        + noorSuggestedCache.map(function(t,i){
+            return '<button type="button" onclick="noorUseSuggestedReply('+i+')" title="'+escapeHTML(t)+'" style="margin:2px;padding:5px 10px;border-radius:999px;border:1px solid rgba(245,158,11,.5);background:rgba(245,158,11,.08);font-size:11px;cursor:pointer;max-width:100%">'+escapeHTML(t.length>60?t.slice(0,60)+"…":t)+"</button>";
+        }).join("");
+}
+window.noorUseSuggestedReply = function(i){
+    const inp = document.getElementById("adminChatInput");
+    if(!inp || !noorSuggestedCache[i]) return;
+    inp.value = noorSuggestedCache[i];
+    inp.focus();
+    try{ window.noorAdminTyping(); }catch(e){}
+};
+window.noorRenderSuggestedReplies = noorRenderSuggestedReplies;
 
 function noorRenderAssistantTraining(customer){
     const box=document.getElementById("adminAssistantTraining");
@@ -2000,6 +2095,7 @@ window.selectCustomer = function(customer){
     renderChatCustomers();
     try{ noorRenderComplaintTickets(customer); }catch(e){}
     try{ noorRenderAssistantTraining(customer); }catch(e){}
+    try{ noorRenderSuggestedReplies(customer, []); }catch(e){}
 
     document.getElementById(
         "selectedCustomerInfo"
@@ -4963,6 +5059,7 @@ if(document.readyState === "loading"){
     else rows = rows.filter(r=>r.m.archived!==true);
     if(TAGS.indexOf(ST.filter)>=0) rows = rows.filter(r=>Array.isArray(r.m.tags)&&r.m.tags.indexOf(ST.filter)>=0);
     if(q) rows = rows.filter(r=>String(r.c.name||"").indexOf(q)>=0 || String(r.c.lastMessage||"").indexOf(q)>=0);
+    rows.sort(function(x,y){ return noorChatPriority(y.c).score - noorChatPriority(x.c).score; });
     if(!rows.length){
       container.innerHTML = '<div class="empty" style="padding:18px 8px"><small>لا توجد محادثات مطابقة</small></div>';
       return;
@@ -4972,7 +5069,7 @@ if(document.readyState === "loading"){
       return '<div class="customer-item '+(selectedCustomer&&selectedCustomer.id===c.id?"active":"")+'" onclick="openCustomerChat(\''+c.id+'\')">'
         + '<div class="customer-avatar"><i class="fa-solid fa-user"></i></div>'
         + '<div class="customer-info"><strong>'+escapeHTML(c.name||"عميل")+'</strong>'
-        + '<small>'+(c.blocked===true?"⛔ هذا العميل محظور":escapeHTML(c.lastMessage||"لا توجد رسائل"))+'</small>'
+        + '<small>'+(c.blocked===true?"⛔ هذا العميل محظور":escapeHTML(c.lastMessage||"لا توجد رسائل"))+noorPriorityBadge(c)+'</small>'
         + (tags.length?'<span class="noor-tag-mini">'+tags.map(t=>escapeHTML(t)).join(" · ")+'</span>':'')
         + (m.archived?'<span class="noor-tag-mini arch">مؤرشفة</span>':'')
         + '</div></div>';
@@ -5008,6 +5105,7 @@ if(document.readyState === "loading"){
     const q = (ST.msgSearch||"").trim();
     const shown = q ? messages.filter(m=>String(m.text||"").indexOf(q)>=0) : messages;
     noorOrigRender(shown);
+    try{ noorRenderSuggestedReplies(selectedCustomer, messages); }catch(e){}
     const last = messages[messages.length-1];
     if(last && last.sender==="customer" && last.id && last.id!==ST.lastMsgId){
       const first = !ST.lastMsgId;
@@ -6162,7 +6260,9 @@ function renderReservations(){
             + '<div class="resv-main"><strong>'+ (r.customerName||"عميل") +'</strong>'
             + ' <span class="resv-prod">'+ (r.productName||"صنف غير محدد") +'</span></div>'
             + '<div class="resv-meta"><span class="resv-st resv-st-'+st+'">'+stLabel+'</span>'
-            + ' <span class="muted">'+ noorResvFmt(r.createdAt) +'</span></div>'
+            + ' <span class="muted">'+ noorResvFmt(r.createdAt) +'</span>'
+            + (r.holdUntil ? ' <span class="muted">⏳ '+(Number(r.holdUntil)>Date.now() ? "محجوز لحد "+noorResvFmt(Number(r.holdUntil)) : "انتهت مهلة الحجز")+'</span>' : (r.note ? ' <span class="muted">'+escapeHTML(String(r.note).slice(0,80))+'</span>' : ''))
+            + '</div>'
             + '<div class="resv-actions">'
             + '<a class="btn btn-secondary btn-sm" href="tel:'+phone+'">اتصال</a>'
             + '<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener" href="'+noorResvWa(phone)+'">واتساب</a>'

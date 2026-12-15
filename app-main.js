@@ -3866,7 +3866,7 @@ function noorAssistantBridge(){
       }catch(e){}
       return [];
     },
-    fb:{db:db,doc:doc,collection:collection,runTransaction:runTransaction,serverTimestamp:serverTimestamp,addDoc:addDoc,setDoc:setDoc,getDoc:getDoc},
+    fb:{db:db,doc:doc,collection:collection,runTransaction:runTransaction,serverTimestamp:serverTimestamp,addDoc:addDoc,setDoc:setDoc,getDoc:getDoc,updateDoc:(typeof updateDoc!=="undefined"?updateDoc:null)},
     helpers:{markupPrice:noorMarkupPrice,paymentStatusFor:paymentStatusFor,storeMarkup:()=>noorStoreMarkup,customer:()=>customer,
       lineKey:noorLineKey,cartCap:noorCartCap,cartSnapshot:noorCartSnapshot,colors:noorProductColors,sizes:noorProductSizes,
       normalize:normalizeProduct,saveCart:saveCart,renderCart:renderCart,updateCards:updateProductCardControls}
@@ -3875,7 +3875,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=19");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=20");
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -6090,7 +6090,7 @@ function noorAaAnswer(p, question){
 }
 
 /* ===== noor chat pack v102 (storefront): welcome, chips, rating, copy, product cards, receipts ===== */
-window.__noorChat = {welcome:"", quick:["طلب موظف","متابعة طلب","منتجات","شكوى","تقييم","عايز أسعّر منتج بصورة 📷","ما سعر الشحن؟","أين موقعكم؟"], showName:true, showPhoto:true, readReceipts:false, sound:true, storeName:"متجر النور", logo:"", isOpen:true, avgReply:"خلال دقائق"};
+window.__noorChat = {welcome:"", quick:["طلب موظف","متابعة طلب","منتجات","شكوى","تقييم","عايز أسعّر منتج بصورة 📷","ما سعر الشحن؟","أين موقعكم؟","الدفع عند الاستلام؟"], showName:true, showPhoto:true, readReceipts:false, sound:true, storeName:"متجر النور", logo:"", isOpen:true, avgReply:"خلال دقائق"};
 window.__noorDeleteWin = 0;
 function noorCfgRefIndex(){ try{ return activeStoreId==="main" ? doc(db,"settings","store") : doc(db,"stores",activeStoreId,"settings","store"); }catch(e){ return doc(db,"settings","store"); } }
 function noorChatCfgApply(d){
