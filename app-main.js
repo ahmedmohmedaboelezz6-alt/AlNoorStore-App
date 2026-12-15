@@ -3505,7 +3505,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=12");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=13");
       await noorAssistantLoading;
     }
     window.NoorChatAssistant.mount(Object.assign(noorAssistantBridge(),{container:document.getElementById('assistantChatPane')}));
