@@ -1827,7 +1827,7 @@ function renderChatCustomers(){
                     </strong>
 
                     <small>
-                        ${c.blocked === true ? "⛔ هذا العميل محظور" : escapeHTML(c.lastMessage || "لا توجد رسائل")}
+                        ${c.blocked === true ? "⛔ هذا العميل محظور" : escapeHTML(c.lastMessage || "لا توجد رسائل")}${Array.isArray(c.complaintTickets)&&c.complaintTickets.some(t=>t&&t.status!=="تم الحل")?" · 🎫 شكوى مفتوحة":""}
                     </small>
 
                 </div>
@@ -1840,11 +1840,80 @@ function renderChatCustomers(){
 }
 
 
+/* ===== مرحلة 2: حضور الموظف + تذاكر الشكاوى =====
+   الحضور العام في settings/store.chatPresence، و«بيكتب الآن» على مستند العميل.
+   التذاكر محفوظة على مستند العميل complaintTickets، وتحديث حالتها من هنا. */
+let noorAdminPresenceTimer=null, noorAdminTypingLast=0;
+async function noorAdminPresenceBeat(){
+    try{
+        await setDoc(doc(db,"settings","store"),
+            {chatPresence:{online:!document.hidden,lastSeenAt:Date.now()}},{merge:true});
+    }catch(e){ /* قبل تسجيل الدخول أو بلا صلاحية: نتدهور بهدوء ونعيد المحاولة */ }
+}
+function noorAdminPresenceStart(){
+    if(noorAdminPresenceTimer) return;
+    noorAdminPresenceBeat();
+    noorAdminPresenceTimer=setInterval(noorAdminPresenceBeat,45000);
+    document.addEventListener("visibilitychange",noorAdminPresenceBeat);
+    window.addEventListener("pagehide",function(){
+        try{ setDoc(doc(db,"settings","store"),{chatPresence:{online:false,lastSeenAt:Date.now()}},{merge:true}).catch(function(){}); }catch(e){}
+    });
+}
+setTimeout(noorAdminPresenceStart,3000);
+window.noorAdminTyping=function(){
+    try{
+        if(!selectedCustomer||!selectedCustomer.id) return;
+        const now=Date.now();
+        if(now-noorAdminTypingLast<2500) return;
+        noorAdminTypingLast=now;
+        updateDoc(doc(db,"customers",selectedCustomer.id),{adminTypingAt:now}).catch(function(){});
+    }catch(e){}
+};
+function noorRenderComplaintTickets(customer){
+    const box=document.getElementById("adminComplaintTickets");
+    if(!box) return;
+    const list=(customer&&Array.isArray(customer.complaintTickets))?customer.complaintTickets:[];
+    if(!list.length){ box.innerHTML=""; return; }
+    const statuses=["جديدة","قيد المتابعة","تم الحل"];
+    box.innerHTML='<div style="border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.08);border-radius:12px;padding:10px 12px;margin:10px 0">'
+        +'<strong style="font-size:13px">🎫 تذاكر شكاوى العميل ('+list.length+')</strong>'
+        +list.slice().reverse().map(function(t){
+            const opts=statuses.map(function(st){
+                return '<option value="'+st+'"'+(t.status===st?" selected":"")+'>'+st+'</option>';
+            }).join("");
+            return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12px">'
+                +'<strong dir="ltr">'+escapeHTML(t.id||"")+'</strong>'
+                +'<span style="flex:1;min-width:140px">'+escapeHTML(String(t.details||"").slice(0,160))+'</span>'
+                +'<select onchange="noorUpdateComplaintStatus(\''+escapeHTML(String(t.id||""))+'\',this.value)" style="padding:5px 8px;border-radius:8px">'+opts+'</select></div>';
+        }).join("")+'</div>';
+}
+window.noorUpdateComplaintStatus=async function(ticketId,status){
+    try{
+        if(!selectedCustomer||!selectedCustomer.id) return;
+        const fresh=customers.find(c=>c.id===selectedCustomer.id)||selectedCustomer;
+        const list=(Array.isArray(fresh.complaintTickets)?fresh.complaintTickets:[]).map(function(t){
+            return t&&t.id===ticketId?Object.assign({},t,{status:status,updatedAt:Date.now()}):t;
+        });
+        await updateDoc(doc(db,"customers",selectedCustomer.id),{complaintTickets:list});
+        selectedCustomer=Object.assign({},selectedCustomer,{complaintTickets:list});
+        toast("اتحدثت حالة التذكرة "+ticketId+" إلى: "+status);
+        try{
+            await addDoc(collection(db,"notifications"),{
+                targetId:selectedCustomer.id,target:"customer",type:"complaint",
+                title:"تحديث شكواك "+ticketId,
+                message:"حالة شكواك رقم "+ticketId+" بقت: "+status,
+                createdAt:serverTimestamp()
+            });
+        }catch(e){}
+    }catch(e){ console.error(e); toast("تعذر تحديث حالة التذكرة","error"); }
+};
+
 window.selectCustomer = function(customer){
 
     selectedCustomer = customer;
 
     renderChatCustomers();
+    try{ noorRenderComplaintTickets(customer); }catch(e){}
 
     document.getElementById(
         "selectedCustomerInfo"
@@ -2034,7 +2103,9 @@ async function(){
                 lastMessage:text,
 
                 lastMessageAt:
-                    serverTimestamp()
+                    serverTimestamp(),
+
+                adminTypingAt:0
 
             }
         );

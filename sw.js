@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v185";
+const VERSION = "noor-v245";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -54,6 +54,36 @@ self.addEventListener("install", event => {
             .then(cache => Promise.all(SHELL.map(url => addWithTimeout(cache, url))))
             .then(() => self.skipWaiting())
             .catch(() => self.skipWaiting())
+    );
+});
+
+/* إشعارات Push (FCM): تظهر حتى والمتجر مقفول، والضغط عليها يفتح المتجر */
+self.addEventListener("push", event => {
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch (_) {
+        try { data = { notification: { title: "متجر النور", body: event.data ? event.data.text() : "" } }; } catch (__) {}
+    }
+    const n = data.notification || {};
+    const d = data.data || {};
+    const title = n.title || d.title || "متجر النور";
+    const options = {
+        body: n.body || d.body || "عندك إشعار جديد من متجر النور",
+        icon: "./icon-192.png",
+        badge: "./icon-192.png",
+        dir: "rtl",
+        lang: "ar",
+        data: { url: d.url || "./index.html" }
+    };
+    event.waitUntil(self.registration.showNotification(title, options));
+});
+self.addEventListener("notificationclick", event => {
+    event.notification.close();
+    const target = (event.notification.data && event.notification.data.url) || "./index.html";
+    event.waitUntil(
+        clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+            for (const c of list) { if ("focus" in c) { c.navigate(target).catch(() => {}); return c.focus(); } }
+            return clients.openWindow(target);
+        })
     );
 });
 

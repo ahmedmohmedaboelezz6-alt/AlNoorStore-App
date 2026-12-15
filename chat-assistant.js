@@ -794,20 +794,46 @@
     return null;
   }
 
+  /* تذكرة شكوى: تُحفظ على مستند العميل في Firestore عبر الجسر إن أمكن،
+     وتبقى محلية متدهورة بأمان لو تعذّر الحفظ. الحالات: جديدة/قيد المتابعة/تم الحل */
   function complaintTicket(details) {
     const id = 'NR-' + Date.now().toString(36).toUpperCase().slice(-6);
-    const ticket = { id, details: String(details || '').slice(0, 300), at: Date.now(), status: 'قيد المتابعة' };
+    const ticket = { id, details: String(details || '').slice(0, 300), at: Date.now(), status: 'جديدة', synced: false };
     state.complaints = (state.complaints || []).concat(ticket).slice(-10);
     saveMemory();
     return ticket;
   }
-  function complaintStatusAnswer(nRaw) {
+  async function persistComplaintTicket(ticket) {
+    try {
+      if (deps && typeof deps.persistComplaint === 'function') {
+        const ok = await deps.persistComplaint(ticket);
+        if (ok) { ticket.synced = true; saveMemory(); }
+      }
+    } catch (_) {}
+    return ticket.synced === true;
+  }
+  function syncComplaints(remote) {
+    if (!Array.isArray(remote) || !remote.length) return state.complaints || [];
+    const byId = {};
+    (state.complaints || []).forEach(t => { byId[t.id] = t; });
+    remote.forEach(t => {
+      if (!t || !t.id) return;
+      byId[t.id] = Object.assign({}, byId[t.id] || {}, t, { synced: true });
+    });
+    state.complaints = Object.values(byId).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-10);
+    saveMemory();
+    return state.complaints;
+  }
+  async function complaintStatusAnswer(nRaw) {
     const m = String(nRaw).toUpperCase().match(/NR-[A-Z0-9]{4,8}/);
     if (!m && !/(حاله الشكوى|متابعه الشكوى|الشكوى وصلت لايه)/.test(fixTypos(nRaw))) return null;
+    try {
+      if (deps && typeof deps.fetchComplaints === 'function') syncComplaints(await deps.fetchComplaints());
+    } catch (_) {}
     const list = state.complaints || [];
     const ticket = m ? list.find(x => x.id === m[0]) : list[list.length - 1];
     if (!ticket) return 'مش لاقي شكوى مسجلة هنا برقم ده. لو لسه عندك مشكلة، اكتب «شكوى» واشرحها وأسجلها لك برقم متابعة.';
-    return 'شكواك رقم ' + ticket.id + ' حالتها: ' + ticket.status + ' عند صاحب المتجر. للمتابعة السريعة ابعت الرقم على واتساب ' + waNumber() + '.';
+    return 'شكواك رقم ' + ticket.id + ' حالتها: ' + ticket.status + (ticket.synced ? ' عند صاحب المتجر.' : ' (لسه ما اتأكدش وصولها، ابعت الرقم على واتساب ' + waNumber() + ' للتأكيد).');
   }
 
   function replyOut(out) {
@@ -828,7 +854,8 @@
       if (state.stage === 'complaint_collect') {
         state.stage = 'idle';
         const ticket = complaintTicket(t);
-        addMessage('bot', 'سجلت شكواك برقم متابعة ' + ticket.id + ' 🙏 وجهزت ملخصها لصاحب المتجر. اضغط إرسال وهيوصله هنا، أو ابعت الرقم على واتساب ' + waNumber() + '.');
+        const synced1 = await persistComplaintTicket(ticket);
+        addMessage('bot', 'سجلت شكواك برقم متابعة ' + ticket.id + ' 🙏' + (synced1 ? ' ووصلت لصاحب المتجر في لوحته، وتقدر تسألني عن حالتها بالرقم ده.' : ' وجهزت ملخصها لصاحب المتجر، اضغط إرسال وهيوصله هنا.') + ' أو ابعت الرقم على واتساب ' + waNumber() + '.');
         return handoff({ quiet: true });
       }
       if (state.stage === 'rate_collect') {
@@ -875,11 +902,12 @@
         state.stage = 'rate_collect';
         return addMessage('bot', 'قيّم المحادثة من 1 لـ5، أو اضغط 👍 / 👎 تحت الدردشة.', { chips: [1,2,3,4,5].map(x => ({ label: x + ' ⭐', send: String(x) })) });
       }
-      const cStatus = complaintStatusAnswer(t);
+      const cStatus = await complaintStatusAnswer(t);
       if (cStatus) return addMessage('bot', cStatus);
       if (isComplaint(n)) {
         const ticket = complaintTicket(t);
-        addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 سجلت شكواك برقم متابعة ' + ticket.id + ' وجهزت ملخصها لصاحب المتجر عشان يشوف المشكلة بنفسه.');
+        const synced2 = await persistComplaintTicket(ticket);
+        addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 سجلت شكواك برقم متابعة ' + ticket.id + (synced2 ? ' ووصلت لصاحب المتجر عشان يشوف المشكلة بنفسه، وتقدر تتابع حالتها بالرقم ده.' : ' وجهزت ملخصها لصاحب المتجر عشان يشوف المشكلة بنفسه.'));
         return handoff({ quiet: true });
       }
       if (wantsHuman(n)) return handoff();
@@ -1195,5 +1223,5 @@
     state.pendingHandoff = null;
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
-  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, saveMemory, loadMemory, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, setDeps: d => { deps = d; } } };
 })();

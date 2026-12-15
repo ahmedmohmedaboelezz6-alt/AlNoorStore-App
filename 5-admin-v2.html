@@ -931,6 +931,8 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
                 </div>
 
 
+                <div id="adminComplaintTickets" style="padding:0 12px"></div>
+
                 <div
                     class="chat-admin-messages"
                     id="adminChatMessages">
@@ -968,7 +970,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
                     <input
                         id="adminChatInput"
-                        placeholder="اكتب ردك للعميل..."
+                        placeholder="اكتب ردك للعميل..." oninput="noorAdminTyping()"
                         onkeydown="adminChatKey(event)">
 
                     <button
@@ -2399,7 +2401,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=209"></script>
+<script type="module" src="admin-app.js?v=210"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->

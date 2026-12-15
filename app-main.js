@@ -874,6 +874,13 @@ async function verifyCustomerAllowed(showToast = true){
 function watchCustomerBlockState(){
     if(!customer?.id) return;
     onSnapshot(doc(db,"customers",customer.id),snapshot=>{
+        try{
+            const data=snapshot.exists()?snapshot.data():{};
+            window.__noorCustomerDoc=data;
+            if(Array.isArray(data.complaintTickets)&&window.NoorChatAssistant&&window.NoorChatAssistant.syncComplaints)
+                window.NoorChatAssistant.syncComplaints(data.complaintTickets);
+            noorAdminTypingCheck(data);
+        }catch(e){}
         const isBlocked = snapshot.exists() && snapshot.data().blocked === true;
         if(isBlocked){
             const wasAlreadyBlocked = localStorage.getItem(storeLocalKey("noor_customer_blocked")) === "true";
@@ -1049,6 +1056,69 @@ window.noorToggleSounds=function(){
     toast(next?"أصوات التنبيه شغالة 🔊":"أصوات التنبيه مكتومة 🔇");
 };
 window.__noorSoundTest={enabled:noorSoundsEnabled,played:noorSoundPlayedSet,play:noorPlaySound};
+
+/* ================= مرحلة 2: حضور الموظف + Push =================
+   الحضور: الإدارة تكتب chatPresence في settings/store وadminTypingAt على مستند العميل.
+   Push: FCM من جهة العميل، متدهور بأمان لحد ما تتفعل شهادة Web Push (VAPID)
+   وتتحط قيمتها العامة في settings/store.fcmVapidKey. لا أسرار في الكود. */
+function noorAdminPresenceFresh(){
+    try{
+        const p=window.__noorAdminPresence||{};
+        return p.online===true && (Date.now()-Number(p.lastSeenAt||0))<150000;
+    }catch(e){ return false; }
+}
+function noorAdminTypingCheck(data){
+    try{
+        const at=Number((data&&data.adminTypingAt)||0);
+        const typing=at>0 && (Date.now()-at)<7000;
+        if(typing && !window.__noorAdminTypingShown){
+            window.__noorAdminTypingShown=true;
+            window.__noorTypingLabel="الموظف بيكتب";
+            noorWaTyping(true);
+            setTimeout(function(){ window.__noorAdminTypingShown=false; try{noorWaTyping(false);}catch(e){} },6500);
+        }
+    }catch(e){}
+}
+window.noorEnablePush=async function(btn){
+    const done=function(msg,ok){ try{ if(btn){btn.disabled=false;} }catch(e){} toast(msg,ok?"success":"error"); return {ok:!!ok}; };
+    try{
+        if(btn) btn.disabled=true;
+        if(!("Notification" in window)||!("serviceWorker" in navigator))
+            return done("متصفحك لا يدعم إشعارات Push",false);
+        const vapid=String((window.__noorStoreSettingsCache&&window.__noorStoreSettingsCache.fcmVapidKey)||window.NOOR_FCM_VAPID_KEY||"").trim();
+        if(!vapid)
+            return done("إشعارات Push لسه ما اتفعلتش من إدارة المتجر. الإشعارات داخل المتجر شغالة زي ما هي.",false);
+        const perm=await Notification.requestPermission();
+        if(perm!=="granted") return done("لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false);
+        const mod=await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js");
+        if(mod.isSupported && !(await mod.isSupported()))
+            return done("متصفحك لا يدعم إشعارات Push",false);
+        const messaging=mod.getMessaging(app);
+        const reg=await navigator.serviceWorker.getRegistration("./sw.js")||await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+        const token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
+        if(!token) return done("تعذر تسجيل جهازك للإشعارات، جرّب تاني",false);
+        try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
+        if(customer&&customer.id){
+            const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens:[];
+            const tokens=[...new Set(cached.concat(token))].slice(-5);
+            if(customer.authProvider==="anonymous"&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+                await noorRestPatchCustomer(customer.id,{fcmTokens:tokens,pushEnabledAt:new Date()});
+            }else{
+                await setDoc(doc(db,"customers",customer.id),{fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
+            }
+        }
+        if(mod.onMessage) mod.onMessage(messaging,function(payload){
+            try{
+                const n=(payload&&payload.notification)||{};
+                toast((n.title||"متجر النور")+(n.body?" — "+n.body:""));
+                noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
+            }catch(e){}
+        });
+        return done("اتفعّلت إشعارات Push على جهازك 🔔",true);
+    }catch(e){ console.warn("push enable",e); return done("تعذر تفعيل إشعارات Push دلوقتي، جرّب تاني بعد شوية",false); }
+};
+window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck};
+
 
 /* تذكير إشعار غير مقروء: مرة واحدة بعد مهلة يحددها صاحب المتجر عند الإرسال */
 const NOOR_REMINDER_DONE_KEY="noor_notification_reminded_v1";
@@ -1758,6 +1828,7 @@ function subscribeStoreSettings(){
             }
 
             const data=snap.data();
+            try{ window.__noorStoreSettingsCache=data; if(data.chatPresence) window.__noorAdminPresence=data.chatPresence; noorRenderChatChrome(); }catch(e){}
             storeSettings={...storeSettings,...data};
             try{ noorApplyFeatureSwitches(); }catch(_){}
             try{ noorApplyStoreNameBranding(); }catch(_){}
@@ -3731,6 +3802,31 @@ function noorAssistantBridge(){
     lookupOrder:async(key)=>{ const snap=await getDoc(doc(db,'orders',key)); return {exists:snap.exists()}; },
     storeSettings:()=>storeSettings,
     shippingZones:()=>{ try{ return noorShippingZones||[]; }catch(_){ return []; } },
+    persistComplaint:async(ticket)=>{
+      try{
+        if(!customer||!customer.id||!ticket||!ticket.id) return false;
+        const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.complaintTickets))?window.__noorCustomerDoc.complaintTickets:[];
+        const list=cached.filter(t=>t&&t.id!==ticket.id).concat([{id:ticket.id,details:String(ticket.details||"").slice(0,300),at:ticket.at||Date.now(),status:ticket.status||"جديدة",customerName:customer.name||""}]).slice(-10);
+        if(customer.authProvider==="anonymous"&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+            await noorRestPatchCustomer(customer.id,{complaintTickets:list,lastComplaintAt:new Date()});
+        }else{
+            await setDoc(doc(db,"customers",customer.id),{complaintTickets:list,lastComplaintAt:serverTimestamp()},{merge:true});
+        }
+        window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{complaintTickets:list});
+        return true;
+      }catch(e){ console.warn("persist complaint",e); return false; }
+    },
+    fetchComplaints:async()=>{
+      try{
+        const cached=window.__noorCustomerDoc&&window.__noorCustomerDoc.complaintTickets;
+        if(Array.isArray(cached)&&cached.length) return cached;
+        if(customer&&customer.id){
+            const snap=await getDoc(doc(db,"customers",customer.id));
+            if(snap.exists()&&Array.isArray(snap.data().complaintTickets)) return snap.data().complaintTickets;
+        }
+      }catch(e){}
+      return [];
+    },
     fb:{db:db,doc:doc,collection:collection,runTransaction:runTransaction,serverTimestamp:serverTimestamp,addDoc:addDoc,setDoc:setDoc,getDoc:getDoc},
     helpers:{markupPrice:noorMarkupPrice,paymentStatusFor:paymentStatusFor,storeMarkup:()=>noorStoreMarkup,customer:()=>customer,
       lineKey:noorLineKey,cartCap:noorCartCap,cartSnapshot:noorCartSnapshot,colors:noorProductColors,sizes:noorProductSizes,
@@ -3740,7 +3836,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=16");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=17");
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -5979,7 +6075,7 @@ function noorChatCfgApply(d){
 }
 function noorRenderChatChrome(){
   const cfg = window.__noorChat || {};
-  try{ const st=document.getElementById("chatStatus"); if(st) st.textContent=(cfg.isOpen?"يرد عادة "+(cfg.avgReply||"خلال دقائق"):"المتجر مغلق حاليًا، سيتم الرد عند الفتح")+" · يوميًا 9 صباحًا–11 مساءً"; }catch(e){}
+  try{ const st=document.getElementById("chatStatus"); if(st) st.textContent=(typeof noorAdminPresenceFresh==="function"&&noorAdminPresenceFresh()?"الموظف متصل الآن 🟢 · يرد عادة "+(cfg.avgReply||"خلال دقائق"):cfg.isOpen?"يرد عادة "+(cfg.avgReply||"خلال دقائق"):"المتجر مغلق حاليًا، سيتم الرد عند الفتح")+" · يوميًا 9 صباحًا–11 مساءً"; }catch(e){}
   const panel = document.querySelector(".chat-input-area");
   if(!panel) return;
   /* welcome greeting card */
