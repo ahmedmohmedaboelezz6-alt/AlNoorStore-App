@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v257";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v258";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=281">
+<link rel="modulepreload" href="./app-main.js?v=282">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2732,11 +2732,13 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
     }
   }catch(_){ /* Keep the loading screen until the form is ready. */ }
   if(!window.__noorGateLocked) return;
+  root.setAttribute('data-noor-gate','loading');
   window.noorGateStartStatus=function(){
     const fallback=document.getElementById('noorGateStatusText');
     let ticks=0;
     const check=function(){
       if(!window.__noorGateLocked){ clearInterval(timer); return; }
+      ticks++;
       const modal=document.getElementById('nameModal');
       if(modal&&typeof window.noorGateContinueWithName==='function'&&typeof window.signInWithGoogle==='function'){
         root.setAttribute('data-noor-gate','ready');
@@ -2744,15 +2746,20 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
         const card=modal.querySelector('.modal-box');
         const rect=card&&card.getBoundingClientRect();
         const style=card&&getComputedStyle(card);
-        if(rect&&rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<innerHeight&&style.visibility==='visible'&&style.opacity!=='0'){
+        /* لا نشترط opacity هنا: بطاقة المصباح تبدأ شفافة في أول إطار من
+           حركة الدخول، واشتراطها كان يعيد إخفاء البوابة كل 200ms فلا
+           تكتمل الحركة أبدًا وتظهر رسالة تعذّر الفتح. الأبعاد والرؤية
+           يكفيان لإثبات أن الشاشة موجودة وقابلة للاستخدام. */
+        if(rect&&rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<innerHeight&&style.visibility!=='hidden'&&style.display!=='none'){
           clearInterval(timer);
           return;
         }
+        /* اترك البوابة ظاهرة أثناء استقرار التخطيط بدل تبديلها مع شاشة التحميل */
+        if(ticks<75) return;
         root.setAttribute('data-noor-gate','loading');
       }
-      if(++ticks===10){
-        if(fallback) fallback.textContent='تعذّر فتح شاشة الدخول. جرّب تاني.';
-      }
+      if(ticks===25&&fallback) fallback.textContent='لسه بنجهّز شاشة الدخول… النت بطيء شوية.';
+      if(ticks===75&&fallback) fallback.textContent='تعذّر فتح شاشة الدخول. جرّب تاني.';
     };
     const timer=setInterval(check,200);
     check();
@@ -4089,7 +4096,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=281"></script>
+<script type="module" src="./app-main.js?v=282"></script>
 
 
 <style id="noor-preview-theme">
