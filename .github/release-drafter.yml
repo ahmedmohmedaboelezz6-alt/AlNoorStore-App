@@ -1,0 +1,31 @@
+name-template: "إصدار متجر النور v$NEXT_PATCH_VERSION"
+tag-template: "v$NEXT_PATCH_VERSION"
+categories:
+  - title: "✨ ميزات جديدة"
+    labels: ["enhancement", "feature"]
+  - title: "🐛 إصلاحات"
+    labels: ["bug", "fix"]
+  - title: "🧹 صيانة وتحديثات"
+    labels: ["dependencies", "github-actions", "chore"]
+change-template: "- $TITLE (#$NUMBER) بواسطة @$AUTHOR"
+change-title-escapes: '\<*_&'
+template: |
+  ## اللي اتغير في الإصدار ده
+
+  $CHANGES
+
+  ---
+  متجر النور — أدوات منزلية وكهربائية في المحلة الكبرى
+autolabeler:
+  - label: "bug"
+    title:
+      - "/fix/i"
+      - "/إصلاح/"
+  - label: "enhancement"
+    title:
+      - "/feat/i"
+      - "/ميزة/"
+  - label: "chore"
+    title:
+      - "/chore/i"
+      - "/ci/i"
