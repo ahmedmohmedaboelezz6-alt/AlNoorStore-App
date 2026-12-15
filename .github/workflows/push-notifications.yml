@@ -1,0 +1,41 @@
+name: إرسال إشعارات Push
+
+# مرسِل Push عبر GitHub Actions: يقرأ notifications وتوكنات العملاء من Firestore
+# ويرسل FCM HTTP v1. السر الوحيد FIREBASE_SERVICE_ACCOUNT_JSON في GitHub Secrets.
+# من غير السر، التشغيل يعدّي بهدوء من غير إرسال.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "تجربة من غير إرسال فعلي"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-notifications
+  cancel-in-progress: false
+
+jobs:
+  send:
+    name: إرسال Push المستحق
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: تجهيز Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: إرسال الإشعارات والتذكيرات المستحقة
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node .github/scripts/send-push.mjs

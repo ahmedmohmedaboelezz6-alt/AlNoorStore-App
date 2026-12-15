@@ -1887,6 +1887,19 @@ function noorRenderComplaintTickets(customer){
                 +'<select onchange="noorUpdateComplaintStatus(\''+escapeHTML(String(t.id||""))+'\',this.value)" style="padding:5px 8px;border-radius:8px">'+opts+'</select></div>';
         }).join("")+'</div>';
 }
+
+function noorRenderAssistantTraining(customer){
+    const box=document.getElementById("adminAssistantTraining");
+    if(!box) return;
+    const list=(customer&&Array.isArray(customer.assistantTraining))?customer.assistantTraining:[];
+    if(!list.length){ box.innerHTML=""; return; }
+    const labels={unknown:"سؤال لم يفهمه المساعد",rating:"تقييم رد",bad_reply:"رد غير مفيد",correction:"تصحيح من العميل"};
+    box.innerHTML='<div style="border:1px solid rgba(37,99,235,.4);background:rgba(37,99,235,.07);border-radius:12px;padding:10px 12px;margin:10px 0">'
+        +'<strong style="font-size:13px">🧠 تدريب المساعد ('+list.length+')</strong>'
+        +list.slice().reverse().slice(0,15).map(function(e){
+            return '<div style="margin-top:7px;font-size:12px;line-height:1.7"><strong>'+escapeHTML(labels[e.kind]||e.kind||"ملاحظة")+(e.stars?" "+escapeHTML(String(e.stars))+"/5":"")+':</strong> '+escapeHTML(String(e.text||"").slice(0,220))+'</div>';
+        }).join("")+'</div>';
+}
 window.noorUpdateComplaintStatus=async function(ticketId,status){
     try{
         if(!selectedCustomer||!selectedCustomer.id) return;
@@ -1914,6 +1927,7 @@ window.selectCustomer = function(customer){
 
     renderChatCustomers();
     try{ noorRenderComplaintTickets(customer); }catch(e){}
+    try{ noorRenderAssistantTraining(customer); }catch(e){}
 
     document.getElementById(
         "selectedCustomerInfo"
