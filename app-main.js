@@ -3505,6 +3505,7 @@ function noorAssistantBridge(){
     afterOrder:async()=>{ try{ document.querySelector('[data-noor-tab="account"]')?.click(); }catch(_){} },
     lookupOrder:async(key)=>{ const snap=await getDoc(doc(db,'orders',key)); return {exists:snap.exists()}; },
     storeSettings:()=>storeSettings,
+    shippingZones:()=>{ try{ return noorShippingZones||[]; }catch(_){ return []; } },
     fb:{db:db,doc:doc,collection:collection,runTransaction:runTransaction,serverTimestamp:serverTimestamp,addDoc:addDoc,setDoc:setDoc,getDoc:getDoc},
     helpers:{markupPrice:noorMarkupPrice,paymentStatusFor:paymentStatusFor,storeMarkup:()=>noorStoreMarkup,customer:()=>customer,
       lineKey:noorLineKey,cartCap:noorCartCap,cartSnapshot:noorCartSnapshot,colors:noorProductColors,sizes:noorProductSizes,
@@ -3514,7 +3515,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=10");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=11");
       await noorAssistantLoading;
     }
     window.NoorChatAssistant.mount(noorAssistantBridge());
