@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v248";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v249";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=272">
+<link rel="modulepreload" href="./app-main.js?v=273">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2931,6 +2931,11 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 .message.noor-search-hit{outline:2px solid #f59e0b;outline-offset:2px}
 .noor-sound-toggle{flex:none}
 </style>
+<style id="noor-phase6-a11y">
+#chatWindow button:focus-visible,#chatWindow textarea:focus-visible,#chatWindow a:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+#chatWindow .chat-tool-btn,#chatWindow .chat-send{min-width:44px;min-height:44px}
+@media (prefers-reduced-motion:reduce){#chatWindow *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
 </head>
 
 
@@ -3817,7 +3822,7 @@ function noorApplyBanner(value, size){
 
 
 
-    <div class="chat-messages" id="chatMessages" aria-live="polite" aria-label="رسائل المحادثة">
+    <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-relevant="additions" aria-label="رسائل المحادثة">
 
         <div class="empty" style="padding:30px 10px">
             <i class="fa-regular fa-comments"></i>
@@ -3853,12 +3858,12 @@ function noorApplyBanner(value, size){
             </button>
 
             <!-- Sticker button -->
-            <button class="chat-tool-btn" title="اختر ملصق" onclick="toggleStickerPicker()">
+            <button class="chat-tool-btn" type="button" title="اختر ملصق" aria-label="اختر ملصق" onclick="toggleStickerPicker()">
                 <i class="fa-solid fa-face-smile"></i>
             </button>
 
             <!-- Image upload button -->
-            <button class="chat-tool-btn" title="إرسال صورة" onclick="document.getElementById('chatImageInput').click()">
+            <button class="chat-tool-btn" type="button" title="إرسال صورة" aria-label="إرسال صورة" onclick="document.getElementById('chatImageInput').click()">
                 <i class="fa-regular fa-image"></i>
             </button>
 
@@ -3873,6 +3878,9 @@ function noorApplyBanner(value, size){
 
             <button
                 class="chat-send"
+                type="button"
+                aria-label="إرسال الرسالة"
+                title="إرسال الرسالة"
                 onclick="sendMessage()">
 
                 <i class="fa-solid fa-paper-plane"></i>
@@ -3960,7 +3968,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=272"></script>
+<script type="module" src="./app-main.js?v=273"></script>
 
 
 <style id="noor-preview-theme">

@@ -152,7 +152,7 @@
     { kind: 'howareyou', test: /(عامل ايه|عامله ايه|عاملين ايه|ازيك|ازيكم|اخبارك|اخباركم|اخبارك ايه|ايه الاخبار|اخبار الدنيا|ايه الدنيا|الدنيا ايه|الدنيا عامله ايه|عامله ايه الدنيا|ايه النظام|النظام ايه|ازاي حالك|ازاي الحال|الحال ايه|كيف حالك|كيف حالكم|ما اخبارك|ما اخباركم|كيف الحال|ايه يا عم|عامل ايه يا بطل|كله تمام|الدنيا تمام)/, replies: ['الحمد لله، تمام والدنيا حلوة 😊 إنت عامل إيه؟', 'كل حاجة تمام الحمد لله. أخبارك إنت؟', 'تمام الحمد لله، نورتنا. أقدر أساعدك في إيه؟', 'الحمد لله تمام، إنت عامل إيه؟ 😊'] },
     { kind: 'thanks', test: /(شكرا جزيلا|شكرا|متشكر|متشكره|ميرسي|تسلم|تسلمي|thanks|thank you)/, replies: ['العفو، تحت أمرك 😊', 'لا شكر على واجب، نورتنا.', 'تسلم. لو احتجت أي حاجة أنا موجود.'] },
     { kind: 'bye', test: /^(باي|مع السلامه|سلام|bye|تصبح علي خير|تصبحي علي خير|الي اللقاء|وداعا|في امان الله)/, replies: ['في رعاية الله 👋 نورت المتجر.', 'سلام، ولو احتجت حاجة إحنا موجودين كل يوم لحد 11 بالليل.'] },
-    { kind: 'who', test: /(انت مين|مين حضرتك|اسمك ايه|انت روبوت|انت انسان)/, replies: ['أنا مساعد متجر النور: أدورلك على منتج، أقولك سعره، وأجهزلك الطلب. ولو عايز صاحب المتجر نفسه، واتساب ' + STORE_FACTS.whatsapp + '.'] },
+    { kind: 'who', test: /(انت مين|مين حضرتك|اسمك ايه|انت روبوت|انت انسان|انت موظف|انت بشر|انت حقيقي|انت ذكاء اصطناعي)/, replies: ['أنا مساعد متجر النور: أدورلك على منتج، أقولك سعره، وأجهزلك الطلب. ولو عايز صاحب المتجر نفسه، واتساب ' + STORE_FACTS.whatsapp + '.'] },
     { kind: 'social', test: /^(كويس|كويسه|تمام|الحمد لله|تمام الحمد لله|ماشي|ماشي الحال|اوك|اوكي|حاضر|طيب|جميل|حلو|ممتاز|بخير|زي الفل|عال العال|ok|okay)( الحمد لله)?( رب العالمين| دايما| يا رب)?$/, replies: SOCIAL_REPLIES },
     { kind: 'social', test: /^(انا كويس|انا كويسه|انا تمام|انا بخير|بخير والحمد لله|انا بخير والحمد لله|الحمد لله بخير|بخير الحمد لله|تمام الحمد لله|كويس الحمد لله|كويسه الحمد لله|ماشي الحال الحمد لله)( رب العالمين| دايما)?$/, replies: SOCIAL_REPLIES },
     { kind: 'decline', test: /^(مش عايز|مش عايزه|لا شكرا|مش محتاج|مش دلوقتي)$/, replies: ['تمام، براحتك خالص 😊 أنا موجود لو احتجت حاجة.'] }
@@ -241,7 +241,7 @@
   }
 
   /* ---------- الواجهة ---------- */
-  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null, lastIntent: null, lastBotText: '', fallbackTurn: 0, budget: null, prefCategory: null, complaints: [], rating: null, jokeIdx: 0, training: [], cartReminderOptIn: false, remindedCartKey: null, lastGeneralTopic: null };
+  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null, lastIntent: null, lastBotText: '', fallbackTurn: 0, budget: null, prefCategory: null, complaints: [], rating: null, jokeIdx: 0, training: [], cartReminderOptIn: false, remindedCartKey: null, lastGeneralTopic: null, seenProducts: [], learnedReplies: [] };
   let deps = null, root = null, listEl = null, inputEl = null, chatKey = null;
 
 
@@ -524,7 +524,13 @@
     const hit = classifyIntent(fixTypos(n));
     return !!(hit && hit.id === 'complaint' && hit.score >= 4);
   }
+  function identityAnswer(nRaw) {
+    const n = fixTypos(nRaw);
+    if (!/^(انت موظف|انت انسان|انت بشر|انت روبوت|انت حقيقي|انت ذكاء اصطناعي|انت مين|مين انت|اسمك ايه|مين حضرتك)( ولا ايه| بجد)?$/.test(n)) return null;
+    return 'أنا مساعد ذكي لمتجر النور، مش موظف بشري 😊 أقدر أدردش وأدورلك على منتج وأجهز طلبك هنا. ولو عايز موظف بشري، اكتب «طلب موظف» وهيرد عليك هنا في نفس الدردشة، أو كلمه على واتساب ' + STORE_FACTS.whatsapp + '.';
+  }
   function wantsHuman(n) {
+    if (identityAnswer(n)) return false;
     const hit = classifyIntent(fixTypos(n));
     return !!(hit && hit.id === 'human' && hit.score >= 4);
   }
@@ -603,7 +609,7 @@
       pool = pool.filter(p => p.category === state.lastProduct.category && String(p.id) !== String(state.lastProduct.id));
     if (budget) pool = pool.filter(p => Number(p.price) <= budget);
     if (/(ارخص)/.test(n) && state.lastProduct) pool = pool.filter(p => Number(p.price) < Number(state.lastProduct.price));
-    pool.sort((a, b) => Number(a.price) - Number(b.price));
+    pool.sort((a, b) => rankProduct(b, budget || state.budget) - rankProduct(a, budget || state.budget) || Number(a.price) - Number(b.price));
     const top = pool.slice(0, 4);
     if (!top.length) return 'مش لاقي بديل مناسب في اللي عندي دلوقتي. ابعت اللي في بالك وميزانيتك على واتساب ' + waNumber() + '، وهنرشحلك أقرب حاجة.';
     state.options = top; state.stage = 'ask_product'; state.pendingQty = 1;
@@ -677,39 +683,81 @@
 
   /* ذاكرة سياق محلية: اسم/تليفون/عنوان/ميزانية/قسم مفضل/آخر منتج/شكاوى/تقييم */
   function memoryKey() { try { return 'noor_asst_memory_' + String((deps && deps.storeId && deps.storeId()) || 'main'); } catch (_) { return 'noor_asst_memory_main'; } }
+  function memoryObject() {
+    return {
+      name: state.name || null, phone: state.phone || null, address: state.address || null,
+      budget: state.budget || null, prefCategory: state.prefCategory || null,
+      lastProduct: state.lastProduct ? productCard(state.lastProduct) : null,
+      seenProducts: (state.seenProducts || []).slice(-12),
+      complaints: (state.complaints || []).slice(-10), rating: state.rating || null, orderKey: state.orderKey || null,
+      jokeIdx: state.jokeIdx || 0, training: (state.training || []).slice(-30),
+      cartReminderOptIn: !!state.cartReminderOptIn, remindedCartKey: state.remindedCartKey || null, reservation: state.reservation || null,
+      /* مرحلة 6: استعادة سياق المحادثة بعد تحديث الصفحة */
+      stage: ['ask_product','collect_summary','collect_feedback','complaint_collect','rate_collect'].includes(state.stage) ? state.stage : null,
+      optionIds: (state.options || []).map(p => String(p.id)).slice(0, 4),
+      pendingQty: state.pendingQty || 1, note: state.note || null, updatedAt: Date.now()
+    };
+  }
+  let memorySyncTimer = null;
   function saveMemory() {
+    try { localStorage.setItem(memoryKey(), JSON.stringify(memoryObject())); } catch (_) {}
+    /* مرحلة 6: مزامنة الذاكرة على مستند العميل نفسه (مسار قائم، بلا تغيير قواعد)،
+       بتأجيل قصير حتى لا نكتب مع كل حرف. التدهور صامت لو تعذرت. */
     try {
-      localStorage.setItem(memoryKey(), JSON.stringify({
-        name: state.name || null, phone: state.phone || null, address: state.address || null,
-        budget: state.budget || null, prefCategory: state.prefCategory || null,
-        lastProduct: state.lastProduct ? productCard(state.lastProduct) : null,
-        complaints: (state.complaints || []).slice(-10), rating: state.rating || null, orderKey: state.orderKey || null,
-        jokeIdx: state.jokeIdx || 0, training: (state.training || []).slice(-30),
-        cartReminderOptIn: !!state.cartReminderOptIn, remindedCartKey: state.remindedCartKey || null, reservation: state.reservation || null
-      }));
+      if (deps && typeof deps.persistMemory === 'function') {
+        clearTimeout(memorySyncTimer);
+        memorySyncTimer = setTimeout(() => { try { deps.persistMemory(memoryObject()); } catch (_) {} }, 1500);
+      }
+    } catch (_) {}
+  }
+  function applyMemory(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.name) state.name = m.name;
+    if (m.phone) state.phone = m.phone;
+    if (m.address) state.address = m.address;
+    if (m.budget) state.budget = m.budget;
+    if (m.prefCategory) state.prefCategory = m.prefCategory;
+    if (Array.isArray(m.complaints)) state.complaints = m.complaints;
+    if (m.rating) state.rating = m.rating;
+    if (m.orderKey) state.orderKey = m.orderKey;
+    if (m.reservation) state.reservation = m.reservation;
+    if (Number.isFinite(m.jokeIdx)) state.jokeIdx = m.jokeIdx;
+    if (Array.isArray(m.training)) state.training = m.training;
+    if (Array.isArray(m.seenProducts)) state.seenProducts = m.seenProducts.slice(-12);
+    if (m.note) state.note = m.note;
+    state.cartReminderOptIn = !!m.cartReminderOptIn;
+    if (m.remindedCartKey) state.remindedCartKey = m.remindedCartKey;
+    if (m.lastProduct && m.lastProduct.id) {
+      const found = catalog().find(p => String(p.id) === String(m.lastProduct.id));
+      state.lastProduct = found || m.lastProduct;
+    }
+    if (m.stage && (state.stage === 'idle' || !state.options)) {
+      const opts = (m.optionIds || []).map(id => catalog().find(p => String(p.id) === String(id))).filter(Boolean);
+      if (m.stage !== 'ask_product' || opts.length) {
+        state.stage = m.stage; state.options = opts.length ? opts : state.options;
+        state.pendingQty = m.pendingQty || 1;
+      }
+    }
+  }
+  async function syncRemoteMemory() {
+    try {
+      if (deps && typeof deps.fetchMemory === 'function') {
+        const remote = await deps.fetchMemory();
+        if (remote && Object.keys(remote).length) { applyMemory(remote); saveMemory(); }
+      }
+    } catch (_) {}
+    return state;
+  }
+  function trackSeen(product) {
+    try {
+      if (!product || !product.id) return;
+      const card = productCard(product);
+      state.seenProducts = (state.seenProducts || []).filter(p => String(p.id) !== String(card.id)).concat(card).slice(-12);
+      if (product.category) state.prefCategory = product.category;
     } catch (_) {}
   }
   function loadMemory() {
-    try {
-      const m = JSON.parse(localStorage.getItem(memoryKey()) || '{}');
-      if (m.name) state.name = m.name;
-      if (m.phone) state.phone = m.phone;
-      if (m.address) state.address = m.address;
-      if (m.budget) state.budget = m.budget;
-      if (m.prefCategory) state.prefCategory = m.prefCategory;
-      if (Array.isArray(m.complaints)) state.complaints = m.complaints;
-      if (m.rating) state.rating = m.rating;
-      if (m.orderKey) state.orderKey = m.orderKey;
-      if (m.reservation) state.reservation = m.reservation;
-      if (Number.isFinite(m.jokeIdx)) state.jokeIdx = m.jokeIdx;
-      if (Array.isArray(m.training)) state.training = m.training;
-      state.cartReminderOptIn = !!m.cartReminderOptIn;
-      if (m.remindedCartKey) state.remindedCartKey = m.remindedCartKey;
-      if (m.lastProduct && m.lastProduct.id) {
-        const found = catalog().find(p => String(p.id) === String(m.lastProduct.id));
-        state.lastProduct = found || m.lastProduct;
-      }
-    } catch (_) {}
+    try { applyMemory(JSON.parse(localStorage.getItem(memoryKey()) || '{}')); } catch (_) {}
   }
   function memoryAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
@@ -731,15 +779,23 @@
       if (state.budget) bits.push('ميزانيتك حوالين ' + state.budget + ' جنيه');
       if (state.prefCategory) bits.push('مهتم بقسم ' + state.prefCategory);
       if (state.lastProduct) bits.push('آخر منتج سألت عنه ' + state.lastProduct.name);
+      if ((state.seenProducts || []).length) bits.push('شفت قبل كده: ' + state.seenProducts.slice(-3).map(p => p.name).join('، '));
       let note = ''; try { note = localStorage.getItem(memoryKey() + '_note') || ''; } catch (_) {}
       if (note) bits.push('ملحوظتك: ' + note);
       return bits.length ? 'أيوه فاكرك 😊 اللي مسجله عندي هنا: ' + bits.join('، ') + '. تحب نكمل منين؟'
         : 'لسه ما سجلتش عندي حاجة عنك. قولي اسمك أو المنتج اللي بتدور عليه وأنا أفتكره هنا.';
     }
     if (/(امسح بياناتي|انسى بياناتي|امسح اللي تعرفه)/.test(n)) {
-      state.name = state.phone = state.address = state.budget = state.prefCategory = null; state.lastProduct = null; state.training = []; state.cartReminderOptIn = false; state.remindedCartKey = null;
-      try { localStorage.removeItem(memoryKey()); localStorage.removeItem(memoryKey() + '_note'); } catch (_) {}
-      return 'تمام، مسحت اللي كان مسجل عندي هنا على الجهاز ده.';
+      state.name = state.phone = state.address = state.budget = state.prefCategory = null; state.lastProduct = null;
+      state.training = []; state.seenProducts = []; state.complaints = []; state.rating = null; state.note = null;
+      state.reservation = null; state.cartReminderOptIn = false; state.remindedCartKey = null;
+      try {
+        localStorage.removeItem(memoryKey()); localStorage.removeItem(memoryKey() + '_note');
+        localStorage.removeItem('noor_chat_draft');
+        if (chatKey) localStorage.removeItem(chatKey);
+      } catch (_) {}
+      try { if (deps && typeof deps.persistMemory === 'function') deps.persistMemory(null); } catch (_) {}
+      return 'تمام، مسحت اللي كان مسجل عندي عنك: الاسم والتليفون والعنوان والميزانية والقسم المفضل والمنتجات اللي شفتها والملحوظات، من الجهاز ومن نسخة حسابك عندنا. المحادثة اللي قدامك دلوقتي هتفضل ظاهرة لحد ما تقفلها.';
     }
     return null;
   }
@@ -970,6 +1026,7 @@
   function logProductAsk(product) {
     try {
       if (!product || !product.name) return;
+      trackSeen(product); saveMemory();
       const now = Date.now();
       state.productAskLog = state.productAskLog || {};
       const key = String(product.id || product.name);
@@ -1195,6 +1252,101 @@
     return { text: (alsoBought ? 'معنديش بيانات شراء مشترك أعرضها هنا، فمش هخترعها. دي اختيارات من عندنا تكمل ' : 'اللي يكمل ') + base.name + ' من عندنا:\n' + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك.',
       products: cardsOf(top), chips: optionChips(top) };
   }
+
+  /* ================= مرحلة 6: بحث وصفي + ردود متعلمة + حزم صادقة ================= */
+  function rankProduct(p, budget) {
+    let score = 0;
+    if (Number(p.stock) > 0) score += 4; else score -= 6;
+    if (budget && Number(p.price) <= budget) score += 3;
+    if (state.prefCategory && p.category === state.prefCategory) score += 2;
+    if ((state.seenProducts || []).some(x => String(x.id) === String(p.id))) score += 1;
+    score += Math.min(2, Number(p.soldCount || 0) / 50);
+    return score;
+  }
+  const DESCRIPTIVE_NEEDS = [
+    { test: /(للقهوه|قهوه|بن|فنجان|اسبريسو|تركي)/, label: 'القهوة', keys: ['كنكه','فنجان','مج','كوب','براد','صينيه','سكر','قهوه'] },
+    { test: /(للعروسه|عروسه|جهاز عروسه|تجهيز عرايس|عرايس)/, label: 'تجهيز العروسة', keys: ['طقم','حله','طاسه','صينيه','كوب','طبق','معلقه','فوطه','بطانيه'] },
+    { test: /(هديه لماما|هديه لامي|هديه للام|هديه لست الحبايب|هديه لمراتي|هديه لاختي)/, label: 'هدية حلوة', keys: ['مج','طقم','صينيه','فوطه','مرايه','علبه','ترمس'] },
+    { test: /(ضد الكسر|مش بيكسر|ما يتكسرش|يستحمل|متين|عملي ويعيش)/, label: 'حاجة متينة تستحمل', keys: ['ستانلس','بلاستيك','سيليكون','تيفال','جرانيت','الومنيوم'] },
+    { test: /(سهل التنضيف|سهله التنضيف|سهل التنظيف|سهله التنظيف|بيتغسل بسرعه|مش بيلزق|ضد الالتصاق|مانع للالتصاق)/, label: 'سهل التنضيف', keys: ['تيفال','جرانيت','سيليكون','ستانلس','طاسه','حله'] },
+    { test: /(للمطبخ|ادوات مطبخ|حاجه للمطبخ)/, label: 'المطبخ', keys: ['حله','طاسه','كنكه','سكينه','معلقه','مصفاه','مبشره','صينيه'] },
+    { test: /(للحمام|ادوات حمام|حاجه للحمام)/, label: 'الحمام', keys: ['فوطه','صابون','فرشه','مرايه','سجاده','علبه'] },
+    { test: /(للمدرسه|ادوات مدرسه|للمذاكره|كراسه|اقلام)/, label: 'المدرسة والمذاكرة', keys: ['كراسه','قلم','شنطه','مسطره','علبه','مج'] },
+    { test: /(للسفر|رحله|خروجه|بيكنيك|نزهه)/, label: 'السفر والخروجات', keys: ['ترمس','زجاجه','علبه','شنطه','بطانيه'] },
+    { test: /(للبيبي|للاطفال|طفل|رضيع)/, label: 'الأطفال', keys: ['طبق','كوب','معلقه','بطانيه','فوطه'] },
+    { test: /(تنضيف البيت|تنظيف البيت|ادوات تنضيف|للنظافه)/, label: 'تنضيف البيت', keys: ['مقشه','مكنسه','شرشوبه','ممسحه','جردل','فوطه','منظف'] },
+    { test: /(اضاءه|نور|لمبه|كهربا|مشترك|سلك)/, label: 'الكهربا والإضاءة', keys: ['لمبه','مشترك','سلك','فيشه','دوايه','كشاف'] }
+  ];
+  function descriptiveSearchAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    const need = DESCRIPTIVE_NEEDS.find(x => x.test.test(n));
+    if (!need) return null;
+    /* لا نسرق سؤال منتج محدد بسعر/توفر إلا لو الوصف هو قصد العميل فعلًا */
+    const budgetM = n.match(/(?:ميزانيتي|ميزانيه|حدود|لحد|اقل من|تحت|في حدود)\s*(\d{2,6})/);
+    if (budgetM) { state.budget = Number(budgetM[1]); saveMemory(); }
+    const budget = budgetM ? Number(budgetM[1]) : null;
+    let pool = catalog().filter(p => Number(p.price) > 0 && need.keys.some(k => {
+      const hay = norm([p.name, p.category, p.badge, p.fabric, p.description].filter(Boolean).join(' '));
+      return hay.includes(norm(k));
+    }));
+    if (budget) {
+      const inBudget = pool.filter(p => Number(p.price) <= budget);
+      if (inBudget.length) pool = inBudget;
+    }
+    pool.sort((a, b) => rankProduct(b, budget) - rankProduct(a, budget) || Number(a.price) - Number(b.price));
+    const top = pool.slice(0, 4);
+    if (!top.length)
+      return 'مش لاقي حاجة معروضة دلوقتي تناسب ' + need.label + ' بالوصف ده. ابعت صورة اللي في بالك على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ.';
+    state.options = top; state.stage = 'ask_product'; state.pendingQty = 1; state.lastProduct = top[0];
+    top.forEach(trackSeen); saveMemory();
+    return { text: 'على حسب وصفك، دي أنسب حاجة عندنا لـ' + need.label + (budget ? ' في حدود ' + budget + ' جنيه' : '') + ':\n'
+        + top.map((p, i) => (i + 1) + ') ' + priceLine(p) + (Number(p.stock) <= 0 ? ' (خلصان حاليًا)' : '')).join('\n')
+        + '\nاكتب الرقم أضيفهولك، أو قولي ميزانيتك وأضيّق الاختيارات.',
+      products: cardsOf(top), chips: optionChips(top) };
+  }
+  function learnedRepliesList() {
+    try {
+      const fromSettings = deps && deps.storeSettings ? (deps.storeSettings() || {}).assistantLearnedReplies : null;
+      const list = Array.isArray(fromSettings) && fromSettings.length ? fromSettings : (state.learnedReplies || []);
+      return list.filter(x => x && x.q && x.a).slice(-60);
+    } catch (_) { return state.learnedReplies || []; }
+  }
+  function learnedReplyAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (!n || n.length < 3) return null;
+    const qTokens = new Set(tokens(n).filter(x => x.length > 1 && !QUERY_STOP.has(x)));
+    let best = null, bestScore = 0;
+    learnedRepliesList().forEach(item => {
+      const saved = fixTypos(norm(item.q));
+      if (!saved) return;
+      if (saved === n) { best = item; bestScore = 1; return; }
+      const sTokens = tokens(saved).filter(x => x.length > 1 && !QUERY_STOP.has(x));
+      if (!sTokens.length || !qTokens.size) return;
+      const hit = sTokens.filter(x => qTokens.has(x)).length;
+      const score = hit / Math.max(sTokens.length, qTokens.size);
+      if (score > bestScore) { bestScore = score; best = item; }
+    });
+    if (best && bestScore >= 0.8) return String(best.a).slice(0, 900);
+    return null;
+  }
+  function bundleAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (!/(حزمه|باقه|عرض مخصص|عرض ليا|عرض خاص|كومبو|طقم كامل|جهزلي طقم|اعملي حزمه)/.test(n)) return null;
+    const base = state.lastProduct || (cartLines().length ? catalog().find(p => String(p.id) === String(cartLines()[0].id)) : null)
+      || (state.seenProducts && state.seenProducts.length ? catalog().find(p => String(p.id) === String(state.seenProducts[state.seenProducts.length - 1].id)) : null);
+    if (!base) return 'قولي المنتج الأساسي أو اكتب اسمه، وأعملك حزمة مكملة بسعرها الحقيقي من غير أي خصم مخترع.';
+    const comp = complementAnswer('اقترح حاجه مكمله', t);
+    if (!comp || typeof comp !== 'object' || !comp.products || !comp.products.length) return comp;
+    const picks = comp.products.slice(0, 2).map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean);
+    const total = round2(Number(base.price) + picks.reduce((sum, p) => sum + Number(p.price), 0));
+    const lines = [base].concat(picks);
+    state.options = lines; state.stage = 'ask_product'; state.pendingQty = 1;
+    return { text: 'دي حزمة مقترحة ليك بسعرها الحقيقي، من غير خصم مخترع 🎁\n'
+        + lines.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n')
+        + '\nمجموع الحزمة: ' + deps.money(total) + ' قبل التوصيل.'
+        + '\nاكتب رقم أي منتج أضيفهولك، أو «ضيفه» لآخر منتج سألت عنه. ولو عندك كوبون أو نقاط، قولي وأراجعهم معاك قبل الطلب.',
+      products: cardsOf(lines), chips: optionChips(lines) };
+  }
   async function salesAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
     if (/(فكرني بالسله|تذكير السله|نبهني لو نسيت السله|فكرني لو نسيت)/.test(n)) {
@@ -1230,6 +1382,8 @@
       }
       return 'نقاطك بتظهر في حسابك وقسم «نقاطي»، وبتتضاف بعد موافقة الإدارة على نقاط الطلب. لو عايز تستبدلها، كلمنا على واتساب ' + waNumber() + '.';
     }
+    const bundle = bundleAnswer(n, t);
+    if (bundle) return bundle;
     const comp = complementAnswer(n, t);
     if (comp) return comp;
     return null;
@@ -1592,6 +1746,8 @@
         addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 سجلت شكواك برقم متابعة ' + ticket.id + (synced2 ? ' ووصلت لصاحب المتجر عشان يشوف المشكلة بنفسه، وتقدر تتابع حالتها بالرقم ده.' : ' وجهزت ملخصها لصاحب المتجر عشان يشوف المشكلة بنفسه.'));
         return handoff({ quiet: true });
       }
+      const identityOut = identityAnswer(n);
+      if (identityOut) return addMessage('bot', identityOut);
       if (wantsHuman(n)) return handoff();
       const emoOut = emotionAnswer(t);
       if (emoOut) return replyOut(emoOut);
@@ -1615,6 +1771,8 @@
         state.options = null; if (state.stage === 'ask_product') state.stage = 'idle'; state.lastIntent = 'smalltalk';
         return addMessage('bot', smallTalk(n));
       }
+      const learnedOut = learnedReplyAnswer(n, t);
+      if (learnedOut) return replyOut(learnedOut);
       const linkEarly = await linkOrOrderAnswer(n, t);
       if (linkEarly) return replyOut(linkEarly);
       const resvEarly = await reservationAnswer(n, t);
@@ -1626,6 +1784,8 @@
       if (cmp) return replyOut(cmp);
       const cartOut = cartAnswer(n, t);
       if (cartOut) return replyOut(cartOut);
+      const descOut = descriptiveSearchAnswer(n, t);
+      if (descOut) return replyOut(descOut);
       const catOut = categoryAnswer(n, t);
       if (catOut) return replyOut(catOut);
       const gen = generalAnswer(n, t);
@@ -1736,6 +1896,7 @@
     } finally {
       state.busy = false;
       state.lastHandleMs = Date.now() - handleStartedAt;
+      try { saveMemory(); } catch (_) {}
     }
   }
 
@@ -1892,6 +2053,7 @@
       }
       state.open = true;
       loadMemory();
+      try { syncRemoteMemory(); } catch (_) {}
       try { const rem = cartReminderCheck(); if (rem) addMessage('bot', rem); } catch (_) {}
       try { if (typeof deps.onMessage === 'function') deps.onMessage(null); } catch (_) {}
       return;
@@ -1944,5 +2106,5 @@
     state.pendingHandoff = null;
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
-  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, translateAnswer, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, translateAnswer, identityAnswer, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, setDeps: d => { deps = d; } } };
 })();

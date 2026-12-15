@@ -3830,6 +3830,30 @@ function noorAssistantBridge(){
         return true;
       }catch(e){ console.warn("persist training",e); return false; }
     },
+    persistMemory:async(memory)=>{
+      try{
+        if(!customer||!customer.id) return false;
+        const payload={assistantMemory:memory||null,lastAssistantMemoryAt:new Date()};
+        if(customer.authProvider==="anonymous"&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+            await noorRestPatchCustomer(customer.id,payload);
+        }else{
+            await setDoc(doc(db,"customers",customer.id),{assistantMemory:memory||null,lastAssistantMemoryAt:serverTimestamp()},{merge:true});
+        }
+        window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{assistantMemory:memory||null});
+        return true;
+      }catch(e){ console.warn("persist memory",e); return false; }
+    },
+    fetchMemory:async()=>{
+      try{
+        const cached=window.__noorCustomerDoc&&window.__noorCustomerDoc.assistantMemory;
+        if(cached&&typeof cached==="object") return cached;
+        if(customer&&customer.id){
+            const snap=await getDoc(doc(db,"customers",customer.id));
+            if(snap.exists()&&snap.data().assistantMemory) return snap.data().assistantMemory;
+        }
+      }catch(e){}
+      return null;
+    },
     applyCouponCode:async(code)=>{
       try{
         const input=document.getElementById("discountInput");
@@ -3875,7 +3899,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=20");
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=21").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -6129,6 +6153,18 @@ function noorWelcomeText(cfg, who){
       localStorage.setItem("noor_welcome_pending", JSON.stringify({variant:variant, at:Date.now()}));
     }
     const hour = Number(new Intl.DateTimeFormat("en-GB",{hour:"numeric",hour12:false,timeZone:"Africa/Cairo"}).format(new Date()));
+    /* مرحلة 6: ترحيب مخصص من ذاكرة العميل المحلية دون حذف نصي A/B */
+    try{
+      const mem=JSON.parse(localStorage.getItem("noor_asst_memory_"+(typeof activeStoreId!=="undefined"?activeStoreId:"main"))||"{}");
+      const seen=Array.isArray(mem.seenProducts)?mem.seenProducts:[];
+      if(seenBefore&&(mem.prefCategory||seen.length||mem.budget)){
+        const bits=[];
+        if(mem.prefCategory) bits.push("آخر اهتمامك كان قسم "+mem.prefCategory);
+        if(seen.length) bits.push("وآخر حاجة شفتها "+seen[seen.length-1].name);
+        if(mem.budget) bits.push("وميزانية حوالين "+mem.budget+" جنيه");
+        return (hour>=5&&hour<12?"صباح النور":hour>=17||hour<5?"مساء النور":"أهلاً")+" "+who+" 👋 نورتنا تاني، "+bits.join(" ")+". تحب نكمل من هناك ولا تدور على حاجة جديدة؟";
+      }
+    }catch(e){}
     const greet = hour>=5 && hour<12 ? "صباح النور" : hour>=17 || hour<5 ? "مساء النور" : "أهلاً";
     const back = seenBefore ? " نورتنا تاني" : "";
     if(variant==="B")
@@ -6600,6 +6636,36 @@ function noorAutoAnswerFromSnapshot(msgs){
 window.noorAutoAnswerFromSnapshot = noorAutoAnswerFromSnapshot;
 
 
+/* مرحلة 6 متانة: قائمة انتظار رسائل عند انقطاع النت، تُعاد عند عودته دون تكرار مقصود */
+function noorChatOutboxRead(){ try{ const a=JSON.parse(localStorage.getItem("noor_chat_outbox")||"[]"); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function noorChatOutboxWrite(a){ try{ localStorage.setItem("noor_chat_outbox",JSON.stringify(a.slice(-20))); }catch(e){} }
+function noorChatQueueOffline(text){
+  const a=noorChatOutboxRead();
+  if(!a.some(function(x){ return x.text===text && Date.now()-x.at<60000; })) a.push({text:text,at:Date.now()});
+  noorChatOutboxWrite(a);
+  try{ toast("النت مقطوع دلوقتي 📴 حفظت رسالتك وهبعتها أول ما الاتصال يرجع"); }catch(e){}
+}
+let noorChatFlushing=false;
+async function noorChatFlushOutbox(){
+  if(noorChatFlushing||!navigator.onLine) return;
+  const a=noorChatOutboxRead(); if(!a.length) return;
+  noorChatFlushing=true;
+  try{
+    for(const item of a.slice()){
+      const inp=document.getElementById("chatInput");
+      if(!inp) break;
+      inp.value=item.text;
+      await window.sendMessage();
+      const left=noorChatOutboxRead().filter(function(x){ return !(x.text===item.text&&x.at===item.at); });
+      noorChatOutboxWrite(left);
+      if(left.length===a.length) break;
+    }
+    if(!noorChatOutboxRead().length) try{ toast("اتبعتت الرسائل اللي كانت مستنية رجوع النت ✅"); }catch(e){}
+  }catch(e){}finally{ noorChatFlushing=false; }
+}
+try{ window.addEventListener("online",function(){ setTimeout(noorChatFlushOutbox,600); }); }catch(e){}
+window.__noorChatOutbox={read:noorChatOutboxRead,flush:noorChatFlushOutbox};
+
 window.sendMessage = async function(){
 
     
@@ -6636,6 +6702,13 @@ window.sendMessage = async function(){
         window.__noorSendLog.push({text:text, at:nowMs});
     }catch(e){}
 
+    if(typeof navigator!=="undefined"&&navigator.onLine===false){
+        noorChatQueueOffline(text);
+        input.value="";
+        try{ localStorage.removeItem("noor_chat_draft"); }catch(e){}
+        try{ noorAssistantReply(text); }catch(e){}
+        return;
+    }
     input.value = "";
     try{ localStorage.removeItem("noor_chat_draft"); }catch(e){}
     try{ noorWaAutoGrow(input); }catch(e){}
@@ -6678,6 +6751,7 @@ window.sendMessage = async function(){
     }catch(error){
         try{ noorWaTyping(false); }catch(e){}
         input.value = text;
+        noorChatQueueOffline(text);
         console.warn("noor send failed", error);
     }
 

@@ -2062,8 +2062,88 @@ function noorRenderChatDashboard(){
         +'<div style="font-size:12px;margin-top:6px">نسخة A: '+s.welcomeA+" تفاعل</div>"
         +'<div style="font-size:12px;margin-top:4px">نسخة B: '+s.welcomeB+" تفاعل</div>"
         +'<div style="font-size:11px;color:#64748b;margin-top:6px">التفاعل = أول رسالة من العميل بعد رؤية الترحيب.</div>'
-        +'</div></div>';
+        +'</div></div>'
+        +noorPhase6DashboardHtml();
 }
+
+/* ===== مرحلة 6: شرائح عملاء + تعلّم من الأسئلة غير المفهومة =====
+   الشرائح من بيانات حقيقية على مستند العميل فقط، بلا توقع شراء.
+   الرد المتعلم يُحفظ في settings/store.assistantLearnedReplies (إعدادات عامة
+   يقرأها المساعد) فلا تضع فيه أي بيانات خاصة. */
+function noorCustomerSegments(list, nowMs){
+    const now=Number(nowMs)||Date.now();
+    const seg={fresh:0,returning:0,openTicket:0,cartReminder:0,categories:{},total:0};
+    (Array.isArray(list)?list:[]).forEach(function(c){
+        if(!c) return; seg.total++;
+        const created=c.createdAt&&c.createdAt.toMillis?c.createdAt.toMillis():(c.createdAt?new Date(c.createdAt).getTime():0);
+        const last=c.lastMessageAt&&c.lastMessageAt.toMillis?c.lastMessageAt.toMillis():(c.lastMessageAt?new Date(c.lastMessageAt).getTime():0);
+        if(created&&now-created<7*24*36e5) seg.fresh++;
+        else if(last&&now-last<30*24*36e5) seg.returning++;
+        if((Array.isArray(c.complaintTickets)?c.complaintTickets:[]).some(t=>t&&t.status!=="تم الحل")) seg.openTicket++;
+        const mem=c.assistantMemory||{};
+        if(mem.cartReminderOptIn) seg.cartReminder++;
+        const cat=mem.prefCategory||"";
+        if(cat) seg.categories[cat]=(seg.categories[cat]||0)+1;
+    });
+    seg.topCategories=Object.keys(seg.categories).map(function(name){return {name:name,count:seg.categories[name]};})
+        .sort(function(a,b){return b.count-a.count;}).slice(0,5);
+    return seg;
+}
+function noorUnknownGroups(list){
+    const groups={};
+    (Array.isArray(list)?list:[]).forEach(function(c){
+        (Array.isArray(c&&c.assistantTraining)?c.assistantTraining:[]).forEach(function(e){
+            if(!e||e.kind!=="unknown"||!e.text) return;
+            const key=String(e.text).trim().replace(/\s+/g," ").slice(0,160);
+            if(!key) return;
+            if(!groups[key]) groups[key]={question:key,count:0,lastAt:0};
+            groups[key].count++;
+            groups[key].lastAt=Math.max(groups[key].lastAt,Number(e.at)||0);
+        });
+    });
+    return Object.values(groups).sort(function(a,b){return b.count-a.count||b.lastAt-a.lastAt;}).slice(0,8);
+}
+let noorUnknownCache=[];
+function noorPhase6DashboardHtml(){
+    const rows=typeof customers!=="undefined"?customers:[];
+    const seg=noorCustomerSegments(rows);
+    noorUnknownCache=noorUnknownGroups(rows);
+    const chip=function(label,value){return '<span style="display:inline-block;margin:2px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.4);font-size:12px"><strong>'+escapeHTML(String(value))+'</strong> '+escapeHTML(label)+'</span>';};
+    let html='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+      +'<div style="flex:1;min-width:240px;border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:10px 12px">'
+      +'<strong style="font-size:13px">👥 شرائح العملاء (بيانات حقيقية)</strong><div style="margin-top:6px">'
+      +chip("جديد آخر 7 أيام",seg.fresh)+chip("راجع آخر 30 يوم",seg.returning)
+      +chip("🎫 عنده تذكرة مفتوحة",seg.openTicket)+chip("🛒 مفعّل تذكير السلة",seg.cartReminder)
+      +'</div>'
+      +(seg.topCategories.length?'<div style="font-size:12px;margin-top:6px">أقسام مهتمين بيها: '+seg.topCategories.map(function(c){return escapeHTML(c.name)+" ("+c.count+")";}).join(" · ")+'</div>':'<div style="font-size:12px;color:#64748b;margin-top:6px">لسه مفيش قسم مفضل مسجل من الدردشة.</div>')
+      +'</div>'
+      +'<div style="flex:2;min-width:280px;border:1px solid rgba(37,99,235,.35);border-radius:12px;padding:10px 12px">'
+      +'<strong style="font-size:13px">🧠 علّم المساعد: أسئلة لم يفهمها</strong>'
+      +'<div style="font-size:11px;color:#64748b;margin-top:2px">اكتب الرد الصح واحفظه، والمساعد هيستخدمه لما نفس السؤال يتكرر. لا تكتب بيانات خاصة هنا.</div>';
+    if(!noorUnknownCache.length) html+='<div style="font-size:12px;color:#64748b;margin-top:6px">لسه مفيش أسئلة غير مفهومة مسجلة.</div>';
+    html+=noorUnknownCache.map(function(g,i){
+        return '<div style="margin-top:10px;font-size:12px"><strong>«'+escapeHTML(g.question)+'»</strong> <span style="color:#64748b">× '+g.count+'</span>'
+          +'<div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap"><input id="noorLearnedReply'+i+'" class="form-control" style="flex:1;min-width:200px" placeholder="اكتب الرد الجاهز هنا">'
+          +'<button type="button" onclick="noorSaveLearnedReply('+i+')" style="padding:6px 12px;border-radius:8px;cursor:pointer">حفظ الرد</button></div></div>';
+    }).join("");
+    html+='</div></div>';
+    return html;
+}
+window.noorSaveLearnedReply=async function(i){
+    try{
+        const g=noorUnknownCache[i]; const inp=document.getElementById("noorLearnedReply"+i);
+        const answer=String((inp&&inp.value)||"").trim().slice(0,900);
+        if(!g||!answer) return toast("اكتب الرد الأول","error");
+        const ref=doc(db,"settings","store");
+        const snap=await getDoc(ref);
+        const existing=snap.exists()&&Array.isArray(snap.data().assistantLearnedReplies)?snap.data().assistantLearnedReplies:[];
+        const list=existing.filter(function(x){return x&&x.q!==g.question;}).concat([{q:g.question,a:answer,at:Date.now()}]).slice(-60);
+        await setDoc(ref,{assistantLearnedReplies:list,updatedAt:serverTimestamp()},{merge:true});
+        toast("اتحفظ الرد، والمساعد هيستخدمه لما السؤال يتكرر ✅");
+    }catch(e){ console.error(e); toast("تعذر حفظ الرد المتعلم","error"); }
+};
+window.__noorCustomerSegments=noorCustomerSegments;
+window.__noorUnknownGroups=noorUnknownGroups;
 window.noorRenderChatDashboard=noorRenderChatDashboard;
 window.__noorChatDashboardStats=noorChatDashboardStats;
 setTimeout(function(){ try{ noorRenderChatDashboard(); }catch(e){} },2500);
