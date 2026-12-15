@@ -691,10 +691,6 @@ window.noorBrandClosedScreen=noorBrandClosedScreen;
 let currentReviewProductId = null;
 let currentReviewUnsubscribe = null;
 
-// Voice recording variables
-let mediaRecorder = null;
-let audioChunks = [];
-let isRecording = false;
 
 
 /* ================= HELPERS ================= */
@@ -5063,7 +5059,7 @@ function renderAds(ads){
 }
 
 
-/* ================= CHAT ENHANCED (TEXT, IMAGES, STICKERS, VOICE) ================= */
+/* ================= CHAT ENHANCED (TEXT, IMAGES, STICKERS) ================= */
 
 /* دردشة واحدة مدمجة: صفحة كاملة داخل خدمة العملاء، بلا تبويبات وبلا نافذة عائمة */
 let noorMergedChatOpen = false;
@@ -5449,7 +5445,6 @@ function renderMessages(messages){
         try{ markAdminMessagesRead(); }catch(e){}
     }
     renderMergedChatMessages();
-    try{ noorVoiceMaybeAutoSpeak(window.__noorStoreMsgs); }catch(e){}
 }
 function renderMergedChatMessages(){
     const container=document.getElementById("chatMessages");
@@ -5473,7 +5468,7 @@ function renderMergedChatMessages(){
         }else if(message.type==="sticker"){
             contentHTML=`<img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-sticker-msg" onerror="noorChatImgFail(this)">`;
         }else if(message.type==="voice"){
-            contentHTML=`<div class="chat-media-wrap"><audio controls preload="metadata" src="${escapeHTML(message.mediaUrl||message.audioUrl||"")}" class="chat-audio-msg"></audio></div>`;
+            contentHTML=`<div>رسالة صوتية</div>`;
         }else if(message.type==="product"){
             const pImg=message.image||message.imageUrl||"";
             contentHTML=`<div class="noor-chat-prod">${pImg?`<img decoding="async" src="${escapeHTML(pImg)}" alt="" onerror="noorChatImgFail(this)">`:""}<div class="noor-chat-prod-info"><strong>${escapeHTML(message.name||message.text||"منتج")}</strong>${Number(message.price)>0?`<span>${Number(message.price).toLocaleString("ar-EG")} جنيه</span>`:""}</div><button type="button" class="noor-chat-prod-btn" onclick="noorOpenChatProduct('${escapeHTML(String(message.productId||""))}')">عرض المنتج</button></div>`;
@@ -5490,16 +5485,6 @@ function renderMergedChatMessages(){
         }
         if(message.replyTo && (message.replyTo.text||message.replyTo.name)){
             contentHTML=`<div class="noor-wa-quote"><strong>${escapeHTML(message.replyTo.name||"رسالة")}</strong><span>${escapeHTML(String(message.replyTo.text||"").slice(0,140))}</span></div>`+contentHTML;
-        }
-        /* صوت المتجر/المساعد لرسائل Firestore النصية كما كان */
-        if(!isUser && !message._local && String(message.type||"text")==="text" && String(message.text||"").trim().length>2){
-            const vnId=String(message.id||"");
-            const vnSpoken=noorVoiceSay(message.text);
-            if(vnId && vnSpoken){
-                const vnSec=Math.max(3,Math.min(60,Math.round(vnSpoken.length/13)));
-                const vnBars=[30,55,80,45,95,60,35,75,50,90,40,65,85,45].map(h=>`<i style="height:${h}%"></i>`).join("");
-                contentHTML+=`<button type="button" class="noor-vn" id="noorVn_${escapeHTML(vnId)}" onclick="noorPlayStoreVoice('${escapeHTML(vnId)}')" aria-label="اسمع الرد بصوت"><span class="noor-vn-icon"><i class="fa-solid fa-play"></i></span><span class="noor-vn-wave">${vnBars}</span><span class="noor-vn-dur">0:${String(vnSec).padStart(2,"0")}</span></button>`;
-            }
         }
         const dayKey=ts?new Date(ts).toDateString():"";
         let dayLabel="";
@@ -6194,169 +6179,6 @@ function noorAutoAnswerFromSnapshot(msgs){
 }
 window.noorAutoAnswerFromSnapshot = noorAutoAnswerFromSnapshot;
 
-/* ===== صوت المتجر: الرد بيتقرا بصوت مصري ===== */
-const NOOR_AR_ONES=["صفر","واحد","اتنين","تلاتة","أربعة","خمسة","ستة","سبعة","تمانية","تسعة"];
-const NOOR_AR_TEENS=["عشرة","حداشر","اتناشر","تلتاشر","أربعتاشر","خمستاشر","ستاشر","سبعتاشر","تمنتاشر","تسعتاشر"];
-const NOOR_AR_TENS={2:"عشرين",3:"تلاتين",4:"أربعين",5:"خمسين",6:"ستين",7:"سبعين",8:"تمنين",9:"تسعين"};
-const NOOR_AR_HUND={1:"مية",2:"ميتين",3:"تلت مية",4:"ربعمية",5:"خمسمية",6:"ستمية",7:"سبعمية",8:"تمنمية",9:"تسعمية"};
-function noorArUnder100(n){
-    n=Math.floor(Math.abs(Number(n)||0));
-    if(n<10) return NOOR_AR_ONES[n];
-    if(n<20) return NOOR_AR_TEENS[n-10];
-    const t=Math.floor(n/10), u=n%10;
-    return u ? (NOOR_AR_ONES[u]+" و"+NOOR_AR_TENS[t]) : NOOR_AR_TENS[t];
-}
-function noorArUnder1000(n){
-    n=Math.floor(Math.abs(Number(n)||0));
-    const h=Math.floor(n/100), r=n%100, parts=[];
-    if(h) parts.push(NOOR_AR_HUND[h]);
-    if(r) parts.push(noorArUnder100(r));
-    return parts.join(" و");
-}
-function noorArWords(n){
-    n=Math.floor(Math.abs(Number(n)||0));
-    if(n===0) return "صفر";
-    if(n<1000) return noorArUnder1000(n);
-    const th=Math.floor(n/1000), r=n%1000;
-    let s;
-    const TH={3:"تلات",4:"أربع",5:"خمس",6:"ست",7:"سبع",8:"تمن",9:"تسع",10:"عشر"};
-    if(th===1) s="ألف";
-    else if(th===2) s="ألفين";
-    else if(TH[th]) s=TH[th]+" آلاف";
-    else s=noorArUnder1000(th)+" ألف";
-    return r ? (s+" و"+noorArUnder1000(r)) : s;
-}
-/* النص اللي الفويس بيقوله: جملة أو جملتين قصار، والأرقام بالمصري */
-function noorVoiceSay(text){
-    let s=String(text||"");
-    s=s.replace(/<[^>]*>/g," ");
-    s=s.replace(/https?:\/\/\S+/g," ");
-    /* الأرقام العربية الهندية (٤٥) تتحول لأرقام عادية قبل ما تتكتب بالكلام */
-    s=s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g,ch=>String(ch.charCodeAt(0)&0xF));
-    s=s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{2B00}-\u{2BFF}]/gu," ");
-    s=s.replace(/(\d+(?:\.\d+)?)\s*(?:ج\.?\s?م|جنيه|جنية|EGP|LE)/gi,(m,num)=>noorArWords(Math.round(Number(num)))+" جنيه");
-    s=s.replace(/(\d+(?:\.\d+)?)\s*%/g,(m,num)=>noorArWords(Math.round(Number(num)))+" في المية");
-    s=s.replace(/\d+(?:\.\d+)?/g,(m)=>noorArWords(Math.round(Number(m))));
-    s=s.replace(/[«»"“”\*_#|]/g," ").replace(/\s+/g," ").trim();
-    if(!s) return "";
-    const parts=s.split(/(?<=[.!?؟])\s+/).filter(Boolean);
-    let out="";
-    for(const p of parts){
-        if(!out){ out=p; continue; }
-        if((out+" "+p).length>110) break;
-        out += " "+p;
-        if(out.length>=70) break;
-    }
-    out=out.trim();
-    if(out.length>140){
-        const cut=out.slice(0,140);
-        const sp=cut.lastIndexOf(" ");
-        out=(sp>60?cut.slice(0,sp):cut).trim();
-    }
-    return out;
-}
-let noorArVoiceCache=null;
-let noorVoicePending=null;   /* رد مستني أصوات الجهاز تتحمّل */
-function noorLoadVoices(){
-    try{
-        if(!window.speechSynthesis) return;
-        const vs=speechSynthesis.getVoices()||[];
-        if(!vs.length) return;
-        const ar=vs.filter(v=>/^ar/i.test(String(v.lang||"")));
-        noorArVoiceCache = ar.find(v=>/ar[-_]EG/i.test(v.lang)) || ar.find(v=>/egypt|مصر/i.test(v.name||"")) || ar.find(v=>/ar[-_]SA/i.test(v.lang)) || ar[0] || null;
-        if(noorArVoiceCache && noorVoicePending){
-            const p=noorVoicePending; noorVoicePending=null;
-            if(Date.now()-p.at<60000 && noorVoiceOptInOn()) { try{ noorSpeakStoreText(p.text,p.id); }catch(_){} }
-        }
-    }catch(_){}
-}
-function noorPickArVoice(){
-    try{
-        if(!window.speechSynthesis) return null;
-        const vs=speechSynthesis.getVoices()||[];
-        if(vs.length) noorLoadVoices();
-        return noorArVoiceCache;
-    }catch(_){ return null; }
-}
-try{
-    if(window.speechSynthesis){
-        speechSynthesis.onvoiceschanged=noorLoadVoices;
-        noorLoadVoices();
-        setTimeout(noorLoadVoices,600);
-        setTimeout(noorLoadVoices,2200);
-    }
-}catch(_){}
-function noorSpeakStoreText(text,id){
-    try{
-        if(!window.speechSynthesis || typeof SpeechSynthesisUtterance!=="function") return false;
-        const spoken=noorVoiceSay(text);
-        if(!spoken) return false;
-        const voice=noorPickArVoice();
-        /* من غير صوت عربي على الجهاز: منقعدش نقرا عربي بصوت إنجليزي */
-        if(!voice) return false;
-        try{ speechSynthesis.cancel(); }catch(_){}
-        const u=new SpeechSynthesisUtterance(spoken);
-        u.voice=voice; u.lang=voice.lang||"ar-EG"; u.rate=0.97; u.pitch=1.03; u.volume=1;
-        const mark=(on)=>{ try{ const el=id?document.getElementById("noorVn_"+id):null; if(el) el.classList.toggle("is-playing",!!on); }catch(_){}
-        };
-        u.onstart=()=>mark(true);
-        u.onend=()=>mark(false);
-        u.onerror=()=>mark(false);
-        window.__noorVoiceUtter=u;
-        mark(true);
-        speechSynthesis.speak(u);
-        return true;
-    }catch(_){ return false; }
-}
-window.noorSpeakStoreText=noorSpeakStoreText;
-function noorVoiceOptInOn(){
-    try{ return sessionStorage.getItem("noor_voice_optin")==="1"; }catch(_){ return false; }
-}
-function noorVoiceOptIn(){
-    try{ sessionStorage.setItem("noor_voice_optin","1"); }catch(_){}
-}
-window.noorPlayStoreVoice=function(id){
-    const list=window.__noorChatMsgs||[];
-    const m=list.find(x=>String(x.id)===String(id));
-    if(!m) return;
-    try{ if(window.speechSynthesis && speechSynthesis.speaking){ speechSynthesis.cancel(); } }catch(_){}
-    const ok=noorSpeakStoreText(m.text,id);
-    /* أول ما العميل يضغط تشغيل بنفسه، الردود اللي بعده تتقال لوحدها في نفس الجلسة */
-    if(ok) noorVoiceOptIn();
-    if(!ok){
-        try{ toast("الصوت مش متاح على الجهاز ده. الرد مكتوب فوق 👆","notification"); }catch(_){}
-    }
-};
-let noorVoiceSeenId=null;
-function noorVoiceMaybeAutoSpeak(msgs){
-    try{
-        if(!Array.isArray(msgs)||!msgs.length) return;
-        const store=msgs.filter(m=>m.sender!=="customer"||m.auto===true);
-        const last=store[store.length-1];
-        if(!last||!last.id) return;
-        const id=String(last.id);
-        if(noorVoiceSeenId===id) return;
-        const first=noorVoiceSeenId===null;
-        noorVoiceSeenId=id;
-        if(first) return;
-        if(String(last.type||"text")!=="text") return;
-        if(!String(last.text||"").trim()) return;
-        const ts=last.createdAt&&last.createdAt.toDate?last.createdAt.toDate().getTime():0;
-        if(ts && Date.now()-ts>90000) return;
-        const w=document.getElementById("chatWindow");
-        if(!w||!w.classList.contains("open")) return;
-        /* مفيش تشغيل تلقائي قبل ما العميل يطلب الصوت بنفسه مرة في الجلسة */
-        if(!noorVoiceOptInOn()) return;
-        setTimeout(()=>{
-            try{
-                if(!noorPickArVoice()){ noorVoicePending={text:last.text,id,at:Date.now()}; return; }
-                noorSpeakStoreText(last.text,id);
-            }catch(_){}
-        },350);
-    }catch(_){}
-}
-window.noorVoiceSay=noorVoiceSay;
-window.noorArWords=noorArWords;
 
 window.sendMessage = async function(){
 
@@ -6513,62 +6335,6 @@ window.handleImageUpload = async function(event){
 
 };
 
-
-// تسجيل وإرسال فويس نوت (Voice Note)
-window.toggleVoiceRecording = async function(){
-
-    const btn = document.getElementById("voiceRecordBtn");
-
-    if(!isRecording){
-        try{
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            mediaRecorder = new MediaRecorder(stream);
-            audioChunks = [];
-
-            mediaRecorder.ondataavailable = event => {
-                audioChunks.push(event.data);
-            };
-
-            mediaRecorder.onstop = async () => {
-                const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-                
-                // تحويل التسجيل إلى Base64
-                const reader = new FileReader();
-                reader.onload = async function(e){
-                    const base64Audio = e.target.result;
-                    
-                    await saveMessageToFirestore({
-                        mediaUrl: base64Audio,
-                        type: "voice",
-                        text: "[تسجيل صوتي]"
-                    });
-
-                    toast("تم إرسال التسجيل الصوتي 🎤");
-                };
-                reader.readAsDataURL(audioBlob);
-
-                // إيقاف استخدام الميكروفون
-                stream.getTracks().forEach(track => track.stop());
-            };
-
-            mediaRecorder.start();
-            isRecording = true;
-            btn.classList.add("recording");
-            btn.title = "إيقاف التسجيل وإرساله";
-            toast("جاري التسجيل... انقر مرة أخرى للإرسال", "notification");
-
-        } catch(err){
-            console.error(err);
-            toast("تعذر الوصول للميكروفون", "error");
-        }
-    } else {
-        mediaRecorder.stop();
-        isRecording = false;
-        btn.classList.remove("recording");
-        btn.title = "تسجيل صوتي";
-    }
-
-};
 
 
 // حفظ الرسالة في فايبربيس
