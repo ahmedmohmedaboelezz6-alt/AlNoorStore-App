@@ -6449,8 +6449,6 @@ async function noorAssistantAdd(product,qty,opts){
 async function noorAssistantSubmit(preview){
   const orderRef=doc(collection(db,"orders"),'chat_'+preview.fingerprint);
   return runTransaction(db,async tx=>{
-    const existing=await tx.get(orderRef);
-    if(existing.exists()) return {orderId:orderRef.id,existing:true};
     const reads=[];
     for(const l of preview.lines){
       const ref=doc(db,"products",l.productId), snap=await tx.get(ref);
@@ -6475,7 +6473,7 @@ async function noorAssistantSubmit(preview){
       customerPhoneNormalized:preview.phone.replace(/\D/g,""),customerAddress:preview.address,
       items:reads.map(r=>({productId:r.line.productId,name:r.line.name,price:r.line.price,quantity:r.line.qty,color:r.line.color||null,size:r.line.size||null,basePrice:r.basePrice,markup:r.markup})),
       subtotal,discount:0,shippingFee:preview.shippingFee,total,shippingZoneId:preview.shippingZoneId||null,
-      status:"new",paymentMethod:preview.paymentMethod,paymentStatus:paymentStatusFor(preview.paymentMethod),paymentCurrency:"EGP",createdAt:serverTimestamp()});
+      status:"new",paymentMethod:preview.paymentMethod,paymentStatus:paymentStatusFor(preview.paymentMethod),paymentCurrency:"EGP",createdAt:new Date(preview.createdAt||Date.now())});
     return {orderId:orderRef.id,existing:false};
   });
 }
@@ -6493,7 +6491,7 @@ async function noorAssistantHandoff(context){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=5");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=6");
       await noorAssistantLoading;
     }
     window.NoorChatAssistant.mount({

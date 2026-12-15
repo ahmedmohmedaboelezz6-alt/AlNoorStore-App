@@ -46,14 +46,15 @@
       .sort((a, b) => (a.productId + (a.color || '') + (a.size || '')) < (b.productId + (b.color || '') + (b.size || '')) ? -1 : 1);
     const subtotal = round2(lines.reduce((s, l) => s + l.price * l.qty, 0));
     const shippingFee = round2(input.shippingFee);
-    const core = { storeId: String(input.storeId || 'main'), lines, subtotal, shippingFee, total: round2(subtotal + shippingFee),
+    const createdAt = Number(input.createdAt) || Date.now();
+    const core = { storeId: String(input.storeId || 'main'), lines, subtotal, shippingFee, total: round2(subtotal + shippingFee), createdAt,
       phone: String(input.phone || '').replace(/\D/g, ''), address: String(input.address || '').trim(),
       name: String(input.name || '').trim(), paymentMethod: String(input.paymentMethod || 'cash_on_delivery'), shippingZoneId: input.shippingZoneId || null };
     return Object.assign(core, { fingerprint: fingerprint(core), itemCount: lines.reduce((s, l) => s + l.qty, 0) });
   }
   function fingerprint(core) {
     const payload = JSON.stringify([core.storeId, core.lines.map(l => [l.productId, l.color, l.size, l.qty, l.price]),
-      core.subtotal, core.shippingFee, core.total, core.phone, core.address, core.paymentMethod, core.shippingZoneId]);
+      core.subtotal, core.shippingFee, core.total, core.phone, core.address, core.paymentMethod, core.shippingZoneId, core.createdAt]);
     let h = 0x811c9dc5;
     for (let i = 0; i < payload.length; i++) { h ^= payload.charCodeAt(i); h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0; }
     return ('00000000' + h.toString(16)).slice(-8) + '-' + payload.length.toString(16);
@@ -151,14 +152,14 @@
     } catch (_) { return []; }
   }
 
-  function currentPreview() {
+  function currentPreview(createdAt) {
     const lines = cartLines();
     if (!lines.length) return null;
     const subtotal = round2(lines.reduce((s, l) => s + l.price * l.qty, 0));
     const ship = deps.shipping ? deps.shipping(subtotal) : { fee: 0, configured: false };
     return buildPreview({ storeId: deps.storeId(), lines, shippingFee: ship.fee || 0,
       phone: state.phone || '', address: state.address || '', name: state.name || (deps.defaultName ? deps.defaultName() : ''),
-      paymentMethod: state.paymentMethod || 'cash_on_delivery' });
+      paymentMethod: state.paymentMethod || 'cash_on_delivery', createdAt: createdAt });
   }
 
   function previewText(p) {
@@ -277,7 +278,7 @@
   }
 
   async function confirmAndSubmit() {
-    const current = currentPreview();
+    const current = currentPreview(state.preview ? state.preview.createdAt : undefined);
     const check = confirmationState(state, current);
     if (!check.ok) {
       if (check.reason === 'changed') { state.preview = current; state.stage = 'confirm'; return addMessage('bot', 'السلة أو الإجمالي اتغير، فده طلب جديد. راجعه:\n' + previewText(current)); }
@@ -292,16 +293,31 @@
     addMessage('bot', 'بنفذ الطلب…');
     const orderKey = 'chat_' + check.preview.fingerprint;
     state.orderKey = orderKey;
+    state.attempts = state.attempts || {};
+    const previous = state.attempts[orderKey];
     let res;
     try {
       res = await Promise.race([
         deps.submit(check.preview),
         new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('TIMEOUT'), { code: 'UNKNOWN' })), 25000))
       ]);
+      state.attempts[orderKey] = 'ok';
     } catch (err) {
+      const code = String((err && (err.code || err.message)) || '');
       if (err && err.code === 'UNKNOWN') {
+        state.attempts[orderKey] = 'unknown';
         addMessage('bot', 'الرد اتأخر، ومش متأكد من هنا إذا الطلب اتسجل ولا لأ. الطلب مش هيتكرر لو حاولت تاني، لأن رقمه ثابت: ' + orderKey
           + '\nاكتب «حالة الطلب» وأنا أفحصه، أو «جرب تاني» وأنا أحاول بنفس الرقم.');
+        return;
+      }
+      if (/permission-denied|already-exists/i.test(code)) {
+        if (previous === 'unknown' || previous === 'ok') {
+          state.orderId = orderKey;
+          addMessage('bot', 'المتجر رفض يكتب الطلب تاني لأن الرقم ده متسجل عندك بالفعل. يبقى الطلب رقم ' + orderKey + ' محفوظ، ومفيش طلب جديد.');
+          return;
+        }
+        state.attempts[orderKey] = 'denied';
+        addMessage('bot', 'المتجر رفض تسجيل الطلب (صلاحية غير كافية). مفيش طلب اتسجل، وكلّم صاحب المتجر لو الموضوع اتكرر.');
         return;
       }
       throw err;
