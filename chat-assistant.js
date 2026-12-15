@@ -101,13 +101,14 @@
   .nca-form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#111a2e;border-top:1px solid rgba(255,255,255,.08)}
   .nca-form input{flex:1;border:1px solid rgba(255,255,255,.14);background:#0b1220;color:#fff;border-radius:12px;padding:11px 13px;font:inherit}
   .nca-form button{border:0;border-radius:12px;padding:0 18px;background:#f59e0b;color:#1b1205;font:inherit;font-weight:900;cursor:pointer}
+  .nca-link{display:inline-block;margin-top:8px;background:#25d366;color:#062b16;border-radius:10px;padding:8px 12px;font-weight:800;text-decoration:none}
   .nca-handoff{padding:6px 2px}
   .nca-send{border:0;border-radius:12px;padding:11px 14px;background:#2563eb;color:#fff;font:inherit;font-weight:800;cursor:pointer}
   `;
   function injectCss(){ if(document.getElementById('ncaStyles')) return; const st=document.createElement('style'); st.id='ncaStyles'; st.textContent=CSS; document.head.appendChild(st); }
   function el(tag, cls, html) { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
-  function addMessage(who, text) {
-    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text };
+  function addMessage(who, text, opts) {
+    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null };
     state.messages.push(m);
     if (listEl) { listEl.appendChild(renderMessage(m)); listEl.scrollTop = listEl.scrollHeight; }
     return m;
@@ -115,6 +116,11 @@
   function renderMessage(m) {
     const wrap = el('div', 'nca-msg nca-' + m.who);
     const bubble = el('div', 'nca-bubble', escapeHtml(m.text).replace(/\n/g, '<br>'));
+    if (m.link && /^https:\/\//.test(m.link.href)) {
+      const a = el('a', 'nca-link', escapeHtml(m.link.label || 'افتح الرابط'));
+      a.href = m.link.href; a.target = '_blank'; a.rel = 'noopener';
+      bubble.appendChild(document.createElement('br')); bubble.appendChild(a);
+    }
     wrap.appendChild(bubble);
     const bar = el('div', 'nca-react');
     ['👍', '❤️', '😂'].forEach(emoji => {
@@ -254,7 +260,11 @@
       if (check.reason === 'changed') { state.preview = current; state.stage = 'confirm'; return addMessage('bot', 'السلة أو الإجمالي اتغير، فده طلب جديد. راجعه:\n' + previewText(current)); }
       if (check.reason === 'phone_missing' || check.reason === 'address_missing') { state.stage = 'collect'; return addMessage('bot', 'محتاج رقم التليفون والعنوان بالتفصيل قبل التنفيذ.'); }
       if (check.reason === 'cart_changed') return addMessage('bot', 'السلة اتغيرت. اكتب «اطلبلي» تاني عشان أجهز معاينة جديدة.');
-      return addMessage('bot', 'مفيش طلب جاهز للتأكيد. اكتب «اطلبلي».');
+      if (check.reason === 'no_preview') {
+        if (!cartLines().length) return addMessage('bot', 'السلة فاضية. قولي عايز تضيف إيه الأول.');
+        return startOrderFlow();
+      }
+      return addMessage('bot', 'اكتب «اطلبلي» عشان أجهز المعاينة.');
     }
     addMessage('bot', 'بنفذ الطلب…');
     const res = await deps.submit(check.preview);
@@ -262,7 +272,7 @@
     const summary = previewText(check.preview).replace(/\nلو كل ده صح.*$/, '');
     addMessage('bot', 'تم تسجيل الطلب رقم ' + res.orderId + (res.existing ? ' (كان متسجل قبل كده، مفيش طلب جديد).' : '.') + '\n' + summary);
     const wa = deps.whatsappLink(res.orderId, summary);
-    addMessage('bot', 'لو عايز تبعت الفاتورة لصاحب المتجر على واتساب: ' + wa);
+    if (wa) addMessage('bot', 'الفاتورة جاهزة. تقدر تبعتها لصاحب المتجر من واتساب بتاعتك:', { link: { href: wa, label: 'ابعت الفاتورة على واتساب' } });
     try { await deps.afterOrder(res.orderId, summary, check.preview); } catch (_) {}
     deps.toast && deps.toast('تم تسجيل الطلب');
   }

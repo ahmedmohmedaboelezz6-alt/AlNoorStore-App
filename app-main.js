@@ -3433,7 +3433,7 @@ async function noorAssistantHandoff(context){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=1");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=2");
       await noorAssistantLoading;
     }
     window.NoorChatAssistant.mount({
