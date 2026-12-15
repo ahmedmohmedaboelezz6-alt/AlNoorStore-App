@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v238";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v239";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=262">
+<link rel="modulepreload" href="./app-main.js?v=263">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2232,9 +2232,6 @@ body.season-theme-ramadan .season-theme-badge{color:#ffffff;background:#065f46;b
 body.season-theme-eid .season-theme-badge{color:#ffffff;background:#0f766e;border-color:#facc15;box-shadow:0 2px 10px rgba(250,204,21,.4)}
 @media(max-width:700px){.season-theme-badge{font-size:12px;padding:5px 11px}}
 body.season-theme-eid .season-theme-badge{color:#ffffff;background:#0f766e;border-color:#facc15}
-.chat-mode-tabs{display:flex;gap:7px;padding:9px 12px;background:rgba(15,23,42,.55);border-bottom:1px solid var(--border)}
-.chat-mode-tabs button{flex:1;min-width:0;border:1px solid var(--border);background:rgba(255,255,255,.035);color:#cbd5e1;border-radius:11px;padding:9px 7px;font:inherit;font-size:11px;font-weight:900}
-.chat-mode-tabs button.active{background:linear-gradient(135deg,var(--primary),var(--gold));color:#fff;border-color:transparent}
 #publicChatLiveDot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#22c55e;margin-right:5px;vertical-align:middle}
 #publicChatLiveDot.off{background:#ef4444}
 .public-chat-messages{background:rgba(9,15,24,.24)}.public-chat-line{max-width:90%;padding:10px 12px;border-radius:14px;margin:8px 10px;background:#172334;border:1px solid rgba(148,163,184,.13);overflow-wrap:anywhere}.public-chat-line.mine{margin-right:auto;background:rgba(5,150,105,.17);border-color:rgba(16,185,129,.25)}.public-chat-line .public-chat-name{font-size:10px;font-weight:900;color:#fbbf24;margin-bottom:4px}.public-chat-line .public-chat-text{font-size:12px;line-height:1.8;color:#f8fafc;white-space:pre-wrap}.public-chat-line time{display:block;color:#94a3b8;font-size:9px;margin-top:4px}.public-chat-paused{padding:11px 14px;text-align:center;color:#fca5a5;background:rgba(127,29,29,.18);border-top:1px solid rgba(239,68,68,.18);font-size:11px;font-weight:800}.public-chat-paused[hidden]{display:none!important}
@@ -2255,7 +2252,7 @@ body.season-theme-eid .season-theme-badge{color:#ffffff;background:#0f766e;borde
 .public-chat-dock-line strong{color:#fbbf24;font-weight:900}
 .public-chat-dock-empty{color:#cbd5e1;font-size:11px;line-height:1.7}
 .public-chat-dock-trigger:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
-@media(max-width:600px){.season-theme-badge{font-size:9px;padding:5px 7px;max-width:82px;overflow:hidden;text-overflow:ellipsis}.chat-mode-tabs{padding:8px;gap:6px}.chat-mode-tabs button{font-size:10px;padding:9px 4px}.public-chat-dock{right:10px;bottom:12px;width:calc(100vw - 92px);max-width:390px;border-radius:13px}.public-chat-dock-trigger{padding:7px 9px}.public-chat-dock-line{font-size:10px}.public-chat-dock-top{font-size:9px}}
+@media(max-width:600px){.season-theme-badge{font-size:9px;padding:5px 7px;max-width:82px;overflow:hidden;text-overflow:ellipsis}.public-chat-dock{right:10px;bottom:12px;width:calc(100vw - 92px);max-width:390px;border-radius:13px}.public-chat-dock-trigger{padding:7px 9px}.public-chat-dock-line{font-size:10px}.public-chat-dock-top{font-size:9px}}
 /* A batch is always ten items. They form one horizontal strip; arrows switch to the next ten. */
 #productsGrid.products-grid{display:flex!important;flex-flow:row nowrap!important;direction:rtl;gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:thin;padding:7px 4px 15px}
 #productsGrid.products-grid>.product-card{flex:0 0 clamp(142px,9.4vw,174px)!important;width:clamp(142px,9.4vw,174px)!important;min-width:clamp(142px,9.4vw,174px)!important;scroll-snap-align:start}
@@ -2371,14 +2368,13 @@ body.season-theme-eid .season-theme-badge{color:#ffffff;background:#0f766e;borde
 #chatWindow.chat-public-mode .chat-tool-btn,
 #chatWindow.chat-public-mode #chatImageInput,
 #chatWindow.chat-public-mode #stickerPicker{display:none!important}
-#chatWindow.chat-public-mode .chat-mode-tabs #publicChatTab{background:linear-gradient(135deg,var(--primary),var(--gold));color:#fff;border-color:transparent}
 #chatWindow.chat-public-mode .public-chat-messages{display:block;min-height:220px}
 </style>
 
 
 <style id="noor-public-room-and-movable-widgets-v10">
 /* Keep private support and the public members room as two completely separate screens. */
-.chat-mode-tabs,#publicChatMessages,#publicChatPaused{display:none!important}
+#publicChatMessages,#publicChatPaused{display:none!important}
 .public-chat-page{position:fixed;inset:0;z-index:22000;display:none;direction:rtl;background:radial-gradient(circle at 15% 0%,rgba(16,185,129,.13),transparent 32%),#08111d;color:#f8fafc;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .public-chat-page.open{display:flex;align-items:stretch;justify-content:center}
 .public-chat-page-shell{width:min(780px,100%);height:100%;display:flex;flex-direction:column;background:rgba(10,18,30,.98);border-inline:1px solid rgba(148,163,184,.13);box-shadow:0 0 60px rgba(0,0,0,.35);overflow:hidden}
@@ -2850,23 +2846,32 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 #chatWindow.chat-public-mode #noorEmojiPicker,#chatWindow.chat-public-mode #noorWaQuoteBar{display:none!important}
 @media (prefers-reduced-motion:reduce){#noorWaTyping i{animation:none}}
 </style>
-<style id="noor-one-chat-v237">
-/* دردشة واحدة داخل خدمة العملاء: لوحة واحدة بتبويبين، بلا أزرار عائمة */
+<style id="noor-merged-chat-v239">
+/* دردشة واحدة مدمجة: صفحة كاملة داخل خدمة العملاء، بلا تبويبات وبلا نافذة عائمة */
 .chat-float,#noorAssistantFab,.public-chat-dock{display:none!important}
-#chatWindow .chat-mode-tabs{display:flex!important;gap:8px;padding:10px 12px 4px}
-#chatWindow .chat-mode-tabs button{flex:1;border:1px solid rgba(148,163,184,.25);background:rgba(255,255,255,.04);color:#cbd5e1;border-radius:12px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:900;cursor:pointer}
-#chatWindow .chat-mode-tabs button.active{background:linear-gradient(135deg,var(--primary),var(--gold));color:#fff;border-color:transparent}
-#assistantChatPane{display:none;flex:1;min-height:0;flex-direction:column}
-#chatWindow.chat-assistant-mode #assistantChatPane{display:flex}
-#chatWindow.chat-assistant-mode #chatMessages,#chatWindow.chat-assistant-mode .chat-input-area,#chatWindow.chat-assistant-mode #stickerPicker{display:none!important}
-#assistantChatPane .nca{position:static;inset:auto;z-index:auto;display:flex;flex:1;min-height:0;background:transparent}
-#assistantChatPane .nca-head{display:none}
-#assistantChatPane .nca-list{background:radial-gradient(circle at 85% 8%,rgba(245,158,11,.07),transparent 34%),radial-gradient(circle at 12% 92%,rgba(185,28,28,.08),transparent 38%),#0b1220}
-#chatWindow .chat-messages{background:radial-gradient(circle at 85% 8%,rgba(245,158,11,.07),transparent 34%),radial-gradient(circle at 12% 92%,rgba(185,28,28,.08),transparent 38%),#0b1220!important;background-image:none}
+#chatWindow:not(.noor-chat-fullpage){display:none!important}
+body.chat-page-mode #chatWindow.noor-chat-fullpage{display:flex!important;position:relative!important;inset:auto!important;width:min(100%,980px)!important;height:min(92dvh,860px)!important;min-height:520px!important;margin:2vh auto!important;transform:none!important;opacity:1!important;visibility:visible!important;border-radius:22px!important}
+.noor-service-chat-page{width:100%}
+#chatWindow.noor-chat-fullpage{position:static!important;inset:auto!important;left:auto!important;right:auto!important;bottom:auto!important;top:auto!important;width:100%!important;max-width:100%!important;height:calc(100dvh - 190px)!important;min-height:480px!important;max-height:860px;margin:0!important;transform:none!important;opacity:1!important;visibility:visible!important;display:flex!important;flex-direction:column!important;border-radius:20px!important;overflow:hidden;box-shadow:0 14px 36px rgba(23,19,16,.14)!important;border:1px solid rgba(23,19,16,.12);z-index:1!important}
+#chatWindow.noor-chat-fullpage .chat-header{flex:0 0 auto}
+#chatWindow.noor-chat-fullpage .chat-page-back{display:inline-flex!important;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:inherit;border-radius:999px;padding:7px 13px;font:inherit;font-size:12px;font-weight:900;cursor:pointer}
+#chatWindow.noor-chat-fullpage .close-btn{display:none!important}
+#chatWindow.noor-chat-fullpage .chat-messages{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;background:radial-gradient(circle at 85% 8%,rgba(245,158,11,.07),transparent 34%),radial-gradient(circle at 12% 92%,rgba(185,28,28,.08),transparent 38%),#0b1220!important;background-image:none}
+#chatWindow.noor-chat-fullpage .chat-input-area{flex:0 0 auto!important}
+#chatWindow .message .message-sender{display:block;font-size:10px;font-weight:900;opacity:.75;margin-bottom:3px}
+#chatWindow .message.assistant{border-inline-start:3px solid #f59e0b}
+#chatWindow .message.store{border-inline-start:3px solid #22c55e}
+.noor-merged-chat-link{display:inline-block;margin-top:8px;background:#25d366;color:#062b16;border-radius:10px;padding:8px 12px;font-weight:800;text-decoration:none}
+.noor-merged-handoff{display:block;margin-top:8px;border:0;border-radius:10px;padding:10px 14px;background:#2563eb;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.noor-merged-handoff:disabled{opacity:.6}
 .noor-service-chat-entry{display:flex;align-items:center;gap:12px;width:100%;border:0;border-radius:18px;padding:16px;background:linear-gradient(135deg,#7f1d1d,#b45309);color:#fff;font:inherit;text-align:right;cursor:pointer;box-shadow:0 12px 28px rgba(127,29,29,.28)}
 .noor-service-chat-entry i{font-size:24px}
 .noor-service-chat-entry strong{display:block;font-size:15px}
 .noor-service-chat-entry small{display:block;opacity:.88;font-size:11.5px;margin-top:3px;line-height:1.7}
+@media(max-width:600px){
+  #chatWindow.noor-chat-fullpage{height:calc(100dvh - 150px)!important;min-height:420px!important;border-radius:16px!important}
+  body.chat-page-mode #chatWindow.noor-chat-fullpage{width:100%!important;height:calc(100dvh - 14px)!important;min-height:0!important;margin:0 auto!important}
+}
 </style>
 </head>
 
@@ -3731,12 +3736,12 @@ function noorApplyBanner(value, size){
             <strong>دردشة متجر النور</strong>
 
             <span class="chat-status" id="chatStatus">
-                المساعد يرد فورًا · والمتجر يوميًا 9 صباحًا–11 مساءً
+                دردشة واحدة: المساعد يرد فورًا والمتجر يكمل معاك هنا · يوميًا 9 صباحًا–11 مساءً
             </span>
 
         </div>
 
-        <button type="button" class="chat-page-back" id="chatPageBack" onclick="noorBackFromChat()"><i class="fa-solid fa-arrow-right"></i> العودة للمتجر</button>
+        <button type="button" class="chat-page-back" id="chatPageBack" onclick="noorHandleChatClose()"><i class="fa-solid fa-arrow-right"></i> رجوع</button>
 
         <button
             class="close-btn"
@@ -3749,11 +3754,6 @@ function noorApplyBanner(value, size){
     </div>
 
 
-    <div class="chat-mode-tabs" role="tablist" aria-label="الدردشة">
-        <button type="button" id="assistantChatTab" class="active" role="tab" aria-selected="true" onclick="setCustomerChatMode('assistant')"><i class="fa-solid fa-robot"></i> المساعد</button>
-        <button type="button" id="storeChatTab" role="tab" aria-selected="false" onclick="setCustomerChatMode('store')"><i class="fa-solid fa-headset"></i> المتجر <span class="chat-unread" id="chatUnread" style="position:static">0</span><span id="chatUnreadLabel" hidden>يوجد رسالة جديدة</span></button>
-    </div>
-    <div class="assistant-chat-pane" id="assistantChatPane"></div>
 
     <div class="chat-messages" id="chatMessages">
 
@@ -3903,7 +3903,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=262"></script>
+<script type="module" src="./app-main.js?v=263"></script>
 
 
 <style id="noor-preview-theme">
@@ -5800,7 +5800,6 @@ label{font-weight:800}
 .chat-send:active{transform:scale(.92)}
 .chat-tool-btn{width:42px;height:42px;border-radius:50%;transition:transform .2s,background .2s}
 .chat-tool-btn:hover{transform:translateY(-2px)}
-.chat-mode-tabs button{min-height:42px;border-radius:99px;font-weight:800}
 .chat-float{transition:transform .25s,box-shadow .25s}
 .chat-float:hover{transform:translateY(-3px) scale(1.04)}
 .chat-unread{font-variant-numeric:tabular-nums;font-weight:900}

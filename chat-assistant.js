@@ -251,11 +251,13 @@
     try { if (chatKey) localStorage.setItem(chatKey, JSON.stringify(state.messages.slice(-60))); } catch (_) {}
   }
   function addMessage(who, text, opts) {
-    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null };
+    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null, action: (opts && opts.action) || null, ts: Date.now() };
     state.messages.push(m);
     if (who === 'bot') state.lastBotText = text;
     saveThread();
     if (listEl) { listEl.appendChild(renderMessage(m)); listEl.scrollTop = listEl.scrollHeight; }
+    /* الدردشة المدمجة: كل رسالة مساعد جديدة تظهر في نفس خط رسائل المتجر */
+    try { if (deps && typeof deps.onMessage === 'function') deps.onMessage(m); } catch (_) {}
     return m;
   }
   function renderMessage(m) {
@@ -556,10 +558,11 @@
     return { text: pickVariant(variants), link: { href: waHref('عندي سؤال: ' + t), label: 'اسأل على واتساب' } };
   }
 
-  async function handle(text) {
+  async function handle(text, opts) {
     const t = String(text || '').trim();
     if (!t) return;
-    addMessage('user', t);
+    /* في الخط المدمج رسالة العميل موجودة أصلًا من مسار المتجر، فلا نكررها */
+    if (!opts || opts.echoUser !== false) addMessage('user', t);
     const n = norm(t);
     if (state.busy) { addMessage('bot', 'لحظة واحدة، بخلص اللي قبله.'); return; }
     state.busy = true;
@@ -789,6 +792,12 @@
   async function handoff() {
     const context = state.messages.slice(-12).map(m => (m.who === 'user' ? 'العميل: ' : 'المساعد: ') + m.text).join('\n');
     addMessage('bot', 'تمام، هجهز ملخص المحادثة لصاحب المتجر. مش هيتبعت غير لما تضغط إرسال بنفسك.');
+    if (deps && deps.merged) {
+      state.pendingHandoff = context;
+      addMessage('bot', 'اضغط الزر ده عشان الملخص يوصل لصاحب المتجر في نفس الدردشة:', { action: 'handoff' });
+      addMessage('bot', 'ولو تحب تكلمه على طول، واتساب المتجر ' + waNumber() + '.', { link: { href: waHref(''), label: 'افتح واتساب' } });
+      return;
+    }
     if (!listEl) { addMessage('bot', 'ولو تحب تكلمه على طول، واتساب المتجر ' + waNumber() + '.', { link: { href: waHref(''), label: 'افتح واتساب' } }); return; }
     const box = el('div', 'nca-handoff');
     const btn = el('button', 'nca-send', 'إرسال المحادثة لصاحب المتجر');
@@ -819,6 +828,20 @@
     deps = options;
     const host = options && options.container ? options.container : null;
     const existing = document.getElementById('noorAssistantPanel');
+    if (options && options.merged) {
+      if (existing) existing.remove();
+      root = null; listEl = null; inputEl = null;
+      try { chatKey = 'noor_asst_thread_' + String((deps && deps.storeId && deps.storeId()) || ''); } catch (_) { chatKey = null; }
+      if (!state.messages.length) {
+        try {
+          const saved = JSON.parse(localStorage.getItem(chatKey) || '[]');
+          if (Array.isArray(saved)) state.messages = saved.filter(function (m) { return m && m.who && typeof m.text === 'string'; }).slice(-60);
+        } catch (_) {}
+      }
+      state.open = true;
+      try { if (typeof deps.onMessage === 'function') deps.onMessage(null); } catch (_) {}
+      return;
+    }
     if (existing) { existing.classList.add('open'); return; }
     try { chatKey = 'noor_asst_thread_' + String((deps && deps.storeId && deps.storeId()) || ''); } catch (_) { chatKey = null; }
     try {
@@ -848,5 +871,17 @@
     root.classList.add('open');
     setTimeout(() => inputEl && inputEl.focus(), 200);
   }
-  window.NoorChatAssistant = { mount, _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, handle, state, setDeps: d => { deps = d; } } };
+  async function sendMerged(text) {
+    const t = String(text || '').trim();
+    if (!t) return;
+    if (state.stage === 'collect' && !/^(الغاء|الغي|بلاش)$/.test(norm(t))) { await collectFields(t, true); return; }
+    await handle(t, { echoUser: false });
+  }
+  async function sendHandoff() {
+    const context = state.pendingHandoff || state.messages.slice(-12).map(m => (m.who === 'user' ? 'العميل: ' : 'المساعد: ') + m.text).join('\n');
+    await handoffWrite(context);
+    state.pendingHandoff = null;
+    addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ هيرد عليك هنا في نفس الدردشة.');
+  }
+  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, handle, state, setDeps: d => { deps = d; } } };
 })();
