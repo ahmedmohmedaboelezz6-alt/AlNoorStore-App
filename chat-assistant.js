@@ -267,7 +267,10 @@
       return addMessage('bot', 'اكتب «اطلبلي» عشان أجهز المعاينة.');
     }
     addMessage('bot', 'بنفذ الطلب…');
-    const res = await deps.submit(check.preview);
+    const res = await Promise.race([
+      deps.submit(check.preview),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('اتأخر الرد من السيرفر. الطلب مش اتسجل، جرب تاني.')), 25000))
+    ]);
     state.orderId = res.orderId; state.stage = 'done';
     const summary = previewText(check.preview).replace(/\nلو كل ده صح.*$/, '');
     addMessage('bot', 'تم تسجيل الطلب رقم ' + res.orderId + (res.existing ? ' (كان متسجل قبل كده، مفيش طلب جديد).' : '.') + '\n' + summary);
