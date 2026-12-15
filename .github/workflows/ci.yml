@@ -1,0 +1,78 @@
+name: فحص المتجر (CI)
+
+# يعمل تلقائيًا عند كل نشر على main وعند أي Pull Request إليه.
+# فحص فقط: لا ينشر شيئًا ولا يحتاج أي أسرار.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: فحص الملفات والجافاسكريبت
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: تجهيز Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: التأكد من وجود الملفات الأساسية
+        run: |
+          set -e
+          for f in index.html app-main.js manifest.json; do
+            if [ ! -s "$f" ]; then
+              echo "::error::الملف الأساسي مفقود أو فارغ: $f"
+              exit 1
+            fi
+            echo "موجود: $f"
+          done
+
+      - name: فحص صحة manifest.json
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          with open("manifest.json", encoding="utf-8") as fh:
+              data = json.load(fh)
+          for key in ("name", "start_url", "icons"):
+              if key not in data:
+                  print(f"::error::manifest.json ينقصه الحقل: {key}")
+                  sys.exit(1)
+          print("manifest.json سليم")
+          PY
+
+      - name: فحص Syntax ملفات الجافاسكريبت في الجذر
+        run: |
+          set -e
+          shopt -s nullglob
+          files=(./*.js)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::لا توجد ملفات JS في الجذر"
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            echo "فحص: $f"
+            node --check "$f"
+          done
+          echo "كل ملفات الجافاسكريبت سليمة"
+
+      - name: فحص صحة sitemap.xml إن وُجد
+        run: |
+          if [ -f sitemap.xml ]; then
+            python3 -c "import xml.etree.ElementTree as ET; ET.parse('sitemap.xml'); print('sitemap.xml سليم')"
+          else
+            echo "لا يوجد sitemap.xml بعد"
+          fi

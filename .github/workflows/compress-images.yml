@@ -1,0 +1,80 @@
+name: ضغط الصور تلقائيًا
+
+# يضغط صور الريبو الكبيرة فقط بأدوات نظام قياسية (بدون أكشنات خارجية)،
+# ولا يغيّر الأبعاد، ولا يمس الأيقونات،
+# ويحفظ commit فقط عند وجود تصغير فعلي مع [skip ci] لمنع الحلقات.
+on:
+  workflow_dispatch:
+  schedule:
+    # كل أحد 03:00 UTC
+    - cron: "0 3 * * 0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compress-images
+  cancel-in-progress: false
+
+jobs:
+  compress:
+    name: ضغط JPG/PNG/WebP
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+
+      - name: تثبيت أدوات الضغط القياسية
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq jpegoptim optipng webp
+
+      - name: ضغط الصور الأكبر من 50KB فقط
+        run: |
+          set -u
+          MIN_BYTES=51200
+
+          # JPG: جودة قصوى 85 وإزالة بيانات EXIF، دون تغيير الأبعاد
+          find . -path ./.git -prune -o -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -size +50k -print0 |
+          while IFS= read -r -d '' f; do
+            echo "JPG: $f"
+            jpegoptim --max=85 --strip-all --quiet "$f" || true
+          done
+
+          # PNG: ضغط بدون فقدان، مع استثناء الأيقونات الضرورية
+          find . -path ./.git -prune -o -type f -iname '*.png' -size +50k \
+               ! -iname 'icon-*.png' ! -iname '*-icon.png' -print0 |
+          while IFS= read -r -d '' f; do
+            echo "PNG: $f"
+            optipng -o2 -quiet "$f" || true
+          done
+
+          # WebP: إعادة ترميز بجودة 82، والاحتفاظ بالنتيجة فقط إن صغُرت فعلًا
+          find . -path ./.git -prune -o -type f -iname '*.webp' -size +50k -print0 |
+          while IFS= read -r -d '' f; do
+            tmp="$(mktemp --suffix=.webp)"
+            if cwebp -quiet -q 82 "$f" -o "$tmp" 2>/dev/null; then
+              old=$(stat -c%s "$f"); new=$(stat -c%s "$tmp")
+              if [ "$new" -lt "$old" ]; then
+                echo "WebP: $f ($old -> $new)"
+                mv "$tmp" "$f"
+              else
+                rm -f "$tmp"
+              fi
+            else
+              rm -f "$tmp"
+            fi
+          done
+
+      - name: حفظ التغيير إن وُجد فقط
+        run: |
+          if git diff --quiet; then
+            echo "لا صور تحتاج ضغطًا، لا حاجة لحفظ"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Compress images [skip ci]"
+          git push

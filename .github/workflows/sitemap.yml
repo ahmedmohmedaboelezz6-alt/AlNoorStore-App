@@ -1,0 +1,83 @@
+name: تحديث خريطة الموقع (Sitemap)
+
+# يعيد توليد sitemap.xml من الصفحات العامة فقط،
+# ويأخذ lastmod من تاريخ آخر تعديل فعلي لكل صفحة في Git،
+# لذلك لا يتغير الملف إلا إذا تغيرت صفحة فعلًا (لا حلقات commit).
+on:
+  workflow_dispatch:
+  schedule:
+    # كل اثنين 04:00 UTC
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sitemap
+  cancel-in-progress: false
+
+jobs:
+  sitemap:
+    name: توليد sitemap.xml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: جلب الكود مع التاريخ الكامل
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: توليد خريطة الموقع
+        run: |
+          python3 - <<'PY'
+          import subprocess
+
+          BASE = "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App"
+          # (مسار الملف في الريبو, الرابط العام, تكرار التغيير, الأولوية)
+          PAGES = [
+              ("index.html", "/", "daily", "1.0"),
+              ("storefront.html", "/storefront.html", "weekly", "0.8"),
+              ("docen/index.html", "/docen/", "weekly", "0.7"),
+              ("ar.html", "/ar.html", "monthly", "0.5"),
+          ]
+
+          def lastmod(path):
+              out = subprocess.run(
+                  ["git", "log", "-1", "--format=%cs", "--", path],
+                  capture_output=True, text=True, check=False,
+              ).stdout.strip()
+              return out or "2026-12-15"
+
+          lines = [
+              '<?xml version="1.0" encoding="UTF-8"?>',
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          ]
+          for path, url, freq, prio in PAGES:
+              lines += [
+                  "  <url>",
+                  f"    <loc>{BASE}{url}</loc>",
+                  f"    <lastmod>{lastmod(path)}</lastmod>",
+                  f"    <changefreq>{freq}</changefreq>",
+                  f"    <priority>{prio}</priority>",
+                  "  </url>",
+              ]
+          lines.append("</urlset>")
+          with open("sitemap.xml", "w", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          print("تم توليد sitemap.xml")
+          PY
+
+      - name: فحص صحة XML
+        run: python3 -c "import xml.etree.ElementTree as ET; ET.parse('sitemap.xml'); print('sitemap.xml سليم')"
+
+      - name: حفظ التغيير إن وُجد فقط
+        run: |
+          if git diff --quiet -- sitemap.xml; then
+            echo "لا تغيير في sitemap.xml، لا حاجة لحفظ"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sitemap.xml
+          git commit -m "Update sitemap.xml [skip ci]"
+          git push
