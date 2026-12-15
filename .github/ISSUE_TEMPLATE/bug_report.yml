@@ -1,0 +1,34 @@
+name: بلاغ عن مشكلة في المتجر
+description: لو حاجة في المتجر مش شغالة أو شكلها غلط
+title: "[مشكلة] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: إيه المشكلة؟
+      description: اشرح اللي حصل باختصار
+      placeholder: مثال - زرار أضف للسلة مش بيشتغل في صفحة المنتج
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: خطوات تكرار المشكلة
+      description: عملت إيه بالترتيب لحد ما المشكلة ظهرت؟
+      placeholder: |
+        1. فتحت المتجر
+        2. دوست على منتج
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: الجهاز والمتصفح
+      placeholder: مثال - موبايل أندرويد، متصفح كروم
+  - type: textarea
+    id: extra
+    attributes:
+      label: معلومات إضافية أو صورة للشاشة
+      description: أي تفاصيل تانية تساعدنا نفهم المشكلة

@@ -1,0 +1,22 @@
+name: اقتراح تحسين للمتجر
+description: فكرة أو ميزة جديدة تحب تشوفها في متجر النور
+title: "[اقتراح] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: إيه الاقتراح؟
+      description: اشرح الفكرة باختصار
+    validations:
+      required: true
+  - type: textarea
+    id: benefit
+    attributes:
+      label: هيفيد العميل أو المتجر في إيه؟
+      placeholder: مثال - هيخلي الطلب أسرع / هيزود المبيعات
+  - type: textarea
+    id: extra
+    attributes:
+      label: تفاصيل إضافية
+      description: أي أمثلة أو صور توضح الفكرة
