@@ -137,7 +137,7 @@ const requestedStoreId = String(
 const hasExplicitStoreRoute = noorUrlParams.has("store") || noorUrlParams.has("storeId") || noorUrlParams.has("store_id");
 const activeStoreId = requestedStoreId === "main" ? "main" : (/^[A-Za-z0-9_-]{1,150}$/.test(requestedStoreId) ? requestedStoreId : "invalid");
 const noorChatPageMode = noorUrlParams.get("view") === "chat";
-const isStoreChoiceLanding = noorUrlParams.get("view") === "stores" && !noorChatPageMode;
+const isStoreChoiceLanding = !hasExplicitStoreRoute && !noorChatPageMode;
 function noorBuildStoreUrl(storeId="main", extra={}){
     const targetFile = String(storeId || "main") === "main" ? "index.html" : "storefront.html";
     const url = new URL("./" + targetFile, window.location.href);
@@ -150,7 +150,6 @@ function noorBuildStoreUrl(storeId="main", extra={}){
 }
 window.noorBackToStoreChoice=function(){
     const url=new URL("./index.html",window.location.href);
-    url.searchParams.set("view","stores");
     window.location.assign(url.href);
 };
 if(noorChatPageMode){document.documentElement.classList.add("chat-page-mode");document.body?.classList.add("chat-page-mode");}
@@ -866,7 +865,8 @@ function showEntryGate(){
     setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },250);
 }
 
-/* لا بوابة عند الدخول: showEntryGate بتتفتح بس من ensureCustomer عند إجراء يحتاج هوية */
+/* افتح البوابة لو داخل جديد */
+setTimeout(function(){ try{ if(!customer) showEntryGate(); }catch(_){} }, window.__noorGateLocked ? 0 : 700);
 
 window.noorGateStoreName=noorGateStoreName;
 
@@ -6603,6 +6603,8 @@ setTimeout(function(){
     subscribeStoreSettings();
     subscribeStoreBanner();
     subscribeActiveStoreStatus();
+    /* صفحة اختيار المتاجر هي صفحة الدخول: حمّل دليل المتاجر فورًا هناك */
+    if(isStoreChoiceLanding){ try{ subscribeStoresDirectory(); }catch(_){} }
     /* اشتراكات ثانوية بعد أول رسم للمنتجات، عشان ما تزاحمش تحميلها على الشبكة */
     const noorDeferSecondary=function(){
         try{ subscribeAds(); }catch(_){}
