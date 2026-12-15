@@ -1,0 +1,33 @@
+name: تدريب مساعد الدردشة
+description: سؤال لم يفهمه المساعد أو رد يحتاج تصحيحًا
+title: "[تدريب المساعد] "
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: العميل كتب إيه؟
+      placeholder: مثال - محتار مابين حاجتين
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: المساعد رد بإيه؟
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: الرد الصح المفروض يكون إيه؟
+      description: لا تكتب أسعارًا أو سياسات غير مؤكدة
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: قبل الإرسال
+      options:
+        - label: لا توجد بيانات عميل خاصة أو كلمات سر في هذا البلاغ
+          required: true
+        - label: الرد المقترح يعتمد على معلومات مؤكدة فقط
+          required: true
