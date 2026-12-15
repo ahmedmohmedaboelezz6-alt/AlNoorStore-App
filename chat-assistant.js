@@ -241,7 +241,7 @@
   }
 
   /* ---------- الواجهة ---------- */
-  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null, lastIntent: null, lastBotText: '', fallbackTurn: 0, budget: null, prefCategory: null, complaints: [], rating: null, jokeIdx: 0, training: [], cartReminderOptIn: false, remindedCartKey: null, lastGeneralTopic: null, seenProducts: [], learnedReplies: [], picker: null, priceAlerts: [], game: null, storyIdx: 0, dailyIdx: 0, cultureIdx: 0 };
+  const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null, lastIntent: null, lastBotText: '', fallbackTurn: 0, budget: null, prefCategory: null, complaints: [], rating: null, jokeIdx: 0, training: [], cartReminderOptIn: false, remindedCartKey: null, lastGeneralTopic: null, seenProducts: [], learnedReplies: [], picker: null, priceAlerts: [], game: null, storyIdx: 0, dailyIdx: 0, cultureIdx: 0, contextTrail: [], preferences: { likes: [], dislikes: [] }, notes: [], goal: null, lastProducts: [], fragmentQuery: [] };
   let deps = null, root = null, listEl = null, inputEl = null, chatKey = null;
 
 
@@ -703,7 +703,7 @@
       /* مرحلة 6: استعادة سياق المحادثة بعد تحديث الصفحة */
       stage: ['ask_product','collect_summary','collect_feedback','complaint_collect','rate_collect'].includes(state.stage) ? state.stage : null,
       optionIds: (state.options || []).map(p => String(p.id)).slice(0, 4),
-      pendingQty: state.pendingQty || 1, note: state.note || null, priceAlerts: (state.priceAlerts || []).slice(-10), storyIdx: state.storyIdx || 0, dailyIdx: state.dailyIdx || 0, cultureIdx: state.cultureIdx || 0, updatedAt: Date.now()
+      pendingQty: state.pendingQty || 1, note: state.note || null, priceAlerts: (state.priceAlerts || []).slice(-10), contextTrail: (state.contextTrail || []).slice(-20), preferences: state.preferences || { likes: [], dislikes: [] }, notes: (state.notes || []).slice(-10), goal: state.goal || null, lastProducts: (state.lastProducts || []).slice(-6), fragmentQuery: (state.fragmentQuery || []).slice(-4), storyIdx: state.storyIdx || 0, dailyIdx: state.dailyIdx || 0, cultureIdx: state.cultureIdx || 0, updatedAt: Date.now()
     };
   }
   let memorySyncTimer = null;
@@ -734,6 +734,12 @@
     if (Array.isArray(m.seenProducts)) state.seenProducts = m.seenProducts.slice(-12);
     if (m.note) state.note = m.note;
     if (Array.isArray(m.priceAlerts)) state.priceAlerts = m.priceAlerts.slice(-10);
+    if (Array.isArray(m.contextTrail)) state.contextTrail = m.contextTrail.slice(-20);
+    if (m.preferences && typeof m.preferences === 'object') state.preferences = { likes: Array.isArray(m.preferences.likes) ? m.preferences.likes.slice(-12) : [], dislikes: Array.isArray(m.preferences.dislikes) ? m.preferences.dislikes.slice(-12) : [] };
+    if (Array.isArray(m.notes)) state.notes = m.notes.slice(-10);
+    if (m.goal) state.goal = m.goal;
+    if (Array.isArray(m.lastProducts)) state.lastProducts = m.lastProducts.slice(-6);
+    if (Array.isArray(m.fragmentQuery)) state.fragmentQuery = m.fragmentQuery.slice(-4);
     if (Number.isFinite(m.storyIdx)) state.storyIdx = m.storyIdx;
     if (Number.isFinite(m.dailyIdx)) state.dailyIdx = m.dailyIdx;
     if (Number.isFinite(m.cultureIdx)) state.cultureIdx = m.cultureIdx;
@@ -800,7 +806,7 @@
     if (/(امسح بياناتي|انسى بياناتي|امسح اللي تعرفه)/.test(n)) {
       state.name = state.phone = state.address = state.budget = state.prefCategory = null; state.lastProduct = null;
       state.training = []; state.seenProducts = []; state.complaints = []; state.rating = null; state.note = null;
-      state.reservation = null; state.cartReminderOptIn = false; state.remindedCartKey = null; state.priceAlerts = []; state.picker = null; state.game = null;
+      state.reservation = null; state.contextTrail = []; state.preferences = { likes: [], dislikes: [] }; state.notes = []; state.goal = null; state.lastProducts = []; state.fragmentQuery = []; state.cartReminderOptIn = false; state.remindedCartKey = null; state.priceAlerts = []; state.picker = null; state.game = null;
       try {
         localStorage.removeItem(memoryKey()); localStorage.removeItem(memoryKey() + '_note');
         localStorage.removeItem('noor_chat_draft');
@@ -808,6 +814,150 @@
       } catch (_) {}
       try { if (deps && typeof deps.persistMemory === 'function') deps.persistMemory(null); } catch (_) {}
       return 'تمام، مسحت اللي كان مسجل عندي عنك: الاسم والتليفون والعنوان والميزانية والقسم المفضل والمنتجات اللي شفتها والملحوظات، من الجهاز ومن نسخة حسابك عندنا. المحادثة اللي قدامك دلوقتي هتفضل ظاهرة لحد ما تقفلها.';
+    }
+    return null;
+  }
+
+
+  /* ================= مرحلة 13: فهم وذاكرة أعمق وسياق متعدد الرسائل ================= */
+  function contextTrailPush(kind, value) {
+    try {
+      const item = { kind: String(kind || ''), value: String(value || '').slice(0, 160), at: Date.now() };
+      if (!item.value) return;
+      state.contextTrail = (state.contextTrail || []).filter(x => !(x.kind === item.kind && x.value === item.value)).concat(item).slice(-20);
+    } catch (_) {}
+  }
+  function rememberLastProducts(list) {
+    const cards = cardsOf((list || []).filter(Boolean)).slice(0, 6);
+    if (cards.length) { state.lastProducts = cards; state.lastProduct = (list || []).filter(Boolean)[0] || state.lastProduct; }
+    return cards;
+  }
+  function preferenceList(kind) {
+    state.preferences = state.preferences || { likes: [], dislikes: [] };
+    if (!Array.isArray(state.preferences[kind])) state.preferences[kind] = [];
+    return state.preferences[kind];
+  }
+  function phase13Answer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    /* تصحيح صريح: لا نمسح ميزة، نصحح السياق فقط */
+    if (/(امسح|انسى|الغي) (الميزانيه|ميزانيتي)/.test(n)) {
+      state.budget = null; contextTrailPush('correction', 'مسح الميزانية'); saveMemory();
+      return 'تمام، مسحت الميزانية اللي كنت فاكرها. قولي حدودك الجديدة أو اختار براحتك.';
+    }
+    if (/(امسح|انسى) (اخر منتج|المنتج ده)/.test(n)) {
+      state.lastProduct = null; state.options = null; if (state.stage === 'ask_product') state.stage = 'idle';
+      contextTrailPush('correction', 'نسيان آخر منتج'); saveMemory();
+      return 'تمام، نسيت آخر منتج. قولي بتدور على إيه من الأول.';
+    }
+    const correction = String(t).match(/(?:لا\s*)?(?:مش دي|مش ده|قصدي|اقصد|غيرها ل|بدلها ب)\s+(.{2,80})/);
+    if (correction && !/(العنوان|التليفون|رقمي)/.test(n)) {
+      const target = correction[1].trim();
+      const m = matchProduct(target, catalog());
+      contextTrailPush('correction', target);
+      if (m.action === 'add') {
+        state.lastProduct = m.product; rememberLastProducts([m.product]); trackSeen(m.product); saveMemory();
+        return { text: 'تمام، صححتها ✅ قصدك ' + priceLine(m.product) + '. تحب أضيفه للسلة؟',
+          products: cardsOf([m.product]), chips: [{ label: 'ضيفه للسلة', send: 'ضيفه' }, { label: 'بديل أرخص', send: 'بديل ارخص' }] };
+      }
+      if (m.action === 'ask') {
+        state.options = m.options; state.stage = 'ask_product'; rememberLastProducts(m.options); saveMemory();
+        return { text: 'تمام، دي أقرب اختيارات لتصحيحك:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم.',
+          products: cardsOf(m.options), chips: optionChips(m.options) };
+      }
+      return 'تمام، فهمت التصحيح: «' + target.slice(0, 80) + '». اكتب اسم المنتج أو صفه وأنا أدور عليه.';
+    }
+    /* تفضيلات يحب/لا يحب، تُستخدم في الترتيب ولا تحجب منتجًا طلبه صراحة */
+    const likeM = String(t).match(/(?:انا\s+)?(?:بحب|بفضل|يعجبني|عايز دايما)\s+(.{2,60})/);
+    const dislikeM = String(t).match(/(?:انا\s+)?(?:مش بحب|ما بحبش|بكره|مش عايز)\s+(.{2,60})/);
+    if (dislikeM && !/(مش عايز اطلب|مش عايز اشتري|مش عايز حاجه)/.test(n)) {
+      const value = dislikeM[1].replace(/[.!؟?]+$/, '').trim().slice(0, 60);
+      const list = preferenceList('dislikes');
+      if (value && !list.some(x => norm(x) === norm(value))) list.push(value);
+      contextTrailPush('dislike', value); saveMemory();
+      return 'تمام، هافتكر إنك مش بتحب «' + value + '» وأبعد عنه في الترشيحات على قد ما أقدر.';
+    }
+    if (likeM) {
+      const value = likeM[1].replace(/[.!؟?]+$/, '').trim().slice(0, 60);
+      const list = preferenceList('likes');
+      if (value && !list.some(x => norm(x) === norm(value))) list.push(value);
+      contextTrailPush('like', value); saveMemory();
+      return 'حلو، سجلت إنك بتحب «' + value + '» وهاخده في الاعتبار وأنا برشحلك.';
+    }
+    const goalM = String(t).match(/(?:هدفي|عايز اجهز|بجهز|ناوي اجهز)\s+(.{2,80})/);
+    if (goalM) {
+      state.goal = goalM[1].replace(/[.!؟?]+$/, '').trim().slice(0, 100);
+      contextTrailPush('goal', state.goal); saveMemory();
+      return 'تمام، هدفك: «' + state.goal + '». نمشي خطوة خطوة: قولي ميزانيتك، وأرشحلك الأساسيات الأول من منتجاتنا الحقيقية من غير ما أزود عليك حاجة مش محتاجها.';
+    }
+    if (/(فاكر هدفي|هدفي ايه|انا قلتلك ايه|قلتلك ايه قبل كده|فاكر كلامنا)/.test(n)) {
+      const bits = [];
+      if (state.goal) bits.push('هدفك: ' + state.goal);
+      if (state.budget) bits.push('ميزانيتك حوالين ' + state.budget + ' جنيه');
+      if (state.lastProduct) bits.push('آخر منتج: ' + state.lastProduct.name);
+      const likes = preferenceList('likes'), dislikes = preferenceList('dislikes');
+      if (likes.length) bits.push('بتحب: ' + likes.join('، '));
+      if (dislikes.length) bits.push('مش بتحب: ' + dislikes.join('، '));
+      const trail = (state.contextTrail || []).slice(-4).map(x => x.value).filter(Boolean);
+      if (trail.length) bits.push('آخر سياق: ' + trail.join(' ← '));
+      return bits.length ? 'أيوه فاكر 😊 ' + bits.join(' · ') + '. نكمل منين؟'
+        : 'لسه ما عنديش سياق كفاية من كلامنا. قولي هدفك أو المنتج اللي بتدور عليه وأنا أفتكره.';
+    }
+    /* متابعات سياقية قصيرة على آخر منتج/اختيارات */
+    const last = state.lastProduct || (state.options && state.options[0]) || null;
+    if (/^(و)?(الارخص|ارخص واحد|في ارخص|فيه ارخص)(\?|؟)?$/.test(n) || n === 'والارخص') {
+      if (!last) return 'أرخص من إيه؟ قولي اسم المنتج أو القسم وأرشحلك الأرخص المتوفر.';
+      const pool = catalog().filter(p => p.category === last.category && String(p.id) !== String(last.id)
+        && Number(p.price) > 0 && Number(p.price) < Number(last.price)).sort((a, b) => Number(a.price) - Number(b.price));
+      if (!pool.length) return last.name + ' هو أرخص اختيار ظاهر عندي دلوقتي في قسم ' + (last.category || 'المنتج') + ' بسعر ' + deps.money(last.price) + '. تحب أضيفه ولا أوريك قسم تاني؟';
+      const top = pool.slice(0, 4); state.options = top; state.stage = 'ask_product'; rememberLastProducts(top); saveMemory();
+      return { text: 'أرخص من ' + last.name + ' في نفس القسم:\n' + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك.',
+        products: cardsOf(top), chips: optionChips(top) };
+    }
+    if (/^(و)?(الاكبر|الاصغر|في اكبر|فيه اكبر|في اصغر|فيه اصغر)(\?|؟)?$/.test(n)) {
+      if (!last) return 'أكبر أو أصغر من إيه؟ قولي اسم المنتج.';
+      const sizes = last.sizes || [];
+      if (sizes.length) return 'مقاسات ' + last.name + ' المسجلة: ' + sizes.join(' / ') + '. اختار مقاس وأنا أضيفهولك.';
+      return 'مش مسجل عندي مقاسات لـ' + last.name + '، فمش هخمن. اسألنا على واتساب ' + waNumber() + ' وهنأكدلك المقاس قبل الطلب.';
+    }
+    if (/^(و)?(فيه منه الوان|في منه الوان|الوانه ايه|في الوان)(\?|؟)?$/.test(n)) {
+      if (!last) return 'ألوان أنهي منتج؟ قولي اسمه.';
+      const cols = (last.colors || []).map(c => typeof c === 'string' ? c : c && c.name).filter(Boolean);
+      return cols.length ? 'ألوان ' + last.name + ' المسجلة: ' + cols.join(' / ') + '. تحب أنهي لون؟'
+        : 'مش مسجل عندي ألوان لـ' + last.name + '، فمش هخمن. واتساب ' + waNumber() + ' يأكدلك المتوفر.';
+    }
+    /* رسائل مجزأة: «كنكة» ثم «حمرا» ثم «لحد 200» تتجمع بدل ما تضيع */
+    const fragmentWords = n.split(' ').filter(Boolean);
+    const isFragment = fragmentWords.length <= 4 && /(احمر|حمرا|ازرق|اخضر|اسود|ابيض|صغير|كبير|متوسط|ستانلس|زجاج|بلاستيك|قطن|لحد \d+|في حدود \d+)/.test(n);
+    if (isFragment && (last || (state.fragmentQuery || []).length)) {
+      state.fragmentQuery = (state.fragmentQuery || []).concat(String(t).trim()).slice(-4);
+      const budgetM = n.match(/(\d{2,6})/);
+      if (budgetM) state.budget = Number(budgetM[1]);
+      contextTrailPush('fragment', String(t).trim()); saveMemory();
+      if (last && /(احمر|حمرا|ازرق|اخضر|اسود|ابيض)/.test(n)) {
+        const cols = (last.colors || []).map(c => typeof c === 'string' ? c : c && c.name).filter(Boolean);
+        const wanted = fragmentWords.find(w => /(احمر|حمرا|ازرق|اخضر|اسود|ابيض)/.test(w));
+        const found = cols.find(c => norm(c).includes(norm(wanted).replace('حمرا', 'احمر')) || norm(wanted).includes(norm(c)));
+        return found ? 'تمام، ' + last.name + ' مسجل عندي بلون ' + found + '. أكمل بيه ولا تشوف بديل؟'
+          : 'تمام، فهمت إنك عايز لون ' + wanted + '. مش مسجل اللون ده لـ' + last.name + ' عندي، فمش هأكد توفره؛ أوريك بدائل بنفس اللون لو موجودة في الكتالوج.';
+      }
+      if (budgetM && last) {
+        return Number(last.price) <= state.budget
+          ? 'تمام، ' + priceLine(last) + ' وده داخل ميزانيتك ' + state.budget + ' جنيه. أضيفه للسلة؟'
+          : last.name + ' بـ' + deps.money(last.price) + '، أعلى من ميزانيتك ' + state.budget + ' جنيه. اكتب «والأرخص؟» وأرشحلك بديل داخلها.';
+      }
+      return 'تمام، ضفت «' + String(t).trim() + '» لسياق طلبك. كملّي أي تفصيلة تانية، أو اكتب «رشحلي» وأجمعها كلها في ترشيح.';
+    }
+    if (/^(رشحلي|رشح لي|جمعها|على كده رشح)/.test(n) && ((state.fragmentQuery || []).length || state.goal || state.budget)) {
+      const query = [state.goal || '', (state.fragmentQuery || []).join(' ')].join(' ').trim();
+      const m = query ? matchProduct(query, catalog()) : { action: 'none', near: [] };
+      let pool = m.action === 'add' ? [m.product] : (m.near || []);
+      if (!pool.length) pool = catalog().filter(p => Number(p.stock) > 0 && (!state.budget || Number(p.price) <= state.budget))
+        .sort((a, b) => rankProduct(b, state.budget) - rankProduct(a, state.budget)).slice(0, 4);
+      if (!pool.length) return 'مش لاقي ترشيح مناسب بالسياق ده في الكتالوج الحالي. ابعت صورة أو وصف أدق على واتساب ' + waNumber() + '.';
+      state.options = pool.slice(0, 4); state.stage = 'ask_product'; rememberLastProducts(state.options); saveMemory();
+      return { text: 'جمعت كلامك (' + [state.goal, (state.fragmentQuery || []).join('، '), state.budget ? 'لحد ' + state.budget + ' جنيه' : ''].filter(Boolean).join(' · ') + ') ودي أنسب اختيارات:\n'
+        + state.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك.',
+        products: cardsOf(state.options), chips: optionChips(state.options) };
     }
     return null;
   }
@@ -1377,6 +1527,9 @@
     if (state.prefCategory && p.category === state.prefCategory) score += 2;
     if ((state.seenProducts || []).some(x => String(x.id) === String(p.id))) score += 1;
     score += Math.min(2, Number(p.soldCount || 0) / 50);
+    const prefHay = norm([p.name, p.category, p.fabric, p.description].filter(Boolean).join(' '));
+    ((state.preferences && state.preferences.likes) || []).forEach(x => { if (x && prefHay.includes(norm(x))) score += 2; });
+    ((state.preferences && state.preferences.dislikes) || []).forEach(x => { if (x && prefHay.includes(norm(x))) score -= 5; });
     return score;
   }
   const DESCRIPTIVE_NEEDS = [
@@ -2394,6 +2547,8 @@
       if (pickerOut) return replyOut(pickerOut);
       const occasionOut = occasionBundleAnswer(n, t);
       if (occasionOut) return replyOut(occasionOut);
+      const phase13Out = phase13Answer(n, t);
+      if (phase13Out) return replyOut(phase13Out);
       /* ذاكرة ومقارنة وأقسام وسلة قبل الأسئلة العامة */
       const mem = memoryAnswer(n, t);
       if (mem) return replyOut(mem);
@@ -2730,5 +2885,5 @@
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
   async function imageMerged(meta) { const out = imageMetaAnswer(meta || {}); if (out.products && out.products.length) { state.options = out.products.map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean); state.stage = 'ask_product'; state.pendingQty = 1; } return replyOut(out); }
-  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
 })();
