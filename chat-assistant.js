@@ -176,7 +176,7 @@
 
   /* ---------- الواجهة ---------- */
   const state = { open: false, busy: false, stage: 'idle', preview: null, options: null, orderId: null, messages: [], reactions: {}, lastProduct: null };
-  let deps = null, root = null, listEl = null, inputEl = null;
+  let deps = null, root = null, listEl = null, inputEl = null, chatKey = null;
 
 
   const CSS = `
@@ -185,7 +185,8 @@
   .nca{position:fixed;inset:0;z-index:90000;display:none;flex-direction:column;background:#0b1220;color:#e8eefc;font-family:inherit}
   .nca.open{display:flex}
   .nca-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#111a2e;border-bottom:1px solid rgba(255,255,255,.08)}
-  .nca-head strong{font-size:15px}
+  .nca-head strong{font-size:15px;display:block}
+  .nca-sub{display:block;font-size:11px;color:#93a4c3;margin-top:2px}
   .nca-close{border:0;background:rgba(255,255,255,.08);color:#fff;width:36px;height:36px;border-radius:10px;font-size:20px;cursor:pointer}
   .nca-list{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
   .nca-msg{max-width:86%;display:flex;flex-direction:column}
@@ -206,9 +207,13 @@
   `;
   function injectCss(){ if(document.getElementById('ncaStyles')) return; const st=document.createElement('style'); st.id='ncaStyles'; st.textContent=CSS; document.head.appendChild(st); }
   function el(tag, cls, html) { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
+  function saveThread() {
+    try { if (chatKey) localStorage.setItem(chatKey, JSON.stringify(state.messages.slice(-60))); } catch (_) {}
+  }
   function addMessage(who, text, opts) {
     const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null };
     state.messages.push(m);
+    saveThread();
     if (listEl) { listEl.appendChild(renderMessage(m)); listEl.scrollTop = listEl.scrollHeight; }
     return m;
   }
@@ -475,12 +480,17 @@
   function mount(options) {
     deps = options;
     if (document.getElementById('noorAssistantPanel')) return;
+    try { chatKey = 'noor_asst_thread_' + String((deps && deps.storeId && deps.storeId()) || ''); } catch (_) { chatKey = null; }
+    try {
+      const saved = JSON.parse(localStorage.getItem(chatKey) || '[]');
+      if (Array.isArray(saved)) state.messages = saved.filter(function (m) { return m && m.who && typeof m.text === 'string'; }).slice(-60);
+    } catch (_) {}
     injectCss();
     root = el('div', 'nca');
     root.id = 'noorAssistantPanel';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', 'مساعد المتجر');
-    root.innerHTML = '<div class="nca-head"><strong>مساعد المتجر</strong><button type="button" class="nca-close" aria-label="إغلاق">×</button></div>'
+    root.innerHTML = '<div class="nca-head"><div><strong>مساعد المتجر</strong><small class="nca-sub">محادثة خاصة بينك وبين المتجر</small></div><button type="button" class="nca-close" aria-label="إغلاق">×</button></div>'
       + '<div class="nca-list" id="ncaList"></div>'
       + '<form class="nca-form"><input id="ncaInput" autocomplete="off" placeholder="اكتب طلبك…"><button type="submit">إرسال</button></form>';
     document.body.appendChild(root);
@@ -493,7 +503,8 @@
       if (state.stage === 'collect') { addMessage('user', v); collectFields(v); }
       else handle(v);
     });
-    addMessage('bot', 'أهلًا بيك في متجر النور. أقدر أضيف للسلة وأجهز طلبك. اكتب مثلًا «ضيفلي في السلة …» أو «اطلبلي».');
+    if (state.messages.length) { state.messages.forEach(function (m) { if (listEl) listEl.appendChild(renderMessage(m)); }); if (listEl) listEl.scrollTop = listEl.scrollHeight; }
+    else addMessage('bot', 'أهلًا بيك في متجر النور. أقدر أضيف للسلة وأجهز طلبك. اكتب مثلًا «ضيفلي في السلة …» أو «اطلبلي».');
     root.classList.add('open');
     setTimeout(() => inputEl && inputEl.focus(), 200);
   }
