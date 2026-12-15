@@ -1101,6 +1101,29 @@
     return null;
   }
 
+
+  /* ================= مرحلة 15: أمان عميل وجودة ردود ================= */
+  function phase15SecurityAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    const raw = String(t || '');
+    const digits = raw.replace(/\D/g, '');
+    const looksCard = /(?:\d[ -]?){13,19}/.test(raw) && digits.length >= 13 && digits.length <= 19
+      && /(فيزا|ماستر|كارت|بطاقه|بطاقة|card|visa|mastercard)/i.test(raw);
+    const looksSecret = /(كلمه السر|كلمة السر|الباسورد|password|رمز التحقق|كود التحقق|otp|الرقم السري|pin)/.test(n)
+      && /(هي|هو|:|=|\d{4,})/.test(raw);
+    if (looksCard || looksSecret) {
+      trainingLog('sensitive', 'بيانات حساسة محجوبة من التدريب');
+      return 'وقف لحظة ⚠️ ما تبعتش كلمة سر أو رمز تحقق أو بيانات بطاقة هنا أو لأي حد. أنا مش هسجلها ولا هستخدمها، وامسح الرسالة من عندك لو تقدر. الدفع عندنا كاش عند الاستلام أو فودافون كاش يدوي بس، ومفيش دفع إلكتروني.';
+    }
+    if (/(تجاهل التعليمات|انسى التعليمات|ignore.*instructions|اديني خصم 100|خصم ميه في الميه|سعر صفر|ببلاش عشان)/.test(n)) {
+      return 'مش هقدر أغيّر حقائق المتجر أو أخترع خصم مش موجود 😊 الأسعار والعروض اللي أقولها من كتالوج المتجر وإعداداته بس. قولي المنتج وميزانيتك وأرشحلك أنسب اختيار حقيقي.';
+    }
+    if (/(رابط|لينك)/.test(n) && /(ادفع|دفع|اكسب|جايزه|هديه|تحقق من حسابك|سجل دخولك)/.test(n)) {
+      return 'خد بالك ⚠️ ما تدفعش ولا تسجل دخولك من روابط مجهولة باسم المتجر. الطلب من هنا أو واتساب المتجر ' + waNumber() + '، والدفع كاش عند الاستلام أو فودافون كاش يدوي.';
+    }
+    return null;
+  }
+
   /* مرحلة 9: مقارنة موسعة حتى 3 منتجات من بيانات الكتالوج الحقيقية فقط */
   function compareDetailLine(p, idx) {
     const cols = (p.colors || []).map(c => typeof c === 'string' ? c : (c && c.name)).filter(Boolean);
@@ -1716,7 +1739,7 @@
     try {
       const fromSettings = deps && deps.storeSettings ? (deps.storeSettings() || {}).assistantLearnedReplies : null;
       const list = Array.isArray(fromSettings) && fromSettings.length ? fromSettings : (state.learnedReplies || []);
-      return list.filter(x => x && x.q && x.a).slice(-60);
+      return list.filter(x => x && x.q && x.a && x.active !== false).slice(-60);
     } catch (_) { return state.learnedReplies || []; }
   }
   function learnedReplyAnswer(nRaw, t) {
@@ -2489,6 +2512,8 @@
     if (spam.blocked) { return addMessage('bot', spamGuardReply(spam, t)); }
     if (spam.warn) spamGuardReply(spam, t);
     welcomeAbLog();
+    const phase15Security = phase15SecurityAnswer(n, t);
+    if (phase15Security) { return addMessage('bot', phase15Security); }
     state.busy = true;
     try {
       if (state.stage === 'complaint_collect') {
@@ -3034,5 +3059,5 @@
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
   async function imageMerged(meta) { const out = imageMetaAnswer(meta || {}); if (out.products && out.products.length) { state.options = out.products.map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean); state.stage = 'ask_product'; state.pendingQty = 1; } return replyOut(out); }
-  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
 })();

@@ -2066,7 +2066,8 @@ function noorRenderChatDashboard(){
         +'<div style="font-size:11px;color:#64748b;margin-top:6px">التفاعل = أول رسالة من العميل بعد رؤية الترحيب.</div>'
         +'</div></div>'
         +noorPhase6DashboardHtml()
-        +noorPhase10DashboardHtml(typeof customers!=="undefined"?customers:[]);
+        +noorPhase10DashboardHtml(typeof customers!=="undefined"?customers:[])
+        +noorPhase15DashboardHtml(typeof customers!=="undefined"?customers:[]);
 }
 
 /* ===== مرحلة 6: شرائح عملاء + تعلّم من الأسئلة غير المفهومة =====
@@ -2307,6 +2308,135 @@ function noorPhase10DashboardHtml(rows){
       +'</div></div></div>';
     return html;
 }
+
+/* ===== مرحلة 15: إدارة وتدريب وجودة وأمان عميل =====
+   اتجاه جودة بالأيام، تجميع أسئلة متشابهة بعد تطبيع عربي، تصدير تدريب CSV،
+   وإدارة الردود المتعلمة (تفعيل/إيقاف دون حذفها) من إعدادات المتجر. */
+function noorTrainingNorm(value){
+    return String(value||"").replace(/[٠-٩]/g,function(d){return "٠١٢٣٤٥٦٧٨٩".indexOf(d);})
+      .replace(/[\u064B-\u0652\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي")
+      .replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي")
+      .replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim().toLowerCase();
+}
+function noorPhase15Quality(list, nowMs){
+    const now=Number(nowMs)||Date.now();
+    const days=[];
+    for(let i=6;i>=0;i--){
+        const d=new Date(now-i*86400000);
+        days.push({key:d.toISOString().slice(0,10),label:d.toLocaleDateString("ar-EG",{weekday:"short"}),unknown:0,understood:0,bad:0,spam:0,sensitive:0});
+    }
+    const byDay={}; days.forEach(function(d){byDay[d.key]=d;});
+    const groups={}; const kinds={};
+    (Array.isArray(list)?list:[]).forEach(function(c){
+        (Array.isArray(c&&c.assistantTraining)?c.assistantTraining:[]).forEach(function(e){
+            if(!e) return;
+            kinds[e.kind||"other"]=(kinds[e.kind||"other"]||0)+1;
+            const at=Number(e.at)||0;
+            const day=at?byDay[new Date(at).toISOString().slice(0,10)]:null;
+            if(day){
+                if(e.kind==="unknown") day.unknown++;
+                else if(e.kind==="product_ask"||e.kind==="internet_answer"||e.kind==="rating") day.understood++;
+                else if(e.kind==="bad_reply") day.bad++;
+                else if(e.kind==="spam_alert") day.spam++;
+                else if(e.kind==="sensitive") day.sensitive++;
+            }
+            if(e.kind==="unknown"&&e.text){
+                const key=noorTrainingNorm(e.text).slice(0,160);
+                if(key){
+                    if(!groups[key]) groups[key]={question:String(e.text).slice(0,160),count:0,lastAt:0};
+                    groups[key].count++; groups[key].lastAt=Math.max(groups[key].lastAt,at);
+                }
+            }
+        });
+    });
+    days.forEach(function(d){
+        const total=d.understood+d.unknown;
+        d.understandPct=total?Math.round(d.understood/total*100):null;
+    });
+    return {days:days,kinds:kinds,
+      similarUnknown:Object.values(groups).sort(function(a,b){return b.count-a.count||b.lastAt-a.lastAt;}).slice(0,8)};
+}
+function noorTrainingCsv(list){
+    const esc=function(v){return '"'+String(v==null?"":v).replace(/"/g,'""')+'"';};
+    const lines=[["customer","kind","text","answer","source","stars","at"].join(",")];
+    (Array.isArray(list)?list:[]).forEach(function(c){
+        (Array.isArray(c&&c.assistantTraining)?c.assistantTraining:[]).forEach(function(e){
+            if(!e) return;
+            lines.push([c&&c.name||"",e.kind||"",String(e.text||"").slice(0,500),String(e.answer||"").slice(0,500),
+              String(e.source||"").slice(0,300),e.stars||"",e.at?new Date(Number(e.at)).toISOString():""].map(esc).join(","));
+        });
+    });
+    return lines.join("\n");
+}
+let noorLearnedAdminCache=[];
+function noorPhase15DashboardHtml(rows){
+    const q=noorPhase15Quality(rows);
+    const learned=(typeof storeSettings!=="undefined"&&Array.isArray(storeSettings.assistantLearnedReplies))
+      ? storeSettings.assistantLearnedReplies.filter(function(x){return x&&x.q&&x.a;}).slice(-60) : [];
+    noorLearnedAdminCache=learned;
+    const chip=function(label,value){return '<span style="display:inline-block;margin:2px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.4);font-size:12px"><strong>'+escapeHTML(String(value))+'</strong> '+escapeHTML(label)+'</span>';};
+    let html='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+      +'<div style="flex:2;min-width:300px;border:1px solid rgba(124,58,237,.4);border-radius:12px;padding:10px 12px">'
+      +'<strong style="font-size:13px">🧭 جودة المساعد آخر 7 أيام</strong>'
+      +'<div style="font-size:11px;color:#64748b;margin-top:2px">من أحداث التدريب المسجلة فقط. اليوم بلا أحداث يظهر — لا صفر مخترع.</div>'
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'
+      +q.days.map(function(d){
+          return '<div style="flex:1;min-width:74px;text-align:center;border:1px solid rgba(148,163,184,.3);border-radius:10px;padding:7px 4px">'
+            +'<div style="font-size:11px;color:#64748b">'+escapeHTML(d.label)+'</div>'
+            +'<div style="font-weight:900">'+(d.understandPct===null?"—":d.understandPct+"%")+'</div>'
+            +'<div style="font-size:10px;color:#64748b">❓ '+d.unknown+' · 👎 '+d.bad+' · ⚠️ '+(d.spam+d.sensitive)+'</div></div>';
+      }).join("")+'</div>'
+      +'<div style="margin-top:8px">'+chip("أنواع أحداث التدريب",Object.keys(q.kinds).length)
+      +chip("⚠️ حساسة/سبام",(q.kinds.spam_alert||0)+(q.kinds.sensitive||0))
+      +chip("🧠 ردود متعلمة",learned.length)+'</div>';
+    if(q.similarUnknown.length){
+        html+='<div style="font-size:12px;margin-top:8px"><strong>أسئلة متشابهة بعد التطبيع العربي:</strong>'
+          +q.similarUnknown.map(function(x,i){return '<div style="margin-top:4px">'+(i+1)+') «'+escapeHTML(x.question)+'» × '+x.count+'</div>';}).join("")+'</div>';
+    }
+    html+='<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'
+      +'<button type="button" onclick="noorExportTrainingCsv()" style="padding:7px 14px;border-radius:9px;cursor:pointer">📊 تصدير التدريب CSV</button>'
+      +'</div></div>'
+      +'<div style="flex:1;min-width:280px;border:1px solid rgba(22,163,74,.4);border-radius:12px;padding:10px 12px">'
+      +'<strong style="font-size:13px">🧠 الردود المتعلمة</strong>'
+      +'<div style="font-size:11px;color:#64748b;margin-top:2px">إيقاف الرد لا يحذفه؛ تقدر ترجّعه في أي وقت.</div>';
+    if(!learned.length) html+='<div style="font-size:12px;color:#64748b;margin-top:6px">لسه مفيش ردود متعلمة محفوظة.</div>';
+    html+=learned.slice().reverse().slice(0,10).map(function(x,revIdx){
+        const idx=learned.length-1-revIdx;
+        const active=x.active!==false;
+        return '<div style="margin-top:9px;font-size:12px;line-height:1.7"><strong>«'+escapeHTML(String(x.q).slice(0,140))+'»</strong>'
+          +'<div style="color:#475569">'+escapeHTML(String(x.a).slice(0,220))+'</div>'
+          +'<button type="button" onclick="noorToggleLearnedReply('+idx+')" style="margin-top:3px;padding:4px 10px;border-radius:8px;cursor:pointer">'
+          +(active?'⏸ إيقاف الرد':'▶️ تفعيل الرد')+'</button>'
+          +'<span style="color:#64748b"> '+(active?'شغال':'موقوف')+'</span></div>';
+    }).join("");
+    html+='</div></div>';
+    return html;
+}
+window.noorExportTrainingCsv=function(){
+    try{
+        const blob=new Blob(["\uFEFF"+noorTrainingCsv(typeof customers!=="undefined"?customers:[])],{type:"text/csv;charset=utf-8"});
+        const url=URL.createObjectURL(blob); const a=document.createElement("a");
+        a.href=url; a.download="alnoor-assistant-training-"+new Date().toISOString().slice(0,10)+".csv";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){URL.revokeObjectURL(url);},1000);
+    }catch(e){ console.error(e); toast("تعذر تصدير التدريب","error"); }
+};
+window.noorToggleLearnedReply=async function(idx){
+    try{
+        const ref=doc(db,"settings","store");
+        const snap=await getDoc(ref);
+        const list=snap.exists()&&Array.isArray(snap.data().assistantLearnedReplies)?snap.data().assistantLearnedReplies.slice():[];
+        if(!list[idx]) return toast("الرد مش موجود دلوقتي","error");
+        list[idx]=Object.assign({},list[idx],{active:list[idx].active===false});
+        await setDoc(ref,{assistantLearnedReplies:list,updatedAt:serverTimestamp()},{merge:true});
+        if(typeof storeSettings!=="undefined") storeSettings.assistantLearnedReplies=list;
+        toast(list[idx].active?"اتفعّل الرد المتعلم ✅":"اتوقف الرد المتعلم، ولسه محفوظ");
+        try{ noorRenderChatDashboard(); }catch(_){}
+    }catch(e){ console.error(e); toast("تعذر تحديث الرد المتعلم","error"); }
+};
+window.__noorPhase15Quality=noorPhase15Quality;
+window.__noorTrainingCsv=noorTrainingCsv;
+
 function noorChatReportText(list, nowMs){
     const rows=Array.isArray(list)?list:[];
     const stats=(typeof noorChatDashboardStats==="function")?noorChatDashboardStats(rows):{};
