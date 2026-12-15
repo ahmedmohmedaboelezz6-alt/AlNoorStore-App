@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /AlNoorStore-App/
+
+# صفحات داخلية لا تظهر في البحث
+Disallow: /AlNoorStore-App/3-admin.html
+Disallow: /AlNoorStore-App/3-admin-old.html
+Disallow: /AlNoorStore-App/5-admin-v2.html
+Disallow: /AlNoorStore-App/backup/
+Disallow: /AlNoorStore-App/preview/
+Disallow: /AlNoorStore-App/mobile-preview.html
+Disallow: /AlNoorStore-App/mp.html
+Disallow: /AlNoorStore-App/tools/
+Disallow: /AlNoorStore-App/scripts/
+
+Sitemap: https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/sitemap.xml
