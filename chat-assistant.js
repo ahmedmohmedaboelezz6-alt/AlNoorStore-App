@@ -77,6 +77,31 @@
   }
 
 
+
+  /* ---- كلام عادي زي أي حد، مش ردود جاهزة ---- */
+  const SMALL_TALK = [
+    { test: /^(السلام عليكم|سلام عليكم|السلام)/, replies: ['وعليكم السلام ورحمة الله', 'وعليكم السلام، نورت المتجر'] },
+    { test: /^(اهلا|أهلا|هلا|هاي|hi|hello)/, replies: ['أهلًا بيك', 'أهلًا وسهلًا، تحت أمرك'] },
+    { test: /(صباح الخير|صباح النور)/, replies: ['صباح النور', 'صباح الفل'] },
+    { test: /(مساء الخير|مساء النور)/, replies: ['مساء النور', 'مساء الفل'] },
+    { test: /(عامل ايه|عامله ايه|ازيك|إزيك|اخبارك|أخبارك|ازاي حالك)/, replies: ['الحمد لله تمام، إنت عامل إيه؟', 'كل حاجة تمام الحمد لله، أخبارك إنت؟'] },
+    { test: /(شكرا|شكرًا|متشكر|ميرسي|thanks)/, replies: ['العفو، تحت أمرك في أي وقت', 'لا شكر على واجب'] },
+    { test: /^(باي|سلام|مع السلامه|مع السلامة|bye)/, replies: ['في رعاية الله', 'سلام، ونورت المتجر'] },
+    { test: /(انت مين|إنت مين|مين حضرتك|اسمك ايه|اسمك إيه)/, replies: ['أنا مساعد المتجر، بضيف للسلة وبجهّز طلبك', 'أنا المساعد بتاع المتجر، أقدر أساعدك تختار وتطلب'] },
+    { test: /(الحمد لله|تمام الحمد لله)/, replies: ['دائمًا إن شاء الله، تحب أساعدك في حاجة؟'] },
+    { test: /(مش عايز|مش عايزه|بلاش|لا شكرا)/, replies: ['تمام، أنا موجود لو احتجت حاجة'] }
+  ];
+  let smallTalkTurn = 0;
+  function smallTalk(n) {
+    for (const item of SMALL_TALK) {
+      if (item.test.test(n)) {
+        const reply = item.replies[smallTalkTurn++ % item.replies.length];
+        return reply;
+      }
+    }
+    return null;
+  }
+
   /* ---- تنفيذ الطلب من غير أي كود في الملف الأساسي ---- */
   async function assistantAdd(product, qty, opts) {
     opts = opts || {};
@@ -287,6 +312,7 @@
         return confirmAndSubmit();
       }
       if (replyKind(n) === 'no') { state.preview = null; state.stage = 'idle'; addMessage('bot', 'تمام، لغيت الطلب. السلة زي ما هي، قولي لو عايز تعديل.'); return; }
+      if (state.stage === 'idle' && !state.preview) { const talk = smallTalk(n); if (talk) return addMessage('bot', talk); }
       if (/(حاله الطلب|حالة الطلب|اتسجل|وصل الطلب)/.test(n) || /^(حاله|حالة)$/.test(n)) return checkOrderStatus();
       if (/(جرب تاني|جرب تانى|حاول تاني|حاول تانى|اعد المحاوله)/.test(n)) {
         if (state.preview) return confirmAndSubmit();
