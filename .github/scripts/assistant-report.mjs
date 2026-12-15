@@ -39,7 +39,7 @@ export function groupUnknown(customers) {
       else if (e.kind === 'sensitive') sensitive++;
       else if (e.kind === 'rating' && Number(e.stars)) { ratings++; ratingSum += Number(e.stars); }
       else if (e.kind === 'unknown' && e.text) {
-        const key = String(e.text).trim().replace(/\s+/g, ' ').slice(0, 160);
+        const key = String(e.text).trim().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, ' ').slice(0, 160);
         if (!key) continue;
         if (!groups[key]) groups[key] = { question: key, count: 0, lastAt: 0 };
         groups[key].count++;
@@ -66,7 +66,7 @@ export function buildIssueBody(report, nowMs) {
     const when = g.lastAt ? new Date(g.lastAt).toISOString().slice(0, 10) : '—';
     lines.push((i + 1) + '. «' + g.question.replace(/\|/g, '¦') + '» — تكرر ' + g.count + ' مرة، آخر مرة ' + when);
   });
-  lines.push('', '## مؤشرات', '',
+  lines.push('', '## خطوات المراجعة', '', '- [ ] مراجعة الأسئلة المتكررة أولًا', '- [ ] تعليم الردود الصحيحة في لوحة الإدارة', '- [ ] إضافة أي سؤال مهم لاختبارات `.github/scripts/chat-regression-tests.mjs`', '- [ ] التأكد أن الرد لا يخترع سعرًا أو مخزونًا أو سياسة', '', '## مؤشرات', '',
     '- 🌐 إجابات جابها المساعد من الإنترنت (بانتظار مراجعة في اللوحة): ' + report.internet,
     '- ⚠️ أسئلة حساسة اتعامل معها بتنبيه: ' + report.sensitive,
     '- ⭐ تقييمات المحادثة: ' + report.ratings + (report.avgRating !== null ? ' (متوسط ' + report.avgRating + '/5)' : ''));
