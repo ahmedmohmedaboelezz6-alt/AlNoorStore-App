@@ -3816,6 +3816,45 @@ function noorAssistantBridge(){
         return true;
       }catch(e){ console.warn("persist complaint",e); return false; }
     },
+    persistTraining:async(entry)=>{
+      try{
+        if(!customer||!customer.id||!entry) return false;
+        const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.assistantTraining))?window.__noorCustomerDoc.assistantTraining:[];
+        const list=cached.concat([{kind:String(entry.kind||"unknown").slice(0,30),text:String(entry.text||"").slice(0,300),stars:Number(entry.stars)||null,at:entry.at||Date.now()}]).slice(-30);
+        if(customer.authProvider==="anonymous"&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+            await noorRestPatchCustomer(customer.id,{assistantTraining:list,lastAssistantTrainingAt:new Date()});
+        }else{
+            await setDoc(doc(db,"customers",customer.id),{assistantTraining:list,lastAssistantTrainingAt:serverTimestamp()},{merge:true});
+        }
+        window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{assistantTraining:list});
+        return true;
+      }catch(e){ console.warn("persist training",e); return false; }
+    },
+    applyCouponCode:async(code)=>{
+      try{
+        const input=document.getElementById("discountInput");
+        if(!input||typeof window.applyDiscount!=="function") return {ok:false,message:"خانة الكوبون مش متاحة دلوقتي"};
+        input.value=String(code||"").trim().toUpperCase();
+        await window.applyDiscount();
+        const msg=(document.getElementById("discountMessage")||{}).textContent||"";
+        return {ok:!!appliedCoupon,message:msg};
+      }catch(e){ return {ok:false,message:"تعذر التحقق من الكود"}; }
+    },
+    loyaltyInfo:async()=>{
+      try{
+        let points=0,pending=0,redeemPoints=0,redeemValue=0;
+        if(customer&&customer.id){
+            const snap=await getDoc(doc(db,"customers",customer.id));
+            if(snap.exists()) points=Math.max(0,Number(snap.data().loyaltyPoints||0)||0);
+        }
+        try{
+            const ls=await getDoc(doc(db,"settings","loyalty"));
+            if(ls.exists()){ redeemPoints=Number(ls.data().redeemPoints||0)||0; redeemValue=Number(ls.data().redeemValue||0)||0; }
+        }catch(e){}
+        return {points:points,pending:pending,redeemPoints:redeemPoints,redeemValue:redeemValue};
+      }catch(e){ return null; }
+    },
+    cartUpdatedAt:()=>{ try{ return Number(localStorage.getItem(storeLocalKey("noor_cart_updated_at"))||0); }catch(e){ return 0; } },
     fetchComplaints:async()=>{
       try{
         const cached=window.__noorCustomerDoc&&window.__noorCustomerDoc.complaintTickets;
@@ -3836,7 +3875,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=17");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=18");
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -4080,6 +4119,7 @@ function saveCart(){
         storeLocalKey("noor_cart"),
         JSON.stringify(cart)
     );
+    try{ localStorage.setItem(storeLocalKey("noor_cart_updated_at"),String(Date.now())); }catch(e){}
 
 }
 
