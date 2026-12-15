@@ -3820,7 +3820,7 @@ function noorAssistantBridge(){
       try{
         if(!customer||!customer.id||!entry) return false;
         const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.assistantTraining))?window.__noorCustomerDoc.assistantTraining:[];
-        const list=cached.concat([{kind:String(entry.kind||"unknown").slice(0,30),text:String(entry.text||"").slice(0,300),stars:Number(entry.stars)||null,product:entry.product?String(entry.product).slice(0,120):null,variant:entry.variant?String(entry.variant).slice(0,4):null,reason:entry.reason?String(entry.reason).slice(0,40):null,at:entry.at||Date.now()}]).slice(-30);
+        const list=cached.concat([{kind:String(entry.kind||"unknown").slice(0,30),text:String(entry.text||"").slice(0,300),stars:Number(entry.stars)||null,product:entry.product?String(entry.product).slice(0,120):null,variant:entry.variant?String(entry.variant).slice(0,4):null,reason:entry.reason?String(entry.reason).slice(0,40):null,answer:entry.answer?String(entry.answer).slice(0,420):null,source:entry.source?String(entry.source).slice(0,300):null,at:entry.at||Date.now()}]).slice(-30);
         if(customer.authProvider==="anonymous"&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
             await noorRestPatchCustomer(customer.id,{assistantTraining:list,lastAssistantTrainingAt:new Date()});
         }else{
@@ -3899,7 +3899,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=21").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=22").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -8415,6 +8415,34 @@ window.noorInlineChatImage=async function(ev){
     await saveMessageToFirestore({type:"image",text:"[صورة]",imageUrl:imageUrl||"",mediaUrl:imageUrl?"":dataUrl});
     try{ await window.noorInlineChatRefresh(); }catch(_){}
     toast("تم إرسال الصورة");
+    /* مرحلة 8: تحليل محلي للألوان/الأبعاد ورد المساعد بأقرب منتجات بصدق */
+    try{
+      const rgbColors=[];
+      const ctx2=canvas.getContext("2d",{willReadFrequently:true});
+      if(ctx2&&canvas.width&&canvas.height){
+        const sw=Math.min(48,canvas.width), sh=Math.min(48,canvas.height);
+        const small=document.createElement("canvas"); small.width=sw; small.height=sh;
+        const sctx=small.getContext("2d",{willReadFrequently:true});
+        sctx.drawImage(canvas,0,0,sw,sh);
+        const px=sctx.getImageData(0,0,sw,sh).data;
+        const buckets={};
+        for(let i=0;i<px.length;i+=16){
+          if(px[i+3]<200) continue;
+          const key=[px[i]>>5,px[i+1]>>5,px[i+2]>>5].join(",");
+          if(!buckets[key]) buckets[key]={n:0,r:0,g:0,b:0};
+          buckets[key].n++; buckets[key].r+=px[i]; buckets[key].g+=px[i+1]; buckets[key].b+=px[i+2];
+        }
+        Object.values(buckets).sort((a,b)=>b.n-a.n).slice(0,4).forEach(function(bk){
+          rgbColors.push([Math.round(bk.r/bk.n),Math.round(bk.g/bk.n),Math.round(bk.b/bk.n)]);
+        });
+      }
+      const meta={name:file.name||"",width:canvas.width,height:canvas.height,sizeKB:Math.round((file.size||0)/1024),rgbColors:rgbColors};
+      const ok=await noorAssistantOpen();
+      if(ok&&window.NoorChatAssistant&&typeof window.NoorChatAssistant.imageMerged==="function"){
+        await window.NoorChatAssistant.imageMerged(meta);
+        try{ await window.noorInlineChatRefresh(); }catch(_){}
+      }
+    }catch(e){ console.warn("image meta assistant",e); }
   }catch(e){
     console.error("noorInlineChatImage failed",e);
     if(window.noorChatDiag){ window.noorChatDiag.stage="image-error"; window.noorChatDiag.err=String((e&&e.code)||"")+":"+String((e&&e.message)||e); }
@@ -8424,6 +8452,33 @@ window.noorInlineChatImage=async function(ev){
     ev.target.value="";
   }
 };
+/* مرحلة 8: إملاء صوتي اختياري داخل خانة الكتابة فقط، بلا فويس نوت ولا تسجيل يُرسل.
+   يظهر فقط إن دعم المتصفح التعرف على الكلام، والنص يراجعه العميل قبل الإرسال. */
+window.noorDictate=function(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const input=document.getElementById("chatInput");
+  if(!SR||!input){ toast("الإملاء الصوتي مش متاح في المتصفح ده، اكتب رسالتك عادي","error"); return; }
+  try{
+    const rec=new SR(); rec.lang="ar-EG"; rec.interimResults=false; rec.maxAlternatives=1;
+    const btn=document.getElementById("noorDictateBtn");
+    if(btn) btn.classList.add("listening");
+    toast("اتكلم دلوقتي، وهراجع النص معاك قبل الإرسال 🎙️");
+    rec.onresult=function(ev){
+      const text=ev&&ev.results&&ev.results[0]&&ev.results[0][0]?String(ev.results[0][0].transcript||"").trim():"";
+      if(text){ input.value=(input.value?input.value.trim()+" ":"")+text; input.focus(); try{ input.dispatchEvent(new Event("input",{bubbles:true})); }catch(e){} }
+    };
+    rec.onerror=function(){ toast("مقدرتش أسمع كويس، جرّب تاني أو اكتب رسالتك","error"); };
+    rec.onend=function(){ if(btn) btn.classList.remove("listening"); };
+    rec.start();
+  }catch(e){ toast("الإملاء الصوتي مش متاح دلوقتي","error"); }
+};
+setTimeout(function(){
+  try{
+    if(!(window.SpeechRecognition||window.webkitSpeechRecognition)){
+      const b=document.getElementById("noorDictateBtn"); if(b) b.style.display="none";
+    }
+  }catch(e){}
+},1500);
 window.noorInlineChatSend=async function(){
   const input=document.getElementById("noorInlineChatInput");
   if(!input) return;

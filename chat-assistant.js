@@ -1083,8 +1083,15 @@
       score: norm(sent).split(' ').reduce((sum, w) => sum + (freq[w] || 0), 0) / Math.max(4, norm(sent).split(' ').length)
         + (i === 0 ? 1.5 : 0) + (i === sentences.length - 1 ? 0.7 : 0)
     }));
-    const top = scored.sort((a, b) => b.score - a.score).slice(0, Math.min(3, sentences.length)).sort((a, b) => a.i - b.i);
-    return top.map(x => '• ' + x.sent).join('\n');
+    const top = scored.sort((a, b) => b.score - a.score).slice(0, Math.min(5, sentences.length)).sort((a, b) => a.i - b.i);
+    /* مرحلة 8: تلخيص بعنوان ونقاط وخلاصة، استخراجي محلي كما هو */
+    const titleWords = norm(sentences[0]).split(' ').filter(w => w.length > 3 && !QUERY_STOP.has(w)).slice(0, 5).join(' ');
+    const lines = [];
+    if (titleWords) lines.push('📌 الموضوع: ' + titleWords);
+    lines.push('النقاط الرئيسية:');
+    top.forEach(x => lines.push('• ' + x.sent));
+    lines.push('الخلاصة: ' + top[0].sent);
+    return lines.join('\n');
   }
   function safeCalc(exprRaw) {
     let expr = String(exprRaw || '').replace(/[٠-٩]/g, d => AR[d])
@@ -1136,7 +1143,27 @@
     'price':'السعر','delivery':'التوصيل','shipping':'الشحن','address':'العنوان','available':'متوفر',
     'out of stock':'خلصان','discount':'خصم','offer':'عرض','kitchen':'مطبخ','bathroom':'حمام',
     'product':'منتج','order':'طلب','cart':'سلة','invoice':'فاتورة','reservation':'حجز','complaint':'شكوى',
-    'cash on delivery':'الدفع عند الاستلام','working hours':'مواعيد العمل','how much':'بكام','where':'فين'
+    'cash on delivery':'الدفع عند الاستلام','working hours':'مواعيد العمل','how much':'بكام','where':'فين',
+    /* مرحلة 8: قاموس أوسع للبيت والمطبخ والشغل والدراسة */
+    'بيت':'house','شقه':'apartment','اوضه':'room','باب':'door','شباك':'window','كرسي':'chair','ترابيزه':'table',
+    'سرير':'bed','مخده':'pillow','بطانيه':'blanket','فوطه':'towel','مرايه':'mirror','سجاده':'rug','ستاره':'curtain',
+    'طبق':'plate','كوبايه':'cup','مج':'mug','معلقه':'spoon','شوكه':'fork','سكينه':'knife','حله':'cooking pot',
+    'طاسه':'frying pan','كنكه':'coffee pot','براد':'teapot','غلايه':'electric kettle','خلاط':'blender','تلاجه':'fridge',
+    'غساله':'washing machine','مروحه':'fan','تكييف':'air conditioner','لمبه':'lamp','مشترك':'power strip','سلك':'wire',
+    'شبشب':'slippers','شنطه':'bag','محفظه':'wallet','موبايل':'mobile phone','كمبيوتر':'computer','كتاب':'book',
+    'مدرسه':'school','جامعه':'university','شغل':'work','اجتماع':'meeting','مدير':'manager','عميل':'customer',
+    'سعر':'price','فلوس':'money','جنيه':'Egyptian pound','توصيل':'delivery','شحن':'shipping','عنوان':'address',
+    'تليفون':'phone','واتساب':'WhatsApp','صوره':'photo','هديه':'gift','عيد ميلاد':'birthday','فرح':'wedding',
+    'house':'بيت','apartment':'شقة','room':'أوضة','door':'باب','window':'شباك','bed':'سرير','fridge':'تلاجة',
+    'washing machine':'غسالة','air conditioner':'تكييف','bag':'شنطة','wallet':'محفظة','book':'كتاب','school':'مدرسة',
+    'university':'جامعة','work':'شغل','meeting':'اجتماع','manager':'مدير','customer':'عميل','money':'فلوس',
+    'phone':'تليفون','photo':'صورة','gift':'هدية','birthday':'عيد ميلاد','wedding':'فرح','tomorrow':'بكره',
+    'today':'النهارده','yesterday':'إمبارح','morning':'صباح','evening':'مساء','night':'ليل','week':'أسبوع',
+    'بكره':'tomorrow','النهارده':'today','امبارح':'yesterday','صباح':'morning','مساء':'evening','ليل':'night',
+    'اسبوع':'week','شهر':'month','سنه':'year','ساعه':'hour','دقيقه':'minute','month':'شهر','year':'سنة',
+    'hour':'ساعة','minute':'دقيقة','good':'كويس','bad':'وحش','big':'كبير','small':'صغير','new':'جديد','old':'قديم',
+    'كويس':'good','وحش':'bad','كبير':'big','صغير':'small','جديد':'new','قديم':'old','سريع':'fast','بطيء':'slow',
+    'fast':'سريع','slow':'بطيء','hot':'سخن','cold':'بارد','سخن':'hot','بارد':'cold'
   };
   function translateAnswer(n, t) {
     if (!/(ترجم|ترجمه|يعني ايه بالانجليزي|بالانجليزي ايه|بالعربي ايه|translate)/.test(n)) return null;
@@ -1184,6 +1211,51 @@
       return 'الزهق ده له حلول كتير: نكتة مني، دردشة خفيفة، فكرة أكلة، أو نلعب أسئلة سريعة. تختار إيه؟ 😄';
     return null;
   }
+
+  /* ================= مرحلة 8: مساعدة دراسة/عمل عامة =================
+     شرح مبسط وأسئلة تدريب وخطة مذاكرة ومساعدة شغل، دون حل امتحانات
+     أو واجب يُسلَّم كما هو؛ الهدف الفهم والتدريب. */
+  function studyAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (/(حل الامتحان|حللي الامتحان|اسئله الامتحان|امتحان دلوقتي|انا في الامتحان|غش|تسريب)/.test(n))
+      return 'مقدرش أحل امتحان أو أساعد في غش، ده مش صح وممكن يضرك. اللي أقدر أعمله: أشرحلك الدرس ببساطة، وأعملك أسئلة تدريب شبهه بإجاباتها بعد ما تحاول، وخطة مذاكرة سريعة. قولي المادة والدرس ونبدأ.';
+    if (/(خطه مذاكره|خطة مذاكرة|جدول مذاكره|اذاكر ازاي|ازاي اذاكر|تنظيم المذاكره)/.test(n)) {
+      const daysM = n.match(/(\d{1,2})\s*(يوم|ايام|أيام)/);
+      const hoursM = n.match(/(\d{1,2})\s*(ساعه|ساعات|ساعة)/);
+      const days = daysM ? Number(daysM[1]) : 7, hours = hoursM ? Number(hoursM[1]) : 2;
+      return 'خطة مذاكرة بسيطة لـ' + days + ' يوم، ' + hours + ' ساعة في اليوم 📚\n'
+        + '• قسّم المادة لدروس صغيرة، وكل يوم درس أو اتنين بالكتير.\n'
+        + '• جلسات 25 دقيقة تركيز و5 راحة، وفي آخر كل جلسة اكتب 3 نقط فاكرها من غير ما تبص.\n'
+        + '• يوم للمراجعة وحل أسئلة تدريب، ويوم أخير مراجعة خفيفة ونوم كويس.\n'
+        + '• ابدأ بالأصعب وانت صاحي، وسيب السهل لآخر اليوم.\n'
+        + 'قولي المادة وعدد الدروس وأقسمهالك يوم بيوم.';
+    }
+    if (/(اسئله تدريب|أسئلة تدريب|اسئله على|تدريب على|اختبرني|اسالني في)/.test(n)) {
+      const topic = String(t).replace(/.*?(اسئلة تدريب|أسئلة تدريب|اسئله تدريب|اسئله على|أسئلة على|تدريب على|اختبرني في|اسالني في|اسألني في)\s*/i, '').trim() || 'الدرس';
+      return 'أسئلة تدريب على «' + topic + '» ✍️ حاول تجاوب بنفسك الأول:\n'
+        + '1) عرّف أهم مصطلح في ' + topic + ' بكلماتك.\n'
+        + '2) إيه الفرق بين أهم فكرتين في الدرس؟ ادي مثال لكل واحدة.\n'
+        + '3) لو جالك سؤال «علّل» عن ' + topic + '، هتكتب إيه في سطرين؟\n'
+        + '4) لخّص الدرس في 3 نقط من ذاكرتك.\n'
+        + 'ابعت إجاباتك وأصححهالك واحدة واحدة، أو ابعت نص الدرس وأطلعلك أسئلة منه بالظبط.';
+    }
+    if (/(اشرحلي|اشرح لي|فهمني|شرح مبسط|يعني ايه درس|درس)/.test(n) && /(اشرح|فهم|درس|ماده|مادة|رياضيات|فيزياء|كيمياء|احياء|أحياء|تاريخ|جغرافيا|انجليزي|عربي|نحو|قواعد)/.test(n)) {
+      const topic = String(t).replace(/.*?(اشرحلي|اشرح لي|فهمني|شرح مبسط ل|شرح)\s*/i, '').trim();
+      return 'نشرح «' + (topic || 'الدرس') + '» ببساطة خطوة خطوة 🎓\n'
+        + '1) الفكرة الأساسية: إيه اللي الدرس عايز يوصله في جملة واحدة؟\n'
+        + '2) مثال من الحياة يقرّب الفكرة.\n'
+        + '3) أهم 3 نقط تحفظها، وغلطة شائعة تتجنبها.\n'
+        + 'ابعت نص الدرس أو اسم النقطة اللي واقفة معاك، وأشرحهالك بمثال وأسئلة تدريب. ولو سؤالك معلومة عامة، اكتبه «ما هو…؟» وأجيبلك ملخص بمصدر.';
+    }
+    if (/(ايميل رسمي|إيميل رسمي|اكتب ايميل|خطاب رسمي|سيره ذاتيه|سيرة ذاتية|سي في|مقابله شغل|مقابلة عمل|عرض تقديمي|اجتماع شغل)/.test(n)) {
+      if (/(سيره ذاتيه|سيرة ذاتية|سي في)/.test(n))
+        return 'للسيرة الذاتية، رتّبها كده: اسم ووسيلة تواصل، سطر ملخص، خبراتك بنتائج وأرقام، مهارات، تعليم. ابعت خبراتك في نقط وأنا أصيغهالك بشكل احترافي من غير مبالغة.';
+      if (/(مقابله|مقابلة)/.test(n))
+        return 'لمقابلة الشغل: حضّر تعريف بنفسك في دقيقة، ومثالين لمواقف نجحت فيها، وسؤالين تسألهم عن الشغل. تحب نتدرب؟ اسألني كأني المقابل وأجاوبك بتقييم.';
+      return 'أكتبلك إيميل رسمي جاهز: ابعتلي لمن، والموضوع، وأهم نقطتين، وأصيغه بتحية وخاتمة محترفة. مثال: «اكتب ايميل لمديري عن تأجيل الاجتماع لبكره».';
+    }
+    return null;
+  }
   function generalAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
     /* تلخيص: أمر صريح أو نص طويل ملصوق */
@@ -1209,6 +1281,7 @@
     const tr = translateAnswer(n, t); if (tr) return tr;
     const wr = writingAnswer(n, t); if (wr) return wr;
     const ideas = ideasAnswer(n, t); if (ideas) return ideas;
+    const study = studyAnswer(n, t); if (study) return study;
     if (/(نكته|ضحكني|قول حاجه تضحك|هزار|هزر|فرفشني)/.test(n)) { state.lastGeneralTopic = 'jokes'; return nextJoke(); }
     if (/^(ههه+|هه|😂|🤣|ضحكتني|دمك خفيف|انت لذيذ|حلوه دي|جامده دي)/.test(String(t).trim()) || /(ههه|ضحكتني|دمك خفيف)/.test(n))
       return pickVariant(['حبيبي، ضحكتك دي أحلى حاجة 😄 تحب نكتة تانية؟', 'أيوه كده، الضحك بيليق عليك 😂 أكمل هزار ولا ندردش في حاجة تانية؟']);
@@ -1328,6 +1401,106 @@
     });
     if (best && bestScore >= 0.8) return String(best.a).slice(0, 900);
     return null;
+  }
+
+  /* ================= مرحلة 7: إجابات من الإنترنت عند التعثر + تطوير ذاتي =================
+     عند سؤال عام لا يعرفه المساعد، يجرب ويكيبيديا (مجانًا، بلا مفاتيح، CORS)
+     ويعرض ملخصًا قصيرًا مع المصدر ورابطه. حقائق المتجر والأسعار والتوفر
+     لا تأتي من الإنترنت أبدًا، والأسئلة الحساسة بتنبيه صريح. */
+  function isStoreQuestion(nRaw) {
+    const n = fixTypos(nRaw);
+    if (/(متجر النور|عندكم|عندكوا|عندك|لديكم|المتجر|المحل|عنوانكم|مكانكم|موقعكم|مواعيدكم|بتفتحوا|بتقفلوا|شغالين|فاتحين|التوصيل|الشحن|بتوصلوا|الدفع|ادفع|فودافون|انستاباي|فيزا|كاش عند|السله|اطلب|الطلب|طلبي|كوبون|نقاط|خصم|عروض|استبدال|استرجاع|ضمان|تقسيط|حجز|احجز|واتساب|رقمكم|تليفونكم|خدمه العملاء|شكوى|شكوي|موظف|منتجاتكم|اقسام|بتبيعوا|جمله|عرايس|تسعير|صوره منتج)/.test(n)) return true;
+    if (/(بكام|سعر|ثمن|تمن|موجود|متوفر|خلصان|مقاس|الوان|خامه|ماركه)/.test(n)) {
+      /* سعر/توفر شيء عندنا سؤال متجر؛ سعر عام عالمي (دهب/دولار) ليس عندنا */
+      if (/(دهب|ذهب|دولار|يورو|عمله|عملات|بورصه|اسهم)/.test(n)) return false;
+      return true;
+    }
+    return false;
+  }
+  function sensitiveTopic(nRaw) {
+    const n = fixTypos(nRaw);
+    if (/(دواء|دوا|جرعه|علاج|تشخيص|اعراض|مرض|سكري|ضغط الدم|حمل|حامل|عمليه جراحيه|مضاد حيوي|مسكن|وصفه طبيه|تحليل طبي|اشعه|سرطان|قلب|كبد|كلي)/.test(n)) return 'medical';
+    if (/(قانون|محكمه|قضيه|عقد|طلاق|خلع|ميراث|حضانه|محامي|نيابه|جنحه|جنايه|غرامه قانونيه)/.test(n)) return 'legal';
+    if (/(استثمار|اسهم|بورصه|قرض|فوائد بنكيه|فايده البنك|تداول|عملات رقميه|بيتكوين|ربح مضمون)/.test(n)) return 'financial';
+    return null;
+  }
+  function looksGeneralQuestion(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (!n || n.length < 6) return false;
+    if (/(ابحث|دور|شوف|هاتلي معلومه|معلومات عن|حدثني عن|كلمني عن|تعرف ايه عن|ويكيبيديا|من النت|من الانترنت|على النت)/.test(n)) return true;
+    if (/^(ما|ماذا|من|متى|اين|كيف|لماذا|هل|كم|ايه|مين|امتى|فين|ازاي|ليه|what|who|when|where|why|how|which)\b/.test(n)) return true;
+    if (/(عاصمه|عاصمة|تاريخ|اخترع|اكتشف|مؤلف|كاتب|شاعر|رئيس|ملك|دوله|مدينه|نهر|جبل|كوكب|حيوان|نبات|لغه|عمله رسميه)/.test(n) && /\?|؟|ايه|ما|من|مين|امتى|فين/.test(String(t) + ' ' + n)) return true;
+    return false;
+  }
+  function wikiQuery(nRaw, t) {
+    let q = String(t || '').trim()
+      .replace(/^(ابحث|دور|شوف)(لي| ليا)?\s+(في|على|عن)?\s*(النت|الانترنت|ويكيبيديا)?\s*/i, '')
+      .replace(/^(معلومات عن|حدثني عن|كلمني عن|تعرف ايه عن)\s+/i, '')
+      .replace(/^(ما هي|ما هو|ما|ماذا|من هو|من هي|من|متى|أين|اين|كيف|لماذا|هل|كم|ايه هي|ايه هو|ايه|مين هو|مين هي|مين|امتى|فين|ازاي|ليه)\s+/i, '')
+      .replace(/[؟?!.،,]+$/g, '').trim();
+    if (q.length < 3) q = String(t || '').replace(/[؟?]+$/g, '').trim();
+    return q.slice(0, 120);
+  }
+  async function fetchWikiSummary(query, fetchImpl) {
+    const doFetch = fetchImpl || (deps && typeof deps.fetchImpl === 'function' ? deps.fetchImpl : null)
+      || (typeof fetch === 'function' ? fetch : null);
+    if (!doFetch || !query) return null;
+    const langs = /[؀-ۿ]/.test(query) ? ['ar', 'en'] : ['en', 'ar'];
+    for (const lang of langs) {
+      try {
+        const url = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&generator=search'
+          + '&gsrsearch=' + encodeURIComponent(query) + '&gsrlimit=1&gsrnamespace=0'
+          + '&prop=extracts|info&exintro=1&explaintext=1&exsentences=3&inprop=url'
+          + '&format=json&formatversion=2&origin=*';
+        let res;
+        if (typeof AbortController === 'function') {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 6000);
+          try { res = await doFetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }); }
+          finally { clearTimeout(timer); }
+        } else {
+          res = await doFetch(url, { headers: { Accept: 'application/json' } });
+        }
+        if (!res || !res.ok) continue;
+        const data = await res.json();
+        const pages = data && data.query && Array.isArray(data.query.pages) ? data.query.pages : [];
+        const page = pages.find(x => x && x.extract && String(x.extract).trim().length >= 40);
+        if (!page) continue;
+        let extract = String(page.extract).replace(/\s+/g, ' ').trim();
+        if (extract.length > 420) {
+          const cut = extract.slice(0, 420);
+          const lastDot = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('۔'));
+          extract = (lastDot > 180 ? cut.slice(0, lastDot + 1) : cut.trim() + '…');
+        }
+        return { title: String(page.title || query), extract,
+          url: String(page.fullurl || ('https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(String(page.title || query).replace(/ /g, '_')))),
+          source: lang === 'ar' ? 'ويكيبيديا العربية' : 'Wikipedia' };
+      } catch (_) { /* مصدر فشل: نكمل للغة التانية أو نرجع للرد الحالي */ }
+    }
+    return null;
+  }
+  async function internetAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (isStoreQuestion(n)) return null;
+    const sensitive = sensitiveTopic(n);
+    if (!sensitive && !looksGeneralQuestion(n, t)) return null;
+    const personalAdvice = /(اخد|آخد|استخدم|اشرب|اعمل ايه|تنصحني|رايك|حل|علاجي|حالتي|عندي|انا حامل|جرعتي)/.test(n);
+    if (sensitive && personalAdvice) {
+      trainingLog('sensitive', t, { reason: sensitive });
+      const who = sensitive === 'medical' ? 'دكتور أو صيدلي' : sensitive === 'legal' ? 'محامي' : 'مستشار مالي موثوق';
+      return 'دي حاجة حساسة ومقدرش أديك نصيحة شخصية فيها، لأني مساعد متجر مش مختص. الأأمن تكلم ' + who + ' يراجع حالتك بنفسه. لو عايز معلومة عامة تعريفية بس، اكتبها بصيغة «ما هو…؟» وأجيبلك ملخص من مصدر مع رابط المصدر.';
+    }
+    if (!looksGeneralQuestion(n, t)) return null;
+    const found = await fetchWikiSummary(wikiQuery(n, t));
+    if (!found) return null; /* فشل المصدر/النت: نرجع للرد الحالي دون كسر */
+    state.unknownCount = 0;
+    trainingLog('internet_answer', t, { answer: found.extract.slice(0, 420), source: found.url });
+    const warn = sensitive
+      ? '\nتنبيه: دي معلومة عامة من مصدر موسوعي، مش نصيحة طبية/قانونية/مالية لحالتك.'
+      : '';
+    return { text: 'دورت لك على النت 🔎 ' + found.title + ': ' + found.extract + warn
+        + '\nالمصدر: ' + found.source + ' — ولو عايز تفاصيل أكتر افتح الرابط. تحب أساعدك في حاجة من المتجر كمان؟',
+      link: { href: found.url, label: 'المصدر: ' + found.source } };
   }
   function bundleAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
@@ -1455,30 +1628,71 @@
     return lines.join('\n');
   }
   const IMAGE_COLORS = ['احمر','ازرق','اخضر','اصفر','اسود','ابيض','وردي','بينك','موف','بني','رمادي','دهبي','فضي','برتقالي','بيج','كحلي','زيتي'];
+  /* مرحلة 8: ألوان/أبعاد محلية من متصفح العميل وربط بأقرب منتجات بصدق.
+     ده تحليل بكسلات واسم ملف فقط، مش رؤية حاسوبية ولا تحديد منتج مؤكد. */
+  const COLOR_RGB = [
+    ['احمر',200,40,40],['ازرق',40,90,200],['اخضر',50,160,70],['اصفر',230,200,40],['اسود',25,25,25],
+    ['ابيض',245,245,245],['وردي',240,150,180],['موف',140,80,180],['بني',120,75,45],['رمادي',140,140,140],
+    ['دهبي',200,160,60],['فضي',190,195,200],['برتقالي',235,130,40],['بيج',220,200,170],['كحلي',30,45,90],['زيتي',110,120,60]
+  ];
+  function nearestColorName(rgb) {
+    if (!Array.isArray(rgb) || rgb.length < 3) return null;
+    let best = null, bestD = Infinity;
+    COLOR_RGB.forEach(([name, r, g, b]) => {
+      const d = (rgb[0] - r) ** 2 + (rgb[1] - g) ** 2 + (rgb[2] - b) ** 2;
+      if (d < bestD) { bestD = d; best = name; }
+    });
+    return best;
+  }
   function analyzeImageMeta(meta) {
     meta = meta || {};
     const name = String(meta.name || '');
     const clean = name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ');
-    const m = clean ? matchProduct(clean, catalog()) : { action: 'none' };
-    const colors = IMAGE_COLORS.filter(c => norm(clean + ' ' + (meta.colors || []).join(' ')).includes(c));
+    const m = clean ? matchProduct(clean, catalog()) : { action: 'none', near: [] };
+    const colorSet = new Set(IMAGE_COLORS.filter(c => norm(clean + ' ' + (meta.colors || []).join(' ')).includes(c)));
+    (Array.isArray(meta.rgbColors) ? meta.rgbColors : []).forEach(rgb => {
+      const c = nearestColorName(rgb); if (c) colorSet.add(c);
+    });
+    const colors = Array.from(colorSet).slice(0, 4);
     const bits = [];
     if (name) bits.push('اسم الملف: ' + name);
-    if (meta.width && meta.height) bits.push('الأبعاد: ' + meta.width + '×' + meta.height);
+    if (meta.width && meta.height) {
+      const orient = meta.width > meta.height * 1.15 ? 'أفقية' : meta.height > meta.width * 1.15 ? 'رأسية' : 'قريبة للمربع';
+      bits.push('الأبعاد: ' + meta.width + '×' + meta.height + ' (' + orient + ')');
+    }
     if (meta.sizeKB) bits.push('الحجم: ' + Math.round(meta.sizeKB) + ' كيلوبايت');
-    if (colors.length) bits.push('ألوان باينة من الاسم/الوصف: ' + colors.join('، '));
-    return { product: m.action === 'add' ? m.product : null, colors, bits };
+    if (colors.length) bits.push('ألوان غالبة باينة محليًا: ' + colors.join('، '));
+    /* أقرب منتجات: مطابقة اسم/قسم + كلمات لون في الاسم/الوصف، بلا ادعاء تعرّف بصري */
+    const nameTokens = tokens(clean).filter(x => x.length > 2 && !QUERY_STOP.has(x));
+    const scored = catalog().filter(p => Number(p.price) > 0).map(p => {
+      const hay = norm([p.name, p.category, p.badge, p.description].filter(Boolean).join(' '));
+      let score = 0;
+      nameTokens.forEach(tok => { if (hay.includes(tok)) score += 3; });
+      colors.forEach(c => { if (hay.includes(norm(c))) score += 1; });
+      if (m.action === 'add' && String(p.id) === String(m.product.id)) score += 6;
+      if ((m.near || []).some(x => String(x.id) === String(p.id))) score += 2;
+      return { p, score };
+    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || Number(a.p.price) - Number(b.p.price));
+    const near = scored.slice(0, 3).map(x => x.p);
+    return { product: m.action === 'add' ? m.product : null, colors, bits, near };
+  }
+  function imageMetaAnswer(meta) {
+    const info = analyzeImageMeta(meta || {});
+    const head = 'وصلت الصورة 📷 حللتها محليًا على جهازك (ألوان وأبعاد واسم ملف بس)، وأنا مقدرش أحدد المنتج وسعره منها بيقين، فمش هخمن.';
+    const known = info.bits.length ? '\nاللي باين: ' + info.bits.join(' · ') + '.' : '';
+    const nearText = info.near.length
+      ? '\nأقرب منتجات عندنا بالاسم/اللون، للمراجعة بس مش تأكيد:\n' + info.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n')
+      : '\nمش لاقي منتج قريب بالاسم/اللون في الكتالوج الحالي.';
+    return { text: head + known + nearText + '\nللتسعير المضبوط ابعت الصورة على واتساب ' + waNumber() + ' مع المقاس لو فيه، وهنقولك السعر والتوفر.',
+      link: { href: waHref('عايز أسعّر منتج، هبعت صورته'), label: 'ابعت الصورة على واتساب' },
+      products: info.near.length ? cardsOf(info.near) : null,
+      chips: info.near.length ? optionChips(info.near) : null };
   }
   function imageAnswer(nRaw, t) {
     const fileM = String(t).match(/([\w\u0600-\u06FF][\w\u0600-\u06FF\- ]*\.(?:jpg|jpeg|png|webp|gif))/i);
     const urlM = String(t).match(/https?:\/\/\S+\.(?:jpg|jpeg|png|webp|gif)(?:\?\S*)?/i);
     if (!fileM && !urlM) return null;
-    const meta = analyzeImageMeta({ name: fileM ? fileM[1].trim() : '' });
-    const head = 'وصلني رابط/اسم صورة 📷 بصراحة: أنا هنا مقدرش أشوف الصورة نفسها ولا أحدد المنتج وسعره منها لوحدي، فمش هخمن.';
-    const known = meta.bits.length ? '\nاللي أقدر أقوله من البيانات اللي بعتها: ' + meta.bits.join(' · ') + '.' : '';
-    const guess = meta.product ? '\nمن اسم الملف، أقرب منتج عندنا هو ' + priceLine(meta.product) + ' — بس ده تخمين من الاسم، لازم تأكيد بالصورة نفسها.' : '';
-    return { text: head + known + guess + '\nللتسعير المضبوط ابعت الصورة على واتساب ' + waNumber() + ' مع المقاس لو فيه، وهنقولك السعر والتوفر.',
-      link: { href: waHref('عايز أسعّر منتج، هبعت صورته'), label: 'ابعت الصورة على واتساب' },
-      products: meta.product ? cardsOf([meta.product]) : null };
+    return imageMetaAnswer({ name: fileM ? fileM[1].trim() : '' });
   }
   async function linkOrOrderAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
@@ -1725,7 +1939,7 @@
       if (/(لخص المحادثه|ملخص المحادثه|لخص كلامنا|احنا قلنا ايه|وصلنا لايه|لخص الشات|ملخص الشات)/.test(n))
         return addMessage('bot', conversationSummary());
       /* أوامر عامة صريحة قبل أي التقاط آخر: تلخيص/حساب/نكتة/كتابة/ترجمة */
-      if (/(لخص|تلخيص|ملخص|اختصر|احسب|نكته|ضحكني|اكتبلي|ترجم)/.test(n)) {
+      if (/(لخص|تلخيص|ملخص|اختصر|احسب|نكته|ضحكني|اكتبلي|ترجم|اشرحلي|فهمني|مذاكره|اسئله تدريب|اختبرني|حل الامتحان)/.test(n)) {
         const genFirst = generalAnswer(n, t);
         if (genFirst) return replyOut(genFirst);
       }
@@ -1792,6 +2006,9 @@
       if (gen) return replyOut(gen);
       const sales = await salesAnswer(n, t);
       if (sales) return replyOut(sales);
+      /* مرحلة 7: سؤال عام تعثرنا فيه؟ نجرب الإنترنت (ويكيبيديا) بمصدر ورابط */
+      const net = await internetAnswer(n, t);
+      if (net) return replyOut(net);
       if (/(الرد وحش|ردك وحش|مش مفيد|اجابه غلط|رد غلط|مش عاجبني الرد)/.test(n)) {
         trainingLog('bad_reply', t);
         state.stage = 'collect_feedback';
@@ -2106,5 +2323,6 @@
     state.pendingHandoff = null;
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
-  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, translateAnswer, identityAnswer, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, setDeps: d => { deps = d; } } };
+  async function imageMerged(meta) { const out = imageMetaAnswer(meta || {}); if (out.products && out.products.length) { state.options = out.products.map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean); state.stage = 'ask_product'; state.pendingQty = 1; } return replyOut(out); }
+  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, setDeps: d => { deps = d; } } };
 })();

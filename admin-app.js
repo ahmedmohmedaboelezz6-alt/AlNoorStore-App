@@ -1989,11 +1989,13 @@ function noorRenderAssistantTraining(customer){
     if(!box) return;
     const list=(customer&&Array.isArray(customer.assistantTraining))?customer.assistantTraining:[];
     if(!list.length){ box.innerHTML=""; return; }
-    const labels={unknown:"سؤال لم يفهمه المساعد",rating:"تقييم رد",bad_reply:"رد غير مفيد",correction:"تصحيح من العميل",spam_alert:"⚠️ تنبيه سبام/رابط مشبوه",product_ask:"سؤال عن منتج",welcome_ab:"تفاعل مع الترحيب"};
+    const labels={unknown:"سؤال لم يفهمه المساعد",rating:"تقييم رد",bad_reply:"رد غير مفيد",correction:"تصحيح من العميل",spam_alert:"⚠️ تنبيه سبام/رابط مشبوه",product_ask:"سؤال عن منتج",welcome_ab:"تفاعل مع الترحيب",internet_answer:"🌐 إجابة من الإنترنت (راجعها قبل تعليمها)",sensitive:"⚠️ سؤال حساس"};
     box.innerHTML='<div style="border:1px solid rgba(37,99,235,.4);background:rgba(37,99,235,.07);border-radius:12px;padding:10px 12px;margin:10px 0">'
         +'<strong style="font-size:13px">🧠 تدريب المساعد ('+list.length+')</strong>'
         +list.slice().reverse().slice(0,15).map(function(e){
-            return '<div style="margin-top:7px;font-size:12px;line-height:1.7"><strong>'+escapeHTML(labels[e.kind]||e.kind||"ملاحظة")+(e.stars?" "+escapeHTML(String(e.stars))+"/5":"")+':</strong> '+escapeHTML(String(e.text||"").slice(0,220))+'</div>';
+            return '<div style="margin-top:7px;font-size:12px;line-height:1.7"><strong>'+escapeHTML(labels[e.kind]||e.kind||"ملاحظة")+(e.stars?" "+escapeHTML(String(e.stars))+"/5":"")+':</strong> '+escapeHTML(String(e.text||"").slice(0,220))
+              +(e.answer?'<div style="color:#475569">الرد: '+escapeHTML(String(e.answer).slice(0,300))+'</div>':"")
+              +(e.source?'<div style="color:#64748b;font-size:11px">المصدر: '+escapeHTML(String(e.source).slice(0,200))+'</div>':"")+'</div>';
         }).join("")+'</div>';
 }
 /* ===== مرحلة 4: لوحة تحكم الدردشة الذكية =====
@@ -2127,8 +2129,116 @@ function noorPhase6DashboardHtml(){
           +'<button type="button" onclick="noorSaveLearnedReply('+i+')" style="padding:6px 12px;border-radius:8px;cursor:pointer">حفظ الرد</button></div></div>';
     }).join("");
     html+='</div></div>';
+    html+=noorPhase7DashboardHtml(rows);
+    html+=noorPhase8DashboardHtml(rows);
     return html;
 }
+/* ===== مرحلة 7: إجابات إنترنت بانتظار مراجعة الإدارة قبل تعليمها =====
+   إجابة الإنترنت لا تُحفظ كحقيقة متجر تلقائيًا؛ أحمد يراجعها ويحررها
+   ثم يحفظها ردًا متعلمًا بنفس آلية المرحلة السادسة. */
+function noorInternetGroups(list){
+    const groups={};
+    (Array.isArray(list)?list:[]).forEach(function(c){
+        (Array.isArray(c&&c.assistantTraining)?c.assistantTraining:[]).forEach(function(e){
+            if(!e||e.kind!=="internet_answer"||!e.text) return;
+            const key=String(e.text).trim().replace(/\s+/g," ").slice(0,160);
+            if(!key) return;
+            if(!groups[key]) groups[key]={question:key,answer:String(e.answer||"").slice(0,420),source:String(e.source||"").slice(0,300),count:0,lastAt:0};
+            groups[key].count++;
+            if(Number(e.at)>=groups[key].lastAt){ groups[key].lastAt=Number(e.at)||0; if(e.answer) groups[key].answer=String(e.answer).slice(0,420); if(e.source) groups[key].source=String(e.source).slice(0,300); }
+        });
+    });
+    return Object.values(groups).sort(function(a,b){return b.count-a.count||b.lastAt-a.lastAt;}).slice(0,8);
+}
+let noorInternetCache=[];
+function noorPhase7DashboardHtml(rows){
+    noorInternetCache=noorInternetGroups(rows);
+    let html='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+      +'<div style="flex:1;min-width:280px;border:1px solid rgba(22,163,74,.4);border-radius:12px;padding:10px 12px">'
+      +'<strong style="font-size:13px">🌐 إجابات جابها المساعد من الإنترنت — راجعها قبل ما تعلّمها</strong>'
+      +'<div style="font-size:11px;color:#64748b;margin-top:2px">دي مش حقائق متجر. عدّل الرد لو حابب واحفظه، والمساعد هيستخدمه لما السؤال يتكرر من غير ما يدور تاني.</div>';
+    if(!noorInternetCache.length) html+='<div style="font-size:12px;color:#64748b;margin-top:6px">لسه مفيش إجابات إنترنت مسجلة.</div>';
+    html+=noorInternetCache.map(function(g,i){
+        return '<div style="margin-top:10px;font-size:12px"><strong>«'+escapeHTML(g.question)+'»</strong> <span style="color:#64748b">× '+g.count+'</span>'
+          +(g.source?'<div style="color:#64748b;font-size:11px">المصدر: '+escapeHTML(g.source)+'</div>':"")
+          +'<div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap"><input id="noorInternetReply'+i+'" class="form-control" style="flex:1;min-width:220px" value="'+escapeHTML(g.answer)+'" placeholder="راجع الرد وعدّله هنا">'
+          +'<button type="button" onclick="noorSaveInternetReply('+i+')" style="padding:6px 12px;border-radius:8px;cursor:pointer">احفظ الرد ده؟</button></div></div>';
+    }).join("");
+    html+='</div></div>';
+    return html;
+}
+window.noorSaveInternetReply=async function(i){
+    try{
+        const g=noorInternetCache[i]; const inp=document.getElementById("noorInternetReply"+i);
+        const answer=String((inp&&inp.value)||"").trim().slice(0,900);
+        if(!g||!answer) return toast("راجع الرد الأول","error");
+        const ref=doc(db,"settings","store");
+        const snap=await getDoc(ref);
+        const existing=snap.exists()&&Array.isArray(snap.data().assistantLearnedReplies)?snap.data().assistantLearnedReplies:[];
+        const list=existing.filter(function(x){return x&&x.q!==g.question;}).concat([{q:g.question,a:answer,at:Date.now(),source:g.source||null}]).slice(-60);
+        await setDoc(ref,{assistantLearnedReplies:list,updatedAt:serverTimestamp()},{merge:true});
+        toast("اتحفظ الرد بعد مراجعتك ✅");
+    }catch(e){ console.error(e); toast("تعذر حفظ الرد","error"); }
+};
+window.__noorInternetGroups=noorInternetGroups;
+/* ===== مرحلة 8: لوحة جودة ردود من بيانات حقيقية =====
+   نسبة فهم تقريبية من أحداث التدريب المسجلة فقط: أحداث مفهومة
+   (سؤال منتج/إجابة إنترنت/تقييم) مقابل أسئلة لم يفهمها. ليست قياسًا
+   لكل الرسائل، وتُعرض بصراحة بهذا الحد. */
+function noorReplyQuality(list){
+    const q={unknown:0,internet:0,productAsk:0,ratings:0,ratingSum:0,bad:0,sensitive:0,questions:{}};
+    (Array.isArray(list)?list:[]).forEach(function(c){
+        (Array.isArray(c&&c.assistantTraining)?c.assistantTraining:[]).forEach(function(e){
+            if(!e) return;
+            if(e.kind==="unknown"){ q.unknown++; }
+            else if(e.kind==="internet_answer"){ q.internet++; }
+            else if(e.kind==="product_ask"){ q.productAsk++; }
+            else if(e.kind==="rating"&&Number(e.stars)){ q.ratings++; q.ratingSum+=Number(e.stars); }
+            else if(e.kind==="bad_reply"){ q.bad++; }
+            else if(e.kind==="sensitive"){ q.sensitive++; }
+            if((e.kind==="unknown"||e.kind==="internet_answer")&&e.text){
+                const key=String(e.text).trim().replace(/\s+/g," ").slice(0,120);
+                if(key) q.questions[key]=(q.questions[key]||0)+1;
+            }
+        });
+    });
+    const understood=q.productAsk+q.internet+q.ratings;
+    const total=understood+q.unknown;
+    q.understood=understood; q.total=total;
+    q.understandPct=total?Math.round(understood/total*100):null;
+    q.avgRating=q.ratings?Math.round(q.ratingSum/q.ratings*10)/10:null;
+    q.topQuestions=Object.keys(q.questions).map(function(k){return {question:k,count:q.questions[k]};})
+        .sort(function(a,b){return b.count-a.count;}).slice(0,5);
+    return q;
+}
+function noorPhase8DashboardHtml(rows){
+    const q=noorReplyQuality(rows);
+    const chip=function(label,value){return '<span style="display:inline-block;margin:2px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.4);font-size:12px"><strong>'+escapeHTML(String(value))+'</strong> '+escapeHTML(label)+'</span>';};
+    let html='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+      +'<div style="flex:1;min-width:280px;border:1px solid rgba(245,158,11,.45);border-radius:12px;padding:10px 12px">'
+      +'<strong style="font-size:13px">📊 جودة ردود المساعد (بيانات حقيقية)</strong>'
+      +'<div style="font-size:11px;color:#64748b;margin-top:2px">نسبة الفهم تقريبية من أحداث التدريب المسجلة فقط، مش من كل الرسائل.</div>'
+      +'<div style="margin-top:6px">'
+      +chip("نسبة فهم تقريبية",q.understandPct===null?"—":q.understandPct+"%")
+      +chip("❓ لم يفهمها",q.unknown)
+      +chip("🌐 إجابات إنترنت",q.internet)
+      +chip("🛒 أسئلة منتجات",q.productAsk)
+      +chip("⭐ متوسط التقييم",q.avgRating===null?"—":q.avgRating+"/5 ("+q.ratings+")")
+      +chip("👎 ردود غير مفيدة",q.bad)
+      +chip("⚠️ أسئلة حساسة",q.sensitive)
+      +'</div>';
+    if(q.topQuestions.length){
+        html+='<div style="font-size:12px;margin-top:8px"><strong>أكثر أسئلة تعثر فيها أو دور لها على النت:</strong>'
+          +q.topQuestions.map(function(x,i){return '<div style="margin-top:4px">'+(i+1)+') «'+escapeHTML(x.question)+'» × '+x.count+'</div>';}).join("")
+          +'</div>';
+    } else {
+        html+='<div style="font-size:12px;color:#64748b;margin-top:6px">لسه مفيش أسئلة متعثرة مسجلة.</div>';
+    }
+    html+='</div></div>';
+    return html;
+}
+window.__noorReplyQuality=noorReplyQuality;
+
 window.noorSaveLearnedReply=async function(i){
     try{
         const g=noorUnknownCache[i]; const inp=document.getElementById("noorLearnedReply"+i);

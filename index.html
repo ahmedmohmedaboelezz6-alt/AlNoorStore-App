@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v249";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v250";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=273">
+<link rel="modulepreload" href="./app-main.js?v=274">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3867,6 +3867,11 @@ function noorApplyBanner(value, size){
                 <i class="fa-regular fa-image"></i>
             </button>
 
+            <!-- Dictation button (phase 8): speech-to-text into the box only, no voice notes -->
+            <button class="chat-tool-btn" id="noorDictateBtn" type="button" title="إملاء صوتي (اكتب بصوتك وراجع قبل الإرسال)" aria-label="إملاء صوتي" onclick="noorDictate()">
+                <i class="fa-solid fa-microphone"></i>
+            </button>
+
             <textarea
                 id="chatInput"
                 rows="1"
@@ -3968,7 +3973,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=273"></script>
+<script type="module" src="./app-main.js?v=274"></script>
 
 
 <style id="noor-preview-theme">
