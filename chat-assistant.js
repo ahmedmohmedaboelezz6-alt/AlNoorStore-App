@@ -294,7 +294,15 @@
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  function catalog() { try { return (deps.catalog() || []).filter(p => p.active !== false && p.hidden !== true); } catch (_) { return []; } }
+  let catalogCache = null, catalogCacheAt = 0;
+  function catalog() {
+    /* مرحلة 4 أداء: كاش قصير للكتالوج بدل إعادة تطبيع كل المنتجات في كل سؤال.
+       تأكيد الطلب نفسه يعيد قراءة الأسعار والمخزون من Firestore، فلا مخاطرة. */
+    const now = Date.now();
+    if (catalogCache && now - catalogCacheAt < 4000) return catalogCache;
+    try { catalogCache = (deps.catalog() || []).filter(p => p.active !== false && p.hidden !== true); catalogCacheAt = now; return catalogCache; }
+    catch (_) { return catalogCache || []; }
+  }
   function cartLines() {
     try {
       return (deps.cart() || []).map(line => {
@@ -499,6 +507,10 @@
     const n = fixTypos(norm(text));
     if (!n) return null;
     const transactional = /(بكام|سعر|سعره|العنوان|عنوانكم|مكانكم|التوصيل|الشحن|الدفع|ادفع|عايز|عاوزه|عاوز|محتاج|محتاجه|ضيف|هات|اطلب|موجود|متوفر|مقاس|الوان|خامه|ماركه)/.test(n);
+    /* مرحلة 4: غضب أو حزن واضح: قلب داعم، وفرحة واضحة: احتفال */
+    const emo = emotionDetect(text);
+    if (emo.kind === 'anger' || emo.kind === 'sad') return '❤️';
+    if (emo.kind === 'joy' && emo.level >= 2) return '🎉';
     /* شكوى أو زعل: قلب داعم، من غير أي هزار */
     if (isComplaint(n) || /(زعلان|زعلانه|مضايق|مضايقه|مش كويس|مش تمام|تعبان|تعبانه|حزين|حزينه|مش مبسوط|مش مبسوطه|قلقان|قلقانه|خايف|خايفه)/.test(n)) return '❤️';
     /* فرحة أو مناسبة */
@@ -851,6 +863,100 @@
     try { if (deps && typeof deps.persistTraining === 'function') deps.persistTraining(entry); } catch (_) {}
     return entry;
   }
+
+  /* ================= مرحلة 4: ذكاء عاطفي + أمان عميل + ترحيب A/B + توصيات صادقة ================= */
+  function emotionDetect(text) {
+    const raw = String(text || '');
+    const n = fixTypos(norm(raw));
+    const angryEmoji = (raw.match(/😡|🤬|😠/g) || []).length;
+    const sadEmoji = (raw.match(/😢|😭|🥺|😔/g) || []).length;
+    const joyEmoji = (raw.match(/😄|😂|🤣|🎉|🥳|😍/g) || []).length;
+    let anger = angryEmoji * 2;
+    if (/(غضبان|غضبانه|متعصب|متعصبه|متنرفز|متنرفزه|مستفز|قرفان|قرفانه|زهقت منكم|تعبت منكم|مش هسكت|هبلغ عنكم|نصب|نصابين|احتيال|سرقه|فضيحه|حرام عليكم|عيب عليكم)/.test(n)) anger += 2;
+    if (/(جدا|اوي|قوي|خالص|نهائيا)/.test(n) && anger) anger += 1;
+    if ((raw.match(/!/g) || []).length >= 3 && anger) anger += 1;
+    let sad = sadEmoji * 2;
+    if (/(حزين|حزينه|ببكي|بعيط|عيطت|مكتئب|مكتئبه|وحيد|وحيده|مخنوق|مخنوقه|نفسيتي تعبانه|قلبي واجعني|مش قادر اكمل|يائس|يائسه)/.test(n)) sad += 2;
+    if (/(زعلان|زعلانه|مضايق|مضايقه|قلقان|قلقانه|خايف|خايفه|تعبان|تعبانه)/.test(n)) sad += 1;
+    let joy = joyEmoji;
+    if (/(فرحان|فرحانه|مبسوط|مبسوطه|سعيد|سعيده|نجحت|نجحنا|مبروك|اتقبلت|كسبت|عيد ميلادي|خطوبتي|فرحي قرب)/.test(n)) joy += 2;
+    if (anger >= 2) return { kind: 'anger', level: anger >= 4 ? 3 : 2 };
+    if (sad >= 2) return { kind: 'sad', level: sad >= 4 ? 3 : 2 };
+    if (joy >= 2) return { kind: 'joy', level: joy >= 4 ? 3 : 2 };
+    if (sad === 1) return { kind: 'sad', level: 1 };
+    return { kind: 'calm', level: 0 };
+  }
+  function emotionAnswer(text) {
+    const emo = emotionDetect(text);
+    const n = fixTypos(norm(text));
+    const transactional = /(بكام|سعر|العنوان|التوصيل|الشحن|الدفع|ضيف|هات|اطلب|موجود|متوفر|مقاس|خامه)/.test(n);
+    if (emo.kind === 'anger' && emo.level >= 2) {
+      return { text: 'حقك عليا، وحاسس إنك متضايق جدًا 🙏 مش هبرر، خلينا نحلها: اكتب «شكوى» وأسجلها برقم متابعة توصل لصاحب المتجر، أو «طلب موظف» ويكلمك بنفسه هنا. ولو المشكلة في منتج أو طلب، قولي اسمه أو رقمه وأتابع معاك خطوة بخطوة.',
+        chips: [{ label: 'شكوى', send: 'شكوى' }, { label: 'طلب موظف', send: 'طلب موظف' }] };
+    }
+    if (emo.kind === 'sad' && emo.level >= 2 && !transactional) {
+      return { text: 'سلامتك، أنا سامعك وحاسس بيك ❤️ خد وقتك، أنا موجود هنا. تحب تفضفض شوية، ولا أقولك نكتة خفيفة تغيّر المود، ولا أساعدك في حاجة عملية تريحك؟',
+        chips: [{ label: 'عايز أفضفض', send: 'عايز أفضفض' }, { label: 'قول نكتة', send: 'قول نكتة' }] };
+    }
+    if (emo.kind === 'joy' && emo.level >= 2 && !transactional) {
+      return pickVariant(['يا سلام، فرحتك وصلاني 🎉 ألف مبروك، ودايمًا مبسوط كده. تحب نحتفل بنكتة ولا أساعدك في حاجة؟',
+        'دي أحلى أخبار 🎉 ربنا يديم عليك الفرحة. قولي، نحتفل إزاي؟']);
+    }
+    return null;
+  }
+  const SPAM_SHORTENERS = /(bit\.ly|tinyurl|t\.co|goo\.gl|rb\.gy|cutt\.ly|shorturl|is\.gd|v\.gd)/i;
+  const SPAM_PRIZE = /(جائزه|جايزه|اربح|كسبت|فلوس مجانيه|هديه مجانيه|مبروك كسبت|استلم جائزتك|حول فلوس|استثمار مضمون)/;
+  const PROFANITY = /(كسم|ابن الكلب|يا كلب|حيوان|غبي|اغبياء|وسخ|قذر|لعنه|يلعن)/;
+  function spamCheck(text, nowMs) {
+    const now = Number(nowMs) || Date.now();
+    const raw = String(text || '');
+    const n = norm(raw);
+    state.sendLog = (state.sendLog || []).filter(e => now - e.at < 60000);
+    const links = (raw.match(/https?:\/\/|www\./gi) || []).length;
+    let reason = null;
+    if (links >= 3) reason = 'links';
+    else if (SPAM_SHORTENERS.test(raw) && SPAM_PRIZE.test(fixTypos(n))) reason = 'suspicious_link';
+    else if (/(.)\1{11,}/.test(raw.replace(/\s/g, ''))) reason = 'repeated_chars';
+    else if (n && state.sendLog.filter(e => e.text === n).length >= 3) reason = 'duplicate';
+    else if (state.sendLog.filter(e => now - e.at < 30000).length >= 10) reason = 'rate';
+    const warn = !reason && PROFANITY.test(fixTypos(n)) ? 'profanity' : null;
+    if (!reason) state.sendLog.push({ text: n, at: now });
+    return { blocked: !!reason, reason, warn };
+  }
+  function spamGuardReply(check, text) {
+    /* تنبيه الإدارة في قائمة التدريب، بحد أقصى مرة كل 5 دقائق حتى لا نغرق الكتابات */
+    const now = Date.now();
+    if (!state.lastSpamLogAt || now - state.lastSpamLogAt > 5 * 60 * 1000) {
+      state.lastSpamLogAt = now;
+      trainingLog('spam_alert', String(text || '').slice(0, 200), { reason: check.reason || check.warn || '' });
+    }
+    if (check.reason === 'rate' || check.reason === 'duplicate')
+      return 'استنى عليا ثواني 😊 رسائلك وصلت بسرعة، اكتب اللي محتاجه في رسالة واحدة وأرد عليك على طول.';
+    if (check.reason === 'suspicious_link' || check.reason === 'links')
+      return 'مش بقدر أفتح روابط من بره المتجر هنا حفاظًا على أمانك. لو محتاج منتج أو مساعدة، اكتب اسمه أو ابعته على واتساب ' + waNumber() + '.';
+    return 'خلينا نكتبها بهدوء 😊 قولي محتاج إيه وأنا أساعدك.';
+  }
+  function logProductAsk(product) {
+    try {
+      if (!product || !product.name) return;
+      const now = Date.now();
+      state.productAskLog = state.productAskLog || {};
+      const key = String(product.id || product.name);
+      if (state.productAskLog[key] && now - state.productAskLog[key] < 10 * 60 * 1000) return;
+      state.productAskLog[key] = now;
+      trainingLog('product_ask', product.name, { product: String(product.name).slice(0, 120) });
+    } catch (_) {}
+  }
+  function welcomeAbLog() {
+    try {
+      const raw = localStorage.getItem('noor_welcome_pending');
+      if (!raw) return;
+      const pending = JSON.parse(raw);
+      if (pending && (pending.variant === 'A' || pending.variant === 'B') && Date.now() - Number(pending.at || 0) < 7 * 24 * 3600 * 1000)
+        trainingLog('welcome_ab', 'ترحيب ' + pending.variant, { variant: pending.variant });
+      localStorage.removeItem('noor_welcome_pending');
+    } catch (_) {}
+  }
   const JOKES = [
     'مرة واحد راح يشتري ساعة، قال للبائع: عايزها تمشي بسرعة عشان وقتي ضيق 😄',
     'مرة نملة ركبت عربية، قالت للسواق: على مهلك، أنا مستعجلة 😄',
@@ -1021,7 +1127,7 @@
   }
   function complementAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
-    if (!/(مكمل|يكمل|يليق مع|معاه ايه|اقترح حاجه مع|حاجه معاه|اضيف ايه مع)/.test(n)) return null;
+    if (!/(مكمل|يكمل|يليق مع|معاه ايه|اقترح حاجه مع|حاجه معاه|اضيف ايه مع|خدوا كمان|اشتروا ده|اللي اشتري|ناس خدت|بيتاخد مع)/.test(n)) return null;
     const base = state.lastProduct || (cartLines().length ? catalog().find(p => String(p.id) === String(cartLines()[0].id)) : null);
     if (!base) return 'قولي المنتج اللي عندك أو اكتب اسمه، وأرشحلك حاجة تكمله من عندنا.';
     const name = norm(base.name);
@@ -1038,7 +1144,8 @@
     const top = pool.slice(0, 3);
     if (!top.length) return 'مش لاقي مكمل مناسب معروض دلوقتي لـ' + base.name + '. اسألنا على واتساب ' + waNumber() + ' وهنرشحلك.';
     state.options = top; state.stage = 'ask_product'; state.pendingQty = 1;
-    return { text: 'اللي يكمل ' + base.name + ' من عندنا:\n' + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك.',
+    const alsoBought = /(خدوا كمان|اشتروا ده|اللي اشتري|ناس خدت|بيتاخد مع)/.test(n);
+    return { text: (alsoBought ? 'معنديش بيانات شراء مشترك أعرضها هنا، فمش هخترعها. دي اختيارات من عندنا تكمل ' : 'اللي يكمل ') + base.name + ' من عندنا:\n' + top.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أضيفهولك.',
       products: cardsOf(top), chips: optionChips(top) };
   }
   async function salesAnswer(nRaw, t) {
@@ -1108,6 +1215,11 @@
     if (!opts || opts.echoUser !== false) addMessage('user', rawT);
     const n = norm(t);
     if (state.busy) { addMessage('bot', 'لحظة واحدة، هخلص اللي قبله وأرد عليك.'); return; }
+    const handleStartedAt = Date.now();
+    const spam = spamCheck(t);
+    if (spam.blocked) { return addMessage('bot', spamGuardReply(spam, t)); }
+    if (spam.warn) spamGuardReply(spam, t);
+    welcomeAbLog();
     state.busy = true;
     try {
       if (state.stage === 'complaint_collect') {
@@ -1185,6 +1297,8 @@
         return handoff({ quiet: true });
       }
       if (wantsHuman(n)) return handoff();
+      const emoOut = emotionAnswer(t);
+      if (emoOut) return replyOut(emoOut);
 
       /* تأكيد أو إلغاء: بس لما في معاينة طلب فعلًا */
       const hasPreview = state.stage === 'confirm' && !!state.preview;
@@ -1264,6 +1378,7 @@
         const m = matchProduct(t, catalog());
         if (m.action === 'add') {
           state.lastProduct = m.product;
+          logProductAsk(m.product);
           if (stockAsk && !priceAsk) {
             const stock = Number(m.product.stock);
             if (Number.isFinite(stock) && stock <= 0) return addMessage('bot', m.product.name + ' خلصان حاليًا للأسف. تحب أوريك بديل قريب منه؟');
@@ -1291,7 +1406,7 @@
         state.stage = 'ask_product'; state.options = m.options; state.pendingQty = parseQty(t); state.lastProduct = m.options[0];
         return addMessage('bot', 'في أكتر من واحد ينفع:\n' + m.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو اسم اللي تقصده.', { products: cardsOf(m.options), chips: optionChips(m.options) });
       }
-      if (m.action === 'add') { state.lastProduct = m.product; return stageProduct(m.product, parseQty(t)); }
+      if (m.action === 'add') { state.lastProduct = m.product; logProductAsk(m.product); return stageProduct(m.product, parseQty(t)); }
       if (wantsOrder) return startOrderFlow();
       if (m.near && m.near.length) {
         state.options = m.near; state.stage = 'ask_product'; state.pendingQty = 1;
@@ -1309,6 +1424,7 @@
       addMessage('bot', 'حصلت مشكلة عندي ومقدرتش أكمل الرد. جرّب تاني، أو كلمنا على واتساب ' + waNumber() + '.');
     } finally {
       state.busy = false;
+      state.lastHandleMs = Date.now() - handleStartedAt;
     }
   }
 
@@ -1491,7 +1607,11 @@
       else handle(v);
     });
     if (state.messages.length) { state.messages.forEach(function (m) { if (listEl) listEl.appendChild(renderMessage(m)); }); if (listEl) listEl.scrollTop = listEl.scrollHeight; }
-    else addMessage('bot', 'أهلًا بيك في متجر النور 😊 اكتب اسم منتج أدورلك عليه، أو «اطلبلي» أجهزلك طلبك.');
+    else {
+      const hour = cairoHour();
+      const greet = hour >= 5 && hour < 12 ? 'صباح النور ☀️' : hour >= 17 || hour < 5 ? 'مساء النور 🌙' : 'أهلًا بيك 😊';
+      addMessage('bot', greet + ' نورت متجر النور. اكتب اسم منتج أدورلك عليه، أو «اطلبلي» أجهزلك طلبك، أو دردش معايا في أي حاجة.');
+    }
     root.classList.add('open');
     setTimeout(() => inputEl && inputEl.focus(), 200);
   }
@@ -1509,5 +1629,5 @@
     state.pendingHandoff = null;
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
-  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, setDeps: d => { deps = d; } } };
 })();

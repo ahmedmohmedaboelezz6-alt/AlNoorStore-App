@@ -3820,7 +3820,7 @@ function noorAssistantBridge(){
       try{
         if(!customer||!customer.id||!entry) return false;
         const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.assistantTraining))?window.__noorCustomerDoc.assistantTraining:[];
-        const list=cached.concat([{kind:String(entry.kind||"unknown").slice(0,30),text:String(entry.text||"").slice(0,300),stars:Number(entry.stars)||null,at:entry.at||Date.now()}]).slice(-30);
+        const list=cached.concat([{kind:String(entry.kind||"unknown").slice(0,30),text:String(entry.text||"").slice(0,300),stars:Number(entry.stars)||null,product:entry.product?String(entry.product).slice(0,120):null,variant:entry.variant?String(entry.variant).slice(0,4):null,reason:entry.reason?String(entry.reason).slice(0,40):null,at:entry.at||Date.now()}]).slice(-30);
         if(customer.authProvider==="anonymous"&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
             await noorRestPatchCustomer(customer.id,{assistantTraining:list,lastAssistantTrainingAt:new Date()});
         }else{
@@ -3875,7 +3875,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=18");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=19");
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -6113,8 +6113,42 @@ function noorChatCfgApply(d){
   window.__noorDeleteWin = Number.isFinite(dw) && dw > 0 ? dw*60*1000 : 0;
   noorRenderChatChrome();
 }
+function noorWelcomeText(cfg, who){
+  /* مرحلة 4: ترحيب حسب الوقت وعودة العميل، واختبار A/B محلي.
+     النسخة ثابتة على الجهاز، وتفاعل العميل (أول رسالة) يسجله المساعد للإدارة. */
+  try{
+    let variant = localStorage.getItem("noor_welcome_variant");
+    if(variant!=="A" && variant!=="B"){
+      variant = Math.random()<0.5 ? "A" : "B";
+      localStorage.setItem("noor_welcome_variant", variant);
+    }
+    const seenBefore = !!localStorage.getItem("noor_welcome_seen_at");
+    if(!sessionStorage.getItem("noor_welcome_session")){
+      sessionStorage.setItem("noor_welcome_session","1");
+      localStorage.setItem("noor_welcome_seen_at", String(Date.now()));
+      localStorage.setItem("noor_welcome_pending", JSON.stringify({variant:variant, at:Date.now()}));
+    }
+    const hour = Number(new Intl.DateTimeFormat("en-GB",{hour:"numeric",hour12:false,timeZone:"Africa/Cairo"}).format(new Date()));
+    const greet = hour>=5 && hour<12 ? "صباح النور" : hour>=17 || hour<5 ? "مساء النور" : "أهلاً";
+    const back = seenBefore ? " نورتنا تاني" : "";
+    if(variant==="B")
+      return greet + " " + who + " 👋" + back + " بتدور على حاجة معينة النهاردة، ولا أوريك أقسام المتجر؟ ولو حابب تدردش أو تطلب تلخيص أو نكتة، أنا موجود 😊";
+    return greet + " " + who + " 👋" + back + " اكتب اسم منتج أدورلك عليه، أو اسألني عن التوصيل والدفع، وهنرد عليك " + (cfg.avgReply||"في أقرب وقت") + ".";
+  }catch(e){
+    return "أهلاً " + who + " 👋 اكتب رسالتك وهنرد عليك " + (cfg.avgReply||"في أقرب وقت") + ".";
+  }
+}
 function noorRenderChatChrome(){
   const cfg = window.__noorChat || {};
+  /* مرحلة 4 أداء: لا نعيد بناء الترحيب والأزرار لو لم يتغير شيء فعليًا */
+  try{
+    const sig = JSON.stringify([cfg.welcome,cfg.quick,cfg.showName,cfg.showPhoto,cfg.storeName,cfg.logo,cfg.isOpen,cfg.avgReply,
+      (typeof customer!=="undefined"&&customer&&customer.name)||"",
+      typeof noorAdminPresenceFresh==="function" ? noorAdminPresenceFresh() : false,
+      new Date().getHours()]);
+    if(window.__noorChatChromeSig===sig && document.getElementById("noorChatGreeting")) return;
+    window.__noorChatChromeSig = sig;
+  }catch(e){}
   try{ const st=document.getElementById("chatStatus"); if(st) st.textContent=(typeof noorAdminPresenceFresh==="function"&&noorAdminPresenceFresh()?"الموظف متصل الآن 🟢 · يرد عادة "+(cfg.avgReply||"خلال دقائق"):cfg.isOpen?"يرد عادة "+(cfg.avgReply||"خلال دقائق"):"المتجر مغلق حاليًا، سيتم الرد عند الفتح")+" · يوميًا 9 صباحًا–11 مساءً"; }catch(e){}
   const panel = document.querySelector(".chat-input-area");
   if(!panel) return;
@@ -6128,7 +6162,7 @@ function noorRenderChatChrome(){
   }
   const nm = (typeof customer!=="undefined" && customer && customer.name) ? customer.name : "";
   const who = nm ? nm.split(" ")[0] : "بك";
-  let text = cfg.welcome ? String(cfg.welcome).replace(/\{name\}/g, who).replace(/\{avg\}/g, cfg.avgReply||"خلال دقائق").replace(/\{store\}/g, cfg.storeName||"متجر النور") : ("أهلاً " + who + " 👋 اكتب رسالتك وهنرد عليك " + (cfg.avgReply||"في أقرب وقت") + ".");
+  let text = cfg.welcome ? String(cfg.welcome).replace(/\{name\}/g, who).replace(/\{avg\}/g, cfg.avgReply||"خلال دقائق").replace(/\{store\}/g, cfg.storeName||"متجر النور") : noorWelcomeText(cfg, who);
   greet.innerHTML = '<div class="noor-chat-greet-row">'
     + (cfg.showPhoto && cfg.logo ? '<img src="'+escapeHTML(cfg.logo)+'" alt="">' : '<span class="noor-chat-greet-ic"><i class="fa-solid fa-headset"></i></span>')
     + '<div><strong>' + (cfg.showName ? escapeHTML(cfg.storeName||"متجر النور") : "خدمة العملاء") + '</strong>'
@@ -6581,6 +6615,26 @@ window.sendMessage = async function(){
         input.value.trim();
 
     if(!text) return;
+
+    /* مرحلة 4 أمان عميل: حدود سبام لطيفة قبل الحفظ، دون حظر عميل حقيقي */
+    try{
+        const nowMs = Date.now();
+        window.__noorSendLog = (window.__noorSendLog||[]).filter(function(e){ return nowMs-e.at<60000; });
+        const links = (text.match(/https?:\/\/|www\./gi)||[]).length;
+        const shortener = /(bit\.ly|tinyurl|t\.co|goo\.gl|rb\.gy|cutt\.ly|is\.gd)/i.test(text);
+        const prize = /(جائزة|جايزة|اربح|كسبت|فلوس مجانية|هدية مجانية|استلم جائزتك)/.test(text);
+        const dup = window.__noorSendLog.filter(function(e){ return e.text===text; }).length;
+        const rate = window.__noorSendLog.filter(function(e){ return nowMs-e.at<30000; }).length;
+        if(links>=3 || (shortener&&prize)){
+            toast("مش بنقدر نفتح روابط من بره المتجر هنا حفاظًا على أمانك. اكتب اسم المنتج أو ابعته على واتساب 01273248029");
+            return;
+        }
+        if(dup>=3 || rate>=10){
+            toast("استنى ثواني 😊 رسائلك وصلت بسرعة، اجمع اللي محتاجه في رسالة واحدة");
+            return;
+        }
+        window.__noorSendLog.push({text:text, at:nowMs});
+    }catch(e){}
 
     input.value = "";
     try{ localStorage.removeItem("noor_chat_draft"); }catch(e){}

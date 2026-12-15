@@ -1561,6 +1561,7 @@ function subscribeCustomers(){
             if(typeof renderAdminPublicChatModeration === "function") renderAdminPublicChatModeration();
 
             renderChatCustomers();
+            try{ noorRenderChatDashboard(); }catch(e){}
 
             populateNotificationCustomers();
 
@@ -1893,13 +1894,84 @@ function noorRenderAssistantTraining(customer){
     if(!box) return;
     const list=(customer&&Array.isArray(customer.assistantTraining))?customer.assistantTraining:[];
     if(!list.length){ box.innerHTML=""; return; }
-    const labels={unknown:"سؤال لم يفهمه المساعد",rating:"تقييم رد",bad_reply:"رد غير مفيد",correction:"تصحيح من العميل"};
+    const labels={unknown:"سؤال لم يفهمه المساعد",rating:"تقييم رد",bad_reply:"رد غير مفيد",correction:"تصحيح من العميل",spam_alert:"⚠️ تنبيه سبام/رابط مشبوه",product_ask:"سؤال عن منتج",welcome_ab:"تفاعل مع الترحيب"};
     box.innerHTML='<div style="border:1px solid rgba(37,99,235,.4);background:rgba(37,99,235,.07);border-radius:12px;padding:10px 12px;margin:10px 0">'
         +'<strong style="font-size:13px">🧠 تدريب المساعد ('+list.length+')</strong>'
         +list.slice().reverse().slice(0,15).map(function(e){
             return '<div style="margin-top:7px;font-size:12px;line-height:1.7"><strong>'+escapeHTML(labels[e.kind]||e.kind||"ملاحظة")+(e.stars?" "+escapeHTML(String(e.stars))+"/5":"")+':</strong> '+escapeHTML(String(e.text||"").slice(0,220))+'</div>';
         }).join("")+'</div>';
 }
+/* ===== مرحلة 4: لوحة تحكم الدردشة الذكية =====
+   إحصاءات من البيانات المحفوظة فعليًا على مستندات العملاء فقط:
+   محادثات، تذاكر مفتوحة، تقييمات، أسئلة غير مفهومة، تنبيهات سبام،
+   أكثر منتجات سُئل عنها، وتفاعل ترحيب A/B. بلا أي أرقام مخترعة. */
+function noorChatDashboardStats(list){
+    const rows=Array.isArray(list)?list:[];
+    const stats={customers:rows.length,conversations:0,openTickets:0,totalTickets:0,
+        ratings:0,ratingSum:0,unknown:0,spam:0,badReplies:0,products:{},welcomeA:0,welcomeB:0};
+    rows.forEach(function(c){
+        if(!c) return;
+        if(c.lastMessage||c.lastMessageAt) stats.conversations++;
+        (Array.isArray(c.complaintTickets)?c.complaintTickets:[]).forEach(function(t){
+            if(!t) return; stats.totalTickets++;
+            if(t.status!=="تم الحل") stats.openTickets++;
+        });
+        (Array.isArray(c.assistantTraining)?c.assistantTraining:[]).forEach(function(e){
+            if(!e) return;
+            if(e.kind==="rating"&&Number(e.stars)){ stats.ratings++; stats.ratingSum+=Number(e.stars); }
+            else if(e.kind==="unknown") stats.unknown++;
+            else if(e.kind==="spam_alert") stats.spam++;
+            else if(e.kind==="bad_reply") stats.badReplies++;
+            else if(e.kind==="product_ask"&&(e.product||e.text)){
+                const name=String(e.product||e.text).slice(0,80);
+                stats.products[name]=(stats.products[name]||0)+1;
+            }
+            else if(e.kind==="welcome_ab"){
+                if(e.variant==="A") stats.welcomeA++;
+                else if(e.variant==="B") stats.welcomeB++;
+            }
+        });
+    });
+    stats.avgRating=stats.ratings?Math.round(stats.ratingSum/stats.ratings*10)/10:null;
+    stats.topProducts=Object.keys(stats.products).map(function(name){return {name:name,count:stats.products[name]};})
+        .sort(function(a,b){return b.count-a.count;}).slice(0,5);
+    return stats;
+}
+function noorRenderChatDashboard(){
+    const box=document.getElementById("noorChatDashboardBody");
+    if(!box) return;
+    const s=noorChatDashboardStats(typeof customers!=="undefined"?customers:[]);
+    const card=function(label,value,sub){
+        return '<div style="flex:1;min-width:130px;border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:10px 12px">'
+            +'<div style="font-size:20px;font-weight:900">'+escapeHTML(String(value))+'</div>'
+            +'<div style="font-size:12px;font-weight:700;margin-top:2px">'+escapeHTML(label)+'</div>'
+            +(sub?'<div style="font-size:11px;color:#64748b;margin-top:2px">'+escapeHTML(sub)+'</div>':'')+'</div>';
+    };
+    box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'
+        +card("محادثات عملاء",s.conversations,"من "+s.customers+" عميل مسجل")
+        +card("🎫 تذاكر مفتوحة",s.openTickets,"من "+s.totalTickets+" تذكرة")
+        +card("⭐ متوسط التقييم",s.avgRating===null?"—":s.avgRating+"/5",s.ratings+" تقييم")
+        +card("❓ أسئلة لم يفهمها",s.unknown,"في قائمة تدريب المساعد")
+        +card("⚠️ تنبيهات سبام",s.spam,"روابط/تكرار/إساءة")
+        +card("👎 ردود غير مفيدة",s.badReplies,"تحتاج مراجعة")
+        +'</div>'
+        +'<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+        +'<div style="flex:2;min-width:220px;border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:10px 12px">'
+        +'<strong style="font-size:13px">🔎 أكثر منتجات سُئل عنها في الدردشة</strong>'
+        +(s.topProducts.length
+            ? s.topProducts.map(function(p,i){return '<div style="font-size:12px;margin-top:6px">'+(i+1)+") "+escapeHTML(p.name)+" — "+p.count+" سؤال</div>";}).join("")
+            : '<div style="font-size:12px;color:#64748b;margin-top:6px">لسه مفيش أسئلة منتجات مسجلة من الدردشة.</div>')
+        +'</div>'
+        +'<div style="flex:1;min-width:180px;border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:10px 12px">'
+        +'<strong style="font-size:13px">🧪 اختبار رسالة الترحيب</strong>'
+        +'<div style="font-size:12px;margin-top:6px">نسخة A: '+s.welcomeA+" تفاعل</div>"
+        +'<div style="font-size:12px;margin-top:4px">نسخة B: '+s.welcomeB+" تفاعل</div>"
+        +'<div style="font-size:11px;color:#64748b;margin-top:6px">التفاعل = أول رسالة من العميل بعد رؤية الترحيب.</div>'
+        +'</div></div>';
+}
+window.noorRenderChatDashboard=noorRenderChatDashboard;
+window.__noorChatDashboardStats=noorChatDashboardStats;
+setTimeout(function(){ try{ noorRenderChatDashboard(); }catch(e){} },2500);
 window.noorUpdateComplaintStatus=async function(ticketId,status){
     try{
         if(!selectedCustomer||!selectedCustomer.id) return;
