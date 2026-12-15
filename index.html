@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v240";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v241";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=264">
+<link rel="modulepreload" href="./app-main.js?v=265">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2873,6 +2873,76 @@ body.chat-page-mode #chatWindow.noor-chat-fullpage{display:flex!important;positi
   body.chat-page-mode #chatWindow.noor-chat-fullpage{width:100%!important;height:calc(100dvh - 14px)!important;min-height:0!important;margin:0 auto!important}
 }
 </style>
+<style id="noor-mobile-scroll-v241">
+/* إصلاح تمرير ومقاس التليفون — خصوصًا متصفح فيسبوك الداخلي:
+   overflow-x:hidden على html وbody معًا بيحوّل body لحاوية تمرير وبيكسر
+   النزول لتحت في بعض WebViews، فبنستخدم clip اللي ما بيكسرش التمرير. */
+html{overflow-x:clip;overflow-y:auto;-webkit-text-size-adjust:100%}
+body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-y:auto}
+@supports not (overflow:clip){html,body{overflow-x:hidden}}
+/* صفحات الشريط السفلي (خدمة العملاء/الأقسام/حسابي): منطقة تمرير داخلية مضبوطة */
+.noor-nav-page{min-height:0;overflow:hidden}
+.noor-nav-page-head{flex:0 0 auto}
+.noor-nav-page-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+.noor-nav-page-body>*{flex:0 0 auto;min-width:0}
+/* الدردشة تملأ المساحة المتاحة داخل خدمة العملاء بدل ارتفاع dvh زائد عن الحاوية */
+.noor-service-chat-page{display:flex;flex-direction:column;flex:1 1 auto!important;min-height:0;width:100%}
+.noor-nav-page-body:has(>.noor-service-chat-page){overflow:hidden}
+#chatWindow.noor-chat-fullpage{flex:1 1 auto;min-height:0!important;height:auto!important;max-height:none!important}
+#chatWindow.noor-chat-fullpage .chat-header,
+#chatWindow.noor-chat-fullpage .noor-chat-greet,
+#chatWindow.noor-chat-fullpage .noor-quick-chips,
+#chatWindow.noor-chat-fullpage .chat-input-area,
+#chatWindow.noor-chat-fullpage .noor-chat-rate{flex:0 0 auto}
+#chatWindow.noor-chat-fullpage .chat-messages{flex:1 1 auto;min-height:0;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.noor-quick-chips{overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.noor-quick-chips button{flex:0 0 auto;white-space:nowrap;min-height:36px}
+/* عدّاد الأحرف ما يزحمش صف إدخال الدردشة */
+.chat-input-row .noor-char-count{display:none!important}
+.chat-input-row #chatInput{min-width:0;flex:1 1 auto}
+@media(max-width:600px){
+  body.noor-nav-on{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+  .noor-nav-bar{min-height:calc(56px + env(safe-area-inset-bottom))}
+  .noor-nav-tab{min-height:56px;padding:7px 2px 6px;font-size:10.5px}
+  .noor-nav-page{bottom:calc(56px + env(safe-area-inset-bottom))}
+  .noor-nav-page-head{padding:11px 13px}
+  .noor-nav-page-body{padding:10px 10px calc(16px + env(safe-area-inset-bottom))}
+  .noor-nav-page-body:has(>.noor-service-chat-page){padding:8px}
+  #chatWindow.noor-chat-fullpage{border-radius:16px!important}
+  #chatWindow.noor-chat-fullpage .chat-header{padding:10px 11px;gap:8px}
+  #chatWindow.noor-chat-fullpage .chat-avatar{width:36px;height:36px;flex:0 0 36px;border-radius:11px}
+  #chatWindow.noor-chat-fullpage .chat-header-info{min-width:0}
+  #chatWindow.noor-chat-fullpage .chat-header-info strong{font-size:14px;line-height:1.35}
+  #chatWindow.noor-chat-fullpage .chat-status{display:block;font-size:10px;line-height:1.55}
+  #chatWindow.noor-chat-fullpage .chat-page-back{flex:0 0 auto;min-height:38px;padding:7px 11px}
+  .noor-chat-greet{margin:8px 8px 2px;padding:8px 10px}
+  .noor-chat-greet-row{gap:8px}
+  .noor-chat-greet-row img,.noor-chat-greet-ic{width:30px;height:30px}
+  .noor-chat-greet-row strong{font-size:12px}
+  .noor-chat-greet-row small{display:none}
+  .noor-chat-greet p{margin-top:5px;font-size:11.5px;line-height:1.65}
+  #chatWindow.noor-chat-fullpage .chat-messages{padding:10px 9px 14px}
+  #chatWindow.noor-chat-fullpage .message{max-width:88%;font-size:13px}
+  .noor-quick-chips{padding:7px 8px;gap:6px}
+  .noor-quick-chips button{padding:7px 11px;font-size:11px}
+  #chatWindow.noor-chat-fullpage .chat-input-area{padding:7px 8px calc(7px + env(safe-area-inset-bottom))}
+  #chatWindow.noor-chat-fullpage .chat-input-row{gap:3px;padding:4px}
+  #chatWindow.noor-chat-fullpage .chat-tool-btn{width:37px;height:40px;flex:0 0 37px;border-radius:50%}
+  /* الإيموجي والملصق مكررين على التليفون: نخفي الملصق عشان الكتابة تاخد مساحتها */
+  #chatWindow.noor-chat-fullpage .chat-input-row .chat-tool-btn:nth-of-type(2){display:none!important}
+  #chatWindow.noor-chat-fullpage #chatInput{font-size:16px;min-height:42px;max-height:88px;padding:8px 3px}
+  #chatWindow.noor-chat-fullpage .chat-send{width:43px;height:43px;flex:0 0 43px}
+  .noor-chat-rate{padding:4px 8px 7px}
+  .noor-chat-rate button{min-width:36px;min-height:32px}
+  img,video{max-width:100%}
+}
+@media(max-width:360px){
+  #chatWindow.noor-chat-fullpage .chat-status{font-size:9.5px}
+  #chatWindow.noor-chat-fullpage .chat-tool-btn{width:35px;flex-basis:35px}
+  #chatWindow.noor-chat-fullpage .chat-send{width:41px;height:41px;flex-basis:41px}
+  .noor-nav-tab{font-size:10px}
+}
+</style>
 </head>
 
 
@@ -3903,7 +3973,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=264"></script>
+<script type="module" src="./app-main.js?v=265"></script>
 
 
 <style id="noor-preview-theme">
