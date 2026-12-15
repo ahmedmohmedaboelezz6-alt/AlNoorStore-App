@@ -551,6 +551,8 @@ let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"",
 const NOOR_FEATURE_KEYS=["wheel","ads","photoQuotes","loyalty","instalments","publicChat","serviceMode","scheduledOrders","reservations","coupons","returns","complaints"];
 function noorFeatureOn(key){
   try{
+    /* المحادثة العامة اتقفلت نهائيًا: كلام العميل ورقمه وعنوانه مينفعش يبانوا لأي زائر تاني */
+    if(key==="publicChat") return false;
     const f=(storeSettings&&storeSettings.features);
     if(!f||typeof f!=="object") return true;                 /* مفيش خريطة = كله شغال */
     if(!Object.prototype.hasOwnProperty.call(f,key)) return true; /* المفتاح غايب = شغال */
@@ -574,7 +576,7 @@ function noorApplyFeatureSwitches(){
       drop(".cart-installment-panel");
       try{ document.querySelectorAll('option[value^="installment-"]').forEach(function(o){ o.remove(); }); }catch(_){}
     }
-    if(!noorFeatureOn("publicChat")) drop(".public-chat-dock,.public-chat-widget");
+    if(!noorFeatureOn("publicChat")) drop(".public-chat-dock,.public-chat-widget,#publicChatPage");
     if(!noorFeatureOn("coupons")){
       drop(".discount-area");
       try{ appliedCoupon=null; }catch(_){}
@@ -3403,7 +3405,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=9");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=10");
       await noorAssistantLoading;
     }
     window.NoorChatAssistant.mount(noorAssistantBridge());
@@ -4805,7 +4807,7 @@ window.openChat = function(){
     window.setCustomerChatMode("private");
 };
 
-window.openPublicChatRoom = function(){
+window.openPublicChatRoom = function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
     // Public members chat has its own full-screen page; it never switches the private support window.
     if(!ensureCustomer()) return;
     const page=document.getElementById("publicChatPage");
@@ -5060,7 +5062,7 @@ async function sendPublicChatMessage(){
     catch(error){console.error(error);toast("تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase.","error");}
 }
 
-window.sendPublicRoomMessage = async function(){
+window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
     if(!ensureCustomer()||!await verifyCustomerAllowed()) return;
     const input=document.getElementById("publicRoomInput");
     const text=String(input?.value||"").trim().slice(0,500);
@@ -6359,7 +6361,7 @@ window.clearPublicRoomFile=function(){publicChatPendingFile=null;const input=doc
 async function noorUploadPublicChatFile(file,ownerId){const safeName=String(file.name||"attachment").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const path=`publicChatAttachments/${encodeURIComponent(ownerId)}/${Date.now()}_${safeName}`;const ref=storageRef(noorChatStorage,storeStoragePath(path));const snap=await uploadBytes(ref,file,{contentType:file.type,customMetadata:{ownerId:String(ownerId)}});const url=await getDownloadURL(snap.ref);return {url,name:file.name,type:file.type,size:file.size,path};}
 function noorPublicChatCheckSpam(text){const now=Date.now();if(now-publicChatLastSentAt<1700)return "انتظر قليلًا قبل إرسال رسالة أخرى";let history=[];try{history=JSON.parse(localStorage.getItem(storeLocalKey("noor_public_chat_rate_")+customer.id)||"[]");}catch(e){}history=history.filter(t=>now-t<60000);if(history.length>=6)return "أرسلت رسائل كثيرة خلال دقيقة. حاول بعد قليل";if(text&&history.length&&localStorage.getItem(storeLocalKey("noor_public_chat_last_text"))==text)return "لا ترسل الرسالة نفسها عدة مرات";history.push(now);localStorage.setItem(storeLocalKey("noor_public_chat_rate_")+customer.id,JSON.stringify(history));if(text)localStorage.setItem(storeLocalKey("noor_public_chat_last_text"),text);publicChatLastSentAt=now;return "";}
 async function noorPublicChatCheckModeration(){if(!customer?.id)return "سجل دخولك أولًا";const snap=await getDoc(doc(db,"publicChatModeration",customer.id));const d=snap.exists()?snap.data():{};publicChatModerationState=d;if(d.blocked===true)return "تم منعك من استخدام المحادثة العامة";const until=d.mutedUntil?.toDate?d.mutedUntil.toDate().getTime():Number(d.mutedUntil||0);if(until>Date.now())return `أنت مكتوم حتى ${new Date(until).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}`;return "";}
-window.sendPublicRoomMessage=async function(){
+window.sendPublicRoomMessage=async function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
     if(!ensureCustomer()||!await verifyCustomerAllowed())return;if(!publicChatEnabled)return toast("المحادثة العامة متوقفة حاليًا","error");
     const input=document.getElementById("publicRoomInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatPendingFile;if(!text&&!file)return;
     try{const settings=await getDoc(doc(db,"settings","store"));if(settings.exists()&&settings.data().publicChatEnabled===false){publicChatEnabled=false;updatePublicChatAvailability();return toast("المحادثة متوقفة من الإدارة","error");}
@@ -6371,7 +6373,7 @@ window.sendPublicRoomMessage=async function(){
         input.value="";clearPublicRoomFile();clearPublicChatReply();setDoc(doc(db,"publicChatPresence",customer.id),{isTyping:false,lastSeen:serverTimestamp(),isOnline:true},{merge:true}).catch(()=>{});
     }catch(e){console.error("Send public room message",e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في صلاحيات Firebase Storage.":"تعذر إرسال الرسالة. راجع اتصال وقواعد Firebase.","error");}
 };
-window.openPublicChatRoom=(function(previous){return function(){if(!ensureCustomer())return;const page=document.getElementById("publicChatPage");if(!page)return;page.classList.add("open");page.setAttribute("aria-hidden","false");document.body.classList.add("public-room-open");subscribePublicChat();noorPublicChatStartPresence();updatePublicChatAvailability();setTimeout(()=>document.getElementById("publicRoomInput")?.focus(),160);};})(window.openPublicChatRoom);
+window.openPublicChatRoom=(function(previous){return function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}if(!ensureCustomer())return;const page=document.getElementById("publicChatPage");if(!page)return;page.classList.add("open");page.setAttribute("aria-hidden","false");document.body.classList.add("public-room-open");subscribePublicChat();noorPublicChatStartPresence();updatePublicChatAvailability();setTimeout(()=>document.getElementById("publicRoomInput")?.focus(),160);};})(window.openPublicChatRoom);
 window.closePublicChatRoom=(function(previous){return function(){
     noorPublicChatStopPresence();
     const page=document.getElementById("publicChatPage");

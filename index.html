@@ -3862,7 +3862,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=250"></script>
+<script type="module" src="./app-main.js?v=251"></script>
 
 
 <style id="noor-preview-theme">
@@ -5315,6 +5315,11 @@ html.noor-vintro-on body{overflow:hidden}
     if(document.body) boot(); else document.addEventListener('DOMContentLoaded',boot,{once:true});
   }catch(_){}
 })();
+</script>
+<script>/* الغرفة العامة مقفولة: مفيش كلام عميل ولا رقم ولا عنوان في مكان أي زائر يقرأه */
+(function(){function kill(){document.querySelectorAll('.public-chat-dock,.public-chat-widget,#publicChatPage').forEach(function(n){n.remove();});}
+function boot(){kill();try{new MutationObserver(kill).observe(document.documentElement,{childList:true,subtree:true});}catch(_){}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();})();
 </script>
 </body>
 </html>
