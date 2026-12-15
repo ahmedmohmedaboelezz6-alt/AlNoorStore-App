@@ -1757,8 +1757,8 @@ function subscribeProducts(){
 /* المنتجات بتيجي على صفحات: أول صفحة بس هي اللي بتأخّر أول رسم، والباقي بزرار "عرض المزيد" أو أول ما تبحث */
 const NOOR_PRODUCTS_PAGE = 24;
 /* صور المنتجات بقت ملفات على الموقع مش base64 جوه المستند: الرابط بيتكوّن من الـid */
-function noorProductThumbUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/thumbs/"+id+".webp?v=1") : ""; }
-function noorProductFullUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/full/"+id+".webp?v=1") : ""; }
+function noorProductThumbUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/thumbs/"+id+".webp?v=2") : ""; }
+function noorProductFullUrl(id){ return /^[A-Za-z0-9_-]{1,150}$/.test(String(id||"")) ? ("products/full/"+id+".webp?v=2") : ""; }
 window.noorProductThumbUrl=noorProductThumbUrl; window.noorProductFullUrl=noorProductFullUrl;
 /* Only missing WebP files request the original product document. */
 const noorProductImageDocs = new Map();
