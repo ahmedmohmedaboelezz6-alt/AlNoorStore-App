@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v250";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v251";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=274">
+<link rel="modulepreload" href="./app-main.js?v=275">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2929,6 +2929,21 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 .noor-chat-search span{font-size:11px;font-weight:800;color:#9a3412;white-space:nowrap}
 .noor-chat-search button{border:0;background:transparent;font-size:15px;cursor:pointer;color:#9a3412}
 .message.noor-search-hit{outline:2px solid #f59e0b;outline-offset:2px}
+.message.noor-search-current{outline:3px solid #dc2626;outline-offset:3px}
+.noor-chat-search select{border:1px solid #fdba74;border-radius:10px;padding:7px 6px;font:inherit;font-size:12px;background:#fff;color:#7c2d12;max-width:92px}
+.noor-chat-search button{min-width:36px;min-height:36px;border-radius:10px}
+.noor-chat-search button:focus-visible,.noor-chat-search input:focus-visible,.noor-chat-search select:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+#chatWindow .message{font-size:var(--noor-chat-font,14px)}
+#chatWindow.noor-chat-light{background:#fff7ed!important;color:#1c1917}
+#chatWindow.noor-chat-light .chat-messages{background:radial-gradient(circle at 85% 8%,rgba(245,158,11,.14),transparent 34%),#fff7ed!important}
+#chatWindow.noor-chat-light .message.admin{background:#ffffff;color:#1c1917;border:1px solid #fed7aa}
+#chatWindow.noor-chat-light .message.user{background:#dcfce7;color:#14532d}
+#chatWindow.noor-chat-light .message.user .message-time{color:#166534}
+#chatWindow.noor-chat-light .chat-input-area{background:#ffedd5;border-top-color:#fed7aa}
+#chatWindow.noor-chat-light .chat-input-row{background:#ffffff;border-color:#fdba74}
+#chatWindow.noor-chat-light .chat-input-row #chatInput{color:#1c1917}
+#chatWindow.noor-chat-light .chat-tool-btn{color:#9a3412}
+@media (prefers-reduced-motion:reduce){#chatWindow .message{scroll-behavior:auto}}
 .noor-sound-toggle{flex:none}
 </style>
 <style id="noor-phase6-a11y">
@@ -3808,6 +3823,9 @@ function noorApplyBanner(value, size){
 
         <button type="button" class="close-btn" aria-label="ابحث في المحادثة" title="ابحث في المحادثة" onclick="noorToggleChatSearch()"><i class="fa-solid fa-magnifying-glass"></i></button>
         <button type="button" class="close-btn noor-sound-toggle" aria-label="كتم أصوات التنبيه" aria-pressed="true" title="كتم أصوات التنبيه" onclick="noorToggleSounds()"><i class="fa-solid fa-volume-high"></i></button>
+        <button type="button" class="close-btn" id="noorChatThemeBtn" aria-label="تبديل الوضع النهاري والليلي للدردشة" aria-pressed="false" title="الوضع النهاري للدردشة" onclick="noorToggleChatTheme()"><i class="fa-solid fa-sun"></i></button>
+        <button type="button" class="close-btn" id="noorChatFontBtn" aria-label="تغيير حجم خط الدردشة" title="حجم خط الدردشة: متوسط" onclick="noorCycleChatFont()"><i class="fa-solid fa-font"></i></button>
+        <button type="button" class="close-btn" aria-label="تصدير المحادثة نصيًا" title="تصدير المحادثة نصيًا (Ctrl+E)" onclick="noorExportChat()"><i class="fa-solid fa-download"></i></button>
         <button type="button" class="chat-page-back" id="chatPageBack" onclick="noorHandleChatClose()"><i class="fa-solid fa-arrow-right"></i> رجوع</button>
 
         <button
@@ -3973,7 +3991,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=274"></script>
+<script type="module" src="./app-main.js?v=275"></script>
 
 
 <style id="noor-preview-theme">

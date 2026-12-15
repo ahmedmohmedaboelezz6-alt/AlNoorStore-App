@@ -2065,7 +2065,8 @@ function noorRenderChatDashboard(){
         +'<div style="font-size:12px;margin-top:4px">نسخة B: '+s.welcomeB+" تفاعل</div>"
         +'<div style="font-size:11px;color:#64748b;margin-top:6px">التفاعل = أول رسالة من العميل بعد رؤية الترحيب.</div>'
         +'</div></div>'
-        +noorPhase6DashboardHtml();
+        +noorPhase6DashboardHtml()
+        +noorPhase10DashboardHtml(typeof customers!=="undefined"?customers:[]);
 }
 
 /* ===== مرحلة 6: شرائح عملاء + تعلّم من الأسئلة غير المفهومة =====
@@ -2238,6 +2239,129 @@ function noorPhase8DashboardHtml(rows){
     return html;
 }
 window.__noorReplyQuality=noorReplyQuality;
+
+/* ===== مرحلة 10: تنبيهات لوحة الإدارة + تصدير تقرير دردشة/تذاكر =====
+   من بيانات العملاء المحفوظة فعليًا فقط، بلا أرقام مخترعة. */
+function noorAdminChatAlerts(list){
+    const rows=Array.isArray(list)?list:[];
+    const alerts={openTickets:0,spam:0,badReplies:0,urgent:0,repeatedUnknown:[],topUrgent:[]};
+    const unknownCounts={};
+    rows.forEach(function(c){
+        if(!c) return;
+        const tickets=(Array.isArray(c.complaintTickets)?c.complaintTickets:[]).filter(t=>t&&t.status!=="تم الحل");
+        alerts.openTickets+=tickets.length;
+        (Array.isArray(c.assistantTraining)?c.assistantTraining:[]).forEach(function(e){
+            if(!e) return;
+            if(e.kind==="spam_alert") alerts.spam++;
+            else if(e.kind==="bad_reply") alerts.badReplies++;
+            else if(e.kind==="unknown"&&e.text){
+                const key=String(e.text).trim().replace(/\s+/g," ").slice(0,140);
+                if(key) unknownCounts[key]=(unknownCounts[key]||0)+1;
+            }
+        });
+        const pr=(typeof noorChatPriority==="function")?noorChatPriority(c):{score:0,level:"عادي",reasons:[]};
+        if(pr.level==="عاجل"){
+            alerts.urgent++;
+            alerts.topUrgent.push({id:c.id,name:c.name||"عميل",score:pr.score,reasons:pr.reasons||[]});
+        }
+    });
+    alerts.repeatedUnknown=Object.keys(unknownCounts)
+        .map(function(k){return {question:k,count:unknownCounts[k]};})
+        .filter(function(x){return x.count>=2;})
+        .sort(function(a,b){return b.count-a.count;}).slice(0,5);
+    alerts.topUrgent.sort(function(a,b){return b.score-a.score;});
+    alerts.topUrgent=alerts.topUrgent.slice(0,5);
+    return alerts;
+}
+function noorPhase10DashboardHtml(rows){
+    const a=noorAdminChatAlerts(rows);
+    const chip=function(label,value){return '<span style="display:inline-block;margin:2px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.4);font-size:12px"><strong>'+escapeHTML(String(value))+'</strong> '+escapeHTML(label)+'</span>';};
+    let html='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">'
+      +'<div style="flex:1;min-width:280px;border:1px solid rgba(220,38,38,.4);border-radius:12px;padding:10px 12px">'
+      +'<strong style="font-size:13px">🔔 تنبيهات الإدارة</strong>'
+      +'<div style="margin-top:6px">'
+      +chip("🎫 تذاكر مفتوحة",a.openTickets)
+      +chip("🔴 محادثات عاجلة",a.urgent)
+      +chip("⚠️ تنبيهات سبام",a.spam)
+      +chip("👎 ردود غير مفيدة",a.badReplies)
+      +chip("❓ أسئلة متكررة لم تُفهم",a.repeatedUnknown.length)
+      +'</div>';
+    if(a.topUrgent.length){
+        html+='<div style="font-size:12px;margin-top:8px"><strong>أولوية الرد:</strong>'
+          +a.topUrgent.map(function(c){
+              return '<div style="margin-top:5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span>🔴 '+escapeHTML(c.name)
+                +(c.reasons.length?' — '+escapeHTML(c.reasons.join(" · ")):"")+'</span>'
+                +'<button type="button" onclick="openCustomerChat(\''+escapeHTML(String(c.id||""))+'\')" style="padding:4px 10px;border-radius:8px;cursor:pointer">افتح المحادثة</button></div>';
+          }).join("")+'</div>';
+    }
+    if(a.repeatedUnknown.length){
+        html+='<div style="font-size:12px;margin-top:8px"><strong>أسئلة متكررة محتاجة تعليم:</strong>'
+          +a.repeatedUnknown.map(function(x,i){return '<div style="margin-top:4px">'+(i+1)+') «'+escapeHTML(x.question)+'» × '+x.count+'</div>';}).join("")
+          +'</div>';
+    }
+    if(!a.topUrgent.length&&!a.repeatedUnknown.length)
+        html+='<div style="font-size:12px;color:#64748b;margin-top:6px">مفيش تنبيهات عاجلة دلوقتي.</div>';
+    html+='<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'
+      +'<button type="button" onclick="noorExportChatReport()" style="padding:7px 14px;border-radius:9px;cursor:pointer">📄 تصدير تقرير الدردشة والتذاكر</button>'
+      +'<button type="button" onclick="noorExportSelectedChat()" style="padding:7px 14px;border-radius:9px;cursor:pointer">💬 تصدير المحادثة المفتوحة</button>'
+      +'</div></div></div>';
+    return html;
+}
+function noorChatReportText(list, nowMs){
+    const rows=Array.isArray(list)?list:[];
+    const stats=(typeof noorChatDashboardStats==="function")?noorChatDashboardStats(rows):{};
+    const quality=(typeof noorReplyQuality==="function")?noorReplyQuality(rows):{};
+    const alerts=noorAdminChatAlerts(rows);
+    const lines=[
+        "تقرير دردشة وتذاكر متجر النور",
+        "تم التصدير: "+new Date(Number(nowMs)||Date.now()).toLocaleString("ar-EG"),
+        "",
+        "ملخص:",
+        "- عملاء مسجلون: "+(stats.customers||rows.length),
+        "- محادثات: "+(stats.conversations||0),
+        "- تذاكر مفتوحة: "+(stats.openTickets||0)+" من "+(stats.totalTickets||0),
+        "- متوسط التقييم: "+(stats.avgRating==null?"—":stats.avgRating+"/5")+" ("+(stats.ratings||0)+" تقييم)",
+        "- أسئلة لم يفهمها المساعد: "+(stats.unknown||0),
+        "- تنبيهات سبام: "+(stats.spam||0),
+        "- ردود غير مفيدة: "+(stats.badReplies||0),
+        "- نسبة فهم تقريبية: "+(quality.understandPct==null?"—":quality.understandPct+"%"),
+        "- محادثات عاجلة: "+alerts.urgent,
+        "",
+        "التذاكر:"
+    ];
+    let ticketCount=0;
+    rows.forEach(function(c){
+        (Array.isArray(c&&c.complaintTickets)?c.complaintTickets:[]).forEach(function(t){
+            if(!t) return; ticketCount++;
+            lines.push("- "+(t.id||"")+" | "+(c.name||"عميل")+" | الحالة: "+(t.status||"")+" | "+String(t.details||"").slice(0,220));
+        });
+    });
+    if(!ticketCount) lines.push("- لا توجد تذاكر مسجلة.");
+    lines.push("","أسئلة متكررة لم يفهمها المساعد:");
+    if(alerts.repeatedUnknown.length) alerts.repeatedUnknown.forEach(function(x,i){ lines.push((i+1)+") «"+x.question+"» × "+x.count); });
+    else lines.push("- لا توجد أسئلة متكررة.");
+    lines.push("","أكثر منتجات سُئل عنها:");
+    if(Array.isArray(stats.topProducts)&&stats.topProducts.length) stats.topProducts.forEach(function(p,i){ lines.push((i+1)+") "+p.name+" — "+p.count+" سؤال"); });
+    else lines.push("- لا توجد أسئلة منتجات مسجلة.");
+    return lines.join("\n");
+}
+function noorDownloadTextFile(filename, text){
+    const blob=new Blob(["\uFEFF"+String(text||"")],{type:"text/plain;charset=utf-8"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url; a.download=filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); },1000);
+}
+window.noorExportChatReport=function(){
+    try{
+        noorDownloadTextFile("alnoor-chat-report-"+new Date().toISOString().slice(0,10)+".txt",
+            noorChatReportText(typeof customers!=="undefined"?customers:[]));
+        toast("تم تصدير تقرير الدردشة والتذاكر 📄");
+    }catch(e){ console.error(e); toast("تعذر تصدير التقرير","error"); }
+};
+window.__noorAdminChatAlerts=noorAdminChatAlerts;
+window.__noorChatReportText=noorChatReportText;
 
 window.noorSaveLearnedReply=async function(i){
     try{
@@ -5069,7 +5193,7 @@ if(document.readyState === "loading"){
 
 /* ===== noor chat pack v102 (dashboard): per-store chat settings, tags, notes, archive, canned replies, product send, sound ===== */
 (function(){
-  const ST = window.__noorAdmChat = {cfg:{}, meta:{convos:{}}, search:"", filter:"all", msgSearch:"", lastMsgId:"", muted:false};
+  const ST = window.__noorAdmChat = {cfg:{}, meta:{convos:{}}, search:"", filter:"all", msgSearch:"", msgSender:"all", sort:"priority", lastMsgId:"", muted:false};
   try{ ST.muted = localStorage.getItem("noorChatMuted")==="1"; }catch(e){}
   function cfgRef(){ try{ return activeAdminStoreId==="main" ? firestoreDoc(db,"settings","store") : firestoreDoc(db,"stores",String(activeAdminStoreId),"settings","store"); }catch(e){ return firestoreDoc(db,"settings","store"); } }
   const TAGS = ["طلب جديد","استفسار سعر","محتاج متابعة","تم الحل"];
@@ -5091,7 +5215,7 @@ if(document.readyState === "loading"){
       + '<div class="form-grid">'
       + '<div class="form-group"><label>رسالة الترحيب</label><input class="form-control" id="noorCfgWelcome" placeholder="أهلاً {name} 👋 اكتب رسالتك وهنرد عليك"><small style="color:var(--muted)">اكتب {name} ليظهر اسم العميل.</small></div>'
       + '<div class="form-group"><label>متوسط وقت الرد</label><input class="form-control" id="noorCfgAvg" placeholder="مثال: بنرد خلال ساعة"></div>'
-      + '<div class="form-group" style="grid-column:1/-1"><label>الردود السريعة (سطر لكل رد)</label><textarea class="form-control" id="noorCfgQuick" rows="5"></textarea><small style="color:var(--muted)">تظهر كأزرار جاهزة للعميل في المحادثة، وكتابة سريعة لك في لوحة التحكم.</small></div>'
+      + '<div class="form-group" style="grid-column:1/-1"><label>الردود السريعة (سطر لكل رد)</label><textarea class="form-control" id="noorCfgQuick" rows="5"></textarea><small style="color:var(--muted)">تظهر كأزرار جاهزة للعميل في المحادثة، وكتابة سريعة لك في لوحة التحكم. متغيرات الردود الجاهزة في اللوحة: {name} الاسم، {phone} التليفون، {order} رقم الطلب، {product} آخر منتج، {ticket} رقم التذكرة، {store} اسم المتجر.</small></div>'
       + '<div class="form-group"><label>مدة حذف رسالة العميل (دقائق، 0 = مقفول)</label><input type="number" min="0" step="1" class="form-control" id="noorCfgDelWin" value="2"></div>'
       + '<div class="form-group"><label class="check-row"><input type="checkbox" id="noorCfgReceipts"> إظهار «تم القراءة» للعميل</label>'
       + '<label class="check-row"><input type="checkbox" id="noorCfgShowName" checked> إظهار اسم المتجر في المحادثة</label>'
@@ -5209,7 +5333,8 @@ if(document.readyState === "loading"){
       + '<button type="button" class="noor-tag arch'+(m.archived?' on':'')+'" onclick="noorToggleArchive()"><i class="fa-solid fa-box-archive"></i> '+(m.archived?'إرجاع من الأرشيف':'أرشفة')+'</button>'
       + '<button type="button" class="noor-tag prod" onclick="noorOpenProductPicker()"><i class="fa-solid fa-tag"></i> إرسال منتج</button>'
       + '</div>'
-      + '<div class="noor-chat-note"><input class="form-control" id="noorChatNote" maxlength="600" placeholder="ملاحظة خاصة لا يراها العميل" value="'+escapeHTML(m.note||"")+'"><button type="button" class="btn btn-secondary btn-sm" onclick="noorSaveNote()">حفظ الملاحظة</button></div>';
+      + '<div class="noor-chat-note"><input class="form-control" id="noorChatNote" maxlength="600" placeholder="ملاحظة خاصة لا يراها العميل" value="'+escapeHTML(m.note||"")+'"><button type="button" class="btn btn-secondary btn-sm" onclick="noorSaveNote()">حفظ الملاحظة</button>'
+      + '<button type="button" class="btn btn-secondary btn-sm" onclick="noorExportSelectedChat()">📄 تصدير المحادثة</button></div>';
   }
   window.noorRenderChatTools = renderChatTools;
 
@@ -5230,12 +5355,52 @@ if(document.readyState === "loading"){
       : '';
     row.style.display = list.length ? "flex" : "none";
   }
+  function noorCannedVariables(text){
+    const c = selectedCustomer || {};
+    const mem = c.assistantMemory || {};
+    const tickets = Array.isArray(c.complaintTickets) ? c.complaintTickets : [];
+    const openTicket = tickets.slice().reverse().find(t=>t&&t.status!=="تم الحل") || tickets[tickets.length-1] || {};
+    const values = {
+      name: String(c.name||"").trim().split(" ")[0] || "حضرتك",
+      phone: String(c.phone||mem.phone||""),
+      order: String(mem.orderKey||c.lastOrderId||c.orderId||""),
+      product: String((mem.lastProduct&&mem.lastProduct.name)||""),
+      ticket: String(openTicket.id||""),
+      store: String((ST.cfg&&ST.cfg.name)||"متجر النور")
+    };
+    return String(text||"").replace(/\{(name|phone|order|product|ticket|store)\}/g,function(_,key){ return values[key]||""; })
+      .replace(/\s{2,}/g," ").trim();
+  }
+  window.__noorCannedVariables = noorCannedVariables;
   window.noorUseCanned = function(btn){
     const t = btn && btn.getAttribute("data-t");
     const inp = document.getElementById("adminChatInput");
     if(!t || !inp) return;
-    inp.value = t;
+    inp.value = noorCannedVariables(t);
     inp.focus();
+    try{ window.noorAdminTyping(); }catch(e){}
+  };
+  window.noorExportSelectedChat = function(){
+    try{
+      if(!selectedCustomer){ toast("اختر عميلًا الأول عشان تصدّر محادثته","error"); return; }
+      const msgs = Array.isArray(ST.lastMsgs) ? ST.lastMsgs : [];
+      const lines = ["محادثة "+String(selectedCustomer.name||"عميل")+" — متجر النور",
+        "تم التصدير: "+new Date().toLocaleString("ar-EG"),""];
+      msgs.forEach(function(m){
+        const who = m.sender==="admin" ? "المتجر" : (m.auto===true ? "المساعد" : "العميل");
+        const at = m.createdAt&&m.createdAt.toMillis ? m.createdAt.toMillis() : (m.createdAt?new Date(m.createdAt).getTime():0);
+        let text = String(m.text||"").trim();
+        if(m.type==="image") text="[صورة]";
+        else if(m.type==="sticker") text="[ملصق]";
+        else if(m.type==="voice") text="[رسالة صوتية]";
+        else if(m.type==="product") text="[منتج] "+String(m.name||text||"");
+        lines.push("["+(at?new Date(at).toLocaleString("ar-EG"):"")+"] "+who+": "+text);
+      });
+      if(!msgs.length) lines.push("لسه مفيش رسائل محمّلة في المحادثة دي.");
+      if(typeof noorDownloadTextFile==="function")
+        noorDownloadTextFile("alnoor-chat-"+String(selectedCustomer.id||"customer").slice(0,24)+"-"+new Date().toISOString().slice(0,10)+".txt",lines.join("\n"));
+      toast("تم تصدير المحادثة المفتوحة 📄");
+    }catch(e){ console.error(e); toast("تعذر تصدير المحادثة","error"); }
   };
 
   /* ---- conversation list: search + tag filter + archive section ---- */
@@ -5248,8 +5413,30 @@ if(document.readyState === "loading"){
     if(ST.filter==="archived") rows = rows.filter(r=>r.m.archived===true);
     else rows = rows.filter(r=>r.m.archived!==true);
     if(TAGS.indexOf(ST.filter)>=0) rows = rows.filter(r=>Array.isArray(r.m.tags)&&r.m.tags.indexOf(ST.filter)>=0);
-    if(q) rows = rows.filter(r=>String(r.c.name||"").indexOf(q)>=0 || String(r.c.lastMessage||"").indexOf(q)>=0);
-    rows.sort(function(x,y){ return noorChatPriority(y.c).score - noorChatPriority(x.c).score; });
+    if(ST.filter==="urgent") rows = rows.filter(r=>noorChatPriority(r.c).level==="عاجل");
+    else if(ST.filter==="ticket") rows = rows.filter(r=>(Array.isArray(r.c.complaintTickets)?r.c.complaintTickets:[]).some(t=>t&&t.status!=="تم الحل"));
+    else if(ST.filter==="spam") rows = rows.filter(r=>(Array.isArray(r.c.assistantTraining)?r.c.assistantTraining:[]).some(e=>e&&e.kind==="spam_alert"));
+    else if(ST.filter==="unknown") rows = rows.filter(r=>(Array.isArray(r.c.assistantTraining)?r.c.assistantTraining:[]).some(e=>e&&e.kind==="unknown"));
+    else if(ST.filter==="recent"){
+      const dayAgo = Date.now()-24*36e5;
+      rows = rows.filter(r=>{
+        const at=r.c.lastMessageAt&&r.c.lastMessageAt.toMillis?r.c.lastMessageAt.toMillis():(r.c.lastMessageAt?new Date(r.c.lastMessageAt).getTime():0);
+        return at>=dayAgo;
+      });
+    }
+    if(q){
+      const qn=q.toLowerCase();
+      rows = rows.filter(r=>{
+        const training=(Array.isArray(r.c.assistantTraining)?r.c.assistantTraining:[]).map(e=>e&&e.text||"").join(" ");
+        const tickets=(Array.isArray(r.c.complaintTickets)?r.c.complaintTickets:[]).map(t=>(t&&t.id||"")+" "+(t&&t.details||"")).join(" ");
+        const hay=[r.c.name,r.c.phone,r.c.id,r.c.lastMessage,training,tickets].map(v=>String(v||"").toLowerCase()).join(" ");
+        return hay.indexOf(qn)>=0;
+      });
+    }
+    const timeOf=function(c){ return c.lastMessageAt&&c.lastMessageAt.toMillis?c.lastMessageAt.toMillis():(c.lastMessageAt?new Date(c.lastMessageAt).getTime():0); };
+    if(ST.sort==="recent") rows.sort(function(x,y){ return timeOf(y.c)-timeOf(x.c); });
+    else if(ST.sort==="name") rows.sort(function(x,y){ return String(x.c.name||"").localeCompare(String(y.c.name||""),"ar"); });
+    else rows.sort(function(x,y){ return noorChatPriority(y.c).score - noorChatPriority(x.c).score || timeOf(y.c)-timeOf(x.c); });
     if(!rows.length){
       container.innerHTML = '<div class="empty" style="padding:18px 8px"><small>لا توجد محادثات مطابقة</small></div>';
       return;
@@ -5272,18 +5459,32 @@ if(document.readyState === "loading"){
     const box = document.createElement("div");
     box.id = "noorChatFilters";
     box.className = "noor-chat-filters";
-    box.innerHTML = '<input class="form-control" id="noorChatSearch" placeholder="ابحث باسم العميل أو نص الرسالة..." oninput="noorChatSearchChanged(this.value)">'
-      + '<input class="form-control" id="noorChatMsgSearch" placeholder="ابحث داخل الرسائل..." oninput="noorChatMsgSearchChanged(this.value)">'
-      + '<div class="noor-chat-filter-chips">'
-      + ['all'].concat(TAGS).concat(['archived']).map(v=>'<button type="button" class="noor-fchip'+(ST.filter===v?' on':'')+'" data-v="'+v+'" onclick="noorChatFilterSet(\''+v+'\')">'+(v==="all"?"الكل":v==="archived"?"المؤرشفة":v)+'</button>').join("")
+    const filterLabels={all:"الكل",archived:"المؤرشفة",urgent:"🔴 عاجل",ticket:"🎫 تذكرة مفتوحة",spam:"⚠️ سبام",unknown:"❓ لم تُفهم",recent:"🕐 آخر يوم"};
+    box.innerHTML = '<input class="form-control" id="noorChatSearch" aria-label="ابحث في المحادثات" placeholder="ابحث بالاسم أو التليفون أو الرسالة أو رقم التذكرة..." oninput="noorChatSearchChanged(this.value)">'
+      + '<input class="form-control" id="noorChatMsgSearch" aria-label="ابحث داخل رسائل المحادثة المفتوحة" placeholder="ابحث داخل الرسائل..." oninput="noorChatMsgSearchChanged(this.value)">'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
+      + '<select class="form-control" id="noorChatMsgSender" aria-label="تصفية الرسائل حسب المرسل" onchange="noorChatMsgSenderChanged(this.value)"><option value="all">كل المرسلين</option><option value="customer">العميل</option><option value="admin">المتجر</option><option value="assistant">المساعد</option></select>'
+      + '<select class="form-control" id="noorChatSort" aria-label="ترتيب المحادثات" onchange="noorChatSortChanged(this.value)"><option value="priority">الأولوية</option><option value="recent">الأحدث</option><option value="name">الاسم</option></select>'
+      + '</div>'
+      + '<div class="noor-chat-filter-chips" role="group" aria-label="فلترة المحادثات">'
+      + ['all','urgent','ticket','spam','unknown','recent'].concat(TAGS).concat(['archived']).map(v=>'<button type="button" class="noor-fchip'+(ST.filter===v?' on':'')+'" data-v="'+v+'" aria-pressed="'+(ST.filter===v)+'" onclick="noorChatFilterSet(\''+v+'\')">'+(filterLabels[v]||v)+'</button>').join("")
       + '</div>';
     list.parentNode.insertBefore(box, list);
   }
-  window.noorChatSearchChanged = function(v){ ST.search = v||""; renderChatCustomers(); };
-  window.noorChatMsgSearchChanged = function(v){ ST.msgSearch = v||""; const ms = ST.lastMsgs||[]; renderAdminMessages(ms); };
+  let noorChatSearchTimer=null, noorChatMsgSearchTimer=null;
+  window.noorChatSearchChanged = function(v){
+    clearTimeout(noorChatSearchTimer);
+    noorChatSearchTimer=setTimeout(function(){ ST.search = v||""; renderChatCustomers(); },140);
+  };
+  window.noorChatMsgSearchChanged = function(v){
+    clearTimeout(noorChatMsgSearchTimer);
+    noorChatMsgSearchTimer=setTimeout(function(){ ST.msgSearch = v||""; const ms = ST.lastMsgs||[]; renderAdminMessages(ms); },140);
+  };
+  window.noorChatMsgSenderChanged = function(v){ ST.msgSender = v||"all"; renderAdminMessages(ST.lastMsgs||[]); };
+  window.noorChatSortChanged = function(v){ ST.sort = v||"priority"; renderChatCustomers(); };
   window.noorChatFilterSet = function(v){
     ST.filter = v||"all";
-    document.querySelectorAll("#noorChatFilters .noor-fchip").forEach(b=>b.classList.toggle("on", b.getAttribute("data-v")===ST.filter));
+    document.querySelectorAll("#noorChatFilters .noor-fchip").forEach(b=>{ const on=b.getAttribute("data-v")===ST.filter; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on?"true":"false"); });
     renderChatCustomers();
   };
 
@@ -5293,7 +5494,11 @@ if(document.readyState === "loading"){
     messages = Array.isArray(messages) ? messages : [];
     ST.lastMsgs = messages;
     const q = (ST.msgSearch||"").trim();
-    const shown = q ? messages.filter(m=>String(m.text||"").indexOf(q)>=0) : messages;
+    const sender = ST.msgSender||"all";
+    const shown = messages.filter(m=>{
+      const kind = m.sender==="admin" ? "admin" : (m.auto===true ? "assistant" : "customer");
+      return (!q || String(m.text||"").indexOf(q)>=0) && (sender==="all" || sender===kind);
+    });
     noorOrigRender(shown);
     try{ noorRenderSuggestedReplies(selectedCustomer, messages); }catch(e){}
     const last = messages[messages.length-1];

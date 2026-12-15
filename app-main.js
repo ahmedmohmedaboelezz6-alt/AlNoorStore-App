@@ -3799,7 +3799,18 @@ function noorAssistantBridge(){
     defaultName:()=>String((customer&&customer.name)||'').trim(),
     toast:toast,
     afterOrder:async()=>{ try{ document.querySelector('[data-noor-tab="account"]')?.click(); }catch(_){} },
-    lookupOrder:async(key)=>{ const snap=await getDoc(doc(db,'orders',key)); return {exists:snap.exists()}; },
+    lookupOrder:async(key)=>{
+      try{
+        const pub=await getDoc(doc(db,'orderStatus',String(key)));
+        if(pub.exists()){
+          const d=pub.data()||{};
+          const updated=d.updatedAt&&d.updatedAt.toMillis?d.updatedAt.toMillis():(d.updatedAt?new Date(d.updatedAt).getTime():0);
+          return {exists:true,status:d.status||'new',total:Number(d.total)||0,itemsCount:Number(d.itemsCount)||0,updatedAtMs:updated};
+        }
+      }catch(e){}
+      try{ const snap=await getDoc(doc(db,'orders',String(key))); return {exists:snap.exists(),status:snap.exists()?(snap.data().status||'new'):null}; }
+      catch(e){ return {exists:false}; }
+    },
     storeSettings:()=>storeSettings,
     shippingZones:()=>{ try{ return noorShippingZones||[]; }catch(_){ return []; } },
     persistComplaint:async(ticket)=>{
@@ -3899,7 +3910,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=22").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=23").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -5862,6 +5873,7 @@ function renderMergedChatMessages(){
         const greet=document.getElementById("noorChatGreeting");
         if(greet) greet.style.display=items.length?"none":"";
     }catch(e){}
+    try{ noorChatPrefsApply(); }catch(e){}
     try{ noorWaAfterRender(container); }catch(e){ container.scrollTop=container.scrollHeight; }
 }
 window.renderMergedChatMessages=renderMergedChatMessages;
@@ -5886,7 +5898,13 @@ window.noorToggleChatSearch=function(){
     if(!bar){
         const win=document.getElementById("chatWindow"); if(!win) return;
         bar=document.createElement("div"); bar.id="noorChatSearchBar"; bar.className="noor-chat-search";
-        bar.innerHTML='<input type="search" id="noorChatSearchInput" placeholder="ابحث في المحادثة..." aria-label="ابحث في المحادثة" oninput="noorChatSearch(this.value)"><span id="noorChatSearchCount"></span><button type="button" aria-label="إغلاق البحث" onclick="noorToggleChatSearch()">✕</button>';
+        bar.innerHTML='<input type="search" id="noorChatSearchInput" placeholder="ابحث في المحادثة... (Ctrl+K)" aria-label="ابحث في المحادثة" oninput="noorChatSearchDebounced(this.value)">'
+          +'<select id="noorChatSearchSender" aria-label="تصفية البحث حسب المرسل" onchange="noorChatSearch(document.getElementById(\'noorChatSearchInput\').value)">'
+          +'<option value="all">الكل</option><option value="customer">رسائلي</option><option value="assistant">المساعد</option><option value="store">المتجر</option></select>'
+          +'<button type="button" aria-label="النتيجة السابقة" title="النتيجة السابقة" onclick="noorChatSearchNav(-1)">↑</button>'
+          +'<button type="button" aria-label="النتيجة التالية" title="النتيجة التالية" onclick="noorChatSearchNav(1)">↓</button>'
+          +'<span id="noorChatSearchCount" aria-live="polite"></span>'
+          +'<button type="button" aria-label="إغلاق البحث" onclick="noorToggleChatSearch()">✕</button>';
         const msgs=document.getElementById("chatMessages");
         win.insertBefore(bar,msgs);
     }
@@ -5897,17 +5915,24 @@ window.noorToggleChatSearch=function(){
 };
 window.noorChatSearch=function(q){
     const query=String(q||"").trim();
+    const normalized=(typeof noorChatSearchNorm==="function")?noorChatSearchNorm(query):query.toLowerCase();
+    const senderEl=document.getElementById("noorChatSearchSender");
+    const sender=senderEl?senderEl.value:"all";
     const container=document.getElementById("chatMessages"); if(!container) return;
     let hits=0;
+    noorChatSearchIndex=-1;
     container.querySelectorAll(".message").forEach(function(el){
-        const match=!query||el.textContent.indexOf(query)!==-1;
+        const kind=el.classList.contains("user")?"customer":el.classList.contains("assistant")?"assistant":"store";
+        const text=(typeof noorChatSearchNorm==="function")?noorChatSearchNorm(el.textContent):el.textContent.toLowerCase();
+        const match=(!normalized||text.indexOf(normalized)!==-1)&&(sender==="all"||sender===kind);
         el.style.display=match?"":"none";
-        el.classList.toggle("noor-search-hit",!!query&&match);
-        if(query&&match) hits++;
+        el.classList.toggle("noor-search-hit",!!normalized&&match);
+        el.classList.remove("noor-search-current");
+        if(normalized&&match) hits++;
     });
-    container.querySelectorAll(".chat-day").forEach(function(el){ el.style.display=query?"none":""; });
+    container.querySelectorAll(".chat-day").forEach(function(el){ el.style.display=normalized?"none":""; });
     const count=document.getElementById("noorChatSearchCount");
-    if(count) count.textContent=query?(hits?hits+" نتيجة":"مفيش نتائج"):"";
+    if(count) count.textContent=normalized?(hits?hits+" نتيجة":"مفيش نتائج"):"";
 };
 /* حفظ مكان المحادثة واستعادته عند الرجوع لها */
 function noorChatScrollSave(){
@@ -5923,6 +5948,144 @@ function noorChatScrollRestore(){
 }
 window.noorChatScrollSave=noorChatScrollSave;
 window.noorChatScrollRestore=noorChatScrollRestore;
+/* ================= مرحلة 12: بحث موسع + اختصارات + مظهر + خط + تصدير =================
+   إضافات فقط فوق الدردشة المدمجة الحالية: لا حذف لأي زر أو ميزة سابقة. */
+function noorChatPrefs(){
+    let prefs={theme:"dark",font:"md"};
+    try{ const raw=JSON.parse(localStorage.getItem("noor_chat_prefs")||"{}"); if(raw&&typeof raw==="object") prefs=Object.assign(prefs,raw); }catch(e){}
+    if(!["dark","light"].includes(prefs.theme)) prefs.theme="dark";
+    if(!["sm","md","lg"].includes(prefs.font)) prefs.font="md";
+    return prefs;
+}
+function noorChatPrefsSave(prefs){
+    try{ localStorage.setItem("noor_chat_prefs",JSON.stringify(prefs)); }catch(e){}
+    noorChatPrefsApply();
+}
+function noorChatPrefsApply(){
+    const win=document.getElementById("chatWindow");
+    if(!win) return;
+    const prefs=noorChatPrefs();
+    win.classList.toggle("noor-chat-light",prefs.theme==="light");
+    win.classList.toggle("noor-chat-dark",prefs.theme!=="light");
+    win.style.setProperty("--noor-chat-font",prefs.font==="sm"?"12.5px":prefs.font==="lg"?"16px":"14px");
+    const themeBtn=document.getElementById("noorChatThemeBtn");
+    if(themeBtn){
+        themeBtn.setAttribute("aria-pressed",prefs.theme==="light"?"true":"false");
+        themeBtn.title=prefs.theme==="light"?"الوضع الليلي للدردشة":"الوضع النهاري للدردشة";
+        themeBtn.innerHTML='<i class="fa-solid '+(prefs.theme==="light"?"fa-moon":"fa-sun")+'"></i>';
+    }
+    const fontBtn=document.getElementById("noorChatFontBtn");
+    if(fontBtn) fontBtn.title="حجم خط الدردشة: "+({sm:"صغير",md:"متوسط",lg:"كبير"}[prefs.font]);
+}
+window.noorToggleChatTheme=function(){
+    const prefs=noorChatPrefs();
+    prefs.theme=prefs.theme==="light"?"dark":"light";
+    noorChatPrefsSave(prefs);
+    try{ toast(prefs.theme==="light"?"الوضع النهاري للدردشة ☀️":"الوضع الليلي للدردشة 🌙"); }catch(e){}
+};
+window.noorCycleChatFont=function(step){
+    const prefs=noorChatPrefs();
+    const order=["sm","md","lg"];
+    let idx=order.indexOf(prefs.font);
+    idx=step ? Math.max(0,Math.min(2,idx+step)) : (idx+1)%3;
+    prefs.font=order[idx];
+    noorChatPrefsSave(prefs);
+    try{ toast("حجم خط الدردشة: "+({sm:"صغير",md:"متوسط",lg:"كبير"}[prefs.font])); }catch(e){}
+};
+function noorChatExportText(){
+    const items=(typeof noorMergedChatItems==="function")?noorMergedChatItems():[];
+    const lines=["محادثة متجر النور","تم التصدير: "+new Date().toLocaleString("ar-EG"),""];
+    items.forEach(function(m){
+        const who=m._kind==="customer"?"أنت":m._kind==="assistant"?"المساعد":"المتجر";
+        const time=m._ts?new Date(m._ts).toLocaleString("ar-EG"):"";
+        let text=String(m.text||"").trim();
+        if(m.type==="image") text="[صورة]";
+        else if(m.type==="sticker") text="[ملصق]";
+        else if(m.type==="voice") text="[رسالة صوتية]";
+        else if(m.type==="product") text="[منتج] "+String(m.name||text||"");
+        if(Array.isArray(m.products)&&m.products.length)
+            text+=(text?"\n":"")+"منتجات مقترحة: "+m.products.map(function(p){return p.name+" ("+Number(p.price||0).toLocaleString("ar-EG")+" جنيه)";}).join("، ");
+        if(m.link&&m.link.href) text+=(text?"\n":"")+"رابط: "+m.link.href;
+        lines.push("["+time+"] "+who+": "+text);
+    });
+    if(!items.length) lines.push("لسه مفيش رسائل في المحادثة.");
+    return lines.join("\n");
+}
+window.noorExportChat=async function(){
+    const text=noorChatExportText();
+    try{
+        const blob=new Blob(["\uFEFF"+text],{type:"text/plain;charset=utf-8"});
+        const url=URL.createObjectURL(blob);
+        const a=document.createElement("a");
+        a.href=url;
+        a.download="alnoor-chat-"+new Date().toISOString().slice(0,10)+".txt";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){ URL.revokeObjectURL(url); },1000);
+        toast("تم تصدير المحادثة نصيًا 📄");
+    }catch(e){
+        try{
+            if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(text); toast("اتنسخت المحادثة، الصقها في أي مكان 📋"); return; }
+        }catch(_){}
+        toast("تعذر تصدير المحادثة دلوقتي","error");
+    }
+};
+window.__noorChatExportText=noorChatExportText;
+window.__noorChatPrefs=noorChatPrefs;
+function noorChatSearchNorm(value){
+    return String(value||"")
+        .replace(/[٠-٩]/g,function(d){ return "٠١٢٣٤٥٦٧٨٩".indexOf(d); })
+        .replace(/[\u064B-\u0652\u0670\u0640]/g,"")
+        .replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه")
+        .replace(/ؤ/g,"و").replace(/ئ/g,"ي")
+        .toLowerCase().trim();
+}
+window.__noorChatSearchNorm=noorChatSearchNorm;
+let noorChatSearchTimer=null, noorChatSearchIndex=-1;
+window.noorChatSearchDebounced=function(q){
+    clearTimeout(noorChatSearchTimer);
+    noorChatSearchTimer=setTimeout(function(){ window.noorChatSearch(q); },140);
+};
+window.noorChatSearchNav=function(step){
+    const hits=Array.from(document.querySelectorAll("#chatMessages .message.noor-search-hit"));
+    if(!hits.length) return;
+    noorChatSearchIndex=(noorChatSearchIndex+step+hits.length)%hits.length;
+    hits.forEach(function(el,i){ el.classList.toggle("noor-search-current",i===noorChatSearchIndex); });
+    hits[noorChatSearchIndex].scrollIntoView({behavior:"smooth",block:"center"});
+    const count=document.getElementById("noorChatSearchCount");
+    if(count) count.textContent=(noorChatSearchIndex+1)+" / "+hits.length+" نتيجة";
+};
+(function noorChatShortcutsBoot(){
+    if(window.__noorChatShortcutsBound) return;
+    window.__noorChatShortcutsBound=true;
+    document.addEventListener("keydown",function(ev){
+        const win=document.getElementById("chatWindow");
+        if(!win) return;
+        const open=win.classList.contains("open")||win.classList.contains("noor-chat-fullpage")||win.offsetParent!==null;
+        if(!open) return;
+        const key=String(ev.key||"").toLowerCase();
+        if((ev.ctrlKey||ev.metaKey)&&key==="k"){
+            ev.preventDefault();
+            const bar=document.getElementById("noorChatSearchBar");
+            if(!bar||!bar.classList.contains("show")) window.noorToggleChatSearch();
+            else { const inp=document.getElementById("noorChatSearchInput"); if(inp) inp.focus(); }
+        }else if((ev.ctrlKey||ev.metaKey)&&key==="e"){
+            ev.preventDefault(); window.noorExportChat();
+        }else if(ev.altKey&&key==="t"){
+            ev.preventDefault(); window.noorToggleChatTheme();
+        }else if(ev.altKey&&(key==="+"||key==="=")){
+            ev.preventDefault(); window.noorCycleChatFont(1);
+        }else if(ev.altKey&&key==="-"){
+            ev.preventDefault(); window.noorCycleChatFont(-1);
+        }else if(key==="escape"){
+            const bar=document.getElementById("noorChatSearchBar");
+            if(bar&&bar.classList.contains("show")){ ev.preventDefault(); window.noorToggleChatSearch(); }
+        }
+    });
+    const apply=function(){ try{ noorChatPrefsApply(); }catch(e){} };
+    if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",function(){ setTimeout(apply,500); },{once:true});
+    else setTimeout(apply,500);
+})();
+
 
 function updateChatUnreadUI(){
     const badge=document.getElementById("chatUnread"), label=document.getElementById("chatUnreadLabel");
