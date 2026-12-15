@@ -180,6 +180,12 @@
     if (state.busy) { addMessage('bot', 'لحظة واحدة، بخلص اللي قبله.'); return; }
     state.busy = true;
     try {
+      if (state.stage === 'ask_size' && state.pendingProduct) {
+        const sizes = state.pendingProduct.sizes || [];
+        const pick = sizes.find(s => norm(s) === n || n.split(' ').indexOf(norm(s)) !== -1);
+        if (pick) { const prod = state.pendingProduct; state.pendingProduct = null; state.stage = 'idle'; state.size = pick; return stageProduct(prod, state.pendingQty || 1); }
+        return addMessage('bot', 'اختار مقاس من: ' + sizes.join(' / '));
+      }
       if (state.stage === 'ask_product' && state.options) {
         const pick = state.options.find(p => norm(p.name) === n || tokens(p.name).every(x => n.includes(x)));
         if (pick) { state.options = null; state.stage = 'idle'; return stageProduct(pick, state.pendingQty || 1); }

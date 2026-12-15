@@ -3363,6 +3363,11 @@ window.closeProductModal = function(){
 let noorAssistantLoading = null;
 function noorAssistantLauncher(){
   if(document.getElementById('noorAssistantFab')) return;
+  if(!document.getElementById('noorAssistantFabStyle')){
+    const st=document.createElement('style'); st.id='noorAssistantFabStyle';
+    st.textContent='#noorAssistantFab{position:fixed;inset-inline-start:14px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:6900;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:11px 16px;background:#111827;color:#fff;font:inherit;font-weight:800;box-shadow:0 12px 30px rgba(0,0,0,.28);cursor:pointer}';
+    document.head.appendChild(st);
+  }
   const b=document.createElement('button');
   b.id='noorAssistantFab'; b.type='button';
   b.setAttribute('aria-label','مساعد المتجر');
@@ -3433,7 +3438,7 @@ async function noorAssistantHandoff(context){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=3");
+      if(!noorAssistantLoading) noorAssistantLoading=import("./chat-assistant.js?v=4");
       await noorAssistantLoading;
     }
     window.NoorChatAssistant.mount({
