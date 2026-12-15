@@ -2,10 +2,35 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v230";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v231";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#f97316">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#8c1c1c">
+<meta name="description" content="متجر النور في المحلة الكبرى: أدوات منزلية وكهربائية وأدوات مطبخ بأسعار واضحة، توصيل داخل المحلة والغربية والدفع عند الاستلام. ابعت صورة أي منتج وهنقولك سعره ومتوفر ولا لأ.">
+<meta name="keywords" content="متجر النور, المحلة الكبرى, أدوات منزلية, أدوات كهربائية, أدوات مطبخ, حلل, صواني, تجهيز عرايس, الغربية">
+<meta name="author" content="متجر النور">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="متجر النور">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="متجر النور">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="متجر النور">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:title" content="متجر النور | أدوات منزلية وكهربائية في المحلة الكبرى">
+<meta property="og:description" content="أدوات منزلية وكهربائية بأسعار واضحة، توصيل داخل المحلة والغربية والدفع عند الاستلام.">
+<meta property="og:url" content="https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/">
+<meta property="og:image" content="https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="متجر النور | أدوات منزلية وكهربائية في المحلة الكبرى">
+<meta name="twitter:description" content="أدوات منزلية وكهربائية بأسعار واضحة، توصيل داخل المحلة والغربية والدفع عند الاستلام.">
+<meta name="twitter:image" content="https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/icon-512.png">
+<link rel="canonical" href="https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <script>
 /* الالتقاط بيحصل بدري عشان زرار التثبيت في الهيدر يلاقي الحدث دايمًا */
@@ -23,11 +48,11 @@ window.addEventListener('appinstalled', function () {
 });
 </script>
 
-<title>متجر النور | أدوات منزلية فاخرة</title>
+<title>متجر النور | أدوات منزلية وكهربائية في المحلة الكبرى</title>
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=254">
+<link rel="modulepreload" href="./app-main.js?v=255">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2863,7 +2888,7 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 
     <a href="#" class="brand" id="storeBrand" onclick="if(window.noorPlayIntro){event.preventDefault();window.noorPlayIntro();}" title="اضغط لرؤية شاشة الترحيب">
 
-        <img decoding="async" id="storeLogo" class="store-logo-img" alt="لوجو متجر النور">
+        <img decoding="async" fetchpriority="high" id="storeLogo" class="store-logo-img" alt="لوجو متجر النور" width="48" height="48">
         <div class="brand-icon">
             <i class="fa-solid fa-store"></i>
         </div>
@@ -3025,7 +3050,11 @@ html[data-noor-season="eid"] .nsl-sheep{transform:scale(1.15);transform-origin:c
 
         <input
             id="searchInput"
-            type="text"
+            type="search"
+            role="searchbox"
+            aria-label="ابحث عن منتج أو قسم"
+            autocomplete="off"
+            enterkeyhint="search"
             placeholder="ابحث عن منتج، قسم، أو كلمة..."
             oninput="debouncedFilterProducts()"
         >
@@ -3130,7 +3159,7 @@ function noorApplyBanner(value, size){
         </div>
 
         <div class="products-header-tools">
-            <span id="productsCount" style="color:#94a3b8;font-size:13px">0 منتج</span>
+            <span id="productsCount" class="noor-count-pill" role="status">0 منتج</span>
             <div class="product-batch-controls" aria-label="التنقل بين مجموعات المنتجات">
                 <button type="button" id="productsPrevBatch" onclick="changeProductBatch(-1)" aria-label="المنتجات العشرة السابقة" disabled><i class="fa-solid fa-chevron-right"></i></button>
                 <span id="productsPageInfo">0 / 0</span>
@@ -3149,8 +3178,8 @@ function noorApplyBanner(value, size){
             <option value="rating">الأعلى تقييمًا</option>
             <option value="name">الاسم: أ إلى ي</option>
         </select>
-        <input id="minPriceFilter" class="input" type="number" min="0" placeholder="أقل سعر" oninput="debouncedFilterProducts()" aria-label="أقل سعر">
-        <input id="maxPriceFilter" class="input" type="number" min="0" placeholder="أعلى سعر" oninput="debouncedFilterProducts()" aria-label="أعلى سعر">
+        <input id="minPriceFilter" class="input" type="number" inputmode="numeric" min="0" step="1" placeholder="أقل سعر" oninput="debouncedFilterProducts()" aria-label="أقل سعر">
+        <input id="maxPriceFilter" class="input" type="number" inputmode="numeric" min="0" step="1" placeholder="أعلى سعر" oninput="debouncedFilterProducts()" aria-label="أعلى سعر">
     </div>
 
     <div class="nv-filters" id="nvFilters" hidden></div>
@@ -3188,7 +3217,7 @@ function noorApplyBanner(value, size){
             <img id="quoteImagePreview" alt="معاينة الصورة التي سترسلها">
             <div><strong id="quoteImageFileName">الصورة المختارة</strong><button type="button" class="image-quote-remove" onclick="clearCustomerQuoteImage()"><i class="fa-solid fa-trash"></i> تغيير الصورة</button></div>
         </div>
-        <textarea id="quoteImageNote" class="input image-quote-note" maxlength="400" placeholder="اكتب تفاصيل إضافية (اختياري): اللون، المقاس، الكمية أو اسم المنتج..."></textarea>
+        <textarea id="quoteImageNote" class="input image-quote-note" maxlength="400" aria-label="تفاصيل إضافية عن المنتج" placeholder="اكتب تفاصيل إضافية (اختياري): اللون، المقاس، الكمية أو اسم المنتج..."></textarea>
         <button id="sendCustomerQuoteImageBtn" class="primary-btn image-quote-send" type="button" onclick="submitCustomerImageQuote()"><i class="fa-solid fa-paper-plane"></i> إرسال الصورة للإدارة وطلب السعر</button>
         <div id="quoteImageStatus" class="application-status" role="status" aria-live="polite">بعد الإرسال، هتلاقي طلبك في لوحة الإدارة، والسعر هيوصلك هنا وفي إشعارات المتجر.</div>
         <div id="customerQuoteRequestsPanel" style="margin-top:22px;padding-top:18px;border-top:1px solid rgba(148,163,184,.22)">
@@ -3208,10 +3237,10 @@ function noorApplyBanner(value, size){
     </div></div>
     <div class="application-card">
         <div class="application-grid">
-            <input id="applicationName" class="input" placeholder="الاسم بالكامل">
-            <input id="applicationPhone" class="input" type="tel" placeholder="رقم التليفون">
-            <input id="applicationTitle" class="input" placeholder="عنوان الطلب">
-            <input id="applicationReceive" class="input" placeholder="هستلم إمتى؟">
+            <input id="applicationName" class="input" placeholder="الاسم بالكامل" autocomplete="name" aria-label="الاسم بالكامل">
+            <input id="applicationPhone" class="input" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="رقم التليفون" aria-label="رقم التليفون">
+            <input id="applicationTitle" class="input" placeholder="عنوان الطلب" aria-label="عنوان الطلب">
+            <input id="applicationReceive" class="input" placeholder="هستلم إمتى؟" aria-label="موعد الاستلام">
             <textarea id="applicationDetails" class="input full" style="height:130px;padding-top:14px;resize:vertical" placeholder="اكتب تفاصيل الطلب بالتفصيل..."></textarea>
         </div>
         <button class="primary-btn application-submit" onclick="submitApplication()"><i class="fa-solid fa-paper-plane"></i> إرسال التقديم</button>
@@ -3231,8 +3260,8 @@ function noorApplyBanner(value, size){
   <div class="section-head"><div><span class="eyebrow">متابعة الطلب</span><div class="section-title">تابع <span>طلبك</span></div><div class="section-subtitle">اكتب رقم الهاتف المستخدم عند الشراء، ويمكنك إضافة رقم الطلب لتحديده مباشرة.</div></div></div>
   <div class="track-card">
     <div class="track-fields">
-      <input id="trackPhone" class="input" type="tel" inputmode="tel" placeholder="رقم الهاتف المستخدم في الطلب">
-      <input id="trackOrderId" class="input" type="text" placeholder="رقم الطلب (اختياري)">
+      <input id="trackPhone" class="input" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" enterkeyhint="search" placeholder="رقم الهاتف المستخدم في الطلب" aria-label="رقم الهاتف المستخدم في الطلب">
+      <input id="trackOrderId" class="input" type="text" autocomplete="off" enterkeyhint="search" placeholder="رقم الطلب (اختياري)" aria-label="رقم الطلب، اختياري">
       <button class="primary-btn" type="button" onclick="trackMyOrders()"><i class="fa-solid fa-magnifying-glass"></i> تتبع الطلب</button>
     </div>
     <div class="shop-note">تظهر الطلبات المرتبطة برقم الهاتف الذي أدخلته. إذا لم يظهر طلبك، تأكد من كتابة الرقم بنفس الصيغة المستخدمة عند الشراء.</div>
@@ -3345,7 +3374,7 @@ function noorApplyBanner(value, size){
 
 
 <!-- CART -->
-<aside class="cart" id="cart" data-empty="true">
+<aside class="cart" id="cart" data-empty="true" role="dialog" aria-modal="true" aria-label="سلة المشتريات">
 
     <div class="cart-header">
 
@@ -3354,7 +3383,7 @@ function noorApplyBanner(value, size){
             سلة المشتريات
         </h2>
 
-        <button class="close-btn" onclick="closeCart()">
+        <button type="button" class="close-btn" onclick="closeCart()" aria-label="إغلاق السلة" title="إغلاق السلة">
             <i class="fa-solid fa-xmark"></i>
         </button>
 
@@ -3376,10 +3405,10 @@ function noorApplyBanner(value, size){
 
         <div class="checkout-fields">
         <h3><i class="fa-solid fa-location-dot" style="color:#f97316"></i> بيانات استلام الطلب</h3>
-        <input id="checkoutName" class="input" placeholder="الاسم بالكامل">
-        <input id="checkoutPhone" class="input" type="tel" placeholder="رقم التليفون">
-        <input id="checkoutAddress" class="input" placeholder="العنوان بالتفصيل">
-        <div class="checkout-note">لن يتم إرسال الطلب إلا بعد إدخال الاسم ورقم التليفون والعنوان.</div>
+        <input id="checkoutName" class="input" placeholder="الاسم بالكامل" autocomplete="name" aria-label="الاسم بالكامل" aria-required="true">
+        <input id="checkoutPhone" class="input" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="رقم التليفون" aria-label="رقم التليفون" aria-required="true">
+        <input id="checkoutAddress" class="input" placeholder="العنوان بالتفصيل" autocomplete="street-address" aria-label="العنوان بالتفصيل" aria-required="true">
+        <div class="checkout-note" id="checkoutNote">لن يتم إرسال الطلب إلا بعد إدخال الاسم ورقم التليفون والعنوان.</div>
     </div>
 
     <section class="cart-installment-panel" aria-labelledby="cartInstallmentHeading">
@@ -3463,7 +3492,7 @@ function noorApplyBanner(value, size){
             <span id="grandTotal">0 ج.م</span>
         </div>
 
-        <button id="checkoutButton" class="primary-btn checkout" onclick="checkout()">
+        <button id="checkoutButton" type="button" class="primary-btn checkout" aria-describedby="checkoutNote" onclick="checkout()">
             <i class="fa-solid fa-check"></i>
             إتمام الطلب
         </button>
@@ -3474,7 +3503,7 @@ function noorApplyBanner(value, size){
 
 
 <!-- PRODUCT DETAILS MODAL -->
-<div class="modal" id="productModal">
+<div class="modal" id="productModal" role="dialog" aria-modal="true" aria-label="تفاصيل المنتج">
 
     <div class="modal-box">
 
@@ -3554,7 +3583,7 @@ function noorApplyBanner(value, size){
                         <div class="review-stars" id="reviewStars">
                             <button type="button" data-rating="5" onclick="setReviewRating(5)">★</button><button type="button" data-rating="4" onclick="setReviewRating(4)">★</button><button type="button" data-rating="3" onclick="setReviewRating(3)">★</button><button type="button" data-rating="2" onclick="setReviewRating(2)">★</button><button type="button" data-rating="1" onclick="setReviewRating(1)">★</button>
                         </div>
-                        <textarea id="reviewComment" class="input" placeholder="اكتب تعليقك على المنتج..."></textarea>
+                        <textarea id="reviewComment" class="input" maxlength="500" aria-label="تعليقك على المنتج" placeholder="اكتب تعليقك على المنتج..."></textarea>
                         <button class="primary-btn" onclick="submitProductReview()"><i class="fa-solid fa-paper-plane"></i> نشر التقييم</button>
                     </div>
                     <div id="reviewsList"><div class="notification-empty">جاري تحميل التقييمات...</div></div>
@@ -3585,7 +3614,7 @@ function noorApplyBanner(value, size){
 
 
 <!-- ACCOUNT / LOGIN MODAL -->
-<div class="modal name-modal" id="nameModal">
+<div class="modal name-modal" id="nameModal" role="dialog" aria-modal="true" aria-label="تسجيل الدخول للمتجر">
 
     <div class="modal-box">
 
@@ -3842,11 +3871,11 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- TOAST -->
-<div class="toast-container" id="toastContainer"></div>
+<div class="toast-container" aria-live="polite" aria-atomic="false" id="toastContainer"></div>
 
 
 <!-- TRANSFER INSTRUCTIONS -->
-<div class="modal" id="transferModal">
+<div class="modal" id="transferModal" role="dialog" aria-modal="true" aria-label="بيانات التحويل">
     <div class="modal-box">
         <div style="text-align:center;margin-bottom:8px">
             <div class="avatar" style="margin:0 auto"><i class="fa-solid fa-receipt"></i></div>
@@ -3877,7 +3906,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=254"></script>
+<script type="module" src="./app-main.js?v=255"></script>
 
 
 <style id="noor-preview-theme">
@@ -5510,5 +5539,352 @@ html.noor-motion .noor-reveal.noor-inview{opacity:1;transform:translateY(0)}
     .product-image::after,.primary-btn::after,.add-cart::after{display:none}
 }
 </style>
+
+<style id="noor-details-v231">
+/* ===== جولة تفاصيل v231: مئات اللمسات الصغيرة، transform/opacity فقط ===== */
+:root{--noor-ink:#3b2417;--noor-ink-2:#6b4a35;--noor-line:rgba(140,28,28,.14);--noor-gold:#c9a227;--noor-gold-2:#e8c766;--noor-maroon:#8c1c1c;--noor-ok:#15803d;--noor-bad:#b91c1c;--noor-focus:0 0 0 3px rgba(232,199,102,.55),0 0 0 5px rgba(140,28,28,.35)}
+html{scroll-padding-top:84px;-webkit-text-size-adjust:100%}
+body{text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::selection{background:rgba(232,199,102,.65);color:#3a2405}
+*{scrollbar-width:thin;scrollbar-color:rgba(140,28,28,.45) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#b45309,#8c1c1c);border-radius:99px}
+::-webkit-scrollbar-track{background:transparent}
+button,a,input,select,textarea,label{-webkit-tap-highlight-color:transparent}
+button,a{touch-action:manipulation}
+:focus{outline:none}
+:focus-visible{outline:none;box-shadow:var(--noor-focus) !important;border-radius:10px}
+input::placeholder,textarea::placeholder{color:#a98a72;opacity:1}
+input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff8ec inset;-webkit-text-fill-color:#3b2417}
+img{user-select:none}
+.noor-skip-link{position:fixed;top:-60px;inset-inline-start:14px;z-index:100000;background:#8c1c1c;color:#fff;padding:10px 16px;border-radius:0 0 14px 14px;font-weight:800;transition:top .25s}
+.noor-skip-link:focus{top:0}
+.noor-scroll-progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;z-index:100001;background:linear-gradient(90deg,#8c1c1c,#d97706,#e8c766);pointer-events:none}
+.noor-backtop{position:fixed;bottom:calc(88px + env(safe-area-inset-bottom));inset-inline-start:14px;z-index:9990;width:46px;height:46px;border:0;border-radius:50%;background:linear-gradient(145deg,#8c1c1c,#b45309);color:#fff;font-size:19px;box-shadow:0 14px 30px rgba(72,38,16,.30);opacity:0;transform:translateY(14px) scale(.9);pointer-events:none;transition:opacity .3s,transform .3s}
+.noor-backtop.show{opacity:1;transform:none;pointer-events:auto}
+.noor-backtop:active{transform:scale(.92)}
+.noor-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.noor-char-count{display:block;text-align:end;font-size:11px;color:#a98a72;margin-top:4px}
+.noor-field-hint{font-size:12px;color:var(--noor-bad);font-weight:700;margin-top:6px}
+.noor-clear-filters{border:1px dashed rgba(140,28,28,.4);background:#fff8ec;color:#8c1c1c;border-radius:12px;padding:0 14px;font-weight:800;min-height:44px;transition:transform .2s,background .2s}
+.noor-clear-filters:hover{background:#fdeed3;transform:translateY(-2px)}
+.noor-clear-filters:active{transform:scale(.96)}
+.noor-search-clear{border:0;background:rgba(140,28,28,.08);color:#8c1c1c;width:34px;height:34px;border-radius:50%;font-size:15px;flex:0 0 auto;transition:transform .2s,background .2s}
+.noor-search-clear:hover{background:rgba(140,28,28,.16);transform:rotate(90deg)}
+.noor-count-pill{background:#fff3df;border:1px solid rgba(201,162,39,.45);color:#7c2d12;border-radius:99px;padding:4px 12px;font-size:13px;font-weight:800;white-space:nowrap}
+/* الشريط العلوي والهيدر */
+.top-bar{letter-spacing:.1px}
+.top-bar:hover .marquee,.top-bar:focus-within .marquee{animation-play-state:paused}
+.navbar{backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25)}
+.brand-text{line-height:1.15}
+.store-logo-img{object-fit:cover}
+.nav-links a{position:relative;padding-block:6px}
+.nav-links a::after{content:"";position:absolute;bottom:0;inset-inline-start:0;width:100%;height:3px;border-radius:99px;background:linear-gradient(90deg,#8c1c1c,#e8c766);transform:scaleX(0);transform-origin:100% 50%;transition:transform .35s}
+.nav-links a:hover::after,.nav-links a:focus-visible::after{transform:scaleX(1)}
+.icon-btn{position:relative;transition:transform .22s,background .22s,color .22s}
+.icon-btn:hover{transform:translateY(-2px)}
+.icon-btn:active{transform:scale(.92)}
+.icon-btn .badge{min-width:19px;height:19px;padding:0 5px;font-size:11px;font-weight:900;box-shadow:0 4px 10px rgba(140,28,28,.35)}
+.badge.noor-pop{animation:noorBadgePop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes noorBadgePop{0%{transform:scale(.6)}55%{transform:scale(1.35)}100%{transform:scale(1)}}
+.account-btn{transition:transform .22s,box-shadow .22s}
+.account-btn:hover{transform:translateY(-2px)}
+.account-btn:active{transform:scale(.96)}
+.install-app-btn{transition:transform .22s,box-shadow .22s}
+.install-app-btn:hover{transform:translateY(-2px)}
+.install-app-btn:active{transform:scale(.96)}
+.season-theme-badge{font-weight:800;letter-spacing:.2px}
+.store-switch-pill{transition:transform .22s,box-shadow .22s}
+.store-switch-pill:hover{transform:translateY(-2px)}
+/* الهيرو */
+.hero-stats{gap:14px}
+.hero-stat strong{font-variant-numeric:tabular-nums}
+.hero-stat{transition:transform .3s}
+.hero-stat:hover{transform:translateY(-3px)}
+.hero-buttons .primary-btn,.hero-buttons .secondary-btn{min-height:50px}
+.hero-lede{max-width:62ch}
+/* الأقسام والعناوين */
+.section{scroll-margin-top:84px}
+.eyebrow{letter-spacing:.4px;font-weight:900}
+.section-subtitle{max-width:70ch;line-height:1.9}
+.shop-mini-head h2{letter-spacing:-.2px}
+.shop-mini-head p{line-height:1.8}
+.shop-action-row{scrollbar-width:none}
+.shop-action-row::-webkit-scrollbar{display:none}
+.shop-action-btn{min-height:44px}
+.shop-action-btn .count{background:rgba(140,28,28,.1);border-radius:99px;padding:1px 8px;font-weight:900;font-variant-numeric:tabular-nums}
+.shop-action-btn:active{transform:scale(.96)}
+/* البحث والفلترة */
+.search-box{gap:10px}
+.search-box>i{transition:color .25s,transform .25s}
+.search-box:focus-within>i{color:#b45309;transform:scale(1.15) rotate(-8deg)}
+#searchInput{caret-color:#b45309}
+#searchInput::-webkit-search-cancel-button{display:none}
+.categories{scroll-snap-type:x proximity;scrollbar-width:none;padding-block:6px}
+.categories::-webkit-scrollbar{display:none}
+.category{scroll-snap-align:start;min-height:42px;font-weight:800;white-space:nowrap}
+.category[aria-pressed="true"]{box-shadow:0 10px 24px rgba(140,28,28,.28)}
+.shop-toolbar{gap:10px;flex-wrap:wrap}
+.shop-toolbar .input,.shop-toolbar select{min-height:46px}
+#sortProducts{cursor:pointer;font-weight:700}
+#minPriceFilter,#maxPriceFilter{font-variant-numeric:tabular-nums;text-align:center}
+#minPriceFilter.noor-invalid,#maxPriceFilter.noor-invalid{border-color:#b91c1c !important;box-shadow:0 0 0 3px rgba(185,28,28,.16)}
+.product-batch-controls{display:inline-flex;align-items:center;gap:6px}
+.product-batch-controls button{width:38px;height:38px;border-radius:12px}
+.product-batch-controls button:disabled{opacity:.38;cursor:not-allowed}
+#productsPageInfo{font-variant-numeric:tabular-nums;font-weight:800;min-width:52px;text-align:center}
+.nv-filters{gap:8px}
+.nv-filters button{min-height:38px;border-radius:99px}
+/* بطاقات المنتجات */
+.products-grid,.shop-mini-grid,.related-products-grid{gap:16px}
+.product-card{overflow:hidden}
+.product-card:focus-within{border-color:rgba(201,162,39,.7);box-shadow:0 18px 40px rgba(72,38,16,.16)}
+.product-image{aspect-ratio:1/1;overflow:hidden}
+.product-image img{width:100%;height:100%;object-fit:cover}
+.product-details{padding:14px 14px 16px;display:flex;flex-direction:column;gap:7px}
+.product-category{align-self:flex-start;background:rgba(217,119,6,.12);color:#92400e;border-radius:99px;padding:2px 10px;font-size:11.5px;font-weight:800}
+.product-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.55;min-height:3.1em;font-weight:800}
+.rating{font-variant-numeric:tabular-nums}
+.rating i{color:#d97706}
+.stock-line{font-size:12.5px;font-weight:700;color:var(--noor-ok)}
+.stock-line.out{color:var(--noor-bad)}
+.stock-line i{margin-inline-end:4px}
+.price{font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.old-price{text-decoration:line-through;font-variant-numeric:tabular-nums}
+.product-badge{font-weight:900;letter-spacing:.2px;border-radius:99px}
+.product-action{width:40px;height:40px;border-radius:50%}
+.product-action[aria-pressed="true"]{color:#b91c1c}
+.product-quick-qty button{min-width:36px;min-height:36px;border-radius:12px;font-weight:900}
+.product-quick-qty span{font-variant-numeric:tabular-nums;font-weight:900;min-width:26px;text-align:center}
+.add-cart{min-height:46px;font-weight:900;border-radius:14px}
+.add-cart:disabled{cursor:not-allowed;opacity:.75}
+.noor-restock-btn{transition:transform .2s}
+.noor-restock-btn:hover{transform:translateY(-2px)}
+.noor-wa-btn{transition:transform .2s,box-shadow .2s}
+.noor-wa-btn:hover{transform:translateY(-2px)}
+.noor-wa-btn:active{transform:scale(.95)}
+/* المتغيرات */
+.nv-sheet-box{border-radius:26px 26px 0 0}
+.nv-sheet-close{width:40px;height:40px;border-radius:50%}
+.nv-sheet-add{min-height:50px;font-weight:900}
+.noor-swatch,.nv-swatch{transition:transform .2s,box-shadow .2s}
+.noor-swatch:hover,.nv-swatch:hover{transform:scale(1.12)}
+/* المودال والمعرض */
+.modal{overscroll-behavior:contain}
+.modal-box{max-height:min(92dvh,920px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.modal-header{position:sticky;top:0;z-index:5;backdrop-filter:blur(10px)}
+.close-btn{width:42px;height:42px;border-radius:50%;transition:transform .25s,background .25s}
+.close-btn:hover{transform:rotate(90deg)}
+.close-btn:active{transform:scale(.9)}
+.details-image{border-radius:20px;overflow:hidden}
+.details-image img{width:100%;height:100%;object-fit:cover}
+.gallery-nav{width:44px;height:44px;border-radius:50%;transition:transform .22s,background .22s}
+.gallery-nav:hover{transform:scale(1.1)}
+.gallery-nav:active{transform:scale(.92)}
+.gallery-dots{gap:7px}
+.gallery-dot{width:9px;height:9px;border-radius:99px;transition:width .3s,background .3s;cursor:pointer;border:0;padding:0}
+.gallery-dot.active{width:26px;background:linear-gradient(90deg,#8c1c1c,#d97706)}
+.details-description{line-height:1.95}
+.details-list{border-radius:16px;overflow:hidden}
+.details-list li:nth-child(odd){background:rgba(217,119,6,.06)}
+.details-list li{padding:9px 12px;line-height:1.8}
+.product-rating-summary{font-variant-numeric:tabular-nums}
+.review-area{border-top:1px dashed var(--noor-line);padding-top:16px}
+.review-head{font-weight:900}
+.review-stars button{font-size:26px;line-height:1;padding:4px;transition:transform .18s,color .18s;color:#d6c3ae;background:none;border:0}
+.review-stars button:hover{transform:scale(1.25) rotate(-6deg)}
+.review-stars button[aria-pressed="true"]{color:#d97706}
+.review-form textarea{min-height:92px;resize:vertical}
+#detailAddButton{min-height:52px;font-weight:900;border-radius:16px}
+.related-products{margin-top:20px}
+/* السلة */
+.cart{overscroll-behavior:contain}
+.cart-header{position:sticky;top:0;z-index:4;backdrop-filter:blur(10px)}
+.cart-benefits{gap:8px}
+.cart-benefit{border-radius:14px;padding:9px 6px;text-align:center}
+.cart-benefit i{color:#b45309}
+.cart-progress-track{height:10px;border-radius:99px;overflow:hidden;background:rgba(140,28,28,.1)}
+.cart-progress-fill{border-radius:99px;min-width:0}
+.cart-progress-text{font-weight:800;line-height:1.7}
+.cart-loyalty{border:1px dashed rgba(201,162,39,.6);border-radius:14px;padding:10px 12px;line-height:1.8}
+.cart-items{display:flex;flex-direction:column;gap:12px}
+.cart-item{border-radius:18px;padding:12px}
+.cart-item img{border-radius:14px;object-fit:cover}
+.cart-item-name{font-weight:800;line-height:1.55}
+.cart-item-variant{font-size:12px;opacity:.85}
+.cart-item-price{font-variant-numeric:tabular-nums;font-weight:800}
+.cart-item-line-total{font-variant-numeric:tabular-nums;font-weight:900;color:#8c1c1c}
+.cart-item-controls{gap:8px;align-items:center}
+.cart-item-controls button{min-width:38px;min-height:38px;border-radius:12px;font-weight:900;transition:transform .18s}
+.cart-item-controls button:active{transform:scale(.9)}
+.cart-empty-state{text-align:center;padding:28px 14px;line-height:1.9}
+.cart-empty-illustration{font-size:52px;opacity:.85}
+.cart-start-shopping{min-height:48px;font-weight:900}
+.checkout-fields{display:flex;flex-direction:column;gap:10px}
+.checkout-fields .input{min-height:50px}
+.checkout-note{font-size:12.5px;line-height:1.8;background:rgba(217,119,6,.09);border-radius:12px;padding:9px 12px}
+.cart-installment-panel{border-radius:18px;padding:16px}
+.cart-installment-help{line-height:1.9;font-size:13px}
+.cart-installment-summary{font-weight:800;line-height:1.8}
+.cart-installment-notice{font-size:12.5px;line-height:1.8}
+.transfer-panel{border-radius:16px;padding:14px;line-height:1.9}
+.transfer-number{font-variant-numeric:tabular-nums;letter-spacing:1px;font-weight:900;user-select:all;cursor:copy}
+.discount-box{gap:8px}
+.discount-box input{min-height:48px;text-align:center;font-weight:800;letter-spacing:.6px}
+.discount-box button{min-height:48px;border-radius:14px;font-weight:900;padding-inline:20px}
+.discount-message{font-size:13px;font-weight:700;line-height:1.8}
+.discount-message.noor-ok{color:var(--noor-ok)}
+.discount-message.noor-bad{color:var(--noor-bad)}
+.summary{position:sticky;bottom:0;backdrop-filter:blur(12px);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.summary-line{font-variant-numeric:tabular-nums;padding-block:5px}
+.summary-line.total{font-size:19px;font-weight:900;color:#8c1c1c;border-top:1px dashed var(--noor-line);margin-top:6px;padding-top:12px}
+.subtotal-label small{display:block;opacity:.75;font-size:12px}
+#checkoutButton{min-height:56px;font-size:17px;font-weight:900;border-radius:16px;width:100%}
+#checkoutButton:disabled{opacity:.6;cursor:not-allowed}
+/* النماذج عمومًا */
+.input{min-height:48px;border-radius:14px;transition:border-color .22s,box-shadow .22s,transform .22s}
+.input:focus{border-color:rgba(201,162,39,.75);box-shadow:0 0 0 4px rgba(232,199,102,.22)}
+textarea.input{line-height:1.85}
+select.input{cursor:pointer}
+label{font-weight:800}
+.application-grid{gap:12px}
+.application-status:empty{display:none}
+.application-status{border-radius:14px;padding:11px 14px;line-height:1.85;font-weight:700}
+.application-submit{min-height:52px;font-weight:900}
+/* التسعير بالصورة */
+.image-quote-drop{border:2px dashed rgba(180,83,9,.45);border-radius:20px;transition:border-color .25s,background .25s,transform .25s;cursor:pointer}
+.image-quote-drop:hover{border-color:#b45309;transform:translateY(-2px)}
+.image-quote-drop.noor-dragover{border-color:#15803d;background:rgba(21,128,61,.08);transform:scale(1.01)}
+.image-quote-icon{transition:transform .3s}
+.image-quote-drop:hover .image-quote-icon{transform:translateY(-4px) scale(1.08)}
+.image-quote-preview img{border-radius:16px;object-fit:cover}
+.image-quote-remove{min-height:40px;border-radius:12px;font-weight:800}
+.image-quote-send{min-height:52px;font-weight:900;width:100%}
+/* التتبع والمعلومات */
+.track-fields{gap:10px}
+.track-fields .input{min-height:52px}
+.track-result:empty{display:none}
+.track-result{line-height:1.9}
+.shop-info-grid{gap:14px}
+.shop-info-card{border-radius:20px;padding:20px;line-height:1.9}
+.shop-info-card h3 i{color:#b45309;margin-inline-end:6px}
+.shop-contact-links{gap:10px;flex-wrap:wrap}
+.shop-contact-links a{transition:transform .22s,box-shadow .22s;border-radius:99px}
+.shop-contact-links a:hover{transform:translateY(-3px)}
+/* الإعلانات والعروض */
+.ad-card{overflow:hidden}
+.ad-content h3{line-height:1.5}
+.ad-btn{min-height:42px;font-weight:900}
+.ads-container{scroll-snap-type:x proximity;scrollbar-width:none}
+.ads-container::-webkit-scrollbar{display:none}
+.ad-card{scroll-snap-align:start}
+.noor-ad-banner img{transition:transform .4s}
+.noor-ad-banner:hover img{transform:scale(1.015)}
+.noor-live-banner{border-radius:18px}
+.noor-live-close{width:38px;height:38px;border-radius:50%}
+.installment-banner{border-radius:18px;line-height:1.85}
+/* الإشعارات */
+.notification-panel{border-radius:20px;overscroll-behavior:contain}
+.notification-head{font-weight:900}
+.notification-item{border-radius:14px;transition:background .22s,transform .22s;line-height:1.8}
+.notification-item:hover{transform:translateX(-3px)}
+.notification-empty{text-align:center;padding:26px 12px;line-height:1.9;opacity:.85}
+/* الدردشة */
+.chat-window{border-radius:24px;overscroll-behavior:contain}
+.chat-header{backdrop-filter:blur(10px)}
+.chat-messages{scrollbar-width:thin;overscroll-behavior:contain}
+.message{line-height:1.85;border-radius:18px}
+.message-time{font-size:11px;opacity:.7;font-variant-numeric:tabular-nums}
+.chat-day{text-align:center;font-size:12px;font-weight:800;opacity:.75}
+.chat-input-row{gap:8px;padding-bottom:env(safe-area-inset-bottom)}
+.chat-input-area input,.chat-input-area textarea{min-height:48px;border-radius:99px}
+.chat-send{width:48px;height:48px;border-radius:50%;transition:transform .2s}
+.chat-send:hover{transform:scale(1.08) rotate(-8deg)}
+.chat-send:active{transform:scale(.92)}
+.chat-tool-btn{width:42px;height:42px;border-radius:50%;transition:transform .2s,background .2s}
+.chat-tool-btn:hover{transform:translateY(-2px)}
+.chat-mode-tabs button{min-height:42px;border-radius:99px;font-weight:800}
+.chat-float{transition:transform .25s,box-shadow .25s}
+.chat-float:hover{transform:translateY(-3px) scale(1.04)}
+.chat-unread{font-variant-numeric:tabular-nums;font-weight:900}
+.sticker-item{transition:transform .2s;border-radius:14px}
+.sticker-item:hover{transform:scale(1.14) rotate(-4deg)}
+.public-room-messages{overscroll-behavior:contain}
+.public-room-compose{padding-bottom:env(safe-area-inset-bottom)}
+.public-room-compose input{min-height:48px;border-radius:99px}
+#publicRoomSend{width:48px;height:48px;border-radius:50%}
+.public-chat-dock-trigger{transition:transform .22s}
+.public-chat-dock-trigger:hover{transform:translateY(-2px)}
+.noor-floating-cart{transition:transform .25s,box-shadow .25s}
+.noor-floating-cart:hover{transform:translateY(-3px)}
+.noor-floating-cart-count{font-variant-numeric:tabular-nums;font-weight:900}
+.noor-widget-drag-handle{cursor:grab;touch-action:none}
+.noor-widget-drag-handle:active{cursor:grabbing}
+/* الفوتر والدعوة */
+.closing-panel{border-radius:26px;padding:clamp(22px,4vw,40px)}
+.closing-panel p{line-height:1.95;max-width:60ch}
+.closing-actions{gap:12px;flex-wrap:wrap}
+.closing-actions button{min-height:50px}
+footer{margin-top:34px}
+.footer-grid{gap:26px}
+.footer-title{font-weight:900;margin-bottom:10px}
+footer p,footer li{line-height:1.95}
+footer li{transition:transform .22s,color .22s}
+footer li:hover{transform:translateX(-4px);color:#8c1c1c}
+footer a{transition:color .22s}
+footer a:hover{color:#8c1c1c;text-decoration:underline;text-underline-offset:4px}
+.copyright{text-align:center;padding:16px;font-size:13px;opacity:.85}
+/* اختيار المتاجر والبوابة والإغلاق */
+.noor-choice-shell{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.noor-choice-card:focus-visible{box-shadow:var(--noor-focus)}
+.noor-choice-enter{font-weight:900}
+.noor-choice-status{line-height:1.85;font-weight:700}
+.name-modal .modal-box{border-radius:26px}
+.google-login-btn{min-height:52px;border-radius:16px;font-weight:900;transition:transform .22s,box-shadow .22s;width:100%}
+.google-login-btn:hover{transform:translateY(-2px)}
+.google-login-btn:active{transform:scale(.98)}
+.login-divider{opacity:.8;font-weight:700}
+.store-closed-box{border-radius:26px;line-height:1.95}
+.store-closed-status{font-weight:800}
+.loader-track{overflow:hidden;border-radius:99px}
+.loader-subtitle{line-height:1.85}
+.spinner{border-top-color:#d97706}
+/* حالات الفراغ والتحميل */
+.empty{text-align:center;padding:30px 16px;line-height:1.95;border:1px dashed var(--noor-line);border-radius:18px}
+.noor-skeleton-card{border-radius:22px;position:relative;overflow:hidden}
+.noor-skeleton-card::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);transform:translateX(130%);animation:noorShimmer 1.4s ease-in-out infinite}
+@keyframes noorShimmer{to{transform:translateX(-130%)}}
+.toast{border-radius:16px;line-height:1.8;font-weight:700}
+.toast-container{padding-bottom:env(safe-area-inset-bottom)}
+/* موبايل */
+@media(max-width:640px){
+  input,select,textarea{font-size:16px}
+  .products-grid,.shop-mini-grid,.related-products-grid{gap:11px}
+  .product-details{padding:11px 11px 13px}
+  .add-cart{min-height:48px}
+  .icon-btn{min-width:42px;min-height:42px}
+  .category{min-height:44px}
+  .section{scroll-margin-top:72px}
+  html{scroll-padding-top:72px}
+  .modal-box{border-radius:22px 22px 0 0}
+  .cart{width:min(100vw,460px)}
+  .noor-backtop{bottom:calc(96px + env(safe-area-inset-bottom))}
+  .hero-buttons button{flex:1}
+  .shop-toolbar .input,.shop-toolbar select{flex:1 1 42%}
+  .noor-clear-filters{flex:1 1 100%}
+}
+@media(hover:none){.product-card:hover{transform:none}.category:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .noor-skeleton-card::after,.badge.noor-pop{animation:none !important}
+  .noor-backtop,.noor-search-clear,.close-btn,.chat-send{transition:none}
+  html{scroll-behavior:auto}
+}
+@media print{
+  .navbar,.top-bar,.chat-float,.noor-floating-cart,.public-chat-dock,.noor-backtop,.noor-scroll-progress,.overlay,.cart,.modal,.toast-container{display:none !important}
+  body{background:#fff;color:#000}
+  .product-card{break-inside:avoid;box-shadow:none}
+}
+</style>
+
 </body>
 </html>

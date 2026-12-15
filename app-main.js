@@ -8489,3 +8489,183 @@ try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handle
     }).observe(document.body, {childList:true, subtree:true});
   }catch(e){ /* الحركة تحسين بصري فقط؛ أي خطأ هنا لا يجب أن يعطّل المتجر */ }
 })();
+
+
+/* ===== جولة تفاصيل v231: لمسات واجهة ووصول آمنة =====
+   لا تلمس منطق الطلب/الدفع/Firebase ولا بوابة الدخول؛ تحسينات DOM دفاعية فقط. */
+(function(){
+  try{
+    var $=function(s,r){return (r||document).querySelector(s)};
+    var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+    var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    /* رابط تخطي للمحتوى */
+    var skip=document.createElement("a");skip.className="noor-skip-link";skip.href="#productsSection";skip.textContent="تخطي إلى المنتجات";
+    document.body.insertBefore(skip,document.body.firstChild);
+
+    /* شريط تقدم التمرير + زر العودة للأعلى */
+    var bar=document.createElement("div");bar.className="noor-scroll-progress";bar.setAttribute("aria-hidden","true");document.body.appendChild(bar);
+    var top=document.createElement("button");top.type="button";top.className="noor-backtop";top.innerHTML="↑";
+    top.setAttribute("aria-label","العودة إلى أعلى الصفحة");top.title="العودة للأعلى";
+    top.addEventListener("click",function(){window.scrollTo({top:0,behavior:reduce?"auto":"smooth"})});
+    document.body.appendChild(top);
+    var ticking=false;
+    window.addEventListener("scroll",function(){
+      if(ticking)return;ticking=true;
+      requestAnimationFrame(function(){
+        ticking=false;
+        var max=document.documentElement.scrollHeight-innerHeight;
+        bar.style.width=(max>0?Math.min(100,scrollY/max*100):0)+"%";
+        top.classList.toggle("show",scrollY>700);
+      });
+    },{passive:true});
+
+    /* بحث: زر مسح + اختصار / + Escape */
+    var search=$("#searchInput");
+    if(search){
+      var clear=document.createElement("button");clear.type="button";clear.className="noor-search-clear";clear.textContent="✕";
+      clear.setAttribute("aria-label","مسح البحث");clear.title="مسح البحث";clear.hidden=true;
+      search.parentNode.appendChild(clear);
+      var syncClear=function(){clear.hidden=!search.value};
+      search.addEventListener("input",syncClear);syncClear();
+      clear.addEventListener("click",function(){search.value="";syncClear();search.dispatchEvent(new Event("input",{bubbles:true}));search.focus()});
+      document.addEventListener("keydown",function(e){
+        var t=e.target,typing=t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable);
+        if(e.key==="/"&&!typing){e.preventDefault();search.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});search.focus()}
+        if(e.key==="Escape"&&t===search&&search.value){search.value="";syncClear();search.dispatchEvent(new Event("input",{bubbles:true}))}
+      });
+    }
+
+    /* زر مسح كل الفلاتر + تنبيه نطاق السعر */
+    var toolbar=$(".shop-toolbar"),minP=$("#minPriceFilter"),maxP=$("#maxPriceFilter"),sort=$("#sortProducts");
+    if(toolbar&&!$(".noor-clear-filters",toolbar)){
+      var cf=document.createElement("button");cf.type="button";cf.className="noor-clear-filters";cf.textContent="مسح الفلاتر";
+      cf.title="إعادة البحث والترتيب والأسعار والتصنيف للوضع الافتراضي";
+      cf.addEventListener("click",function(){
+        if(search){search.value="";search.dispatchEvent(new Event("input",{bubbles:true}))}
+        if(minP)minP.value="";if(maxP)maxP.value="";if(sort)sort.value="popular";
+        var all=$('#categories .category');if(all)all.click();
+        else if(window.filterProducts)window.filterProducts();
+        validatePrices();
+      });
+      toolbar.appendChild(cf);
+    }
+    var hint=null;
+    function validatePrices(){
+      if(!minP||!maxP)return;
+      var a=parseFloat(minP.value),b=parseFloat(maxP.value),bad=isFinite(a)&&isFinite(b)&&a>b;
+      minP.classList.toggle("noor-invalid",bad);maxP.classList.toggle("noor-invalid",bad);
+      minP.setAttribute("aria-invalid",bad?"true":"false");maxP.setAttribute("aria-invalid",bad?"true":"false");
+      if(bad&&!hint){hint=document.createElement("div");hint.className="noor-field-hint";hint.setAttribute("role","alert");
+        hint.textContent="أقل سعر أكبر من أعلى سعر — راجع الأرقام عشان تظهر نتائج.";toolbar&&toolbar.appendChild(hint)}
+      if(!bad&&hint){hint.remove();hint=null}
+    }
+    if(minP)minP.addEventListener("input",validatePrices);
+    if(maxP)maxP.addEventListener("input",validatePrices);
+
+    /* عدّاد أحرف للحقول ذات الحد الأقصى */
+    $$("textarea[maxlength],input[maxlength]").forEach(function(el){
+      if(el.type==="file"||el.dataset.noorCounted)return;el.dataset.noorCounted="1";
+      var c=document.createElement("span");c.className="noor-char-count";c.setAttribute("aria-hidden","true");
+      el.insertAdjacentElement("afterend",c);
+      var upd=function(){c.textContent=el.value.length+" / "+el.maxLength};
+      el.addEventListener("input",upd);upd();
+    });
+
+    /* هواتف: تلميح وتنظيف مسافات عند الخروج دون تغيير المنطق */
+    $$('input[type="tel"]').forEach(function(el){
+      el.title=el.title||"اكتب رقم موبايل صحيح لاستلام الطلب والتواصل";
+      el.addEventListener("blur",function(){el.value=el.value.replace(/[\s-]/g,"")});
+    });
+
+    /* أزرار أيقونية بلا اسم: اسم من العنوان أو الأيقونة */
+    $$("button").forEach(function(b){
+      if(!b.getAttribute("type"))b.type="button";
+      if(!b.getAttribute("aria-label")&&!b.textContent.trim()&&b.title)b.setAttribute("aria-label",b.title);
+    });
+
+    /* روابط خارجية آمنة + صور كسولة غير الأساسية */
+    $$('a[target="_blank"]').forEach(function(a){a.rel="noopener noreferrer"});
+    $$("img").forEach(function(img){
+      img.decoding="async";
+      if(img.id!=="storeLogo"&&!img.getAttribute("loading"))img.loading="lazy";
+    });
+
+    /* تصنيفات: aria-pressed متزامن */
+    var syncCats=function(){$$("#categories .category").forEach(function(c){
+      c.setAttribute("aria-pressed",c.classList.contains("active")?"true":"false")})};
+    document.addEventListener("click",function(e){
+      if(e.target.closest&&e.target.closest("#categories .category"))setTimeout(syncCats,30);
+      var fav=e.target.closest&&e.target.closest(".product-action");
+      if(fav)setTimeout(function(){fav.setAttribute("aria-pressed",fav.classList.contains("liked")?"true":"false")},30);
+      var star=e.target.closest&&e.target.closest(".review-stars button");
+      if(star){var val=+star.dataset.rating||0;
+        $$(".review-stars button").forEach(function(s){s.setAttribute("aria-pressed",(+s.dataset.rating||0)<=val?"true":"false")})}
+    });
+    syncCats();
+    $$(".review-stars button").forEach(function(s){
+      s.setAttribute("aria-label","تقييم "+s.dataset.rating+" من 5");s.setAttribute("aria-pressed","false");s.title=s.getAttribute("aria-label")});
+
+    /* منطقة السحب للتسعير بالصورة */
+    var drop=$(".image-quote-drop");
+    if(drop){
+      ["dragenter","dragover"].forEach(function(ev){drop.addEventListener(ev,function(){drop.classList.add("noor-dragover")})});
+      ["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(){drop.classList.remove("noor-dragover")})});
+    }
+
+    /* نسخ رقم التحويل بالضغط */
+    var tn=$("#cartTransferNumber");
+    if(tn){tn.title="اضغط لنسخ الرقم";tn.setAttribute("role","button");tn.tabIndex=0;
+      var copyNum=function(){var v=tn.textContent.trim();if(v&&v!=="—"&&navigator.clipboard)navigator.clipboard.writeText(v).catch(function(){})};
+      tn.addEventListener("click",copyNum);
+      tn.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();copyNum()}});
+    }
+
+    /* رسالة كود الخصم: لون نجاح/خطأ حسب النص */
+    var dm=$("#discountMessage");
+    if(dm)new MutationObserver(function(){
+      var t=dm.textContent||"";
+      dm.classList.toggle("noor-ok",/تم|نجاح|خصم/.test(t)&&!/غير|خطأ|منتهي/.test(t));
+      dm.classList.toggle("noor-bad",/غير|خطأ|منتهي|لا يوجد/.test(t));
+    }).observe(dm,{childList:true,characterData:true,subtree:true});
+
+    /* شارات: نبضة عند تغيّر العدد + إعلان قارئ شاشة للسلة */
+    var announcer=document.createElement("div");announcer.className="noor-visually-hidden";
+    announcer.setAttribute("aria-live","polite");document.body.appendChild(announcer);
+    ["cartCount","favoriteCount","notificationCount"].forEach(function(id){
+      var el=document.getElementById(id);if(!el)return;var last=el.textContent;
+      new MutationObserver(function(){
+        if(el.textContent===last)return;last=el.textContent;
+        el.classList.remove("noor-pop");void el.offsetWidth;el.classList.add("noor-pop");
+        if(id==="cartCount")announcer.textContent="عدد منتجات السلة الآن "+last;
+      }).observe(el,{childList:true,characterData:true,subtree:true});
+    });
+
+    /* فوتر: عناصر قابلة للنقر بلوحة المفاتيح */
+    $$("footer li[onclick]").forEach(function(li){
+      li.tabIndex=0;li.setAttribute("role","button");
+      li.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();li.click()}});
+    });
+
+    /* عناصر ديناميكية: أسماء لأزرار الكمية ونقاط المعرض وصور فك تشفير */
+    var enhanceDynamic=function(root){
+      $$(".cart-item-controls button,.product-quick-qty button",root).forEach(function(b){
+        if(b.getAttribute("aria-label"))return;
+        var t=b.textContent.trim();
+        if(t==="+"||t==="＋")b.setAttribute("aria-label","زيادة الكمية");
+        else if(t==="-"||t==="−"||t==="–")b.setAttribute("aria-label","تقليل الكمية");
+        else if(!t)b.setAttribute("aria-label","حذف من السلة");
+      });
+      $$(".gallery-dot",root).forEach(function(d,i){d.setAttribute("aria-label","الصورة رقم "+(i+1))});
+      $$("img",root).forEach(function(img){img.decoding="async"});
+      $$('a[target="_blank"]',root).forEach(function(a){a.rel="noopener noreferrer"});
+    };
+    enhanceDynamic(document);
+    var pending=false;
+    new MutationObserver(function(){
+      if(pending)return;pending=true;
+      requestAnimationFrame(function(){pending=false;enhanceDynamic(document);syncCats()});
+    }).observe(document.body,{childList:true,subtree:true});
+  }catch(e){/* لمسات واجهة فقط؛ لا تعطل المتجر أبدًا */}
+})();
+
