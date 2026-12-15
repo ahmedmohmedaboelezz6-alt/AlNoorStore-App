@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v229";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v230";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f97316">
@@ -27,7 +27,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=253">
+<link rel="modulepreload" href="./app-main.js?v=254">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3877,7 +3877,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=253"></script>
+<script type="module" src="./app-main.js?v=254"></script>
 
 
 <style id="noor-preview-theme">
@@ -5336,5 +5336,179 @@ html.noor-vintro-on body{overflow:hidden}
 function boot(){kill();try{new MutationObserver(kill).observe(document.documentElement,{childList:true,subtree:true});}catch(_){}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();})();
 </script>
+<style id="noor-warm-light-motion-v230">
+/* =========================================================================
+   متجر النور — ترقية بصرية وحركية «نور دافئ» (v230)
+   نفس الهوية الفاتحة الدافئة والنبيتي، مع توهج ذهبي خفيف، تدرجات،
+   وحركات دخول/تمرير ناعمة بـ transform/opacity فقط، بدون مكتبات جديدة.
+   لا تغيير في بوابة الدخول أو الأنيميشن أو اختيار المتاجر أو أي منطق.
+   ========================================================================= */
+:root{
+    --noor-gold:#c9a227;
+    --noor-gold-soft:#e8c766;
+    --noor-amber:#d97706;
+    --noor-grad:linear-gradient(135deg,#8c1c1c 0%,#a52a1c 55%,#c2410c 100%);
+    --noor-grad-gold:linear-gradient(135deg,#e8c766,#c9a227 60%,#a9821c);
+    --noor-ease:cubic-bezier(.22,.9,.28,1);
+    --noor-shadow-soft:0 14px 34px rgba(72,38,16,.10);
+    --noor-shadow-lift:0 24px 48px rgba(72,38,16,.16);
+}
+::selection{background:#f3ddba;color:#6d1414}
+
+/* ---------- شريط علوي وشريط الخدمات ---------- */
+.top-bar{background:linear-gradient(90deg,#6d1414,#8c1c1c 45%,#a52a1c 75%,#8c1c1c);box-shadow:0 6px 18px rgba(109,20,20,.18)}
+.service-band{background:linear-gradient(90deg,#6d1414,#9c2418 55%,#b45309);box-shadow:0 16px 34px rgba(109,20,20,.20)}
+.service-band:hover .service-band-track{animation-play-state:paused}
+
+/* ---------- الهيدر: زجاجي مع ظل عند التمرير ---------- */
+.navbar{transition:box-shadow .35s var(--noor-ease),background .35s var(--noor-ease),transform .35s var(--noor-ease)}
+.navbar.noor-scrolled{background:rgba(255,253,248,.94);box-shadow:0 18px 42px rgba(72,38,16,.16)}
+.brand-icon,.store-logo-img{box-shadow:0 8px 22px rgba(140,28,28,.28);transition:transform .35s var(--noor-ease)}
+.brand:hover .brand-icon,.brand:hover .store-logo-img{transform:rotate(-6deg) scale(1.06)}
+.brand-text strong{background:linear-gradient(90deg,var(--ink),#7c2d12);-webkit-background-clip:text;background-clip:text;color:transparent}
+.icon-btn{transition:transform .25s var(--noor-ease),background .25s,border-color .25s,color .25s}
+.icon-btn:hover{transform:translateY(-2px)}
+.icon-btn:active{transform:scale(.92)}
+.badge{box-shadow:0 4px 10px rgba(140,28,28,.35)}
+.nav-links a{position:relative}
+.nav-links a::after{content:"";position:absolute;inset-inline:14px;bottom:4px;height:2px;border-radius:2px;background:var(--noor-grad);transform:scaleX(0);transform-origin:100% 50%;transition:transform .3s var(--noor-ease)}
+.nav-links a:hover::after{transform:scaleX(1)}
+
+/* ---------- الهيرو: توهج نور متحرك ودخول متدرج ---------- */
+.hero{overflow:hidden}
+.hero::before{display:block !important;content:"";position:absolute;width:520px;height:520px;border-radius:50%;top:-260px;inset-inline-start:-140px;background:radial-gradient(circle,rgba(232,199,102,.34),rgba(217,119,6,.12) 45%,transparent 70%);pointer-events:none;animation:noorGlowDrift 11s ease-in-out infinite alternate}
+.hero::after{content:"";position:absolute;width:420px;height:420px;border-radius:50%;bottom:-240px;inset-inline-end:-120px;background:radial-gradient(circle,rgba(140,28,28,.16),transparent 68%);pointer-events:none;animation:noorGlowDrift 13s ease-in-out infinite alternate-reverse}
+@keyframes noorGlowDrift{from{transform:translate3d(0,0,0) scale(1);opacity:.75}to{transform:translate3d(46px,30px,0) scale(1.14);opacity:1}}
+.hero-content{position:relative;z-index:1}
+.hero-eyebrow,.hero h1,.hero p.hero-lede,.hero-buttons,.hero-stats{animation:noorRise .8s var(--noor-ease) both}
+.hero h1{animation-delay:.08s}
+.hero p.hero-lede{animation-delay:.18s}
+.hero-buttons{animation-delay:.28s}
+.hero-stats{animation-delay:.38s}
+@keyframes noorRise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:translateY(0)}}
+.hero-dot{box-shadow:0 0 0 0 rgba(140,28,28,.45);animation:noorDotPulse 2.2s ease-out infinite}
+@keyframes noorDotPulse{0%{box-shadow:0 0 0 0 rgba(140,28,28,.45)}70%{box-shadow:0 0 0 9px rgba(140,28,28,0)}100%{box-shadow:0 0 0 0 rgba(140,28,28,0)}}
+.hero h1 .accent-word{position:relative;background:linear-gradient(92deg,#8c1c1c,#c2410c 55%,#d97706);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.hero h1 .accent-word::after{content:"";position:absolute;inset-inline:0;bottom:.04em;height:.14em;border-radius:99px;background:linear-gradient(90deg,rgba(232,199,102,.0),rgba(232,199,102,.75),rgba(232,199,102,0));transform:scaleX(0);transform-origin:100% 50%;animation:noorAccentLine .9s .55s var(--noor-ease) forwards}
+@keyframes noorAccentLine{to{transform:scaleX(1)}}
+.hero-stat strong{color:#7c2d12}
+
+/* ---------- الأزرار: تدرج ولمعة وحركة لمس ---------- */
+.primary-btn{position:relative;overflow:hidden;background:var(--noor-grad);border-color:transparent;box-shadow:0 12px 28px rgba(140,28,28,.26);transition:transform .25s var(--noor-ease),box-shadow .25s var(--noor-ease)}
+.primary-btn::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.35) 50%,transparent 65%);transform:translateX(130%);transition:transform .65s var(--noor-ease);pointer-events:none}
+.primary-btn:hover{background:var(--noor-grad);transform:translateY(-3px);box-shadow:0 18px 38px rgba(140,28,28,.34)}
+.primary-btn:hover::after{transform:translateX(-130%)}
+.primary-btn:active{transform:translateY(-1px) scale(.98)}
+.secondary-btn{transition:transform .25s var(--noor-ease),background .25s,border-color .25s}
+.secondary-btn:hover{transform:translateY(-3px)}
+.secondary-btn:active{transform:scale(.98)}
+
+/* ---------- عناوين الأقسام ---------- */
+.section-title{position:relative;padding-bottom:10px}
+.section-title::after{content:"";position:absolute;inset-inline-start:0;bottom:0;width:64px;height:4px;border-radius:99px;background:linear-gradient(90deg,#8c1c1c,#d97706,#e8c766);transform:scaleX(0);transform-origin:100% 50%;transition:transform .8s var(--noor-ease)}
+html.noor-motion .section-head.noor-inview .section-title::after,html:not(.noor-motion) .section-title::after{transform:scaleX(1)}
+
+/* ---------- ظهور عند التمرير (يُفعَّل من app-main.js) ---------- */
+html.noor-motion .noor-reveal{opacity:0;transform:translateY(30px);transition:opacity .75s var(--noor-ease),transform .75s var(--noor-ease)}
+html.noor-motion .noor-reveal.noor-inview{opacity:1;transform:translateY(0)}
+
+/* ---------- البحث والتصنيفات ---------- */
+.search-box{transition:box-shadow .3s var(--noor-ease),border-color .3s,transform .3s var(--noor-ease)}
+.search-box:focus-within{border-color:rgba(201,162,39,.65);box-shadow:0 14px 34px rgba(72,38,16,.13),0 0 0 4px rgba(232,199,102,.20);transform:translateY(-2px)}
+.category{transition:transform .25s var(--noor-ease),background .25s,color .25s,border-color .25s,box-shadow .25s}
+.category:hover{transform:translateY(-3px);box-shadow:var(--noor-shadow-soft)}
+.category:active{transform:scale(.96)}
+.category.active{background:var(--noor-grad);border-color:transparent;box-shadow:0 10px 24px rgba(140,28,28,.28)}
+.shop-action-btn{transition:transform .25s var(--noor-ease),border-color .25s,color .25s,box-shadow .25s}
+.shop-action-btn:hover{transform:translateY(-3px);box-shadow:var(--noor-shadow-soft)}
+
+/* ---------- بطاقة المنتج ---------- */
+.product-card{border-radius:22px;box-shadow:0 6px 18px rgba(72,38,16,.05);transition:transform .38s var(--noor-ease),box-shadow .38s var(--noor-ease),border-color .3s;animation:noorCardIn .65s var(--noor-ease) both}
+@keyframes noorCardIn{from{opacity:0;transform:translateY(24px) scale(.975)}to{opacity:1;transform:translateY(0) scale(1)}}
+.products-grid>.product-card:nth-child(2),.shop-mini-grid>.product-card:nth-child(2),.related-products-grid>.product-card:nth-child(2){animation-delay:.05s}
+.products-grid>.product-card:nth-child(3),.shop-mini-grid>.product-card:nth-child(3),.related-products-grid>.product-card:nth-child(3){animation-delay:.10s}
+.products-grid>.product-card:nth-child(4),.shop-mini-grid>.product-card:nth-child(4),.related-products-grid>.product-card:nth-child(4){animation-delay:.15s}
+.products-grid>.product-card:nth-child(5),.shop-mini-grid>.product-card:nth-child(5),.related-products-grid>.product-card:nth-child(5){animation-delay:.20s}
+.products-grid>.product-card:nth-child(6),.shop-mini-grid>.product-card:nth-child(6),.related-products-grid>.product-card:nth-child(6){animation-delay:.25s}
+.products-grid>.product-card:nth-child(7),.shop-mini-grid>.product-card:nth-child(7),.related-products-grid>.product-card:nth-child(7){animation-delay:.30s}
+.products-grid>.product-card:nth-child(8),.shop-mini-grid>.product-card:nth-child(8),.related-products-grid>.product-card:nth-child(8){animation-delay:.35s}
+.products-grid>.product-card:nth-child(n+9),.shop-mini-grid>.product-card:nth-child(n+9),.related-products-grid>.product-card:nth-child(n+9){animation-delay:.40s}
+.product-card:hover{transform:translateY(-7px);border-color:rgba(201,162,39,.55);box-shadow:var(--noor-shadow-lift),0 0 0 1px rgba(232,199,102,.35)}
+.product-card:active{transform:translateY(-3px) scale(.995)}
+.product-image{background:linear-gradient(160deg,#fff8ec,#f3ece1)}
+.product-image::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.38) 50%,transparent 62%);transform:translateX(135%);transition:transform .8s var(--noor-ease)}
+.product-card:hover .product-image::after{transform:translateX(-135%)}
+/* الصورة مقصوصة أصلًا بـ scale(1.1) لإخفاء شريط ذهبي؛ التكبير عند المرور يبقى فوقه */
+.product-card .product-image img.product-img,.product-card .product-image img{transition:transform .7s var(--noor-ease)}
+.product-card:hover .product-image img.product-img,.product-card:hover .product-image img{transform:scale(1.17)}
+.product-badge,.product-actions,.product-quick-qty{z-index:2}
+.product-badge{background:linear-gradient(135deg,#d97706,#b45309);box-shadow:0 8px 18px rgba(180,83,9,.35);padding:6px 11px}
+.product-action{transition:transform .25s var(--noor-ease),background .25s,color .25s,border-color .25s}
+.product-action:hover{transform:translateY(-2px) scale(1.08)}
+.product-action:active{transform:scale(.9)}
+.product-action.liked{animation:noorHeartPop .45s var(--noor-ease)}
+@keyframes noorHeartPop{0%{transform:scale(.7)}55%{transform:scale(1.25)}100%{transform:scale(1)}}
+.product-name{transition:color .25s}
+.product-card:hover .product-name{color:#7c2d12}
+.price{color:#8c1c1c;text-shadow:0 1px 0 rgba(232,199,102,.35)}
+.old-price{background:rgba(140,28,28,.07);border-radius:99px;padding:1px 8px;width:fit-content}
+.add-cart{position:relative;overflow:hidden;background:var(--noor-grad) !important;box-shadow:0 10px 22px rgba(140,28,28,.30);transition:transform .25s var(--noor-ease),box-shadow .25s var(--noor-ease)}
+.add-cart::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.4) 50%,transparent 65%);transform:translateX(135%);transition:transform .6s var(--noor-ease);pointer-events:none}
+.add-cart:hover{transform:translateY(-2px);box-shadow:0 15px 30px rgba(140,28,28,.38)}
+.add-cart:hover::after{transform:translateX(-135%)}
+.add-cart:active{transform:scale(.94)}
+.add-cart i{transition:transform .3s var(--noor-ease)}
+.add-cart:hover i{transform:translateX(-3px) rotate(-8deg)}
+.add-cart:disabled{background:var(--paper-3) !important;box-shadow:none}
+.add-cart:disabled::after{display:none}
+
+/* ---------- الإعلانات والبانرات ---------- */
+.ad-card{border-radius:24px;box-shadow:var(--noor-shadow-soft);transition:transform .4s var(--noor-ease),box-shadow .4s var(--noor-ease)}
+.ad-card:hover{transform:translateY(-5px);box-shadow:var(--noor-shadow-lift)}
+.ad-card .ad-image{transition:transform .8s var(--noor-ease)}
+.ad-card:hover .ad-image{transform:scale(1.05)}
+.ads-nav-controls button,.product-batch-controls button{transition:transform .25s var(--noor-ease),background .25s,color .25s,border-color .25s}
+.ads-nav-controls button:hover,.product-batch-controls button:not(:disabled):hover{transform:translateY(-2px) scale(1.06)}
+.ads-nav-controls button:active,.product-batch-controls button:not(:disabled):active{transform:scale(.92)}
+
+/* ---------- بطاقات المعلومات والدعوة الختامية ---------- */
+.shop-info-card,.info-card,.track-card,.image-quote-card,.application-card{transition:transform .38s var(--noor-ease),box-shadow .38s var(--noor-ease)}
+.shop-info-card:hover,.info-card:hover{transform:translateY(-5px);box-shadow:var(--noor-shadow-lift) !important}
+.closing-panel{position:relative;overflow:hidden;background:linear-gradient(150deg,#f6e3d3,#f9efe3 55%,#f3ddba);box-shadow:var(--noor-shadow-soft)}
+.closing-panel::before{content:"";position:absolute;width:380px;height:380px;border-radius:50%;top:-210px;inset-inline-start:-110px;background:radial-gradient(circle,rgba(232,199,102,.5),transparent 68%);pointer-events:none;animation:noorGlowDrift 10s ease-in-out infinite alternate}
+
+/* ---------- السلة والمودال والتنبيهات ---------- */
+.cart{transition:right .45s var(--noor-ease);box-shadow:-34px 0 70px rgba(72,38,16,.20)}
+.cart-item{transition:transform .3s var(--noor-ease),box-shadow .3s var(--noor-ease)}
+.cart-item:hover{transform:translateY(-2px);box-shadow:var(--noor-shadow-soft)}
+.cart-progress-fill{background:linear-gradient(90deg,#8c1c1c,#d97706,#e8c766);transition:width .6s var(--noor-ease)}
+.modal{transition:opacity .32s var(--noor-ease),visibility .32s}
+.modal-box{transform:translateY(34px) scale(.965);opacity:0;transition:transform .42s var(--noor-ease),opacity .32s var(--noor-ease);border-radius:26px;box-shadow:0 34px 80px rgba(48,24,10,.28)}
+.modal.show .modal-box{transform:translateY(0) scale(1);opacity:1}
+.details-image{background:linear-gradient(160deg,#fff8ec,#f3ece1)}
+.toast{animation:noorToastIn .45s var(--noor-ease) both;box-shadow:0 18px 42px rgba(48,24,10,.22)}
+@keyframes noorToastIn{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+/* ---------- شاشة اختيار المتاجر (نفس التسلسل، شكل أجمل فقط) ---------- */
+.noor-choice-heading{animation:noorRise .8s var(--noor-ease) both}
+.noor-choice-mark{background:var(--noor-grad-gold);color:#3a2405;box-shadow:0 18px 46px rgba(201,162,39,.42);animation:noorMarkFloat 4.5s ease-in-out infinite}
+@keyframes noorMarkFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.noor-choice-card{animation:noorCardIn .7s var(--noor-ease) both;transition:transform .35s var(--noor-ease),border-color .3s,box-shadow .35s var(--noor-ease)}
+.noor-choice-grid>.noor-choice-card:nth-child(2){animation-delay:.1s}
+.noor-choice-grid>.noor-choice-card:nth-child(3){animation-delay:.2s}
+.noor-choice-grid>.noor-choice-card:nth-child(4){animation-delay:.3s}
+.noor-choice-card:hover{transform:translateY(-8px) scale(1.012);border-color:rgba(232,199,102,.65);box-shadow:0 30px 64px rgba(0,0,0,.38),0 0 34px rgba(217,119,6,.20)}
+.noor-choice-card:active{transform:translateY(-3px) scale(.995)}
+
+/* ---------- احترام تقليل الحركة ---------- */
+@media (prefers-reduced-motion:reduce){
+    .hero::before,.hero::after,.closing-panel::before,.hero-dot,.noor-choice-mark{animation:none !important}
+    .hero-eyebrow,.hero h1,.hero p.hero-lede,.hero-buttons,.hero-stats,.product-card,.noor-choice-card,.noor-choice-heading,.toast{animation:none !important}
+    .hero h1 .accent-word::after{animation:none !important;transform:scaleX(1)}
+    html.noor-motion .noor-reveal{opacity:1;transform:none;transition:none}
+    .section-title::after{transition:none;transform:scaleX(1)}
+    .product-image::after,.primary-btn::after,.add-cart::after{display:none}
+}
+</style>
 </body>
 </html>

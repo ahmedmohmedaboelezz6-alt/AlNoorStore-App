@@ -8430,3 +8430,62 @@ body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-are
 // متابعة حالة الدفع من Firestore عند العودة من بوابة الدفع؛ لا نعتمد على redirect وحده.
 try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handler:",e); }
 
+
+/* ===== ترقية بصرية وحركية «نور دافئ» v230: ظهور عند التمرير + ظل الهيدر =====
+   حركات transform/opacity فقط، بدون مكتبات، وتحترم prefers-reduced-motion.
+   لا تلمس منطق الطلب/السلة/Firebase ولا بوابة الدخول. */
+(function(){
+  try{
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    /* ظل الهيدر عند التمرير */
+    var navbar = document.querySelector(".navbar");
+    if(navbar){
+      var ticking = false;
+      var onScroll = function(){
+        if(ticking) return;
+        ticking = true;
+        requestAnimationFrame(function(){
+          navbar.classList.toggle("noor-scrolled", window.scrollY > 24);
+          ticking = false;
+        });
+      };
+      window.addEventListener("scroll", onScroll, {passive:true});
+      onScroll();
+    }
+
+    if(reduceMotion || !("IntersectionObserver" in window)) return;
+    document.documentElement.classList.add("noor-motion");
+
+    var SELECTOR = ".section-head,.ad-card,.shop-info-card,.closing-panel,.image-quote-card,.application-card,.track-card,.shop-mini-head";
+    var observer = new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        if(entry.isIntersecting){
+          entry.target.classList.add("noor-inview");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, {threshold:0.12, rootMargin:"0px 0px -40px 0px"});
+
+    var register = function(root){
+      (root || document).querySelectorAll(SELECTOR).forEach(function(el){
+        if(el.dataset.noorReveal) return;
+        el.dataset.noorReveal = "1";
+        el.classList.add("noor-reveal");
+        observer.observe(el);
+      });
+    };
+    register(document);
+
+    /* عناصر تُبنى لاحقًا من Firebase (إعلانات/أقسام) تدخل نفس الحركة */
+    var pending = false;
+    new MutationObserver(function(){
+      if(pending) return;
+      pending = true;
+      requestAnimationFrame(function(){
+        pending = false;
+        register(document);
+      });
+    }).observe(document.body, {childList:true, subtree:true});
+  }catch(e){ /* الحركة تحسين بصري فقط؛ أي خطأ هنا لا يجب أن يعطّل المتجر */ }
+})();
