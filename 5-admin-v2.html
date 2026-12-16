@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v314";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v315";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -1041,7 +1041,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
     <div class="panel-header">
       <div>
         <div class="panel-title"><i class="fa-solid fa-wand-magic-sparkles"></i> التحدث مع المتجر</div>
-        <div class="panel-subtitle">اكتب بالعربي اللي عايز تعمله في <strong id="noorStoreChatStoreName">هذا المتجر</strong>. الحاجات الآمنة تتنفذ فورًا، والفلوس والحذف لازم تأكيد، والمميزات والكود بتتسجل كمهمة تطوير للتنفيذ والمراجعة.</div>
+        <div class="panel-subtitle">اكتب بالعربي اللي عايز تعمله في <strong id="noorStoreChatStoreName">هذا المتجر</strong>. أنا أنفذ بنفسي الإعدادات والروابط والألوان والنصوص والأقسام والمنتجات والكوبونات والبطاقات والإعلانات. الفلوس والحذف لازم تأكيد، وطلبات الكود بتروح للتنفيذ التلقائي وتتابع هنا — مش مهام عليك.</div>
       </div>
       <span class="status green" id="noorStoreChatStatus">جاهز</span>
     </div>
@@ -1052,7 +1052,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
         <button type="button" class="noor-store-chat-chip" data-store-chat-command="ضيف منتج اسمه منتج جديد بسعر 100 جنيه قسم عام مخزون 10">إضافة منتج</button>
         <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعمل إعلان عنوانه عرض خاص ونصه خصومات جديدة وصلت المتجر">إعلان جديد</button>
         <button type="button" class="noor-store-chat-chip" data-store-chat-command="ضيف ميزة جديدة في المتجر">طلب ميزة / كود</button>
-        <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعرض مهام التطوير">مهام التطوير</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعرض طلبات التنفيذ">طلبات التنفيذ</button>
       </div>
       <div class="noor-store-chat-grid">
         <div>
@@ -1061,17 +1061,17 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
           </div>
           <div id="noorStoreChatConfirm"></div>
           <form class="noor-store-chat-compose" id="noorStoreChatForm">
-            <textarea class="form-control" id="noorStoreChatInput" maxlength="2000" placeholder="مثال: اعمل كود خصم 10%، انشر بطاقة هدايا بـ1000، ضيف ميزة كذا، أو اعمل كود لزر جديد..." aria-label="اكتب أمرك للمتجر"></textarea>
+            <textarea class="form-control" id="noorStoreChatInput" maxlength="2000" placeholder="مثال: صلّح رابط فيسبوك، غيّر لون المتجر، رتّب الأقسام، انقل منتج لقسم، أو ضيف ميزة كذا..." aria-label="اكتب أمرك للمتجر"></textarea>
             <button class="btn btn-primary" type="submit" id="noorStoreChatSend"><i class="fa-solid fa-paper-plane"></i> نفّذ</button>
           </form>
-          <small style="display:block;color:var(--muted);line-height:1.8;margin-top:8px">Enter للإرسال وShift+Enter لسطر جديد. الشات لا يعدّل ملفات الكود مباشرة من المتصفح؛ طلبات الكود تُحفظ كمهمة واضحة بحالة ومتابعة حتى تُنفّذ وتُراجع بأمان.</small>
+          <small style="display:block;color:var(--muted);line-height:1.8;margin-top:8px">Enter للإرسال وShift+Enter لسطر جديد. اللي ينفع داخل المتجر بيتنفذ فورًا، وطلبات تعديل الكود بتتبعت للتنفيذ التلقائي وترجع حالتها هنا؛ مش هتتحول لمهام عليك.</small>
         </div>
         <aside class="panel" style="margin:0">
-          <div class="panel-header"><div><div class="panel-title">مهام التطوير</div><div class="panel-subtitle">طلبات المميزات والكود الخاصة بهذا المتجر فقط</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="noorStoreChatRefresh()"><i class="fa-solid fa-rotate"></i> تحديث</button></div>
+          <div class="panel-header"><div><div class="panel-title">طلبات التنفيذ التلقائي</div><div class="panel-subtitle">شغالة لوحدها لهذا المتجر فقط — تابع الحالة هنا</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="noorStoreChatRefresh()"><i class="fa-solid fa-rotate"></i> تحديث</button></div>
           <div class="panel-body">
             <label for="noorStoreChatTaskFilter">عرض</label>
             <select class="form-control" id="noorStoreChatTaskFilter" onchange="noorStoreChatRenderTasks()">
-              <option value="open">المفتوحة</option>
+              <option value="open">الجارية</option>
               <option value="all">كل المهام</option>
               <option value="done">المنتهية</option>
             </select>
@@ -2519,7 +2519,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=227"></script>
+<script type="module" src="admin-app.js?v=228"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->

@@ -9858,8 +9858,9 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
 
 /* ============================================================
    التحدث مع المتجر — أوامر عربية من لوحة التحكم لكل متجر
-   التنفيذ الآمن داخل بيانات المتجر الحالي فقط. طلبات المميزات
-   والكود تُحفظ كمهام تطوير، ولا تُعدّل ملفات الكود من المتصفح.
+   ينفّذ بنفسه كل ما يمكن داخل بيانات المتجر الحالي. طلبات الكود
+   التي تحتاج تعديل ملفات تُرسل كطلب تنفيذ تلقائي لمسار التطوير
+   بحالة «قيد التنفيذ» ومتابعة، لا كمهمة على صاحب المتجر.
 ============================================================ */
 (function noorAdminStoreChat(){
   const PAGE_ID = "storechat";
@@ -10024,18 +10025,33 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   function noorStoreChatQuestion(questionKind, data, missing, prompt){
     return {kind:"question", questionKind, data:data || {}, missing:missing || [], prompt:String(prompt || "")};
   }
+  function noorStoreChatUrl(text){
+    const m=String(text||"").match(/https?:\/\/[^\s،,]+/i);
+    return m ? m[0].replace(/[).،,]+$/,"") : "";
+  }
+  function noorStoreChatColor(text){
+    const hex=String(text||"").match(/#[0-9a-f]{6}\b/i);
+    if(hex) return hex[0].toLowerCase();
+    const n=noorStoreChatNorm(text);
+    const colors=[["احمر","#dc2626"],["أحمر","#dc2626"],["ازرق","#2563eb"],["أزرق","#2563eb"],["اخضر","#16a34a"],["أخضر","#16a34a"],["دهبي","#d97706"],["ذهبي","#d97706"],["برتقالي","#f97316"],["بنفسجي","#7c3aed"],["موف","#7c3aed"],["وردي","#ec4899"],["بينك","#ec4899"],["اسود","#111827"],["أسود","#111827"],["ابيض","#f8fafc"],["أبيض","#f8fafc"],["تركوازي","#0d9488"],["فيروزي","#0d9488"],["عنابي","#7f1d2d"],["بني","#92400e"],["رمادي","#64748b"],["اصفر","#eab308"],["أصفر","#eab308"]];
+    for(const [name,value] of colors){ if(n.includes(noorStoreChatNorm(name))) return value; }
+    return "";
+  }
+  function noorStoreChatList(text){
+    return String(text||"").split(/[,،]|\s+ثم\s+|\s+وبعدين\s+|\s+->\s+|\s+>\s+/).map(x=>x.trim().replace(/^(قسم|الاقسام|الأقسام)\s+/,"")).filter(x=>x.length>=2).slice(0,40);
+  }
   function noorStoreChatParse(raw){
     const text = String(raw || "").trim().slice(0, 2000);
     const n = noorStoreChatNorm(text);
     if (!text) return {kind:"reply", text:"اكتب اللي عايز تعمله في المتجر، وأنا أقولك هنفذه إزاي أو أسألك عن الناقص."};
     if (/^(اهلا|أهلا|السلام عليكم|صباح الخير|مساء الخير|هاي|مرحبا)(\s|$)/.test(n)) {
-      return {kind:"reply", text:"أهلًا بيك 👋 قولّي عايز تعمل إيه في المتجر؟ أقدر أنفذ إعدادات وكوبونات وبطاقات هدايا وإعلانات ومنتجات، وأسجل المميزات والكود كمهام تطوير."};
+      return {kind:"reply", text:"أهلًا بيك 👋 قولّي عايز تعمل إيه في المتجر؟ أقدر أنفذ بنفسي إعدادات وروابط وألوان ونصوص وأقسام ومنتجات وكوبونات وبطاقات وإعلانات، وطلبات الكود أبعتها للتنفيذ التلقائي وأتابعها لك."};
     }
     if (/^(شكرا|تسلم|تمام شكرا|حبيبي)/.test(n)) return {kind:"reply", text:"العفو ❤️ لو عايز تعديل تاني اكتبه وأنا أتابعه معاك."};
-    if (/(اعرض|وريني|قائمه|قائمة|حاله|حالة).*(مهام|مهمات|التطوير)|مهام التطوير/.test(n)) return {kind:"tasks"};
+    if (/(اعرض|وريني|قائمه|قائمة|حاله|حالة).*(مهام|مهمات|التطوير|طلبات التنفيذ|التنفيذ التلقائي)|مهام التطوير|طلبات التنفيذ/.test(n)) return {kind:"tasks"};
     if (/(حال[هة] المتجر|ملخص المتجر|اخبار المتجر|أخبار المتجر|عندنا كام|عدد المنتجات|عدد الطلبات)/.test(n)) return {kind:"status"};
     if (/^(مساعده|مساعدة|تقدر تعمل ايه|تعمل ايه|الاوامر|الأوامر|امثله|أمثلة)/.test(n)) {
-      return {kind:"reply", text:"جرّب تقول:\n• اعمل كود خصم NOOR10 بنسبة 10% وحد أدنى 500\n• انشر بطاقة هدايا قيمتها 1000 وسعرها 900\n• ضيف منتج اسمه خلاط بسعر 750 قسم مطبخ مخزون 12\n• اعمل إعلان عنوانه عرض خاص ونصه خصومات جديدة\n• اقفل المتجر / افتح المتجر\n• ضيف ميزة زر واتساب عائم في صفحة المنتج\n• اعرض مهام التطوير"};
+      return {kind:"reply", text:"جرّب تقول:\n• صلّح رابط فيسبوك إلى https://facebook.com/example\n• غيّر لون المتجر للأزرق أو #2563eb\n• رتّب الأقسام: مطبخ، كهرباء، منزل\n• اخفي قسم موسمي / اظهر قسم موسمي\n• انقل منتج خلاط لقسم مطبخ ورتّبه الأول\n• اعمل كود خصم NOOR10 بنسبة 10% وحد أدنى 500\n• انشر بطاقة هدايا قيمتها 1000 وسعرها 900\n• ضيف ميزة زر واتساب عائم في صفحة المنتج (هبعتها للتنفيذ التلقائي وأتابعها)\n• اعرض طلبات التنفيذ"};
     }
     const openMatch = n.match(/(?:افتح|روح|وديني|اعرض)\s+(?:قسم\s+|صفحه\s+|صفحة\s+)?(المنتجات|الطلبات|العملاء|الاعلانات|الإعلانات|اكواد الخصم|أكواد الخصم|الكوبونات|الاعدادات|الإعدادات|خدمه العملاء|خدمة العملاء|الاحصائيات|الإحصائيات|الاشعارات|الإشعارات)/);
     if (openMatch) {
@@ -10044,6 +10060,56 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     }
 
     const isDelete = /(احذف|امسح|شيل|الغي|إلغي)/.test(n);
+    if (!isDelete && /(كود خصم|كوبون|قسيمه خصم|قسيمة خصم)/.test(n) && !/(الكوبونات|اكواد الخصم|أكواد الخصم)/.test(n) && /(صلح|اصلح|أصلح|عدل|غير|غيّر|وقف|اوقف|أوقف|شغل|فعل|فعّل|اظهر|أظهر|اخفي|أخفي)/.test(n) && !/(اعمل|انشئ|أنشئ|ضيف|انشر)/.test(n)) {
+      const code=noorStoreChatCode(text);
+      if(!code) return noorStoreChatQuestion("coupon_fix", {}, ["code"], "اكتب كود الخصم اللي عايز أصلّحه بالظبط، وقول التعديل: تفعيل/إيقاف أو قيمة جديدة.");
+      const patch={};
+      if(/(وقف|اوقف|أوقف|اخفي|أخفي|عطل)/.test(n)) patch.active=false;
+      if(/(شغل|فعل|فعّل|اظهر|أظهر)/.test(n)) patch.active=true;
+      const percent=noorStoreChatPercent(text);
+      if(percent!==null){ patch.type="percent"; patch.value=percent; }
+      else {
+        const fixed=noorStoreChatNumberAfter(text,["قيمته","قيمه","قيمة","بقيمة","بقيمه","خصم بقيمة","خصم بقيمه"]);
+        if(fixed!==null && fixed!==undefined && fixed>0 && /(قيم)/.test(n)){ patch.type="fixed"; patch.value=fixed; }
+      }
+      const minOrder=noorStoreChatNumberAfter(text,["حد أدنى","حد ادني","أقل طلب","اقل طلب"]);
+      if(minOrder!==null && minOrder!==undefined) patch.minOrder=Math.max(0,minOrder);
+      if(!Object.keys(patch).length) return noorStoreChatQuestion("coupon_fix", {code}, ["patch"], "أصلّح كود "+code+" إزاي؟ قول فعّله/وقّفه أو قيمته الجديدة.");
+      return noorStoreChatAction("coupon_update", {code,patch}, "تعديل كود الخصم "+code+" في هذا المتجر: "+JSON.stringify(patch), true);
+    }
+    if (!isDelete && /(اعلان|إعلان)/.test(n) && /(صلح|اصلح|أصلح|عدل|غير|غيّر|وقف|اوقف|أوقف|شغل|فعل|فعّل|اظهر|أظهر|اخفي|أخفي|رتب|رتّب)/.test(n) && !/(اعمل|انشر|ضيف|انشئ|أنشئ)/.test(n)) {
+      const title=noorStoreChatQuoted(text) || noorStoreChatAfter(text,["إعلان","اعلان","عنوانه","اسمه"],["الى","إلى","نصه","رابط","زر","اولويه","أولوية"]);
+      if(!title || title.length<2) return noorStoreChatQuestion("ad_fix", {}, ["title"], "اكتب عنوان الإعلان اللي عايز أصلّحه بالظبط.");
+      const patch={};
+      if(/(وقف|اوقف|أوقف|اخفي|أخفي|عطل)/.test(n)) patch.active=false;
+      if(/(شغل|فعل|فعّل|اظهر|أظهر)/.test(n)) patch.active=true;
+      const message=noorStoreChatAfter(text,["نصه","بيقول","يقول","مكتوب فيه"], ["رابط","زر","اولويه","أولوية"]);
+      if(message) patch.message=message;
+      const url=noorStoreChatUrl(text);
+      if(url) patch.buttonLink=url;
+      const buttonText=noorStoreChatAfter(text,["نص الزر","الزر"], ["رابط","اولويه","أولوية"]);
+      if(buttonText) patch.buttonText=buttonText;
+      const priority=noorStoreChatNumberAfter(text,["أولوية","اولويه","اولوية","ترتيبه","ترتيب"]);
+      if(priority!==null && priority!==undefined) patch.priority=priority;
+      const color=noorStoreChatColor(text);
+      if(color && /(لون)/.test(n)){ patch.color1=color; patch.color2=color; }
+      if(!Object.keys(patch).length) return noorStoreChatQuestion("ad_fix", {title}, ["patch"], "أصلّح إعلان «"+title+"» إزاي؟ قول فعّله/وقّفه أو النص/الرابط/اللون/الأولوية الجديدة.");
+      return noorStoreChatAction("ad_update", {title,patch}, "تعديل الإعلان «"+title+"» في هذا المتجر.", false);
+    }
+    if (!isDelete && /(بطاقه هدايا|بطاقة هدايا)/.test(n) && /(صلح|اصلح|أصلح|عدل|غير|غيّر|وقف|اوقف|أوقف|شغل|فعل|فعّل|اظهر|أظهر|اخفي|أخفي)/.test(n) && !/(انشر|اعمل|ضيف|انشئ|أنشئ)/.test(n)) {
+      const title=noorStoreChatQuoted(text) || noorStoreChatAfter(text,["بطاقة هدايا","بطاقه هدايا","اسمها","عنوانها"],["قيمتها","سعرها","الى","إلى","عددها"]);
+      const patch={};
+      if(/(وقف|اوقف|أوقف|اخفي|أخفي|عطل)/.test(n)) patch.active=false;
+      if(/(شغل|فعل|فعّل|اظهر|أظهر)/.test(n)) patch.active=true;
+      const value=noorStoreChatNumberAfter(text,["قيمتها","قيمه","قيمة"]);
+      if(value>0) patch.value=value;
+      const price=noorStoreChatNumberAfter(text,["سعرها","بسعر","سعر"]);
+      if(price!==null && price!==undefined && price>=0 && /(سعر)/.test(n)) patch.price=price;
+      const quantity=noorStoreChatNumberAfter(text,["عددها","العدد","عدد"]);
+      if(quantity!==null && quantity!==undefined && /(عدد)/.test(n)) patch.quantity=Math.max(0,Math.floor(quantity));
+      if(!Object.keys(patch).length) return noorStoreChatQuestion("gift_fix", {title:title||""}, ["patch"], "أصلّح بطاقة الهدايا إزاي؟ قول اسمها وفعّلها/وقّفها أو قيمتها/سعرها/عددها الجديد.");
+      return noorStoreChatAction("gift_offer_update", {title:title||"",patch}, "تعديل بطاقة الهدايا"+(title?" «"+title+"»":"")+" في هذا المتجر.", true);
+    }
     if (isDelete && /(كود|كوبون|قسيمه|قسيمة)/.test(n)) {
       const code = noorStoreChatCode(text);
       if (!code) return noorStoreChatQuestion("delete_coupon", {}, ["code"], "اكتب كود الخصم اللي عايز تحذفه بالظبط، وهطلب تأكيدك قبل الحذف.");
@@ -10138,20 +10204,69 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       return noorStoreChatAction("product_create", data, "إضافة منتج «" + data.name + "» بسعر " + data.price + " جنيه في قسم " + data.category + " ومخزون " + data.stock + " لهذا المتجر.", false);
     }
 
-    if (/منتج/.test(n) && /(غير|عدل|خلي|خليه|ارفع|نزل|زود|قلل|اخفي|أخفي|اظهر|أظهر|مميز|(^|\s)ميز(\s|$))/.test(n) && !/(ميزه|ميزة|خاصيه|خاصية|كود|زر|صفحه|صفحة|شكل|تصميم)/.test(n)) {
-      const name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["منتج","المنتج","اسمه"], ["سعره","بسعر","مخزونه","مخزون","الى","إلى","لـ","بـ"]);
-      if (!name || name.length < 2) return noorStoreChatQuestion("product_update", {}, ["name"], "اكتب اسم المنتج بالظبط والتعديل اللي عايزه.");
-      if (/(اخفي|أخفي|خفي)/.test(n)) return noorStoreChatAction("product_update", {name, patch:{hidden:true}, label:"إخفاء المنتج"}, "إخفاء المنتج «" + name + "» من هذا المتجر.", false);
-      if (/(اظهر|أظهر|بين|رجع)/.test(n)) return noorStoreChatAction("product_update", {name, patch:{hidden:false}, label:"إظهار المنتج"}, "إظهار المنتج «" + name + "» في هذا المتجر.", false);
-      if (/(مميز|(^|\s)ميز(\s|$))/.test(n)) return noorStoreChatAction("product_update", {name, patch:{featured:true}, label:"تمييز المنتج"}, "تمييز المنتج «" + name + "» في هذا المتجر.", false);
+    if (/منتج/.test(n) && /(غير|عدل|خلي|خليه|ارفع|نزل|زود|قلل|اخفي|أخفي|اظهر|أظهر|مميز|(^|\s)ميز(\s|$)|صلح|اصلح|أصلح|رتب|رتّب|انقل|حط|قدم|قدّم|اخر|أخّر|وقف|شغل)/.test(n) && !/(ميزه|ميزة|خاصيه|خاصية|زر|صفحه|صفحة|شكل|تصميم)/.test(n)) {
+      let name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["منتج","المنتج","اسمه"], ["سعره","بسعر","مخزونه","مخزون","الى","إلى","لقسم","قسم","وصفه","وصف","شارته","شارة","صوره","صورة","رابط","ترتيبه","ترتيب","الاول","الأول","لـ","بـ"]);
+      name=String(name||"").replace(/^(المنتج|منتج)\s+/,"").trim();
+      if (!name || name.length < 2) return noorStoreChatQuestion("product_update", {}, ["name"], "اكتب اسم المنتج بالظبط والتعديل اللي عايزه، وأنا أنفذه.");
+      const patch={}; const labels=[];
+      if (/(اخفي|أخفي|خفي|وقف المنتج|عطل المنتج)/.test(n)) { patch.hidden=true; patch.active=false; labels.push("إخفاء المنتج"); }
+      else if (/(اظهر|أظهر|بين|رجع|شغل المنتج|فعل المنتج|فعّل المنتج)/.test(n)) { patch.hidden=false; patch.active=true; labels.push("إظهار المنتج"); }
+      if (/(شيل التمييز|الغي التمييز|إلغي التمييز|مش مميز)/.test(n)) { patch.featured=false; labels.push("إلغاء تمييز المنتج"); }
+      else if (/(مميز|(^|\s)ميز(\s|$))/.test(n)) { patch.featured=true; labels.push("تمييز المنتج"); }
+      const category=String(noorStoreChatAfter(text,["لقسم","إلى قسم","الى قسم","قسمه","قسم"], ["وصفه","وصف","سعره","بسعر","مخزونه","مخزون","ترتيبه","ترتيب"])||"").split(/\s+و?(?:رتبه|رتّبه|رتبها|رتّبها|الاول|الأول)(?:\s+|$)/)[0].trim();
+      if(category && /(قسم|انقل)/.test(n)){ patch.category=category; labels.push("نقل المنتج لقسم "+category); }
+      const description=String(noorStoreChatAfter(text,["وصفه","وصف"], ["قسم","سعره","بسعر","مخزونه","مخزون","شارته","شارة"])||"").split(/\s+و?(?:شارته|شارة)(?:\s+|$)/)[0].trim();
+      if(description && /(وصف)/.test(n)){ patch.description=description; labels.push("تعديل وصف المنتج"); }
+      const badge=noorStoreChatAfter(text,["شارته","شارة"], ["قسم","سعره","بسعر","مخزونه","مخزون","وصفه","وصف"]);
+      if(badge && /(شاره|شارته)/.test(n)){ patch.badge=badge; labels.push("تعديل شارة المنتج"); }
+      const imageUrl=noorStoreChatUrl(text);
+      if(imageUrl && /(صوره|صورة|رابط الصوره|رابط الصورة)/.test(n)){ patch.image=imageUrl; labels.push("تعديل صورة المنتج"); }
+      if(/(رتب|رتّب|ترتيب|قدم|قدّم|اخر|أخّر|الاول|الأول|اول منتج|أول منتج)/.test(n)){
+        let order=noorStoreChatNumberAfter(text,["ترتيبه","ترتيب","رقم","الى","إلى"]);
+        if(/(الاول|الأول|اول منتج|أول منتج|قدمه|قدّمه)/.test(n)) order=1;
+        if(order===null || order===undefined) return noorStoreChatQuestion("product_update", {name, field:"sortOrder"}, ["sortOrder"], "ترتيب «"+name+"» يبقى رقم كام؟ 1 يعني الأول.");
+        patch.sortOrder=Math.max(1,Math.floor(order)); labels.push("ترتيب المنتج رقم "+patch.sortOrder);
+      }
       if (/(مخزون|متاح|كمية|كميه)/.test(n)) {
         const stock = noorStoreChatNumberAfter(text, ["مخزونه","مخزون","المتاح","كمية","كميه","الى","إلى"]);
         if (stock === null || stock === undefined) return noorStoreChatQuestion("product_update", {name, field:"stock"}, ["stock"], "مخزون «" + name + "» يبقى كام؟");
-        return noorStoreChatAction("product_update", {name, patch:{stock:Math.max(0, Math.floor(stock))}, label:"تعديل المخزون"}, "تعديل مخزون «" + name + "» إلى " + Math.max(0, Math.floor(stock)) + ".", false);
+        patch.stock=Math.max(0, Math.floor(stock)); labels.push("تعديل المخزون إلى "+patch.stock);
       }
-      const price = noorStoreChatNumberAfter(text, ["سعره","بسعر","سعر","الى","إلى"]);
-      if (!(price > 0)) return noorStoreChatQuestion("product_update", {name, field:"price"}, ["price"], "سعر «" + name + "» الجديد كام جنيه؟");
-      return noorStoreChatAction("product_update", {name, patch:{price}, label:"تعديل السعر"}, "تعديل سعر «" + name + "» إلى " + price + " جنيه.", true);
+      const oldPrice=noorStoreChatNumberAfter(text,["السعر قبل الخصم","سعره القديم","السعر القديم","قبل الخصم"]);
+      if(oldPrice!==null && oldPrice!==undefined && /(قبل الخصم|السعر القديم|سعره القديم)/.test(n)){ patch.oldPrice=Math.max(0,oldPrice); labels.push("تعديل السعر قبل الخصم"); }
+      let price=null;
+      if(/(سعر|بسعر)/.test(n) && !/(قبل الخصم|السعر القديم|سعره القديم)/.test(n)) price=noorStoreChatNumberAfter(text, ["سعره","بسعر","سعر","الى","إلى"]);
+      if(price!==null && price!==undefined){
+        if(!(price>0)) return noorStoreChatQuestion("product_update", {name, field:"price"}, ["price"], "سعر «" + name + "» الجديد كام جنيه؟");
+        patch.price=price; labels.push("تعديل السعر إلى "+price+" جنيه");
+      }
+      const newName=noorStoreChatAfter(text,["اسمه الجديد","اسم جديد","سميه","سمي المنتج"], ["قسم","سعره","بسعر","وصفه","وصف"]);
+      if(newName && /(اسمه الجديد|اسم جديد|سميه|سمي المنتج)/.test(n)){ patch.name=newName; labels.push("تغيير اسم المنتج إلى "+newName); }
+      if(!Object.keys(patch).length){
+        return noorStoreChatQuestion("product_update", {name}, ["patch"], "أصلّح منتج «"+name+"» إزاي؟ قول السعر/القسم/الوصف/المخزون/الترتيب أو اخفيه/اظهره/ميّزه.");
+      }
+      const label=labels.join(" + ") || "تعديل المنتج";
+      return noorStoreChatAction("product_update", {name, patch, label}, label+" للمنتج «"+name+"» في هذا المتجر.", !!(patch.price!==undefined || patch.oldPrice!==undefined));
+    }
+
+    /* الأقسام: إعادة تسمية/نقل/إخفاء/إظهار/ترتيب — تنفيذ مباشر */
+    if (/(قسم|الاقسام|الأقسام|تصنيف)/.test(n) && /(غير اسم|سمي|سمّي|انقل|اخفي|أخفي|اظهر|أظهر|رتب|رتّب|ترتيب|صلح|اصلح|أصلح|عدل)/.test(n) && !/منتج/.test(n)) {
+      if(/(رتب|رتّب|ترتيب).*(الاقسام|الأقسام|قسم)/.test(n) || /(الاقسام|الأقسام).*(رتب|رتّب|ترتيب)/.test(n)){
+        const raw=noorStoreChatAfter(text,["ترتيب الأقسام","ترتيب الاقسام","رتّب الأقسام","رتب الأقسام","رتب الاقسام","الأقسام","الاقسام",":"],[]);
+        const order=noorStoreChatList(raw || text.replace(/^.*?(رتب|رتّب|ترتيب)/,""));
+        if(order.length<2) return noorStoreChatQuestion("category_order", {}, ["order"], "اكتب ترتيب الأقسام مفصول بفواصل. مثال: مطبخ، كهرباء، منزل.");
+        return noorStoreChatAction("category_order", {order}, "ترتيب أقسام هذا المتجر: "+order.join("، ")+".", false);
+      }
+      if(/(اخفي|أخفي|اظهر|أظهر)/.test(n)){
+        const category=noorStoreChatQuoted(text) || noorStoreChatAfter(text,["قسم","التصنيف","تصنيف"],[]);
+        if(!category || category.length<2) return noorStoreChatQuestion("category_visibility", {}, ["category"], "اكتب اسم القسم اللي عايز تخفيه أو تظهره.");
+        const hidden=/(اخفي|أخفي)/.test(n);
+        return noorStoreChatAction("category_visibility", {category,hidden}, (hidden?"إخفاء":"إظهار")+" قسم «"+category+"» في هذا المتجر.", false);
+      }
+      const from=noorStoreChatAfter(text,["اسم قسم","قسم","منتجات قسم","تصنيف"], ["الى","إلى","لـ"]);
+      const to=noorStoreChatAfter(text,["إلى","الى","لـ"], []);
+      if(!from || !to || from.length<2 || to.length<2) return noorStoreChatQuestion("category_rename", {}, ["from","to"], "اكتب القسم الحالي والجديد. مثال: غيّر اسم قسم مطبخ إلى أدوات مطبخ.");
+      return noorStoreChatAction("category_rename", {from,to}, "تغيير قسم «"+from+"» إلى «"+to+"» لكل منتجاته في هذا المتجر.", true);
     }
 
     if (/(اقفل|أقفل|اغلق|أغلق).*(المتجر|المحل)|المتجر.*(مغلق|مقفل)/.test(n)) {
@@ -10208,19 +10323,100 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       }
     }
 
+    /* إعدادات وروابط وألوان ونصوص ومفاتيح مميزات: تنفيذ مباشر قبل أي طلب كود */
+    const featureToggles=[
+      ["ads",/(الاعلانات|الإعلانات|قسم الاعلانات|قسم الإعلانات)/,"الإعلانات"],
+      ["coupons",/(الكوبونات|اكواد الخصم|أكواد الخصم|الخصومات)/,"الكوبونات"],
+      ["loyalty",/(النقاط|نقاط الولاء|الولاء)/,"نقاط الولاء"],
+      ["instalments",/(التقسيط|الاقساط|الأقساط)/,"التقسيط"],
+      ["photoQuotes",/(تسعير الصور|تسعير بصوره|تسعير بصورة|صوره المنتج للتسعير|صورة المنتج للتسعير)/,"تسعير المنتج بصورة"],
+      ["reservations",/(الحجوزات|الحجز)/,"الحجوزات"],
+      ["scheduledOrders",/(الطلبات المجدوله|الطلبات المجدولة|جدوله الطلبات|جدولة الطلبات)/,"الطلبات المجدولة"],
+      ["returns",/(الاسترجاع|الاستبدال|المرتجعات)/,"الاستبدال والاسترجاع"],
+      ["complaints",/(الشكاوى|الشكاوي)/,"الشكاوى"],
+      ["serviceMode",/(وضع الخدمه|وضع الخدمة)/,"وضع الخدمة"]
+    ];
+    for(const [key,pattern,label] of featureToggles){
+      if(pattern.test(n) && /(شغل|افتح|فعل|فعّل|اظهر|أظهر|اقفل|أقفل|اوقف|أوقف|وقف|عطل|اخفي|أخفي)/.test(n) && !/(اعمل|انشر|ضيف|انشئ|أنشئ|كود خصم|اعلان عنوانه|إعلان عنوانه)/.test(n)){
+        const enabled=!/(اقفل|أقفل|اوقف|أوقف|وقف|عطل|اخفي|أخفي)/.test(n);
+        return noorStoreChatAction("feature_toggle", {key,enabled,label}, (enabled?"تشغيل":"إيقاف")+" ميزة "+label+" في هذا المتجر.", false);
+      }
+    }
+    if(/(المتغيرات|الالوان والمقاسات|الألوان والمقاسات|المقاسات)/.test(n) && /(شغل|افتح|فعل|فعّل|اقفل|أقفل|اوقف|أوقف|وقف|عطل)/.test(n)){
+      const enabled=!/(اقفل|أقفل|اوقف|أوقف|وقف|عطل)/.test(n);
+      return noorStoreChatAction("settings_update", {patch:{variantsEnabled:enabled}, label:(enabled?"تشغيل":"إيقاف")+" متغيرات المنتجات"}, (enabled?"تشغيل":"إيقاف")+" ألوان ومقاسات المنتجات في هذا المتجر.", false);
+    }
+    if(/(لون المتجر|لون المحل|اللون الاساسي|اللون الأساسي|هويه المتجر|هوية المتجر)/.test(n) && /(غير|غيّر|خلي|خليه|حط|صلح|اصلح|أصلح|عدل)/.test(n)){
+      const color=noorStoreChatColor(text);
+      if(!color) return noorStoreChatQuestion("settings_color", {}, ["color"], "اختار لون واضح أو اكتب كوده زي #2563eb.");
+      return noorStoreChatAction("settings_update", {patch:{accentColor:color,primaryColor:color}, label:"تغيير لون المتجر إلى "+color}, "تغيير لون هذا المتجر إلى "+color+".", false);
+    }
+    if(/(ثيم|مظهر|شكل موسمي|رمضان|العيد)/.test(n) && /(شغل|حط|غير|غيّر|خلي|رجع|الغي|إلغي)/.test(n)){
+      const theme=/رمضان/.test(n)?"ramadan":(/عيد/.test(n)?"eid":"normal");
+      const label=theme==="ramadan"?"ثيم رمضان":theme==="eid"?"ثيم العيد":"الثيم العادي";
+      return noorStoreChatAction("settings_update", {patch:{seasonTheme:theme}, label:"تفعيل "+label}, "تفعيل "+label+" في هذا المتجر.", false);
+    }
+    const socialLinks=[
+      ["facebook",/(فيسبوك|facebook)/,"رابط فيسبوك"],
+      ["instagram",/(انستجرام|إنستجرام|instagram)/,"رابط إنستجرام"],
+      ["tiktok",/(تيك توك|تيكتوك|tiktok)/,"رابط تيك توك"]
+    ];
+    for(const [field,pattern,label] of socialLinks){
+      if(pattern.test(n) && /(رابط|لينك|صلح|اصلح|أصلح|غير|غيّر|حط|عدل)/.test(n)){
+        const url=noorStoreChatUrl(text);
+        if(!url) return noorStoreChatQuestion("settings_link", {field,label}, ["url"], "ابعت "+label+" الصحيح كامل، وأنا أصلّحه في المتجر.");
+        const patch={}; patch[field]=url;
+        return noorStoreChatAction("settings_update", {patch,label:"تعديل "+label}, "تعديل "+label+" في هذا المتجر إلى "+url+".", false);
+      }
+    }
+    if(/(لوجو|شعار المتجر|صوره المتجر|صورة المتجر)/.test(n) && /(رابط|لينك|غير|غيّر|حط|صلح|اصلح|أصلح|عدل)/.test(n)){
+      const url=noorStoreChatUrl(text);
+      if(!url) return noorStoreChatQuestion("settings_link", {field:"logoUrl",label:"رابط اللوجو"}, ["url"], "ابعت رابط صورة اللوجو الصحيح، وأنا أركّبه في المتجر.");
+      return noorStoreChatAction("settings_update", {patch:{logoUrl:url,logo:url}, label:"تعديل لوجو المتجر"}, "تعديل لوجو هذا المتجر من الرابط المرسل.", false);
+    }
+    if(/(موسيقى|موسيقي|اغنيه|أغنية)/.test(n) && /(رابط|لينك|غير|غيّر|حط|شغل|وقف|اقفل|أقفل)/.test(n)){
+      const url=noorStoreChatUrl(text);
+      const patch={musicUrl:/(وقف|اقفل|أقفل|شيل)/.test(n)?"":url};
+      if(!patch.musicUrl && !/(وقف|اقفل|أقفل|شيل)/.test(n)) return noorStoreChatQuestion("settings_link", {field:"musicUrl",label:"رابط الموسيقى"}, ["url"], "ابعت رابط الموسيقى الصحيح، أو قول وقّف الموسيقى.");
+      return noorStoreChatAction("settings_update", {patch,label:patch.musicUrl?"تعديل موسيقى المتجر":"إيقاف موسيقى المتجر"}, (patch.musicUrl?"تعديل":"إيقاف")+" موسيقى هذا المتجر.", false);
+    }
+    const textSettings=[
+      ["chatWelcome",/(رساله الترحيب|رسالة الترحيب|ترحيب الشات|ترحيب الدردشه|ترحيب الدردشة)/,"رسالة ترحيب الشات"],
+      ["aboutStory",/(قصه المتجر|قصة المتجر|نبذه المتجر|نبذة المتجر|عن المتجر)/,"نبذة المتجر"],
+      ["closedTitle",/(عنوان الاغلاق|عنوان الإغلاق|عنوان القفل)/,"عنوان إغلاق المتجر"]
+    ];
+    for(const [field,pattern,label] of textSettings){
+      if(pattern.test(n) && /(غير|غيّر|اكتب|حط|صلح|اصلح|أصلح|عدل|خلي)/.test(n)){
+        const value=noorStoreChatQuoted(text) || noorStoreChatAfter(text,["إلى","الى",label,"اكتب","حط"],[]);
+        if(!value || value.length<3) return noorStoreChatQuestion("settings_text", {field,label}, ["value"], "اكتب نص "+label+" الجديد.");
+        const patch={}; patch[field]=value;
+        return noorStoreChatAction("settings_update", {patch,label:"تعديل "+label}, "تعديل "+label+" في هذا المتجر.", false);
+      }
+    }
+    if(/(الحد الادنى للطلب|الحد الأدنى للطلب|اقل طلب|أقل طلب|حد الطلب)/.test(n) && !/(كود|كوبون)/.test(n)){
+      const value=noorStoreChatNumberAfter(text,["الحد الأدنى للطلب","الحد الادنى للطلب","أقل طلب","اقل طلب","الى","إلى"]);
+      if(value===null || value===undefined || value<0) return noorStoreChatQuestion("settings_min_order", {}, ["value"], "الحد الأدنى للطلب يبقى كام جنيه؟");
+      return noorStoreChatAction("settings_update", {patch:{minOrder:value}, label:"تعديل الحد الأدنى للطلب"}, "الحد الأدنى للطلب في هذا المتجر "+value+" جنيه.", true);
+    }
+    if(/(مده التوصيل|مدة التوصيل|وقت التوصيل|زمن التوصيل)/.test(n)){
+      const value=noorStoreChatNumberAfter(text,["مدة التوصيل","مده التوصيل","وقت التوصيل","زمن التوصيل","الى","إلى"]);
+      if(!(value>0)) return noorStoreChatQuestion("settings_delivery_minutes", {}, ["value"], "مدة التوصيل تبقى كام دقيقة؟");
+      return noorStoreChatAction("settings_update", {patch:{deliveryMinutes:Math.floor(value)}, label:"تعديل مدة التوصيل"}, "مدة توصيل هذا المتجر "+Math.floor(value)+" دقيقة.", false);
+    }
+
     const devPattern = /(طور|طوّر|عدل|غيّر|غير|صلح|اصلح|أصلح|برمج|كود|ميزه|ميزة|خاصيه|خاصية|زر|صفحه|صفحة|شكل|تصميم|لون|انيميشن|أنيميشن|حركه|حركة|خطأ|مشكله|مشكلة|bug|feature)/;
     if (devPattern.test(n)) {
       const details = text.replace(/^(ضيف|اضف|أضف|اعمل|انشئ|أنشئ|طور|طوّر|عدل|غيّر|غير|صلح|اصلح|أصلح)\s+(ميزه|ميزة|خاصيه|خاصية|كود)?\s*/i, "").trim();
       if (details.length < 8 || /^(جديده|جديد|في المتجر|للمتجر|جديده في المتجر|جديد في المتجر)$/.test(noorStoreChatNorm(details))) {
-        return noorStoreChatQuestion("dev_task", {}, ["details"], "تمام، دي مهمة تطوير. اكتب الميزة أو الكود اللي عايزه بالتفصيل: هتظهر فين؟ والعميل هيعمل بيها إيه؟");
+        return noorStoreChatQuestion("dev_task", {}, ["details"], "تمام، هنفذها لك. اكتب الميزة أو الإصلاح بالتفصيل: هتظهر فين؟ والعميل هيعمل بيها إيه؟");
       }
       const priority = /(عاجل|ضروري|مهم جدا|مهم جدًا|بسرعه|بسرعة)/.test(n) ? "high" : "normal";
-      return noorStoreChatAction("dev_task", {title:details.slice(0, 140), details:text, priority}, "تسجيل مهمة تطوير لهذا المتجر: " + details, false);
+      return noorStoreChatAction("dev_task", {title:details.slice(0, 140), details:text, priority}, "إرسال طلب تنفيذ تلقائي لهذا المتجر: " + details, false);
     }
     if (/^(اعمل حاجه|اعمل حاجة|اعمل كذا|نفذ|نفّذ|اشتغل)$/.test(n)) {
       return noorStoreChatQuestion("clarify", {}, ["details"], "أعمل إيه بالظبط؟ اكتب الحاجة نفسها، زي: اعمل كود خصم، ضيف منتج، انشر إعلان، أو ضيف ميزة كذا.");
     }
-    return noorStoreChatQuestion("clarify", {original:text}, ["details"], "عشان أنفذ صح، تقصد دي حاجة في الإعدادات/منتج/كوبون/إعلان أعملها دلوقتي، ولا ميزة وكود أسجلها كمهمة تطوير؟ اكتب التفاصيل أو قول «سجلها مهمة تطوير».");
+    return noorStoreChatQuestion("clarify", {original:text}, ["details"], "عشان أنفذ صح، اكتب الحاجة بالتفصيل: إعداد/رابط/لون/قسم/منتج/كوبون/إعلان أنفذه دلوقتي، ولا ميزة وكود أبعتها للتنفيذ التلقائي وأتابعها؟");
   }
   /* NOOR_STORE_CHAT_PURE_END */
 
@@ -10260,7 +10456,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     return Array.from(map.values()).sort((a,b) => timeMs(b.createdAtMs || b.createdAt) - timeMs(a.createdAtMs || a.createdAt)).slice(0, 120);
   }
   function statusLabel(status){
-    return {open:"مفتوحة", in_progress:"قيد التنفيذ", done:"تمت", cancelled:"ملغاة"}[String(status || "open")] || "مفتوحة";
+    return {open:"قيد التنفيذ التلقائي", queued:"قيد التنفيذ التلقائي", in_progress:"قيد التنفيذ التلقائي", done:"تمت", cancelled:"ملغاة"}[String(status || "in_progress")] || "قيد التنفيذ التلقائي";
   }
   function setStatus(text, ok){
     const el = byId("noorStoreChatStatus");
@@ -10306,20 +10502,21 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if (filter === "open") rows = rows.filter(t => ["open","in_progress"].includes(String(t.status || "open")));
     if (filter === "done") rows = rows.filter(t => String(t.status || "") === "done");
     if (!rows.length) {
-      host.innerHTML = '<div class="empty">لا توجد مهام تطوير ' + (filter === "open" ? "مفتوحة" : "") + ' لهذا المتجر.</div>';
+      host.innerHTML = '<div class="empty">لا توجد طلبات تنفيذ ' + (filter === "open" ? "جارية" : "") + ' لهذا المتجر.</div>';
       return;
     }
     host.innerHTML = rows.map(t => {
       const status = String(t.status || "open");
       const id = String(t.id || t.clientId || "");
       const buttons = [];
-      if (status === "open") buttons.push('<button type="button" class="btn btn-primary btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="in_progress">بدء التنفيذ</button>');
-      if (status !== "done" && status !== "cancelled") buttons.push('<button type="button" class="btn btn-success btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="done">تمت</button>');
+      if (status === "open") buttons.push('<button type="button" class="btn btn-primary btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="in_progress">إعادة إرسال للتنفيذ التلقائي</button>');
+      if (t.githubIssueUrl) buttons.push('<a class="btn btn-secondary btn-sm" href="' + esc(t.githubIssueUrl) + '" target="_blank" rel="noopener">متابعة التنفيذ</a>');
+      if (status !== "done" && status !== "cancelled") buttons.push('<button type="button" class="btn btn-success btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="done">تعليم كمنتهية</button>');
       if (status === "done" || status === "cancelled") buttons.push('<button type="button" class="btn btn-secondary btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="open">إعادة فتح</button>');
-      if (status !== "cancelled") buttons.push('<button type="button" class="btn btn-danger btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="cancelled">إلغاء المهمة</button>');
+      if (status !== "cancelled") buttons.push('<button type="button" class="btn btn-danger btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="cancelled">إلغاء الطلب</button>');
       return '<article class="noor-store-chat-task"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><strong>' + esc(t.title || "مهمة تطوير") + '</strong><span class="status ' + (status === "done" ? "green" : status === "cancelled" ? "red" : "") + '">' + esc(statusLabel(status)) + '</span></div>' +
         '<div style="white-space:pre-wrap;line-height:1.85;margin-top:6px">' + esc(t.details || "") + '</div>' +
-        '<div class="noor-admin-muted" style="margin-top:6px">الأولوية: ' + esc(t.priority === "high" ? "عالية" : "عادية") + (dateText(t.createdAtMs || t.createdAt) ? " · " + esc(dateText(t.createdAtMs || t.createdAt)) : "") + (t.localOnly ? " · محفوظة على الجهاز" : "") + '</div>' +
+        '<div class="noor-admin-muted" style="margin-top:6px">تنفيذ تلقائي · الأولوية: ' + esc(t.priority === "high" ? "عالية" : "عادية") + (dateText(t.createdAtMs || t.createdAt) ? " · " + esc(dateText(t.createdAtMs || t.createdAt)) : "") + (t.localOnly ? " · محفوظة على الجهاز" : "") + '</div>' +
         '<div class="noor-store-chat-task-actions">' + buttons.join("") + '</div></article>';
     }).join("");
   };
@@ -10372,7 +10569,10 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       title: String(action.title || "مهمة تطوير").slice(0, 180),
       details: String(action.details || action.title || "").slice(0, 2000),
       priority: action.priority === "high" ? "high" : "normal",
-      status: "open",
+      status: "in_progress",
+      executionMode: "auto",
+      executionStatus: "queued",
+      executionOwner: "development_pipeline",
       source: "admin_store_chat",
       storeId: storeId(),
       storeName: storeName(),
@@ -10402,6 +10602,9 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
           type: "feature",
           text: task.details,
           status: "open",
+          executionMode: "auto",
+          executionStatus: "queued",
+          executionOwner: "development_pipeline",
           source: "admin_store_chat",
           developmentTaskId: task.id || task.clientId,
           priority: task.priority,
@@ -10414,6 +10617,11 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     } else {
       task.localOnly = true;
     }
+    try {
+      const issueTitle = "[تنفيذ تلقائي] " + task.title;
+      const issueBody = "طلب من شات التحدث مع المتجر\n\nالمتجر: " + task.storeName + " (" + task.storeId + ")\nالأولوية: " + task.priority + "\n\n" + task.details + "\n\n<!-- noor-admin-store-chat:" + task.clientId + " -->";
+      task.githubIssueDraftUrl = "https://github.com/ahmedmohmedaboelezz6-alt/AlNoorStore-App/issues/new?title=" + encodeURIComponent(issueTitle) + "&body=" + encodeURIComponent(issueBody) + "&labels=" + encodeURIComponent("admin-store-chat,auto-execution");
+    } catch (_) {}
     saveLocalTasks();
     window.noorStoreChatRenderTasks();
     return task;
@@ -10441,12 +10649,13 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       try {
         await updateDoc(firestoreDoc(db, "storeRequests", task.mirrorId), {
           status: status === "done" ? "done" : "open",
+          executionStatus: status === "done" ? "done" : status === "cancelled" ? "cancelled" : "queued",
           doneAt: status === "done" ? serverTimestamp() : null,
           doneByUid: status === "done" ? uid() : ""
         });
       } catch (error) { console.warn("Store chat task mirror update:", error); }
     }
-    await saveMessage("store", "تم تحديث مهمة «" + (task.title || "التطوير") + "» إلى: " + statusLabel(status) + ".");
+    await saveMessage("store", "تم تحديث طلب التنفيذ «" + (task.title || "التطوير") + "» إلى: " + statusLabel(status) + ".");
     renderAll();
   }
   function subscribeCloud(){
@@ -10491,7 +10700,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if (tasksUnsubscribe) { try { tasksUnsubscribe(); } catch (_) {} tasksUnsubscribe = null; }
     subscribeCloud();
     renderAll();
-    toast("تم تحديث شات المتجر ومهام التطوير");
+    toast("تم تحديث شات المتجر وطلبات التنفيذ");
   };
 
   async function loadCollectionRows(name, max){
@@ -10581,7 +10790,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     action = await prepareAction(action);
     if (action.type === "dev_task") {
       const task = await saveTask(action);
-      return "سجلتها مهمة تطوير لهذا المتجر بحالة «مفتوحة»" + (task.localOnly ? " على الجهاز مؤقتًا لحد ما قواعد Firebase تسمح بحفظها" : "") + ": " + task.title + "\nهتلاقيها في مهام التطوير جنب الشات وتقدر تتابع حالتها. ما عدّلتش كود مباشرة من المتصفح؛ التنفيذ والمراجعة بيتموا بأمان قبل النشر.";
+      return "تمام، بعتّها للتنفيذ التلقائي وهي دلوقتي «قيد التنفيذ»" + (task.localOnly ? " ومحفوظة على الجهاز مؤقتًا لحد ما قواعد Firebase تسمح بإرسالها" : "") + ": " + task.title + "\nدي مش مهمة عليك. هتابع حالتها في طلبات التنفيذ جنب الشات، ولما تخلص وتتنشر هتظهر تمت. لسه ما ادّعيش إن الكود اتعدّل قبل ما التنفيذ يخلص فعلًا.";
     }
     if (action.type === "settings_update") {
       await setDoc(doc(db, "settings", "store"), Object.assign({}, action.patch, {updatedAt: serverTimestamp(), updatedBy: uid(), updatedFrom: "admin_store_chat"}), {merge:true});
@@ -10750,6 +10959,89 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       }
       return "تم منح " + moneyText(action.reward) + " رصيد لعدد " + granted + " عميل مستحق في " + storeName() + "، بإجمالي " + moneyText(granted * Number(action.reward)) + ".";
     }
+    if (action.type === "feature_toggle") {
+      const settingsRef=doc(db,"settings","store");
+      const snap=await getDoc(settingsRef);
+      const features=Object.assign({}, snap.exists() && snap.data().features && typeof snap.data().features==="object" ? snap.data().features : {});
+      features[action.key]=!!action.enabled;
+      await setDoc(settingsRef,{features,updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"},{merge:true});
+      try{ if(typeof storeSettings!=="undefined") storeSettings.features=features; }catch(_){}
+      try{ if(typeof window.noorMirrorStoreSettings==="function") await window.noorMirrorStoreSettings({features}); }catch(_){}
+      return "تم ✅ " + (action.enabled?"تشغيل":"إيقاف") + " ميزة " + (action.label||action.key) + " في " + storeName() + ".";
+    }
+    if (action.type === "category_order") {
+      const order=(Array.isArray(action.order)?action.order:[]).map(x=>String(x||"").trim()).filter(Boolean);
+      await setDoc(doc(db,"settings","store"),{categoryOrder:order,updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"},{merge:true});
+      try{ if(typeof storeSettings!=="undefined") storeSettings.categoryOrder=order; }catch(_){}
+      try{ if(typeof window.noorMirrorStoreSettings==="function") await window.noorMirrorStoreSettings({categoryOrder:order}); }catch(_){}
+      return "تم ✅ ترتيب أقسام " + storeName() + ": " + order.join("، ") + ".";
+    }
+    if (action.type === "category_visibility") {
+      const settingsRef=doc(db,"settings","store");
+      const snap=await getDoc(settingsRef);
+      let hidden=snap.exists() && Array.isArray(snap.data().hiddenCategories) ? snap.data().hiddenCategories.map(x=>String(x||"").trim()).filter(Boolean) : [];
+      if(action.hidden && !hidden.includes(action.category)) hidden.push(action.category);
+      if(!action.hidden) hidden=hidden.filter(x=>x!==action.category);
+      await setDoc(settingsRef,{hiddenCategories:hidden,updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"},{merge:true});
+      try{ if(typeof storeSettings!=="undefined") storeSettings.hiddenCategories=hidden; }catch(_){}
+      try{ if(typeof window.noorMirrorStoreSettings==="function") await window.noorMirrorStoreSettings({hiddenCategories:hidden}); }catch(_){}
+      return "تم ✅ " + (action.hidden?"إخفاء":"إظهار") + " قسم «" + action.category + "» في " + storeName() + ".";
+    }
+    if (action.type === "category_rename") {
+      const rows=await loadCollectionRows("products",1000);
+      const matches=rows.filter(p=>noorStoreChatNorm(p.category)===noorStoreChatNorm(action.from));
+      if(!matches.length) throw new Error("مش لاقي منتجات في قسم «"+action.from+"» في هذا المتجر، فما غيّرتس حاجة.");
+      for(const product of matches){
+        await updateDoc(doc(db,"products",product.id),{category:action.to,updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"});
+      }
+      try{
+        const settingsRef=doc(db,"settings","store");
+        const snap=await getDoc(settingsRef);
+        const data=snap.exists()?snap.data():{};
+        const patch={};
+        if(Array.isArray(data.categoryOrder)) patch.categoryOrder=data.categoryOrder.map(x=>noorStoreChatNorm(x)===noorStoreChatNorm(action.from)?action.to:x);
+        if(Array.isArray(data.hiddenCategories)) patch.hiddenCategories=data.hiddenCategories.map(x=>noorStoreChatNorm(x)===noorStoreChatNorm(action.from)?action.to:x);
+        if(Object.keys(patch).length) await setDoc(settingsRef,Object.assign(patch,{updatedAt:serverTimestamp(),updatedBy:uid()}),{merge:true});
+      }catch(_){}
+      return "تم ✅ نقل " + matches.length + " منتج من قسم «" + action.from + "» إلى «" + action.to + "» في " + storeName() + ".";
+    }
+    if (action.type === "coupon_update") {
+      const rows=await loadCollectionRows("coupons",500);
+      const matches=rows.filter(c=>String(c.code||"").toUpperCase()===String(action.code).toUpperCase());
+      if(!matches.length) throw new Error("مش لاقي كود الخصم "+action.code+" في هذا المتجر.");
+      for(const coupon of matches){
+        await updateDoc(doc(db,"coupons",coupon.id),Object.assign({},action.patch,{updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"}));
+        try{ if(typeof noorMirrorCoupon==="function") await noorMirrorCoupon(Object.assign({},coupon,action.patch)); }catch(_){}
+      }
+      return "تم ✅ تعديل كود الخصم " + action.code + " في " + storeName() + ".";
+    }
+    if (action.type === "ad_update") {
+      const rows=await loadCollectionRows("ads",500);
+      const matches=matchRows(rows,action.title,["title"]);
+      if(!matches.length) throw new Error("مش لاقي إعلان بالعنوان ده في هذا المتجر.");
+      if(matches.length>1) throw new Error("لقيت أكتر من إعلان قريب من العنوان، فما عدّلتش حاجة. اكتب عنوانه بالظبط.");
+      await updateDoc(doc(db,"ads",matches[0].id),Object.assign({},action.patch,{updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"}));
+      return "تم ✅ تعديل الإعلان «" + (matches[0].title||action.title) + "» في " + storeName() + ".";
+    }
+    if (action.type === "gift_offer_update") {
+      const settingsRef=doc(db,"settings","store");
+      const snap=await getDoc(settingsRef);
+      const offers=snap.exists() && Array.isArray(snap.data().giftCardOffers) ? snap.data().giftCardOffers.slice() : [];
+      if(!offers.length) throw new Error("مفيش بطاقات هدايا منشورة في هذا المتجر لسه.");
+      let index=-1;
+      if(action.title){
+        index=offers.findIndex(o=>noorStoreChatNorm(o.title)===noorStoreChatNorm(action.title));
+        if(index<0){
+          const close=offers.map((o,i)=>({o,i})).filter(x=>noorStoreChatNorm(x.o.title).includes(noorStoreChatNorm(action.title)) || noorStoreChatNorm(action.title).includes(noorStoreChatNorm(x.o.title)));
+          if(close.length===1) index=close[0].i;
+        }
+      }else if(offers.length===1) index=0;
+      if(index<0) throw new Error("اكتب اسم بطاقة الهدايا بالظبط عشان أعدّل الصح.");
+      offers[index]=Object.assign({},offers[index],action.patch,{updatedAt:new Date().toISOString(),updatedBy:uid()});
+      await setDoc(settingsRef,{giftCardOffers:offers,updatedAt:serverTimestamp(),updatedBy:uid()},{merge:true});
+      try{ if(typeof noorLoadGiftOffers==="function") await noorLoadGiftOffers(); }catch(_){}
+      return "تم ✅ تعديل بطاقة الهدايا «" + (offers[index].title||"بطاقة هدايا") + "» في " + storeName() + ".";
+    }
     if (action.type === "delete_coupon") {
       const rows = await loadCollectionRows("coupons", 500);
       const matches = rows.filter(c => String(c.code || "").toUpperCase() === String(action.code).toUpperCase());
@@ -10778,14 +11070,14 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     const text = String(answer || "").trim();
     const n = noorStoreChatNorm(text);
     if (kind === "clarify") {
-      if (/(مهمه تطوير|مهمة تطوير|سجلها|ميزه|ميزة|كود)/.test(n) && data.original) {
-        return {kind:"action", action:{type:"dev_task", title:String(data.original).slice(0,140), details:String(data.original), priority:"normal"}, summary:"تسجيل مهمة تطوير: " + data.original, needsConfirm:false};
+      if (/(مهمه تطوير|مهمة تطوير|سجلها|نفذها|ميزه|ميزة|كود)/.test(n) && data.original) {
+        return {kind:"action", action:{type:"dev_task", title:String(data.original).slice(0,140), details:String(data.original), priority:"normal"}, summary:"إرسال طلب تنفيذ تلقائي: " + data.original, needsConfirm:false};
       }
       return noorStoreChatParse(text);
     }
     if (kind === "dev_task") {
       if (text.length < 8) return noorStoreChatQuestion("dev_task", data, ["details"], "اكتب تفاصيل أكتر شوية: الميزة هتظهر فين والعميل هيعمل بيها إيه؟");
-      return {kind:"action", action:{type:"dev_task", title:text.slice(0,140), details:text, priority:/(عاجل|ضروري)/.test(n) ? "high" : "normal"}, summary:"تسجيل مهمة تطوير: " + text, needsConfirm:false};
+      return {kind:"action", action:{type:"dev_task", title:text.slice(0,140), details:text, priority:/(عاجل|ضروري)/.test(n) ? "high" : "normal"}, summary:"إرسال طلب تنفيذ تلقائي: " + text, needsConfirm:false};
     }
     if (kind === "product_choice") {
       const candidates = Array.isArray(data.candidates) ? data.candidates : [];
@@ -10818,8 +11110,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       const nums = noorStoreChatNumbers(text);
       const value = nums.length ? nums[0] : noorStoreChatNumberWords(text);
       if (!data.name || value === null || value === undefined) return noorStoreChatQuestion("product_update", data, ["value"], "اكتب القيمة الجديدة برقم واضح.");
-      const patch = data.field === "stock" ? {stock:Math.max(0, Math.floor(value))} : {price:value};
-      return {kind:"action", action:{type:"product_update", name:data.name, patch, label:data.field === "stock" ? "تعديل المخزون" : "تعديل السعر"}, summary:"تعديل " + (data.field === "stock" ? "مخزون" : "سعر") + " «" + data.name + "» إلى " + value + ".", needsConfirm:data.field !== "stock"};
+      const patch = data.field === "stock" ? {stock:Math.max(0, Math.floor(value))} : data.field === "sortOrder" ? {sortOrder:Math.max(1, Math.floor(value))} : {price:value};
+      return {kind:"action", action:{type:"product_update", name:data.name, patch, label:data.field === "stock" ? "تعديل المخزون" : data.field === "sortOrder" ? "ترتيب المنتج" : "تعديل السعر"}, summary:"تعديل " + (data.field === "stock" ? "مخزون" : data.field === "sortOrder" ? "ترتيب" : "سعر") + " «" + data.name + "» إلى " + value + ".", needsConfirm:data.field === "price"};
     }
     if (kind === "ad") {
       return noorStoreChatParse("اعمل إعلان " + text);
@@ -10854,6 +11146,46 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       const patch = kind === "settings_shipping" ? {shippingFee:value} : {freeShippingThreshold:value};
       return {kind:"action", action:{type:"settings_update", patch, label:kind === "settings_shipping" ? "تعديل رسوم التوصيل" : "تعديل حد الشحن المجاني"}, summary:"تعديل " + (kind === "settings_shipping" ? "رسوم التوصيل" : "حد الشحن المجاني") + " إلى " + value + " جنيه.", needsConfirm:true};
     }
+    if (kind === "coupon_fix") {
+      const parsed=noorStoreChatParse("صلّح كود خصم "+(data.code||"")+" "+text);
+      return parsed.kind==="action" ? parsed : noorStoreChatQuestion("coupon_fix", data, ["patch"], "قول فعّله/وقّفه أو قيمته الجديدة.");
+    }
+    if (kind === "ad_fix") {
+      const parsed=noorStoreChatParse("صلّح إعلان "+(data.title||"")+" "+text);
+      return parsed.kind==="action" ? parsed : noorStoreChatQuestion("ad_fix", data, ["patch"], "قول فعّله/وقّفه أو النص/الرابط/اللون/الأولوية الجديدة.");
+    }
+    if (kind === "gift_fix") {
+      const parsed=noorStoreChatParse("صلّح بطاقة هدايا "+(data.title||"")+" "+text);
+      return parsed.kind==="action" ? parsed : noorStoreChatQuestion("gift_fix", data, ["patch"], "قول فعّلها/وقّفها أو قيمتها/سعرها/عددها الجديد.");
+    }
+    if (kind === "category_order") {
+      const order=noorStoreChatList(text);
+      if(order.length<2) return noorStoreChatQuestion("category_order", data, ["order"], "اكتب ترتيب الأقسام مفصول بفواصل.");
+      return {kind:"action", action:{type:"category_order",order}, summary:"ترتيب أقسام هذا المتجر: "+order.join("، ")+".", needsConfirm:false};
+    }
+    if (kind === "category_visibility") {
+      return noorStoreChatParse((data.hidden?"اخفي":"اظهر")+" قسم "+text);
+    }
+    if (kind === "category_rename") {
+      return noorStoreChatParse(text);
+    }
+    if (kind === "settings_color") {
+      const color=noorStoreChatColor(text);
+      if(!color) return noorStoreChatQuestion("settings_color", data, ["color"], "اختار لون واضح أو اكتب كوده زي #2563eb.");
+      return {kind:"action", action:{type:"settings_update",patch:{accentColor:color,primaryColor:color},label:"تغيير لون المتجر إلى "+color}, summary:"تغيير لون هذا المتجر إلى "+color+".", needsConfirm:false};
+    }
+    if (kind === "settings_link") {
+      const url=noorStoreChatUrl(text);
+      if(!url) return noorStoreChatQuestion("settings_link", data, ["url"], "ابعت الرابط الصحيح كامل.");
+      const patch={}; patch[data.field]=url; if(data.field==="logoUrl") patch.logo=url;
+      return {kind:"action", action:{type:"settings_update",patch,label:"تعديل "+(data.label||"رابط المتجر")}, summary:"تعديل "+(data.label||"رابط المتجر")+" في هذا المتجر.", needsConfirm:false};
+    }
+    if (kind === "settings_min_order" || kind === "settings_delivery_minutes") {
+      const value=noorStoreChatNumbers(text)[0];
+      if(!(value>=0) || value===undefined) return noorStoreChatQuestion(kind, data, ["value"], "اكتب الرقم واضح.");
+      const patch=kind==="settings_min_order"?{minOrder:value}:{deliveryMinutes:Math.floor(value)};
+      return {kind:"action", action:{type:"settings_update",patch,label:kind==="settings_min_order"?"تعديل الحد الأدنى للطلب":"تعديل مدة التوصيل"}, summary:"تعديل "+(kind==="settings_min_order"?"الحد الأدنى للطلب":"مدة التوصيل")+" في هذا المتجر.", needsConfirm:kind==="settings_min_order"};
+    }
     if (kind === "settings_text") {
       const patch = {}; patch[data.field] = text;
       return {kind:"action", action:{type:"settings_update", patch, label:"تعديل " + (data.label || "إعدادات المتجر")}, summary:"تعديل " + (data.label || "إعدادات المتجر") + " في هذا المتجر.", needsConfirm:false};
@@ -10867,7 +11199,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     }
     if (parsed.kind === "tasks") {
       const rows = mergedTasks().filter(t => ["open","in_progress"].includes(String(t.status || "open")));
-      await saveMessage("store", rows.length ? "عندك " + rows.length + " مهمة تطوير مفتوحة في هذا المتجر:\n" + rows.slice(0,10).map((t,i) => (i+1) + ". " + t.title + " — " + statusLabel(t.status)).join("\n") : "مفيش مهام تطوير مفتوحة في هذا المتجر دلوقتي.");
+      await saveMessage("store", rows.length ? "في " + rows.length + " طلب تنفيذ شغال تلقائيًا في هذا المتجر (مش مهام عليك):\n" + rows.slice(0,10).map((t,i) => (i+1) + ". " + t.title + " — " + statusLabel(t.status)).join("\n") : "مفيش طلبات تنفيذ جارية في هذا المتجر دلوقتي.");
       window.noorStoreChatRenderTasks();
       return;
     }
@@ -10884,7 +11216,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         catch (_) { counts[label] = "غير متاح"; }
       }));
       const openTasks = mergedTasks().filter(t => ["open","in_progress"].includes(String(t.status || "open"))).length;
-      await saveMessage("store", "ملخص " + storeName() + " دلوقتي:\n" + names.map(([,label]) => "• " + label + ": " + counts[label]).join("\n") + "\n• مهام تطوير مفتوحة: " + openTasks);
+      await saveMessage("store", "ملخص " + storeName() + " دلوقتي:\n" + names.map(([,label]) => "• " + label + ": " + counts[label]).join("\n") + "\n• طلبات تنفيذ جارية تلقائيًا: " + openTasks);
       return;
     }
     if (parsed.kind === "question") {
@@ -10959,7 +11291,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       console.error("Store chat command:", error);
       const code = error && error.code ? String(error.code) : "";
       const message = code === "permission-denied"
-        ? "التنفيذ وقف بسبب قواعد Firestore في هذا المتجر، فما ادّعيش إنه تم. راجع صلاحيات المجموعة المطلوبة أو سجّل الطلب كمهمة تطوير."
+        ? "التنفيذ وقف بسبب قواعد Firestore في هذا المتجر، فما ادّعيش إنه تم. دي محتاجة تظبيط صلاحيات من مسار التطوير، مش مهمة عليك."
         : (error && error.message ? error.message : "حصلت مشكلة أثناء التنفيذ، فما تمّش. جرّب تاني أو اكتب الأمر بتفاصيل أوضح.");
       await saveMessage("store", message);
     } finally {
