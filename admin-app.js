@@ -3710,6 +3710,7 @@ function noorCouponMirrorPayload(c){
             maxDiscount:(c.maxDiscount==null?null:(Number(c.maxDiscount)||0)),
             active:c.active!==false,
             customerId:c.customerId||null,
+            storeId:c.storeId||activeAdminStoreId,
             startDate:c.startDate||null,
             endDate:c.endDate||null,
             usageLimit:Number(c.usageLimit)||0,
@@ -4024,6 +4025,55 @@ window.deleteCoupon = async function(id){
 
 };
 
+
+
+/* ===== بطاقات هدايا منشورة + منح المشترين الكتير (لكل متجر لوحده) ===== */
+let noorGiftOffersCache=[];
+async function noorLoadGiftOffers(){
+  try{ const snap=await getDoc(doc(db,"settings","store")); noorGiftOffersCache=Array.isArray(snap.exists()&&snap.data().giftCardOffers)?snap.data().giftCardOffers:[]; }catch(_){ noorGiftOffersCache=[]; }
+  const host=document.getElementById("giftOffersList"); if(!host) return;
+  host.innerHTML=noorGiftOffersCache.length?noorGiftOffersCache.map((o,i)=>`<article class="installment-account" style="margin:9px 0"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><strong>${escapeHTML(o.title||"بطاقة هدايا")}</strong><div class="noor-admin-muted">قيمتها ${money(o.value||0)} · سعرها ${money(o.price||o.value||0)} · العدد ${Number(o.quantity||0)||"بلا حد"}${o.expiresAt?" · حتى "+escapeHTML(o.expiresAt):""}</div></div><span class="status ${o.active===false?"red":"green"}">${o.active===false?"متوقفة":"منشورة"}</span><button class="btn btn-secondary btn-sm" type="button" onclick="noorToggleGiftOffer(${i})">${o.active===false?"نشر":"إيقاف"}</button><button class="btn btn-danger btn-sm" type="button" onclick="noorDeleteGiftOffer(${i})">حذف</button></div></article>`).join(""):'<div class="empty">لا توجد بطاقات هدايا منشورة في هذا المتجر بعد.</div>';
+}
+async function noorSaveGiftOffers(){ await setDoc(doc(db,"settings","store"),{giftCardOffers:noorGiftOffersCache,updatedAt:serverTimestamp()},{merge:true}); await noorLoadGiftOffers(); }
+window.noorToggleGiftOffer=async function(i){ if(!noorGiftOffersCache[i])return; noorGiftOffersCache[i].active=noorGiftOffersCache[i].active===false; try{await noorSaveGiftOffers();toast("تم تحديث بطاقة الهدايا");}catch(e){console.error(e);toast("تعذر تحديث البطاقة","error");} };
+window.noorDeleteGiftOffer=async function(i){ if(!confirm("حذف بطاقة الهدايا المنشورة؟"))return; noorGiftOffersCache.splice(i,1); try{await noorSaveGiftOffers();toast("تم حذف البطاقة المنشورة");}catch(e){console.error(e);toast("تعذر حذف البطاقة","error");} };
+document.getElementById("giftOfferForm")?.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const title=String(document.getElementById("giftOfferTitle")?.value||"").trim();
+  const value=Number(document.getElementById("giftOfferValue")?.value||0);
+  const price=Number(document.getElementById("giftOfferPrice")?.value||0);
+  const quantity=Math.max(0,Math.floor(Number(document.getElementById("giftOfferQuantity")?.value||0)));
+  const expiresAt=String(document.getElementById("giftOfferExpiry")?.value||"");
+  if(!title||!(value>0)||price<0){toast("اكتب اسم البطاقة وقيمتها وسعرها","error");return;}
+  await noorLoadGiftOffers();
+  noorGiftOffersCache.unshift({id:"gift_"+Date.now(),title,value,price,quantity,expiresAt,active:true,storeId:activeAdminStoreId,createdAt:new Date().toISOString()});
+  try{await noorSaveGiftOffers();event.target.reset();toast("تم نشر بطاقة الهدايا في هذا المتجر");}catch(e){console.error(e);toast("تعذر نشر البطاقة. راجع صلاحيات إعدادات المتجر","error");}
+});
+document.getElementById("frequentRewardForm")?.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const minOrders=Math.max(1,Math.floor(Number(document.getElementById("frequentMinOrders")?.value||1)));
+  const minSpend=Math.max(0,Number(document.getElementById("frequentMinSpend")?.value||0));
+  const reward=Math.round(Number(document.getElementById("frequentRewardValue")?.value||0)*100)/100;
+  const status=document.getElementById("frequentRewardStatus");
+  if(!(reward>0)){toast("حدد قيمة القسيمة","error");return;}
+  if(status)status.textContent="جاري حساب المستحقين في هذا المتجر…";
+  try{
+    const [orderSnap,customerSnap]=await Promise.all([getDocs(collection(db,"orders")),getDocs(collection(db,"customers"))]);
+    const stats=new Map();
+    orderSnap.docs.forEach(d=>{const o=d.data()||{}; if(!o.customerId||["cancelled","canceled","rejected","returned"].includes(String(o.status||"")))return; const cur=stats.get(o.customerId)||{orders:0,spend:0}; cur.orders++; cur.spend+=Math.max(0,Number(o.total)||0); stats.set(o.customerId,cur);});
+    const eligible=customerSnap.docs.filter(d=>{const st=stats.get(d.id); return st&&(st.orders>=minOrders||(minSpend>0&&st.spend>=minSpend));});
+    let granted=0;
+    for(const d of eligible){
+      const customerRef=doc(db,"customers",d.id); const historyRef=doc(collection(db,"customers",d.id,"walletHistory"));
+      await runTransaction(db,async tx=>{const snap=await tx.get(customerRef); if(!snap.exists())return; const oldBalance=Math.max(0,Number(snap.data().walletBalance)||0); const newBalance=Math.round((oldBalance+reward)*100)/100; tx.update(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp(),lastFrequentRewardAt:serverTimestamp()}); tx.set(historyRef,{amount:reward,oldBalance,newBalance,reason:"قسيمة مشتري كثير",source:"frequent_buyer",storeId:activeAdminStoreId,createdAt:serverTimestamp()});});
+      try{await addDoc(collection(db,"notifications"),{target:"customer",targetId:d.id,title:"قسيمة هدية 🎁",message:`مبروك! اتضاف ${money(reward)} لرصيد حسابك لأنك من عملائنا المميزين.`,type:"frequent_reward",storeId:activeAdminStoreId,createdAt:serverTimestamp()});}catch(_){}
+      granted++;
+    }
+    if(status)status.textContent=granted?`تم منح ${money(reward)} لعدد ${granted} عميل مستحق في هذا المتجر.`:"لا يوجد عملاء مستحقون بالشروط دي في هذا المتجر.";
+    toast(granted?`تم منح القسيمة لعدد ${granted} عميل`:"لا يوجد مستحقون");
+  }catch(e){console.error(e); if(status)status.textContent="تعذر المنح. راجع صلاحيات الطلبات والعملاء والرصيد."; toast("تعذر منح القسيمة","error");}
+});
+setTimeout(()=>{try{noorLoadGiftOffers();}catch(_){}},1200);
 
 /* ================= NOTIFICATIONS ================= */
 
@@ -7389,7 +7439,7 @@ window.noorCreateGiftCard=async function(customerId){
             exists=check.exists();
         }
         if(exists) throw new Error('GIFT_CODE_GENERATION_FAILED');
-        const giftData={code,type:'gift_card',value:amount,minOrder:0,maxDiscount:null,active:true,customerId,customerName:c.name||'',source:'admin_gift_card',note,usageLimit:1,usedCount:0,createdAt:serverTimestamp()};
+        const giftData={code,type:'gift_card',storeId:activeAdminStoreId,value:amount,minOrder:0,maxDiscount:null,active:true,customerId,customerName:c.name||'',source:'admin_gift_card',note,usageLimit:1,usedCount:0,createdAt:serverTimestamp()};
         const giftRef=await addDoc(collection(db,'coupons'),giftData);
         const mirrored=await noorMirrorCoupon(giftData);
         if(!mirrored){ try{ await deleteDoc(giftRef); }catch(_){} throw new Error('GIFT_MIRROR_FAILED'); }

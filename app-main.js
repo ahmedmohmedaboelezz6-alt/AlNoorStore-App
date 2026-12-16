@@ -3026,6 +3026,7 @@ function noorAccountCompletion(c){
   const fields=[c&&c.name,c&&c.email,c&&c.phone,c&&c.address,c&&c.birthDate,c&&c.gender,c&&c.nationality];
   return Math.round(fields.filter(v=>String(v||"").trim()).length/fields.length*100);
 }
+let noorAccountView="home";
 function noorAccountMenu(){
   const items=[
     ["orders","الطلبيات","fa-bag-shopping"],["returns","الإرجاع","fa-rotate-left"],
@@ -3035,7 +3036,7 @@ function noorAccountMenu(){
     ["gift","بطاقة الهدايا","fa-gift"],["notifications","التنبيهات","fa-bell"],
     ["security","إعدادات الأمان","fa-lock"],["qr","كود QR","fa-qrcode"]
   ];
-  return `<nav class="noor-account-menu" aria-label="أقسام حسابي">${items.map(it=>`<button type="button" data-noor-account-go="${it[0]}" class="${it[0]==="account"?"active":""}"><i class="fa-solid ${it[2]}"></i><span>${it[1]}</span></button>`).join("")}</nav>`;
+  return `<nav class="noor-account-menu" aria-label="أقسام حسابي">${items.map(it=>`<button type="button" data-noor-account-go="${it[0]}" class="${it[0]===noorAccountView?"active":""}"><i class="fa-solid ${it[2]}"></i><span>${it[1]}</span></button>`).join("")}</nav>`;
 }
 function noorWalletUsedFor(grossTotal){
   if(!noorUseWallet) return 0;
@@ -3050,12 +3051,18 @@ function noorWalletHistoryHtml(){
     return `<div class="noor-wallet-op"><div><strong class="${amount<0?"minus":"plus"}">${amount>0?"+":""}${money(amount)}</strong><div>${escapeHTML(h.reason||"عملية رصيد")}</div><small>${escapeHTML(date)}</small></div><span>الرصيد بعدها<br><b>${money(h.newBalance||0)}</b></span></div>`;
   }).join("");
 }
+function noorGiftOffers(){
+  const rows=Array.isArray(storeSettings&&storeSettings.giftCardOffers)?storeSettings.giftCardOffers:[];
+  const now=Date.now();
+  const clean=rows.filter(o=>o&&o.active!==false&&Number(o.value)>0&&(!o.expiresAt||new Date(o.expiresAt).getTime()>now)&&(!o.quantity||Number(o.sold||0)<Number(o.quantity))).map(o=>({title:String(o.title||"بطاقة هدايا"),value:Number(o.value),price:Number(o.price||o.value),quantity:Number(o.quantity||0),expiresAt:o.expiresAt||""}));
+  return clean.length?clean:[100,250,500,1000].map(v=>({title:"بطاقة هدايا",value:v,price:v}));
+}
 function noorAccountExtraSections(){
   const balance=Math.max(0,Number(noorWalletBalance)||0);
   return `<section class="noor-account-card" id="noorAccountWallet"><h3>رصيد حسابي</h3><div class="noor-wallet-balance"><span>الرصيد المتاح للشراء</span><strong>${money(balance)}</strong></div><p class="noor-nav-note">تقدر تستخدم الرصيد كله أو جزء منه من السلة قبل إتمام الطلب، وبيتخصم من الإجمالي تلقائيًا.</p><h4>عمليات الرصيد</h4><div id="noorWalletHistory">${noorWalletHistoryHtml()}</div></section>
   <section class="noor-account-card" id="noorAccountPayments"><h3>عمليات الدفع</h3><p class="noor-nav-note">رصيد حسابك الحالي ${money(balance)}. الدفع عند الاستلام وفودافون كاش وإنستاباي متاحين حسب اختيارك وقت الطلب، وتقدر تخصم الرصيد من السلة. مفيش بطاقة بنكية محفوظة في حسابك.</p></section>
   <section class="noor-account-card" id="noorAccountWarranty"><h3>مطالبات الضمان</h3><p class="noor-nav-note">لو منتج فيه مشكلة كلّم خدمة العملاء برقم الطلب وهنساعدك في الضمان أو الإرجاع حسب حالة المنتج.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>
-  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اشتري بطاقة هدايا بقيمة تختارها، وبعد تأكيد الدفع الإدارة تبعتلك كود البطاقة. اكتب الكود هنا وقيمته هتتضاف فورًا لرصيد حسابك، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${[100,250,500,1000].map(v=>`<button type="button" onclick="noorBuyGiftCard(${v})">بطاقة ${money(v)}</button>`).join("")}</div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
+  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اشتري بطاقة هدايا بقيمة تختارها، وبعد تأكيد الدفع الإدارة تبعتلك كود البطاقة. اكتب الكود هنا وقيمته هتتضاف فورًا لرصيد حسابك، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${noorGiftOffers().map(o=>`<button type="button" onclick="noorBuyGiftCard(${Number(o.value)||0},${Number(o.price)||0},'${escapeHTML(o.title||"")}')">${escapeHTML(o.title||("بطاقة "+money(o.value)))}<br><small>قيمتها ${money(o.value)} · سعرها ${money(o.price||o.value)}</small></button>`).join("")}</div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
   <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، ومبنطلبش كلمة سرك في الدردشة أبدًا. أكواد بطاقات الهدايا سرية ومتشاركهاش مع حد. تسجيل الخروج تحت في آخر الصفحة.</p></section>
   <section class="noor-account-card" id="noorAccountQr"><h3>كود QR</h3><p class="noor-nav-note">شارك رابط المتجر مع اللي تحب، أو انسخه وابعهته.</p><button type="button" class="noor-nav-primary" data-noor-account-go="copyStore">نسخ رابط المتجر</button></section>`;
 }
@@ -3064,11 +3071,12 @@ window.noorToggleUseWallet=function(checked){
   try{ updateCartSummary(); }catch(_){}
   try{ window.updateCartInstallmentUI(); }catch(_){}
 };
-window.noorBuyGiftCard=function(amount){
+window.noorBuyGiftCard=function(amount,price,title){
   const value=Math.max(0,Number(amount)||0); if(!value) return;
+  const pay=Math.max(0,Number(price)||value);
   const raw=String((storeSettings&&storeSettings.aboutWhatsapp)||"01273248029").replace(/\D/g,"");
   const phone=raw.startsWith("0")?"20"+raw.slice(1):raw;
-  const text=`أهلاً متجر النور، عايز أشتري بطاقة هدايا بقيمة ${value} جنيه. ابعتولي طريقة الدفع، وبعد التأكيد ابعتولي كود البطاقة.`;
+  const text=`أهلاً ${noorStoreDisplayName()}، عايز أشتري ${title||"بطاقة هدايا"} قيمتها ${value} جنيه وسعرها ${pay} جنيه. ابعتولي طريقة الدفع، وبعد التأكيد ابعتولي كود البطاقة.`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,"_blank","noopener");
 };
 window.noorRedeemGiftCard=async function(){
@@ -3090,6 +3098,7 @@ window.noorRedeemGiftCard=async function(){
       if(card.type!=="gift_card") throw new Error("GIFT_NOT_FOUND");
       if(card.active===false) throw new Error("GIFT_INACTIVE");
       if(card.customerId&&card.customerId!==customer.id) throw new Error("GIFT_NOT_YOURS");
+      if(card.storeId&&String(card.storeId)!==String(activeStoreId)) throw new Error("GIFT_OTHER_STORE");
       if(Number(card.usageLimit||1)>0&&Number(card.usedCount||0)>=Number(card.usageLimit||1)) throw new Error("GIFT_USED");
       if(card.endDate&&new Date(card.endDate).getTime()<Date.now()) throw new Error("GIFT_EXPIRED");
       credited=Math.round((Number(card.value)||0)*100)/100;
@@ -3099,7 +3108,7 @@ window.noorRedeemGiftCard=async function(){
       const historyRef=doc(collection(db,"customers",customer.id,"walletHistory"));
       tx.update(cardRef,{usedCount:Number(card.usedCount||0)+1,lastUsedAt:serverTimestamp(),lastUsedBy:customer.id});
       tx.set(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
-      tx.set(historyRef,{amount:credited,oldBalance,newBalance,reason:"استرداد بطاقة هدايا "+code,source:"gift_card",giftCardCode:code,createdAt:serverTimestamp()});
+      tx.set(historyRef,{amount:credited,oldBalance,newBalance,reason:"استرداد بطاقة هدايا "+code,source:"gift_card",giftCardCode:code,storeId:activeStoreId,createdAt:serverTimestamp()});
     });
     noorWalletBalance=newBalance; customer.walletBalance=newBalance; persistCustomer(customer);
     if(input) input.value="";
@@ -3111,7 +3120,7 @@ window.noorRedeemGiftCard=async function(){
     try{ updateCartSummary(); }catch(_){}
   }catch(error){
     console.error("Gift card redeem:",error);
-    const messages={GIFT_NOT_FOUND:"كود بطاقة الهدايا غير صحيح.",GIFT_INACTIVE:"بطاقة الهدايا دي متوقفة. كلّم خدمة العملاء.",GIFT_NOT_YOURS:"بطاقة الهدايا دي مخصصة لحساب عميل تاني.",GIFT_USED:"بطاقة الهدايا دي اتستخدمت قبل كده.",GIFT_EXPIRED:"بطاقة الهدايا دي انتهت صلاحيتها.",GIFT_INVALID:"قيمة بطاقة الهدايا غير صحيحة. كلّم خدمة العملاء."};
+    const messages={GIFT_NOT_FOUND:"كود بطاقة الهدايا غير صحيح.",GIFT_INACTIVE:"بطاقة الهدايا دي متوقفة. كلّم خدمة العملاء.",GIFT_NOT_YOURS:"بطاقة الهدايا دي مخصصة لحساب عميل تاني.",GIFT_USED:"بطاقة الهدايا دي اتستخدمت قبل كده.",GIFT_EXPIRED:"بطاقة الهدايا دي انتهت صلاحيتها.",GIFT_INVALID:"قيمة بطاقة الهدايا غير صحيحة. كلّم خدمة العملاء.",GIFT_OTHER_STORE:"بطاقة الهدايا دي لمتجر تاني، استردها من نفس المتجر."};
     const msg=messages[error.message]||"تعذر استرداد البطاقة دلوقتي. الكود لسه زي ما هو، جرّب تاني أو كلّم خدمة العملاء.";
     if(status) status.textContent=msg;
     toast(msg,"error");
@@ -3132,7 +3141,17 @@ function noorNavRenderAccount(){
   const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل باسمك أو بجوجل وهتاخد كل مزايا المتجر: طلباتك ومفضلتك ونقاطك ودردشتك. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
   const ordersTitle=`<div class="noor-nav-sub" id="noorAccountOrders">الطلبيات${noorNavOrders.length?` (${noorNavOrders.length})`:""}</div>`;
   const ordersBody=noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`;
-  host.innerHTML=`<div class="noor-account-layout"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابك</h2><p class="noor-nav-note">استعرض وحدّث بيانات التواصل ومعلومات حسابك</p>${walletBox}${pointsBox}${profile}${ordersTitle}${ordersBody}${noorAccountExtraSections()}${signOutBox}${signedOutBox}</main></div>`;
+  const extra=noorAccountExtraSections();
+  const sectionMap={orders:ordersTitle+ordersBody,returns:`<section class="noor-account-card"><h3>الإرجاع</h3><p class="noor-nav-note">لطلب إرجاع أو استبدال كلّم خدمة العملاء برقم الطلب.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>`,points:pointsBox||`<section class="noor-account-card"><h3>رصيد النقاط</h3><p class="noor-nav-note">نقاطك الحالية ${Number(noorNavPoints||0).toLocaleString("ar-EG")} نقطة.</p></section>`,wallet:walletBox,account:profile,addresses:profile,payments:"",warranty:"",gift:"",security:"",qr:"",favorites:`<section class="noor-account-card"><h3>المفضلة</h3><p class="noor-nav-note">منتجاتك المفضلة محفوظة على حسابك وجهازك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openFavorites">فتح المفضلة</button></section>`,notifications:`<section class="noor-account-card"><h3>التنبيهات</h3><p class="noor-nav-note">تنبيهات الطلبات والعروض وبطاقات الهدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openNotifications">فتح التنبيهات</button></section>`};
+  // extract extra sections by id for their own pages
+  const pick=id=>{const m=extra.match(new RegExp(`<section class="noor-account-card" id="${id}">[\\s\\S]*?</section>`));return m?m[0]:"";};
+  sectionMap.wallet=pick("noorAccountWallet")||walletBox; sectionMap.payments=pick("noorAccountPayments"); sectionMap.warranty=pick("noorAccountWarranty"); sectionMap.gift=pick("noorAccountGift"); sectionMap.security=pick("noorAccountSecurity")+signOutBox; sectionMap.qr=pick("noorAccountQr");
+  const titles={orders:"الطلبيات",returns:"الإرجاع",points:"رصيد النقاط",wallet:"رصيد حسابي",favorites:"المفضلة",account:"حسابك",addresses:"العناوين",payments:"عمليات الدفع",warranty:"مطالبات الضمان",gift:"بطاقة الهدايا",notifications:"التنبيهات",security:"إعدادات الأمان",qr:"كود QR"};
+  if(noorAccountView==="home"||!sectionMap[noorAccountView]){
+    host.innerHTML=`<div class="noor-account-layout noor-account-home"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابي</h2><p class="noor-nav-note">اختر قسمًا وكل قسم هيفتح في صفحة لوحده.</p>${walletBox}${pointsBox}${signedOutBox}</main></div>`;
+  }else{
+    host.innerHTML=`<div class="noor-account-layout noor-account-section"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><button type="button" class="noor-account-back" data-noor-account-go="home">← رجوع لحسابي</button><h2 class="noor-account-title">${titles[noorAccountView]||"حسابي"}</h2>${sectionMap[noorAccountView]}${signedOutBox}</main></div>`;
+  }
 }
 /* تسجيل الخروج من صفحة حسابي: تأكيد داخلي ثم خروج نظيف والسلة تفضل زي ما هي */
 window.noorNavSignOut=async function(){
@@ -3158,23 +3177,13 @@ document.addEventListener("click", function(ev){
   if(signin){ ev.preventDefault(); try{ window.noorOpenAccount(); }catch(_){} return; }
   const go=t.closest("[data-noor-account-go]");
   if(go){ ev.preventDefault(); const dest=go.getAttribute("data-noor-account-go");
-    const scrollToId=(id)=>{ const el=document.getElementById(id); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); };
-    if(dest==="orders") scrollToId("noorAccountOrders");
-    else if(dest==="returns"){ try{ window.noorOpenExtra("returns"); }catch(_){} }
-    else if(dest==="wallet") scrollToId("noorAccountWallet");
-    else if(dest==="points"){ try{ window.noorOpenExtra("points"); }catch(_){ scrollToId("noorAccountPoints"); } }
-    else if(dest==="favorites"){ try{ noorNavClosePages(); noorNavSetActive("home"); window.openFavorites(); }catch(_){} }
-    else if(dest==="account") scrollToId("noorAccountProfile");
-    else if(dest==="addresses") scrollToId("noorProfileAddress");
-    else if(dest==="payments") scrollToId("noorAccountPayments");
-    else if(dest==="warranty") scrollToId("noorAccountWarranty");
-    else if(dest==="gift") scrollToId("noorAccountGift");
-    else if(dest==="notifications"){ try{ window.toggleNotifications(); }catch(_){} }
-    else if(dest==="security") scrollToId("noorAccountSecurity");
-    else if(dest==="qr") scrollToId("noorAccountQr");
-    else if(dest==="service"){ try{ window.noorNavGo("service"); }catch(_){} }
-    else if(dest==="share"){ try{ window.noorShareWishlist(); }catch(_){} }
-    else if(dest==="copyStore"){ const link=location.href.split("#")[0]; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(()=>toast("تم نسخ رابط المتجر")).catch(()=>toast(link)); else toast(link); }
+    if(dest==="service"){ try{ window.noorNavGo("service"); }catch(_){} return; }
+    if(dest==="share"){ try{ window.noorShareWishlist(); }catch(_){} return; }
+    if(dest==="copyStore"){ const link=location.href.split("#")[0]; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(()=>toast("تم نسخ رابط المتجر")).catch(()=>toast(link)); else toast(link); return; }
+    if(dest==="openFavorites"){ try{ noorNavClosePages(); noorNavSetActive("home"); window.openFavorites(); }catch(_){} return; }
+    if(dest==="openNotifications"){ try{ window.toggleNotifications(); }catch(_){} return; }
+    noorAccountView=dest; noorNavRenderAccount();
+    const body=document.getElementById("noorNavAccountBody"); if(body) body.scrollTop=0;
     return; }
   if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(); return; }
 }, false);
@@ -3381,7 +3390,7 @@ window.noorNavGo=function(tab){
   if(tab==="home"){ noorNavClosePages(); noorNavSetActive("home"); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(tab==="cats"){ noorNavSetActive("cats"); noorNavRenderCategories(); noorNavShowPage("noorNavCatsPage"); return; }
   if(tab==="account"){ noorNavSetActive("account"); noorNavShowPage("noorNavAccountPage"); noorNavLoadOrders(); return; }
-  if(tab==="orders"){ noorNavSetActive("orders"); noorNavShowPage("noorNavAccountPage"); const scrollToOrders=()=>{ try{ const body=document.getElementById("noorNavAccountBody"); const sub=body&&Array.from(body.querySelectorAll(".noor-nav-sub")).find(el=>el.textContent.includes("طلباتي")); if(sub) sub.scrollIntoView({behavior:"smooth",block:"start"}); }catch(_){} }; Promise.resolve(noorNavLoadOrders()).then(()=>setTimeout(scrollToOrders,60)).catch(()=>{}); setTimeout(scrollToOrders,450); return; }
+  if(tab==="orders"){ noorAccountView="orders"; noorNavSetActive("orders"); noorNavShowPage("noorNavAccountPage"); noorNavRenderAccount(); const scrollToOrders=()=>{ try{ const body=document.getElementById("noorNavAccountBody"); const sub=body&&Array.from(body.querySelectorAll(".noor-nav-sub")).find(el=>el.textContent.includes("طلباتي")); if(sub) sub.scrollIntoView({behavior:"smooth",block:"start"}); }catch(_){} }; Promise.resolve(noorNavLoadOrders()).then(()=>setTimeout(scrollToOrders,60)).catch(()=>{}); setTimeout(scrollToOrders,450); return; }
   if(tab==="search"){ noorNavClosePages(); noorNavSetActive("search"); window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>{ const input=document.getElementById("noorTopSearch")||document.getElementById("searchInput"); if(input){ input.scrollIntoView({behavior:"smooth",block:"center"}); input.focus({preventScroll:true}); } },350); return; }
   if(tab==="service"){ noorNavSetActive("service"); window.noorOpenService(); return; }
 };
@@ -9982,6 +9991,21 @@ function noorSearchIndex(){
 .noor-gift-redeem input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:11px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;text-transform:uppercase}
 @media(max-width:900px){.noor-account-layout{grid-template-columns:220px minmax(0,1fr)}}
 @media(max-width:560px){.noor-gift-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.noor-account-back{align-self:flex-start;border:1px solid rgba(15,23,42,.14);background:#fff;border-radius:999px;padding:9px 14px;font-family:inherit;font-weight:900;cursor:pointer}
+@media(max-width:760px){
+ #noorNavAccountBody{display:block!important;padding:10px 10px 96px!important;overflow-x:hidden}
+ .noor-account-layout{grid-template-columns:minmax(0,1fr)!important;gap:10px;width:100%}
+ .noor-account-side{position:static!important}
+ .noor-account-menu{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px;padding:8px}
+ .noor-account-menu button{min-height:48px;padding:10px 8px;font-size:12.5px;justify-content:flex-start}
+ .noor-account-menu button span{white-space:normal;line-height:1.35}
+ .noor-account-main{gap:10px}
+ .noor-account-card,.noor-nav-profile,.noor-account-welcome{padding:12px;border-radius:14px}
+ .noor-account-grid{grid-template-columns:minmax(0,1fr)!important}
+ .noor-account-welcome{gap:10px}
+ .noor-wallet-balance strong{font-size:20px}
+ .noor-gift-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
 #floatingCartWidget{display:none !important}
