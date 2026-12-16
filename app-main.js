@@ -3306,10 +3306,11 @@ window.noorRedeemGiftCard=async function(){
       if(!(credited>0)) throw new Error("GIFT_INVALID");
       const oldBalance=Math.max(0,Number(customerSnap.exists()?customerSnap.data().walletBalance:0)||0);
       newBalance=Math.round((oldBalance+credited)*100)/100;
-      const historyRef=doc(collection(db,"customers",customer.id,"walletHistory"));
-      tx.update(cardRef,{usedCount:Number(card.usedCount||0)+1,lastUsedAt:serverTimestamp(),lastUsedBy:customer.id});
-      tx.set(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
-      tx.set(historyRef,{amount:credited,oldBalance,newBalance,reason:"استرداد بطاقة هدايا "+code,source:"gift_card",giftCardCode:code,storeId:activeStoreId,createdAt:serverTimestamp()});
+      const redemptionId="gift-card-"+code;
+      const historyRef=doc(db,"customers",customer.id,"walletHistory",redemptionId);
+      tx.update(cardRef,{usedCount:Number(card.usedCount||0)+1,lastUsedAt:serverTimestamp(),lastUsedBy:customer.id,lastRedemptionId:redemptionId});
+      tx.set(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp(),lastSeen:serverTimestamp(),lastGiftCardRedemptionCode:code,lastGiftCardRedemptionId:redemptionId,lastGiftCardRedemptionAmount:credited,lastGiftCardRedemptionStoreId:activeStoreId,lastGiftCardRedemptionAt:serverTimestamp()},{merge:true});
+      tx.set(historyRef,{amount:credited,oldBalance,newBalance,reason:"استرداد بطاقة هدايا "+code,source:"gift_card",giftCardCode:code,redemptionId,storeId:activeStoreId,createdAt:serverTimestamp()});
     });
     noorWalletBalance=newBalance; customer.walletBalance=newBalance; persistCustomer(customer);
     if(input) input.value="";
