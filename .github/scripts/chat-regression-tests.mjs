@@ -9,6 +9,12 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const chatCode = fs.readFileSync(path.join(root, 'chat-assistant.js'), 'utf8');
+/* ردود اعتمدها أحمد/موسى بعد مراجعة Issue التطوير. كل عنصر:
+ * {question, intent, expectedIncludes:[...], approvedBy, approvedAt}
+ * لا تُضاف حالة هنا قبل الاعتماد البشري، ولا بيانات خاصة أو أسرار. */
+const approvedPath = path.join(root, '.github/chat-approved-replies.json');
+const approvedReplies = fs.existsSync(approvedPath)
+  ? JSON.parse(fs.readFileSync(approvedPath, 'utf8')) : [];
 
 const products = [
   { id:'1', name:'كنكة قهوة حمرا', description:'كنكة للقهوة', category:'مطبخ', price:120, oldPrice:150, stock:5, rating:4.5, soldCount:20, colors:[{name:'أحمر',hex:'#f00'}], sizes:['صغير','كبير'], fabric:'ستانلس', active:true },
@@ -73,6 +79,23 @@ for (const [q,re] of cases) { const x=makeAssistant(); const out=await ask(x,q);
   const out=await ask(x,'محتار مابين حاجتين'); check('حيرة بسياق = مقارنة مباشرة', /ترشيحي/.test(out), out); }
 /* تصحيح وسياق */
 { const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'والأرخص؟'); check('والأرخص بالسياق', /فوطة|أرخص|الأرخص/.test(out), out); }
+
+/* اختبار تلقائي لكل رد معتمد بشريًا */
+check('ملف الردود المعتمدة قائمة', Array.isArray(approvedReplies));
+for (const [i, item] of (Array.isArray(approvedReplies) ? approvedReplies : []).entries()) {
+  const valid = item && typeof item.question === 'string' && item.question.trim().length >= 2
+    && Array.isArray(item.expectedIncludes) && item.expectedIncludes.length > 0
+    && item.expectedIncludes.every(x => typeof x === 'string' && x.trim())
+    && typeof item.approvedBy === 'string' && item.approvedBy.trim()
+    && /^\d{4}-\d{2}-\d{2}$/.test(String(item.approvedAt || ''))
+    && !/(01[0125]\d{8}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i.test(JSON.stringify(item));
+  check('رد معتمد #' + (i + 1) + ' صالح وبلا بيانات خاصة', !!valid, JSON.stringify(item).slice(0, 200));
+  if (!valid) continue;
+  const x = makeAssistant();
+  const out = await ask(x, item.question);
+  check('رد معتمد: ' + item.question,
+    item.expectedIncludes.every(part => out.includes(part)), out);
+}
 
 console.log(`\nchat regression: ${pass} pass, ${fail} fail`);
 if (fail) process.exit(1);

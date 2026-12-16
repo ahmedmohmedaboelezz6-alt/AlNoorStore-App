@@ -77,5 +77,16 @@ jobs:
             echo "لا يوجد sitemap.xml بعد"
           fi
 
-      - name: اختبارات تراجع محادثة المساعد
+      - name: فحص سكربتات GitHub المساعدة
+        run: |
+          set -e
+          for f in .github/scripts/*.mjs; do
+            echo "فحص: $f"
+            node --check "$f"
+          done
+
+      - name: اختبارات تقرير تطوير الدردشة
+        run: node .github/scripts/assistant-report-tests.mjs
+
+      - name: اختبارات تراجع محادثة المساعد والردود المعتمدة
         run: node .github/scripts/chat-regression-tests.mjs
