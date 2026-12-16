@@ -10287,7 +10287,14 @@ window.noorServiceOpenChat=function(){
   }catch(_){}
   try{ if(typeof window.openDedicatedChatPage==="function") window.openDedicatedChatPage(); }catch(_){}
 };
+/* مفتاح «شات العملاء»: لو مقفول من لوحة التحكم، الشات مايفتحش وزرّه بيتشال من الشريط */
+try{
+  if(!noorFeatureOn("chat")){
+    document.querySelectorAll('[data-noor-tab="service"],.noor-nav-service').forEach(function(el){ el.style.display="none"; });
+  }
+}catch(_){}
 window.noorOpenService=function(){
+  if(!noorFeatureOn("chat")){ try{ toast("شات العملاء مقفول حاليًا. كلمنا على واتساب."); }catch(_){} return; }
   let page=document.getElementById("noorServicePage");
   if(!page){
     page=document.createElement("section");

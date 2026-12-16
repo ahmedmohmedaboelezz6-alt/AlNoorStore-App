@@ -776,7 +776,21 @@ function subscribeProducts(){
 }
 
 
-window.openProductForm = function(product=null){
+/* مفتاح «إضافة منتجات»: لو مقفول من لوحة التحكم، فورم إضافة منتج جديد مفتحش.
+   التعديل على منتج موجود بيفضل شغال. */
+let __noorAdminFeatCache=null;
+async function noorAdminFeatureOn(key){
+  try{
+    if(!__noorAdminFeatCache){ __noorAdminFeatCache=await noorMasterReadFeatures(noorMasterStoreId()); }
+    return noorFeatureOnAdmin(__noorAdminFeatCache,key);
+  }catch(_){ return true; }
+}
+window.noorAdminFeatureOn=noorAdminFeatureOn;
+window.openProductForm = async function(product=null){
+    if(!product){
+        const onAdd=await noorAdminFeatureOn("productAdd");
+        if(!onAdd){ try{ toast("إضافة المنتجات مقفولة من لوحة التحكم"); }catch(_){} return; }
+    }
 
     document
         .getElementById("productModal")
@@ -4589,6 +4603,138 @@ function noorApplyFeatureMenu(features){
     });
   }catch(_){}
 }
+
+/* ===== تحكم المتاجر: مفاتيح تشغيل/إيقاف المميزات لكل المتاجر من لوحة واحدة ===== */
+const NOOR_MASTER_FEATURES=[
+  ["productAdd","إضافة منتجات من الداشبورد"],
+  ["chat","شات العملاء"],
+  ["wheel","عجلة الحظ"],
+  ["ads","الإعلانات"],
+  ["photoQuotes","طلبات تسعير الصور"],
+  ["loyalty","نقاط الولاء"],
+  ["instalments","التقسيط"],
+  ["reservations","الحجوزات"],
+  ["coupons","الكوبونات"],
+  ["serviceMode","نوع الخدمة (المطاعم)"],
+  ["scheduledOrders","الطلب لوقت لاحق"],
+  ["returns","الاسترجاع"]
+];
+function noorMasterStoreId(){ try{ return String(typeof activeAdminStoreId!=="undefined"?activeAdminStoreId:"main")||"main"; }catch(_){ return "main"; } }
+function noorMasterIsMain(){ const id=noorMasterStoreId(); return !id||id==="main"||id==="invalid"; }
+async function noorMasterStores(){
+  const rows=[{id:"main",name:"المتجر الرئيسي"}];
+  try{
+    const snap=await getDocs(collection(db,"stores"));
+    snap.forEach(function(d){
+      if(!d||d.id==="main") return;
+      const v=d.data()||{};
+      rows.push({id:d.id,name:String(v.name||v.storeName||d.id)});
+    });
+  }catch(e){ console.warn("master stores",e); }
+  return rows;
+}
+async function noorMasterReadFeatures(storeId){
+  try{
+    if(storeId==="main"){ const s=await getDoc(doc(db,"settings","store")); const d=s&&s.exists()?s.data():{}; return (d&&d.features&&typeof d.features==="object")?d.features:{}; }
+    const s=await getDoc(doc(db,"stores",storeId)); const d=s&&s.exists()?s.data():{};
+    return (d&&d.settings&&d.settings.features&&typeof d.settings.features==="object")?d.settings.features:{};
+  }catch(e){ console.warn("master read features",e); return {}; }
+}
+async function noorMasterWriteFeatures(storeId,map){
+  if(storeId==="main"){ await setDoc(doc(db,"settings","store"),{features:map,updatedAt:serverTimestamp()},{merge:true}); return true; }
+  await setDoc(doc(db,"stores",storeId),{settings:{features:map}},{merge:true});
+  return true;
+}
+/* عدّ عربي صحيح: 1 = ميزة واحدة، 2 = ميزتان، 3-10 = ميزات، 11+ = ميزة */
+function noorMasterCount(n){
+  const v=Math.max(0,Math.round(Number(n)||0));
+  if(v===0) return "مفيش ميزات";
+  if(v===1) return "ميزة واحدة";
+  if(v===2) return "ميزتان";
+  if(v>=3&&v<=10) return v+" ميزات";
+  return v+" ميزة";
+}
+function noorMasterStyle(){
+  if(document.getElementById("noorMasterFeatStyle")) return;
+  const st=document.createElement("style"); st.id="noorMasterFeatStyle";
+  st.textContent='#noorMasterFeatCard .noor-msw-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid rgba(148,163,184,.14);cursor:pointer;margin:0}'
+    +'#noorMasterFeatCard .noor-msw-row:last-of-type{border-bottom:0}'
+    +'#noorMasterFeatCard .noor-msw-label{font-size:13px;color:#e2e8f0}'
+    +'#noorMasterFeatCard .noor-msw-switch{position:relative;width:48px;height:27px;flex:0 0 auto;display:inline-block}'
+    +'#noorMasterFeatCard .noor-msw-switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;z-index:2}'
+    +'#noorMasterFeatCard .noor-msw-knob{position:absolute;inset:0;border-radius:999px;background:#334155;transition:background .18s;pointer-events:none}'
+    +'#noorMasterFeatCard .noor-msw-knob:before{content:"";position:absolute;top:3px;right:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .18s}'
+    +'#noorMasterFeatCard .noor-msw-switch input:checked + .noor-msw-knob{background:#0f766e}'
+    +'#noorMasterFeatCard .noor-msw-switch input:checked + .noor-msw-knob:before{transform:translateX(-21px)}'
+    +'#noorMasterFeatCard .noor-msw-switch input:focus-visible + .noor-msw-knob{outline:2px solid #5eead4;outline-offset:2px}';
+  document.head.appendChild(st);
+}
+function noorMasterRowsHtml(){
+  return NOOR_MASTER_FEATURES.map(function(pair){
+    return '<label class="noor-msw-row">'
+      +'<span class="noor-msw-label">'+pair[1]+'</span>'
+      +'<span class="noor-msw-switch"><input type="checkbox" role="switch" data-mfeat="'+pair[0]+'" checked aria-label="'+pair[1]+'"><span class="noor-msw-knob"></span></span>'
+      +'</label>';
+  }).join("");
+}
+async function noorMasterMount(){
+  try{
+    if(!noorMasterIsMain()) return;
+    const page=document.getElementById("page-stores");
+    if(!page||document.getElementById("noorMasterFeatCard")) return;
+    noorMasterStyle();
+    const card=document.createElement("div");
+    card.id="noorMasterFeatCard"; card.className="panel"; card.style.marginBottom="18px";
+    card.innerHTML='<h3 style="margin:0 0 6px"><i class="fa-solid fa-sliders"></i> تحكم المتاجر: افتح أو اقفل أي ميزة</h3>'
+      +'<p style="font-size:12px;color:#94a3b8;margin:0 0 10px">اختار المتجر، وبعدين حدد الميزات اللي عايزها شغالة. الميزة اللي من غير علامة = مقفولة في المتجر نفسه.</p>'
+      +'<label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px">المتجر</label>'
+      +'<select id="noorMasterStore" style="width:100%;max-width:340px;padding:9px 11px;border-radius:10px;border:1px solid rgba(148,163,184,.3);background:#0b1220;color:#e2e8f0;margin-bottom:12px"><option value="">جاري التحميل…</option></select>'
+      +noorMasterRowsHtml()
+      +'<button type="button" class="btn btn-primary" id="noorMasterSave" style="margin-top:12px">حفظ المميزات للمتجر ده</button>'
+      +'<div id="noorMasterStatus" style="font-size:12px;margin-top:8px;color:#94a3b8"></div>';
+    page.insertBefore(card,page.firstChild);
+    document.getElementById("noorMasterSave").addEventListener("click",noorMasterSave);
+    document.getElementById("noorMasterStore").addEventListener("change",function(){ noorMasterLoad(this.value); });
+    const rows=await noorMasterStores();
+    const sel=document.getElementById("noorMasterStore");
+    if(sel){ sel.innerHTML=rows.map(function(r){ return '<option value="'+r.id+'">'+r.name+'</option>'; }).join(""); await noorMasterLoad(sel.value||"main"); }
+  }catch(e){ console.warn("master mount",e); }
+}
+async function noorMasterLoad(storeId){
+  const st=document.getElementById("noorMasterStatus");
+  const f=await noorMasterReadFeatures(storeId||"main");
+  document.querySelectorAll("#noorMasterFeatCard [data-mfeat]").forEach(function(cb){
+    cb.checked=noorFeatureOnAdmin(f,cb.getAttribute("data-mfeat"));
+  });
+  const total=NOOR_MASTER_FEATURES.length;
+  const on=NOOR_MASTER_FEATURES.filter(function(p){ return noorFeatureOnAdmin(f,p[0]); }).length;
+  if(st){
+    st.style.color="#94a3b8";
+    st.textContent=(on===total)?"كل الميزات مفعّلة في المتجر ده.":(on===0?"مفيش ميزات مفعّلة في المتجر ده.":("مفعّلة: "+noorMasterCount(on)+" من "+total+"."));
+  }
+}
+async function noorMasterSave(){
+  const btn=document.getElementById("noorMasterSave"), st=document.getElementById("noorMasterStatus");
+  const sel=document.getElementById("noorMasterStore");
+  const storeId=sel?sel.value:"main";
+  const map={};
+  document.querySelectorAll("#noorMasterFeatCard [data-mfeat]").forEach(function(cb){ map[cb.getAttribute("data-mfeat")]=!!cb.checked; });
+  if(btn){ btn.disabled=true; btn.textContent="جاري الحفظ..."; }
+  try{
+    await noorMasterWriteFeatures(storeId,map);
+    if(st){ st.style.color="#34d399"; st.textContent="تم الحفظ."; }
+    try{ if(typeof toast==="function") toast("تم حفظ مفاتيح المتجر"); }catch(_){}
+  }catch(e){
+    if(st){ st.style.color="#fca5a5"; st.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,90); }
+  }finally{ if(btn){ btn.disabled=false; btn.textContent="حفظ المميزات للمتجر ده"; } }
+}
+window.noorMasterMount=noorMasterMount;
+document.addEventListener("click",function(ev){
+  const t=ev.target; if(!t||!t.closest) return;
+  if(t.closest('[data-page="stores"]')||t.closest("#storesManagerNav")){ setTimeout(noorMasterMount,400); }
+},true);
+setTimeout(noorMasterMount,2500);
+
 function noorFeaturesMount(){
   try{
     /* اللوحة الرئيسية: الكارت مكانه «إدارة المتاجر» مش صفحة إعدادات متجر واحد */
