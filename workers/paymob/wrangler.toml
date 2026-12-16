@@ -7,13 +7,18 @@ workers_dev = true
 ALLOWED_ORIGINS = "https://ahmedmohmedaboelezz6-alt.github.io"
 STORE_URL = "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/"
 FIREBASE_PROJECT_ID = "al-amair"
-PAYMOB_CHECKOUT_URL = "https://accept.paymob.com/unifiedcheckout/"
+# صفحة الدفع. المضيف الموثّق حاليًا في وثائق Paymob.
+# لتغييره اكتفِ بتعديل هذا السطر أو المتغير في لوحة Cloudflare — لا تعديل كود.
+PAYMOB_CHECKOUT_URL = "https://eg.checkout.paymob.com/"
+# المضيف القديم، يُستخدم كبديل احتياطي عند ضبطه فقط:
+# PAYMOB_CHECKOUT_URL_LEGACY = "https://accept.paymob.com/unifiedcheckout/"
 
 # الأسرار لا تُكتب هنا أبدًا. أضفها من Cloudflare Dashboard أو wrangler secret put:
 # PAYMOB_SECRET_KEY
 # PAYMOB_PUBLIC_KEY
 # PAYMOB_HMAC_SECRET
 # PAYMOB_API_KEY (اختياري للاستعلامات/الاسترداد لاحقًا)
-# PAYMOB_WALLET_INTEGRATION_ID
+# PAYMOB_CARD_INTEGRATION_ID      (Integration ID للبطاقات)
+# PAYMOB_WALLET_INTEGRATION_ID    (Integration ID للمحفظة/فودافون كاش)
 # FIREBASE_API_KEY
 # FIREBASE_SERVICE_ACCOUNT_JSON

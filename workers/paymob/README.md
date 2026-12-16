@@ -1,4 +1,4 @@
-# ربط Paymob — فودافون كاش لمتجر النور
+# ربط Paymob لمتجر النور — بطاقة أو فودافون كاش
 
 الدفع يتحقق تلقائيًا: العميل يدفع في Paymob، ثم يرسل Paymob webhook موقّعًا بـHMAC-SHA512 إلى Cloudflare Worker، فيتحقق Worker من التوقيع والمبلغ والعملة وIntegration ID ومرجع الطلب، ثم يحدّث `orders/{orderId}` و`orderStatus/{orderId}` في Firestore إلى `paid` أو `failed` أو `pending` دون تدخل يدوي. إعادة نفس webhook لا تكرر التحديث.
 
@@ -14,11 +14,16 @@
 - `PAYMOB_PUBLIC_KEY`
 - `PAYMOB_HMAC_SECRET`
 - `PAYMOB_API_KEY` (اختياري حاليًا للاستعلامات/الاسترداد لاحقًا)
-- `PAYMOB_WALLET_INTEGRATION_ID` (Integration الخاص بالمحفظة/فودافون كاش)
+- `PAYMOB_CARD_INTEGRATION_ID` (Integration ID للبطاقات — Test ثم Live)
+- `PAYMOB_WALLET_INTEGRATION_ID` (Integration ID للمحفظة/فودافون كاش — اختياري لكنه مطلوب لو أردت المحفظة مع البطاقة)
+
+> الوسيلة تُعرض للعميل لو كان Integration ID الخاص بها مضبوطًا. لو ضبطت الاثنين يظهر في صفحة Paymob خيارا البطاقة والمحفظة معًا، وwebhook يقبل الاثنين. لو ضبطت واحدًا فقط يعمل وحده بدون أخطاء.
 - `FIREBASE_API_KEY` (مفتاح الويب العام لقراءة `orderStatus` والتحقق من الإجمالي)
 - `FIREBASE_SERVICE_ACCOUNT_JSON` (JSON حساب خدمة Firebase كاملًا كسر واحد؛ لا يُرفع إلى GitHub أبدًا)
 
 متغيرات غير سرية في `wrangler.toml`: `ALLOWED_ORIGINS`، `STORE_URL`، `FIREBASE_PROJECT_ID`، `PAYMOB_CHECKOUT_URL`.
+
+**عنوان صفحة الدفع:** الافتراضي `https://eg.checkout.paymob.com/` وهو المضيف الموثّق في وثائق Paymob. لو اتضح أن حسابك يحتاج المضيف القديم، عدّل `PAYMOB_CHECKOUT_URL` فقط — إعداد لا كود. ولو ضبطت `PAYMOB_CHECKOUT_URL_LEGACY` يرجّع الـAPI رابطًا احتياطيًا في `redirectUrlLegacy` بدون أي تغيير في الكود.
 
 ## صلاحيات Firebase اللازمة
 أنشئ Service Account مخصصًا لهذا Worker فقط، وامنحه أقل صلاحية ممكنة لقراءة/تحديث مستندات الطلبات. عمليًا في Firebase/Google Cloud قد تحتاج دورًا يسمح بـFirestore read/write مثل `roles/datastore.user` على مشروع `al-amair`، لكنه أوسع من مثالي؛ قيّده إن أمكن بسياسات/مشروع منفصل وراجع الصلاحيات دوريًا. Worker يستخدمه فقط لقراءة `orders/{id}` و`orderStatus/{id}` وتحديث حقول الدفع فيهما. لا يحتاج صلاحيات Auth أو Storage أو Admin SDK كاملة.
@@ -33,6 +38,8 @@
 - مبلغ العميل لا يُوثق به: Worker يقرأ إجمالي `orderStatus` من Firestore ويقارنه، وwebhook يقارن `amount_cents` بإجمالي الطلب نفسه.
 - `orderStatus` مستند عام للتتبع؛ حمايته من التلاعب تعتمد على Firestore Rules الحالية. لا تسمح القواعد للعملاء بتعديل `total` أو حقول الدفع بعد إنشاء الطلب، وراجع القواعد قبل Live.
 - نجاح صفحة العودة وحده لا يعني الدفع؛ الحالة المعتمدة تأتي من webhook الموقّع فقط.
+- تحديث `orders` و`orderStatus` يتم في طلب `commit` واحد مع شرط `updateTime` لكل مستند: لو تغيّر أي مستند بين القراءة والكتابة يفشل الاثنان معًا ويُعاد التقييم (حتى 3 محاولات)، فلا كتابة فوق تغيير أحدث. ولو استمر التعارض نرد `502` ليعيد Paymob المحاولة بدل ادّعاء النجاح.
+- **لم تُبنَ بعد:** مهمة تسوية (reconciliation) تسأل Paymob عن حالة الطلبات العالقة في `pending` لو ضاع webhook. تُضاف بعد أول دفعة مُثبتة.
 - Fawry غير مربوط في هذه المرحلة؛ Paymob أولًا كما اختار أحمد.
 
 ## أموال Paymob والسحب في لوحة الإدارة

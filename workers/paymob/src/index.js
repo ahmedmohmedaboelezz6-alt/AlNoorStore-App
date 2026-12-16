@@ -1,5 +1,10 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const HMAC_FIELDS = ["amount_cents","created_at","currency","error_occured","has_parent_transaction","id","integration_id","is_3d_secure","is_auth","is_capture","is_refunded","is_standalone_payment","is_voided","order.id","owner","pending","source_data.pan","source_data.sub_type","source_data.type","success"];
+// المضيف الموثّق حاليًا لصفحة الدفع. تغييره إعداد لا كود: PAYMOB_CHECKOUT_URL في wrangler.toml
+// أو كمتغير في لوحة Cloudflare. المضيف القديم متاح عبر PAYMOB_CHECKOUT_URL_LEGACY.
+const DEFAULT_CHECKOUT_URL = "https://eg.checkout.paymob.com/";
+const LEGACY_CHECKOUT_URL = "https://accept.paymob.com/unifiedcheckout/";
+const MAX_CAS_ATTEMPTS = 3;
 
 function allowedOrigin(request, env) {
   const origin = request.headers.get("origin") || "";
@@ -33,6 +38,27 @@ function toFirestoreValue(v) {
   if (typeof v==="boolean") return {booleanValue:v};
   if (typeof v==="number") return Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v};
   return {stringValue:String(v)};
+}
+// وسائل الدفع المفعّلة: البطاقة أولًا ثم المحفظة. كل وسيلة لها Integration ID خاص بها.
+// القائمة الفارغة تعني أن الدفع الإلكتروني غير مُهيّأ بعد.
+function integrationIds(env) {
+  const ids = [];
+  for (const raw of [env.PAYMOB_CARD_INTEGRATION_ID, env.PAYMOB_WALLET_INTEGRATION_ID]) {
+    const n = Number(String(raw ?? "").trim());
+    if (Number.isInteger(n) && n > 0 && !ids.includes(n)) ids.push(n);
+  }
+  return ids;
+}
+function methodForIntegration(env, id) {
+  const n = Number(id);
+  if (Number.isInteger(n) && n === Number(String(env.PAYMOB_CARD_INTEGRATION_ID ?? "").trim()) && n > 0) return "card";
+  if (Number.isInteger(n) && n === Number(String(env.PAYMOB_WALLET_INTEGRATION_ID ?? "").trim()) && n > 0) return "wallet";
+  return "";
+}
+function checkoutUrls(env) {
+  const primary = String(env.PAYMOB_CHECKOUT_URL || "").trim() || DEFAULT_CHECKOUT_URL;
+  const legacy = String(env.PAYMOB_CHECKOUT_URL_LEGACY || "").trim();
+  return { primary, legacy };
 }
 async function readPublicOrderStatus(env, orderId, fetchImpl=fetch) {
   const project=cleanText(env.FIREBASE_PROJECT_ID||"al-amair",80), apiKey=String(env.FIREBASE_API_KEY||"");
@@ -72,11 +98,13 @@ async function firebaseAccessToken(env, fetchImpl=fetch) {
   if(!data.access_token) throw new Error("FIREBASE_AUTH_FAILED");
   return data.access_token;
 }
-async function firestoreRequest(env, path, options={}, fetchImpl=fetch) {
+function firestoreBase(env) {
   const project=cleanText(env.FIREBASE_PROJECT_ID||"al-amair",80);
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents`;
+}
+async function firestoreRequest(env, path, options={}, fetchImpl=fetch) {
   const token=await firebaseAccessToken(env,fetchImpl);
-  const res=await fetchImpl(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents/${path}`,{...options,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(options.headers||{})}});
-  return res;
+  return fetchImpl(`${firestoreBase(env)}/${path}`,{...options,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(options.headers||{})}});
 }
 async function getFirestoreDoc(env,path,fetchImpl=fetch){
   const res=await firestoreRequest(env,path,{method:"GET"},fetchImpl);
@@ -92,13 +120,31 @@ async function patchFirestoreDoc(env,path,fields,fetchImpl=fetch){
   if(!res.ok)throw new Error("FIRESTORE_WRITE_FAILED");
   return res.json();
 }
+// كتابة ذرية: تحديث المستندين في commit واحد، مع شرط updateTime لكل مستند.
+// لو حد كتب على أي مستند بين القراءة والكتابة، الـcommit كله يفشل بدل ما يكتب فوق تغيير أحدث.
+async function commitWithPreconditions(env, writes, fetchImpl=fetch) {
+  const res = await firestoreRequest(env, ":commit", { method: "POST", body: JSON.stringify({ writes }) }, fetchImpl);
+  if (res.ok) return { ok: true };
+  const detail = await res.text().catch(() => "");
+  // تعارض إصدار فقط هو القابل لإعادة المحاولة. أي 400 آخر خطأ في الطلب نفسه ويجب ألا يُخفى كتعارض.
+  if (res.status === 409 || /FAILED_PRECONDITION|ABORTED/i.test(detail)) return { ok: false, retryable: true };
+  throw new Error("FIRESTORE_COMMIT_FAILED");
+}
+function writeFor(doc, fields) {
+  return {
+    update: { name: doc.name, fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, toFirestoreValue(v)])) },
+    updateMask: { fieldPaths: Object.keys(fields) },
+    currentDocument: { updateTime: doc.updateTime }
+  };
+}
 async function createPayment(request, env, fetchImpl=fetch) {
   if(!allowedOrigin(request,env)) return json(request,env,403,{ok:false,error:"origin_not_allowed"});
   let body; try{body=await request.json();}catch{return json(request,env,400,{ok:false,error:"invalid_json"});}
   const orderId=cleanText(body.orderId,80);
   if(!validOrderId(orderId)) return json(request,env,400,{ok:false,error:"invalid_order"});
-  const required=["PAYMOB_SECRET_KEY","PAYMOB_PUBLIC_KEY","PAYMOB_WALLET_INTEGRATION_ID","FIREBASE_API_KEY"];
-  if(required.some(k=>!String(env[k]||"").trim())) return json(request,env,503,{ok:false,error:"payment_not_configured"});
+  const methods=integrationIds(env);
+  const required=["PAYMOB_SECRET_KEY","PAYMOB_PUBLIC_KEY","FIREBASE_API_KEY"];
+  if(required.some(k=>!String(env[k]||"").trim())||methods.length===0) return json(request,env,503,{ok:false,error:"payment_not_configured"});
   let status;
   try{status=await readPublicOrderStatus(env,orderId,fetchImpl);}catch{return json(request,env,502,{ok:false,error:"order_lookup_failed"});}
   if(!status) return json(request,env,404,{ok:false,error:"order_not_found"});
@@ -110,9 +156,9 @@ async function createPayment(request, env, fetchImpl=fetch) {
   const storeUrl=String(env.STORE_URL||"https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/").replace(/\/?$/,"/");
   const name=cleanText(body.customerName||"عميل متجر النور",80), parts=name.split(/\s+/);
   const payload={
-    amount:amountCents,currency:"EGP",payment_methods:[Number(env.PAYMOB_WALLET_INTEGRATION_ID)],
-    items:[{name:`طلب متجر النور ${orderId}`,amount:amountCents,description:"Vodafone Cash via Paymob",quantity:1}],
-    billing_data:{first_name:parts[0]||"عميل",last_name:parts.slice(1).join(" ")||"متجر النور",phone_number:cleanText(body.customerPhone,20),email:cleanText(body.customerEmail||"customer@alnoorstore.local",100),apartment:"NA",floor:"NA",street:"NA",building:"NA",shipping_method:"NA",postal_code:"NA",city:"El-Mahalla",country:"EG",state:"Gharbia"},
+    amount:amountCents,currency:"EGP",payment_methods:methods,
+    items:[{name:`طلب متجر النور ${orderId}`,amount:amountCents,description:"Al Noor Store",quantity:1}],
+    billing_data:{first_name:parts[0]||"عميل",last_name:parts.slice(1).join(" ")||"متجر النور",phone_number:cleanText(body.customerPhone,20),email:cleanText(body.customerEmail||"customer@alnoorstore.local",100),apartment:"NA",floor:"NA",street:"NA",building:"NA",shipping_method:"NA",postal_code:"NA",city:"El-Mahalla",country:"EGY",state:"Gharbia"},
     customer:{first_name:parts[0]||"عميل",last_name:parts.slice(1).join(" ")||"متجر النور",email:cleanText(body.customerEmail||"customer@alnoorstore.local",100)},
     extras:{orderId,store:"alnoor"},special_reference:orderId,
     notification_url:`${workerOrigin}/webhooks/paymob`,
@@ -121,9 +167,12 @@ async function createPayment(request, env, fetchImpl=fetch) {
   const res=await fetchImpl("https://accept.paymob.com/v1/intention/",{method:"POST",headers:{authorization:`Token ${env.PAYMOB_SECRET_KEY}`,"content-type":"application/json"},body:JSON.stringify(payload)});
   const data=await res.json().catch(()=>({}));
   if(!res.ok||!data.client_secret) return json(request,env,502,{ok:false,error:"paymob_create_failed"});
-  const checkoutBase=String(env.PAYMOB_CHECKOUT_URL||"https://accept.paymob.com/unifiedcheckout/");
-  const redirectUrl=`${checkoutBase}?publicKey=${encodeURIComponent(env.PAYMOB_PUBLIC_KEY)}&clientSecret=${encodeURIComponent(data.client_secret)}`;
-  return json(request,env,200,{ok:true,orderId,amountCents,redirectUrl,intentionId:data.id||null,paymobOrderId:data.intention_order_id||null});
+  const { primary, legacy } = checkoutUrls(env);
+  const redirectUrl=`${primary}?publicKey=${encodeURIComponent(env.PAYMOB_PUBLIC_KEY)}&clientSecret=${encodeURIComponent(data.client_secret)}`;
+  const response={ok:true,orderId,amountCents,redirectUrl,intentionId:data.id||null,paymobOrderId:data.intention_order_id||null};
+  // المضيف القديم يظل متاحًا: تغيير PAYMOB_CHECKOUT_URL يكفي، بدون تعديل كود.
+  if(legacy && legacy!==primary) response.redirectUrlLegacy=`${legacy}?publicKey=${encodeURIComponent(env.PAYMOB_PUBLIC_KEY)}&clientSecret=${encodeURIComponent(data.client_secret)}`;
+  return json(request,env,200,response);
 }
 function hmacValue(obj,path){
   const v=path.split(".").reduce((a,k)=>a==null?undefined:a[k],obj);
@@ -153,36 +202,45 @@ async function webhook(request,env,fetchImpl=fetch){
   const orderId=orderIdFromWebhook(obj);
   if(!validOrderId(orderId))return json(request,env,422,{ok:false,error:"missing_order_reference"});
   if(String(obj.currency||"")!=="EGP")return json(request,env,422,{ok:false,error:"currency_mismatch"});
-  if(String(obj.integration_id)!==String(env.PAYMOB_WALLET_INTEGRATION_ID))return json(request,env,422,{ok:false,error:"integration_mismatch"});
-  let order,status;
-  try{
-    [order,status]=await Promise.all([getFirestoreDoc(env,`orders/${encodeURIComponent(orderId)}`,fetchImpl),getFirestoreDoc(env,`orderStatus/${encodeURIComponent(orderId)}`,fetchImpl)]);
-  }catch{return json(request,env,502,{ok:false,error:"firestore_unavailable"});}
-  if(!order||!status)return json(request,env,404,{ok:false,error:"order_not_found"});
-  const expectedCents=moneyToCents(order.data.total);
-  if(!expectedCents||Number(obj.amount_cents)!==expectedCents||moneyToCents(status.data.total)!==expectedCents)return json(request,env,422,{ok:false,error:"amount_mismatch"});
+  const method=methodForIntegration(env,obj.integration_id);
+  if(!method)return json(request,env,422,{ok:false,error:"integration_mismatch"});
   const txId=String(obj.id||"");
-  const already=String(order.data.paymentTransactionId||"")===txId&&["paid","failed"].includes(String(order.data.paymentStatus||""));
-  if(already)return json(request,env,200,{ok:true,duplicate:true,paymentStatus:order.data.paymentStatus});
   const paid=obj.success===true&&obj.pending!==true&&obj.is_refunded!==true&&obj.is_voided!==true;
   const failed=!paid&&obj.pending!==true;
   const paymentStatus=paid?"paid":failed?"failed":"pending";
-  const now=new Date().toISOString();
-  const fields={paymentStatus,paymentProvider:"paymob",paymentMethod:"paymob_vodafone_cash",paymentTransactionId:txId,paymentUpdatedAt:now};
-  if(paid){fields.paymentConfirmedAt=now;fields.paymentConfirmedBy="paymob_webhook";}
-  try{
-    await patchFirestoreDoc(env,`orders/${encodeURIComponent(orderId)}`,fields,fetchImpl);
-    await patchFirestoreDoc(env,`orderStatus/${encodeURIComponent(orderId)}`,{paymentStatus,paymentProvider:"paymob",paymentTransactionId:txId,paymentUpdatedAt:now,updatedAt:now},fetchImpl);
-  }catch{return json(request,env,502,{ok:false,error:"firestore_update_failed"});}
-  return json(request,env,200,{ok:true,orderId,paymentStatus,duplicate:false});
+
+  for(let attempt=0;attempt<MAX_CAS_ATTEMPTS;attempt++){
+    let order,status;
+    try{
+      [order,status]=await Promise.all([getFirestoreDoc(env,`orders/${encodeURIComponent(orderId)}`,fetchImpl),getFirestoreDoc(env,`orderStatus/${encodeURIComponent(orderId)}`,fetchImpl)]);
+    }catch{return json(request,env,502,{ok:false,error:"firestore_unavailable"});}
+    if(!order||!status)return json(request,env,404,{ok:false,error:"order_not_found"});
+    const expectedCents=moneyToCents(order.data.total);
+    if(!expectedCents||Number(obj.amount_cents)!==expectedCents||moneyToCents(status.data.total)!==expectedCents)return json(request,env,422,{ok:false,error:"amount_mismatch"});
+    if(String(order.data.paymentTransactionId||"")===txId&&["paid","failed"].includes(String(order.data.paymentStatus||"")))
+      return json(request,env,200,{ok:true,duplicate:true,paymentStatus:order.data.paymentStatus});
+    const now=new Date().toISOString();
+    const orderFields={paymentStatus,paymentProvider:"paymob",paymentMethod:`paymob_${method}`,paymentTransactionId:txId,paymentUpdatedAt:now};
+    if(paid){orderFields.paymentConfirmedAt=now;orderFields.paymentConfirmedBy="paymob_webhook";}
+    const statusFields={paymentStatus,paymentProvider:"paymob",paymentTransactionId:txId,paymentUpdatedAt:now,updatedAt:now};
+    let result;
+    try{
+      result=await commitWithPreconditions(env,[writeFor(order,orderFields),writeFor(status,statusFields)],fetchImpl);
+    }catch{return json(request,env,502,{ok:false,error:"firestore_update_failed"});}
+    if(result.ok)return json(request,env,200,{ok:true,orderId,paymentStatus,duplicate:false,attempts:attempt+1});
+    if(!result.retryable)return json(request,env,502,{ok:false,error:"firestore_update_failed"});
+    // أحد المستندين اتغيّر بين القراءة والكتابة: نعيد القراءة ونقرر من جديد.
+  }
+  // فشل الشرط عدة مرات متتالية: نرد 502 ليعيد Paymob المحاولة لاحقًا بدل ادّعاء نجاح.
+  return json(request,env,502,{ok:false,error:"concurrent_update"});
 }
 export async function handleRequest(request,env,fetchImpl=fetch){
   const url=new URL(request.url);
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(request,env)});
-  if(request.method==="GET"&&url.pathname==="/health")return json(request,env,200,{ok:true,service:"alnoor-paymob",configured:!!(env.PAYMOB_SECRET_KEY&&env.PAYMOB_PUBLIC_KEY&&env.PAYMOB_WALLET_INTEGRATION_ID&&env.PAYMOB_HMAC_SECRET&&env.FIREBASE_SERVICE_ACCOUNT_JSON)});
+  if(request.method==="GET"&&url.pathname==="/health")return json(request,env,200,{ok:true,service:"alnoor-paymob",configured:!!(env.PAYMOB_SECRET_KEY&&env.PAYMOB_PUBLIC_KEY&&env.PAYMOB_HMAC_SECRET&&env.FIREBASE_SERVICE_ACCOUNT_JSON&&integrationIds(env).length)});
   if(request.method==="POST"&&url.pathname==="/api/create-payment")return createPayment(request,env,fetchImpl);
   if(request.method==="POST"&&url.pathname==="/webhooks/paymob")return webhook(request,env,fetchImpl);
   return json(request,env,404,{ok:false,error:"not_found"});
 }
-export { HMAC_FIELDS, verifyHmac, moneyToCents, orderIdFromWebhook };
+export { HMAC_FIELDS, verifyHmac, moneyToCents, orderIdFromWebhook, integrationIds, methodForIntegration, DEFAULT_CHECKOUT_URL, LEGACY_CHECKOUT_URL };
 export default { fetch(request,env){return handleRequest(request,env);} };
