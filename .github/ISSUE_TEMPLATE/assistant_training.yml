@@ -2,6 +2,32 @@ name: تدريب مساعد الدردشة
 description: سؤال لم يفهمه المساعد أو رد يحتاج تصحيحًا
 title: "[تدريب المساعد] "
 body:
+  - type: dropdown
+    id: priority
+    attributes:
+      label: الأولوية
+      options:
+        - P0 - عاجل أو متكرر جدًا
+        - P1 - مهم
+        - P2 - تحسين عادي
+    validations:
+      required: true
+  - type: dropdown
+    id: intent
+    attributes:
+      label: النية المقترحة
+      options:
+        - price_stock - سعر/توفر منتج
+        - delivery - توصيل
+        - payment - دفع
+        - order_tracking - متابعة طلب
+        - complaint - شكوى/تصعيد
+        - location_hours - عنوان/مواعيد
+        - exchange_warranty - استبدال/ضمان
+        - product_search - بحث منتج/ترشيح
+        - general - عام/يحتاج فهمًا
+    validations:
+      required: true
   - type: textarea
     id: question
     attributes:
@@ -22,6 +48,14 @@ body:
       description: لا تكتب أسعارًا أو سياسات غير مؤكدة
     validations:
       required: true
+  - type: input
+    id: expected_includes
+    attributes:
+      label: جزء مؤكد لازم يظهر في الرد المعتمد
+      description: سيُستخدم في اختبار CI بعد الاعتماد البشري
+      placeholder: مثال - الدفع عند الاستلام
+    validations:
+      required: true
   - type: checkboxes
     id: checks
     attributes:
@@ -30,4 +64,6 @@ body:
         - label: لا توجد بيانات عميل خاصة أو كلمات سر في هذا البلاغ
           required: true
         - label: الرد المقترح يعتمد على معلومات مؤكدة فقط
+          required: true
+        - label: الرد لن يُنشر أو يُعلَّم قبل اعتماد أحمد/موسى
           required: true
