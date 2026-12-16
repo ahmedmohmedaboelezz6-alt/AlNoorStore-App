@@ -1421,6 +1421,7 @@ function renderOrders(){
                 <td>
                     ${money(order.total)}
                     ${(order.paymentMethod === "vodafone_cash"||order.paymentMethod === "paymob_vodafone_cash") ? `<div style="margin-top:6px"><span class="status ${order.paymentStatus === "paid" ? "green" : (order.paymentStatus === "failed" ? "red" : "orange")}">${order.paymentStatus === "paid" ? (order.paymentMethod==="paymob_vodafone_cash"?"مدفوع Paymob — تأكيد تلقائي":"مدفوع إلكترونيًا") : (order.paymentStatus === "failed" ? "فشل الدفع" : (order.paymentMethod==="paymob_vodafone_cash"?"بانتظار تأكيد Paymob التلقائي":"بانتظار تأكيد فودافون كاش"))}</span></div>` : `<div style="margin-top:6px;color:#94a3b8;font-size:10px">الدفع عند الاستلام</div>`}
+                    ${order.refundStatus==="refunded" ? `<div style="margin-top:6px"><span class="status green">رجع للعميل ${money(order.refundAmount||0)} رصيد</span></div>` : (order.refundStatus==="needs_customer" ? `<div style="margin-top:6px"><span class="status red">استرداد ${money(order.refundAmount||0)} محتاج حساب عميل</span></div>` : "")}
                 </td>
 
 
@@ -1471,6 +1472,12 @@ function renderOrders(){
                             ملغي
                         </option>
 
+                        <option
+                            value="rejected"
+                            ${order.status==="rejected"?"selected":""}>
+                            مرفوض
+                        </option>
+
                     </select>
 
                 </td>
@@ -1503,6 +1510,111 @@ function renderOrders(){
 window.renderOrders = renderOrders;
 
 
+
+/* ===== رجوع فلوس الطلب الملغي/المرفوض زي ما كانت (v323) =====
+   الرصيد المستخدم + قيمة بطاقة الهدايا المستخدمة يرجعوا لرصيد العميل
+   مرة واحدة فقط بمعاملة واحدة وسجل حتمي، وفائض البطاقة يفضل في الرصيد
+   زي ما هو، فالعميل يرجع لقيمته قبل الطلب بالكامل. */
+const NOOR_ORDER_REFUND_STATUSES = ["cancelled","canceled","rejected","returned"];
+function noorOrderRefundAmounts(order){
+    const round = v => Math.round(Math.max(0, Number(v) || 0) * 100) / 100;
+    const wallet = round(order && order.walletUsed);
+    const gift = round(order && order.giftCardUsed);
+    return { wallet, gift, total: Math.round((wallet + gift) * 100) / 100 };
+}
+window.noorSetOrderStatusWithRefund = async function(id, status, opts){
+    opts = opts || {};
+    const orderRef = doc(db,"orders",id);
+    const statusRef = doc(db,"orderStatus",id);
+    const isRefundStatus = NOOR_ORDER_REFUND_STATUSES.includes(String(status || ""));
+    let result = { refunded:false, already:false, amount:0, wallet:0, gift:0, customerId:null, needsCustomer:false };
+    await runTransaction(db, async tx => {
+        const snap = await tx.get(orderRef);
+        if(!snap.exists()) throw new Error("ORDER_NOT_FOUND");
+        const order = snap.data() || {};
+        const amounts = noorOrderRefundAmounts(order);
+        result = { refunded:false, already:false, amount:amounts.total, wallet:amounts.wallet, gift:amounts.gift, customerId:order.customerId || null, needsCustomer:false };
+        const alreadyRefunded = String(order.refundStatus || "") === "refunded";
+        if(alreadyRefunded && !isRefundStatus) throw new Error("REFUNDED_ORDER_CANNOT_REACTIVATE");
+        const patch = { status, statusUpdatedAt:serverTimestamp(), updatedAt:serverTimestamp() };
+        if(opts.source) patch.updatedFrom = opts.source;
+        if(!isRefundStatus){
+            tx.update(orderRef, patch);
+            tx.set(statusRef, { status, updatedAt:serverTimestamp() }, { merge:true });
+            return;
+        }
+        if(amounts.total <= 0){
+            patch.refundStatus = alreadyRefunded ? "refunded" : "not_needed";
+            patch.refundAmount = alreadyRefunded ? (Number(order.refundAmount) || 0) : 0;
+            tx.update(orderRef, patch);
+            tx.set(statusRef, { status, refundStatus:patch.refundStatus, refundAmount:patch.refundAmount, updatedAt:serverTimestamp() }, { merge:true });
+            result.already = alreadyRefunded;
+            return;
+        }
+        if(!order.customerId){
+            patch.refundStatus = "needs_customer";
+            patch.refundAmount = amounts.total;
+            patch.refundWalletAmount = amounts.wallet;
+            patch.refundGiftCardAmount = amounts.gift;
+            patch.refundGiftCardCode = order.giftCardCode || null;
+            tx.update(orderRef, patch);
+            tx.set(statusRef, { status, refundStatus:"needs_customer", refundAmount:amounts.total, updatedAt:serverTimestamp() }, { merge:true });
+            result.needsCustomer = true;
+            return;
+        }
+        const customerRef = doc(db,"customers",order.customerId);
+        const historyId = "order-refund-" + id;
+        const historyRef = doc(db,"customers",order.customerId,"walletHistory",historyId);
+        const customerSnap = await tx.get(customerRef);
+        const historySnap = await tx.get(historyRef);
+        if(alreadyRefunded || historySnap.exists()){
+            patch.refundStatus = "refunded";
+            patch.refundAmount = Number(order.refundAmount) || amounts.total;
+            patch.refundWalletAmount = Number(order.refundWalletAmount) || amounts.wallet;
+            patch.refundGiftCardAmount = Number(order.refundGiftCardAmount) || amounts.gift;
+            patch.refundGiftCardCode = order.refundGiftCardCode || order.giftCardCode || null;
+            patch.refundHistoryId = historyId;
+            tx.update(orderRef, patch);
+            tx.set(statusRef, { status, refundStatus:"refunded", refundAmount:patch.refundAmount, updatedAt:serverTimestamp() }, { merge:true });
+            result.already = true;
+            return;
+        }
+        const oldBalance = Math.round(Math.max(0, Number(customerSnap.exists() ? customerSnap.data().walletBalance : 0) || 0) * 100) / 100;
+        const newBalance = Math.round((oldBalance + amounts.total) * 100) / 100;
+        const uid = (typeof auth !== "undefined" && auth.currentUser && auth.currentUser.uid) || null;
+        tx.set(customerRef, { walletBalance:newBalance, walletUpdatedAt:serverTimestamp(), updatedAt:serverTimestamp() }, { merge:true });
+        tx.set(historyRef, {
+            amount:amounts.total, oldBalance, newBalance,
+            reason:"رجوع فلوس طلب ملغي/مرفوض " + id,
+            source:"order_refund", orderId:id,
+            walletRefunded:amounts.wallet, giftCardRefunded:amounts.gift,
+            giftCardCode:order.giftCardCode || null,
+            storeId:activeAdminStoreId, createdAt:serverTimestamp(), createdBy:uid
+        });
+        patch.refundStatus = "refunded";
+        patch.refundAmount = amounts.total;
+        patch.refundWalletAmount = amounts.wallet;
+        patch.refundGiftCardAmount = amounts.gift;
+        patch.refundGiftCardCode = order.giftCardCode || null;
+        patch.refundHistoryId = historyId;
+        patch.refundedAt = serverTimestamp();
+        patch.refundedBy = uid;
+        if(String(order.paymentStatus || "") === "paid_wallet") patch.paymentStatus = "refunded";
+        tx.update(orderRef, patch);
+        tx.set(statusRef, { status, refundStatus:"refunded", refundAmount:amounts.total, updatedAt:serverTimestamp() }, { merge:true });
+        tx.set(doc(db,"notifications","order-refund-" + id), {
+            target:"customer", targetId:order.customerId, customerId:order.customerId,
+            title:"رجعت فلوس طلبك",
+            message:"طلبك اتلغى، ورجعنا " + amounts.total + " جنيه لرصيد حسابك زي ما كانت.",
+            type:"order_refund", orderId:id, refundAmount:amounts.total,
+            storeId:activeAdminStoreId, read:false, readByCustomer:false,
+            createdBy:"admin", createdAt:serverTimestamp()
+        }, { merge:true });
+        result.refunded = true;
+    });
+    return result;
+};
+
 window.changeOrderStatus =
 async function(id,status){
 
@@ -1518,21 +1630,13 @@ async function(id,status){
             return;
         }
 
-        await updateDoc(
-            doc(db,"orders",id),
-            {
-                status,
-                statusUpdatedAt:
-                    serverTimestamp(),
-                updatedAt:
-                    serverTimestamp()
-            }
-        );
-        try{
-            await setDoc(doc(db,'orderStatus',id), { status: status, updatedAt: serverTimestamp() }, { merge: true });
-        }catch(statusSyncError){ console.warn('orderStatus sync', statusSyncError); }
+        const refundAmounts = noorOrderRefundAmounts(order || {});
+        if(NOOR_ORDER_REFUND_STATUSES.includes(String(status)) && refundAmounts.total > 0 && ["completed","delivered"].includes(String(order?.status || ""))){
+            if(!confirm("الطلب ده اتسلّم، وإلغاؤه هيرجّع " + refundAmounts.total + " جنيه لرصيد العميل. متأكد؟")){ renderOrders(); return; }
+        }
+        const refundResult = await window.noorSetOrderStatusWithRefund(id, status, { source:"admin_panel" });
 
-        if(order?.customerId){
+        if(order?.customerId && !refundResult.refunded){
 
             await addCustomerNotification(
                 order.customerId,
@@ -1544,6 +1648,8 @@ async function(id,status){
         }
 
         toast(
+            refundResult.refunded ? ("تم إلغاء الطلب ورجعنا " + refundResult.amount + " جنيه لرصيد العميل") :
+            refundResult.needsCustomer ? "اتلغى الطلب، بس مفيش حساب عميل نرجّع له الفلوس" :
             "تم تحديث حالة الطلب"
         );
 
@@ -1552,9 +1658,10 @@ async function(id,status){
         console.error(error);
 
         toast(
-            "تعذر تحديث الطلب",
+            error && error.message === "REFUNDED_ORDER_CANNOT_REACTIVATE" ? "الطلب ده فلوسه رجعت للعميل، فمينفعش يرجع يشتغل تاني" : "تعذر تحديث الطلب",
             "error"
         );
+        renderOrders();
 
     }
 
@@ -7329,11 +7436,16 @@ window.noorUpdateReturn=async function(id){
   if(!snap.exists()){toast('طلب الإرجاع غير موجود','error');return;}
   const data=snap.data();
   await updateDoc(ref,{status,updatedAt:serverTimestamp()});
+  let refundNote='';
+  if(status==='completed'&&data.type!=='exchange'&&data.orderId){
+   try{const rr=await window.noorSetOrderStatusWithRefund(String(data.orderId),'returned',{source:'admin_return',confirmed:true});if(rr.refunded)refundNote=' ورجعنا '+rr.amount+' جنيه لرصيد العميل.';}
+   catch(refundError){console.warn('Return refund',refundError);refundNote=' بس تعذر إرجاع رصيد/بطاقة الطلب تلقائيًا، راجعه من الطلبات.';}
+  }
   if(data.customerId){
    try{await addDoc(collection(db,'notifications'),{target:'customer',targetId:data.customerId,title:'تحديث طلب الإرجاع / الاستبدال',message:`تم تحديث حالة طلبك رقم ${data.orderId||''} إلى: ${labels[status]}.`,type:'return',orderId:data.orderId||null,createdAt:serverTimestamp()});}
    catch(notificationError){console.warn('Return status notification failed',notificationError);}
   }
-  toast('تم تحديث حالة الطلب وإبلاغ العميل');
+  toast('تم تحديث حالة الطلب وإبلاغ العميل'+refundNote);
  }catch(e){console.error(e);toast('تعذر تحديث الحالة','error');}
 };
 window.noorRenderFulfillment=function(){const el=document.getElementById('noorFulfillmentBoard');if(!el)return;const stages=[['new','طلبات جديدة'],['processing','قيد التجهيز'],['shipping','تم الشحن'],['completed','تم التسليم']];el.innerHTML=stages.map(([status,label])=>`<div class="noor-kanban-col"><h3>${label}</h3>${(orders||[]).filter(o=>(o.status||'new')===status&&!((o.paymentMethod==='vodafone_cash'||o.paymentMethod==='paymob_vodafone_cash')&&o.paymentStatus!=='paid')).map(o=>`<div class="noor-kanban-item"><b>${escapeHTML(o.customerName||'عميل')}</b><div>طلب #${escapeHTML(o.id)}</div><div>${money(o.total||0)}</div><div class="noor-admin-muted">${(o.items||[]).map(i=>`${escapeHTML(i.name)} × ${Number(i.quantity||1)}`).join('، ')}</div><select onchange="noorSetOrderStage('${o.id}',this.value)"><option value="new" ${status==='new'?'selected':''}>جديد</option><option value="processing" ${status==='processing'?'selected':''}>قيد التجهيز</option><option value="shipping" ${status==='shipping'?'selected':''}>تم الشحن</option><option value="completed" ${status==='completed'?'selected':''}>تم التسليم</option></select><button onclick="noorPrintInvoice('${o.id}')">فاتورة PDF / طباعة</button></div>`).join('')||'<div class="noor-admin-muted">لا توجد طلبات</div>'}</div>`).join('');};
@@ -11300,6 +11412,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       return;
     }
     if(entityKey==="orders"){
+      const refundResult=await window.noorSetOrderStatusWithRefund(row.id,"cancelled",{source:"admin_store_chat_delete",confirmed:true});
+      if(refundResult.needsCustomer) throw new Error("الطلب ده مدفوع برصيد/بطاقة هدايا ومفيش حساب عميل نرجّع له "+moneyText(refundResult.amount)+"، فما حذفتوش عشان الفلوس ما تضيعش.");
       await deleteDoc(doc(db,"orders",row.id));
       try{await deleteDoc(doc(db,"orderStatus",row.id));}catch(_){}
       return;
@@ -11869,12 +11983,11 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         if((order.paymentMethod==="vodafone_cash"||order.paymentMethod==="paymob_vodafone_cash")&&order.paymentStatus!=="paid"&&status!=="cancelled"){
           throw new Error("الطلب ده دفع إلكتروني ولسه ما اتأكدش دفعه، فما غيّرتس حالته. أكّد الدفع الأول لو وصلك.");
         }
-        await updateDoc(doc(db,"orders",row.id),{status,statusUpdatedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedFrom:"admin_store_chat"});
-        try{await setDoc(doc(db,"orderStatus",row.id),{status,updatedAt:serverTimestamp()},{merge:true});}catch(_){}
-        if(order.customerId){
+        const refundResult=await window.noorSetOrderStatusWithRefund(row.id,status,{source:"admin_store_chat",confirmed:true});
+        if(order.customerId&&!refundResult.refunded){
           try{await addDoc(collection(db,"notifications"),{target:"customer",targetId:order.customerId,title:"تحديث الطلب",message:"حالة طلبك بقت: "+status,type:"order",storeId:storeId(),createdAt:serverTimestamp()});}catch(_){}
         }
-        return "تم ✅ حالة الطلب «"+row.label+"» بقت "+status+" في "+storeName()+".";
+        return "تم ✅ حالة الطلب «"+row.label+"» بقت "+status+" في "+storeName()+"."+(refundResult.refunded?" ورجعنا "+moneyText(refundResult.amount)+" لرصيد العميل زي ما كانت.":refundResult.needsCustomer?" بس مفيش حساب عميل نرجّع له "+moneyText(refundResult.amount)+".":"");
       }
       if(action.entity==="customers"){
         const patch=status==="blocked"?{blocked:true,blockedAt:serverTimestamp()}:{blocked:false,unblockedAt:serverTimestamp()};

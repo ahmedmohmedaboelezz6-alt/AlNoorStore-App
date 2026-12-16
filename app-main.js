@@ -3159,6 +3159,7 @@ function noorNavOrderCard(order){
     ${noorNavStages(order.status)}
     <div class="noor-nav-items">${itemRows||'<div class="noor-nav-note">لا توجد تفاصيل أصناف</div>'}</div>
     <div class="noor-nav-total"><span>الإجمالي</span><strong>${noorNavMoney(order.total)}</strong></div>
+    ${order.refundStatus==="refunded"?`<div class="noor-nav-note" style="color:#15803d;font-weight:800">رجع لرصيد حسابك ${noorNavMoney(order.refundAmount||0)} زي ما كانت</div>`:""}
     <div class="noor-nav-note">${escapeHTML(order.customerAddress||"")}</div>
     <div class="noor-nav-note">${escapeHTML(order.customerPhone||"")} · ${pay}</div>
     ${etaLine}
