@@ -2,15 +2,16 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v264";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v266";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
 <meta name="description" content="متجر النور في المحلة الكبرى: أدوات منزلية وكهربائية وأدوات مطبخ بأسعار واضحة، توصيل داخل المحلة والغربية والدفع عند الاستلام. ابعت صورة أي منتج وهنقولك سعره ومتوفر ولا لأ.">
 <meta name="keywords" content="متجر النور, المحلة الكبرى, أدوات منزلية, أدوات كهربائية, أدوات مطبخ, حلل, صواني, تجهيز عرايس, الغربية">
 <meta name="author" content="متجر النور">
-<meta name="robots" content="index,follow,max-image-preview:large">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -28,6 +29,7 @@
 <meta name="twitter:title" content="متجر النور | أدوات منزلية وكهربائية في المحلة الكبرى">
 <meta name="twitter:description" content="أدوات منزلية وكهربائية بأسعار واضحة، توصيل داخل المحلة والغربية والدفع عند الاستلام.">
 <meta name="twitter:image" content="https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/icon-512.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/#website","url":"https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/","name":"متجر النور","inLanguage":"ar-EG","potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/?store=main&q={search_term_string}#productsSection"},"query-input":"required name=search_term_string"}},{"@type":"Store","@id":"https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/#store","name":"متجر النور للأدوات المنزلية والكهربائية","url":"https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/","logo":"https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/icon-512.png","telephone":"+201273248029","priceRange":"EGP","currenciesAccepted":"EGP","paymentAccepted":"Cash on delivery, Vodafone Cash via Paymob, manual Vodafone Cash/InstaPay transfer","areaServed":[{"@type":"City","name":"المحلة الكبرى"},{"@type":"AdministrativeArea","name":"محافظة الغربية"}],"openingHoursSpecification":{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"],"opens":"09:00","closes":"23:00"},"founder":{"@type":"Person","name":"المهندس أحمد محمد السيد"}}]}</script>
 <link rel="canonical" href="https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 
@@ -52,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=288">
+<link rel="modulepreload" href="./app-main.js?v=290">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3534,11 +3536,16 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
             autocomplete="off"
             enterkeyhint="search"
             placeholder="ابحث عن منتج، قسم، أو كلمة..."
+            list="noorSearchSuggestions"
+            aria-describedby="noorSearchHint"
+            maxlength="80"
             oninput="debouncedFilterProducts()"
         >
 
     </div>
-
+    <datalist id="noorSearchSuggestions"></datalist>
+    <p id="noorSearchHint" class="noor-search-hint">جرّب اسم المنتج أو استخدامه، زي: كنكة، حلة، لمبة، تجهيز عروسة.</p>
+    <div id="noorRecentSearches" class="noor-recent-searches" aria-label="عمليات بحث أخيرة" hidden></div>
 </div>
 
 
@@ -3902,6 +3909,7 @@ function noorApplyBanner(value, size){
         <select id="cartPaymentMethod" class="input" onchange="window.noorUpdatePaymentMethod()">
             <option value="cash_on_delivery">الدفع عند الاستلام</option>
             <option value="vodafone_cash">تحويل بنكي أو محفظة إلكترونية (إنستاباي / فودافون كاش)</option>
+            <option value="paymob_vodafone_cash" id="paymobPaymentOption" hidden disabled>فودافون كاش إلكتروني عبر Paymob — تأكيد تلقائي</option>
             <option value="card" disabled>بطاقة بنكية — قريبًا (البوابة لسه مش متفعّلة)</option>
         </select>
         <div id="cartPaymentNote" class="cart-installment-notice" aria-live="polite">الدفع نقدي عند الاستلام. وتقدر كمان تطلب تقسيط بعد موافقة الإدارة.</div>
@@ -4350,7 +4358,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=288"></script>
+<script type="module" src="./app-main.js?v=290"></script>
 
 
 <style id="noor-preview-theme">
@@ -6420,6 +6428,28 @@ footer a:hover{color:#8c1c1c;text-decoration:underline;text-underline-offset:4px
   .toast-progress{animation:none!important;opacity:.45}
   .notification-item,.toast-close,.notification-mark-all{transition:none!important}
 }
+</style>
+<style id="noor-2026">
+/* نظام 2026: إتاحة وأداء وتجربة موبايل دون تغيير الهوية أو المميزات */
+html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{text-rendering:optimizeLegibility}
+h1,h2,h3,.section-title{text-wrap:balance}
+p,.section-subtitle{text-wrap:pretty}
+button,select,input,textarea{touch-action:manipulation}
+.category,.shop-action-btn,.shop-toolbar select,.shop-toolbar .input,.noor-clear-filters{min-height:44px}
+:focus-visible{outline:3px solid #fbbf24!important;outline-offset:3px!important}
+.noor-search-hint{max-width:760px;margin:8px auto 0;padding:0 14px;color:#cbd5e1;font-size:12px;line-height:1.8;text-align:center}
+.noor-recent-searches{max-width:760px;margin:8px auto 0;padding:0 14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.noor-recent-searches[hidden]{display:none!important}
+.noor-recent-searches button{min-height:44px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.1);color:#fde68a;border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;cursor:pointer}
+.noor-offline-banner{position:fixed;inset-inline:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:12000;max-width:560px;margin:auto;padding:12px 16px;border-radius:16px;background:#111827;color:#fff;border:1px solid rgba(251,191,36,.55);box-shadow:0 18px 45px rgba(0,0,0,.4);font-weight:800;text-align:center}
+.noor-offline-banner[hidden]{display:none!important}
+.product-card,.shop-mini-section,.image-quote-section{content-visibility:auto;contain-intrinsic-size:auto 520px}
+.product-img{aspect-ratio:1/1;object-fit:cover}
+@media(max-width:640px){.search-box input{font-size:16px}.category,.shop-action-btn{padding-inline:14px}.noor-offline-banner{bottom:calc(78px + env(safe-area-inset-bottom))}}
+@media(prefers-contrast:more){.noor-search-hint{color:#fff}.category,.shop-action-btn{border-width:2px}}
+@media(forced-colors:active){.category,.shop-action-btn,.noor-recent-searches button{border:1px solid ButtonText}:focus-visible{outline:3px solid Highlight!important}}
+@media(prefers-reduced-motion:reduce){.noor-recent-searches button{transition:none!important}}
 </style>
 </body>
 </html>
