@@ -1387,6 +1387,16 @@ function noorNotificationMeta(type, title){
     if(/warn|alert|تنبيه|تحذير/.test(t)) return {icon:"fa-triangle-exclamation", cls:"is-warning", label:"تنبيه"};
     return {icon:"fa-bell", cls:"is-general", label:"إشعار"};
 }
+function noorNotificationsQuietState(text){
+    try{
+        const list=document.getElementById("notificationList");
+        if(!list) return;
+        if(list.querySelector(".notification-empty")) return;   /* مفيش إشعارات فعلًا: سيبها زي ما هي */
+        list.innerHTML='<div class="notification-empty"><span class="notification-empty-icon"><i class="fa-regular fa-bell"></i></span><strong>'+String(text||"")+'</strong></div>';
+        const markAll=document.getElementById("markAllNotifications");
+        if(markAll) markAll.hidden=true;
+    }catch(_){}
+}
 function renderNotificationList(){
     const list=document.getElementById("notificationList");
     if(!list) return;
@@ -1498,6 +1508,12 @@ function subscribeNotifications(){
 
     notificationsReady = false;
 
+    /* الزائر مش مسجّل بحساب حقيقي: مفيش إشعارات ليه، ومش بنوريه خطأ أحمر على حاجة مش بتاعته */
+    try{
+        const u=(auth&&auth.currentUser)||null;
+        if(!u||u.isAnonymous){ noorNotificationsQuietState("الإشعارات بتظهر بعد تسجيل الدخول بحساب جوجل."); return; }
+    }catch(_){}
+
     // استماع مباشر لكل إشعارات لوحة التحكم بدون orderBy/queries مركبة،
     // حتى تصل الإشعارات فورًا ولا تتعطل بسبب Firestore indexes.
     notificationsUnsubscribe = onSnapshot(
@@ -1564,6 +1580,10 @@ function subscribeNotifications(){
         },
         err => {
             console.error("Notifications listener error:", err);
+            const code=String((err&&(err.code||err.name))||"");
+            const msg=String((err&&err.message)||"");
+            const denied=/permission-denied|insufficient permissions/i.test(code+" "+msg);
+            if(denied){ noorNotificationsQuietState("الإشعارات بتظهر بعد تسجيل الدخول بحساب جوجل."); return; }
             toast("تعذر تحديث الإشعارات لحظيًا", "error");
         }
     );
