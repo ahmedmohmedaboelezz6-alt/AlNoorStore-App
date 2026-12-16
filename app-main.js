@@ -2892,13 +2892,12 @@ function noorRenderDetailWhatsapp(product){
 })();
 
 
-/* ================= NOOR BOTTOM NAV (الرئيسية / الطلبات / السلة + الأقسام وخدمة العملاء + بحث منفصل؛ حسابي في الأعلى) ================= */
+/* ================= NOOR BOTTOM NAV (الرئيسية / الطلبات / السلة + الأقسام + خدمة العملاء منفصلة مكان البحث؛ حسابي في الأعلى) ================= */
 const NOOR_NAV_TABS=[
   {id:"home",label:"الرئيسية",icon:"fa-house"},
   {id:"orders",label:"الطلبات",icon:"fa-bag-shopping"},
   {id:"cart",label:"السلة",icon:"fa-cart-shopping"},
-  {id:"cats",label:"الأقسام",icon:"fa-table-cells-large"},
-  {id:"service",label:"خدمة العملاء",icon:"fa-headset"}
+  {id:"cats",label:"الأقسام",icon:"fa-table-cells-large"}
 ];
 let noorNavActive="home";
 let noorNavOrders=[];
@@ -3166,6 +3165,13 @@ function noorNavBadge(){
   el.textContent=count>99?"99+":String(count);
   el.hidden=count<=0;
 }
+function noorNavServiceBadge(){
+  const el=document.getElementById("noorNavServiceBadge");
+  if(!el) return;
+  const count=Math.max(0,Number(typeof unreadChatCount!=="undefined"?unreadChatCount:0)||0);
+  el.textContent=count>99?"99+":String(count);
+  el.hidden=count===0;
+}
 function noorNavClosePages(){
   try{ window.noorServiceChatDetach(); }catch(_){}
   try{ if(typeof noorDetachMergedChat==="function") noorDetachMergedChat(); }catch(_){}
@@ -3229,7 +3235,7 @@ document.addEventListener("click",event=>{
   bar.id="noorNavBar";
   bar.className="noor-nav-bar";
   bar.setAttribute("aria-label","تنقل المتجر");
-  bar.innerHTML=`<div class="noor-nav-main">${NOOR_NAV_TABS.map(t=>`<button type="button" class="noor-nav-tab${t.id==="home"?" active":""}" data-noor-tab="${t.id}" onclick="noorNavGo('${t.id}')"><i class="fa-solid ${t.icon}"></i><span>${t.label}</span>${t.id==="cart"?'<b id="noorNavCartBadge" class="noor-nav-badge" hidden>0</b>':""}</button>`).join("")}</div><button type="button" class="noor-nav-search" data-noor-tab="search" onclick="noorNavGo('search')" aria-label="البحث"><i class="fa-solid fa-magnifying-glass"></i><span>البحث</span></button>`;
+  bar.innerHTML=`<div class="noor-nav-main">${NOOR_NAV_TABS.map(t=>`<button type="button" class="noor-nav-tab${t.id==="home"?" active":""}" data-noor-tab="${t.id}" onclick="noorNavGo('${t.id}')"><i class="fa-solid ${t.icon}"></i><span>${t.label}</span>${t.id==="cart"?'<b id="noorNavCartBadge" class="noor-nav-badge" hidden>0</b>':""}</button>`).join("")}</div><button type="button" class="noor-nav-search noor-nav-service" data-noor-tab="service" onclick="noorNavGo('service')" aria-label="خدمة العملاء"><i class="fa-solid fa-headset"></i><span>خدمة العملاء</span><b id="noorNavServiceBadge" class="noor-nav-badge noor-nav-service-badge" hidden>0</b></button>`;
   document.body.appendChild(bar);
   const cats=document.createElement("section");
   cats.id="noorNavCatsPage";
@@ -3243,6 +3249,7 @@ document.addEventListener("click",event=>{
   document.body.appendChild(account);
   document.body.classList.add("noor-nav-on");
   noorNavBadge();
+  noorNavServiceBadge();
   const obs=new MutationObserver(()=>noorNavBadge());
   const cartCount=document.getElementById("cartCount");
   if(cartCount) obs.observe(cartCount,{childList:true,characterData:true,subtree:true});
@@ -6420,6 +6427,7 @@ window.noorChatSearchNav=function(step){
 function updateChatUnreadUI(){
     const badge=document.getElementById("chatUnread"), label=document.getElementById("chatUnreadLabel");
     if(badge){badge.textContent=unreadChatCount; badge.style.display=unreadChatCount?"inline-flex":"none";} if(label) label.classList.toggle("show",unreadChatCount>0);
+    try{ if(typeof noorNavServiceBadge==="function") noorNavServiceBadge(); }catch(_){}
 }
 async function markAdminMessagesRead(){
     if(!customer) return;

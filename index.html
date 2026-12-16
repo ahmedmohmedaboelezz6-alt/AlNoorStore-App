@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v301";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v302";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=301">
+<link rel="modulepreload" href="./app-main.js?v=302">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2890,12 +2890,14 @@ try{
 .noor-wa-btn{background:#166534 !important;border-color:#166534 !important;color:#dcfce7 !important}
 /* ===== bottom navigation ===== */
 body.noor-nav-on{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
-/* شريط سفلي عائم زي اللقطة: كبسولة بيضاء مدوّرة وزر بحث دائري منفصل */
+/* شريط سفلي عائم زي اللقطة: كبسولة بيضاء مدوّرة وزر خدمة عملاء دائري منفصل مكان البحث */
 .noor-nav-bar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:19000;display:flex;align-items:stretch;gap:8px;max-width:760px;margin:0 auto;background:transparent;font-family:Cairo,sans-serif;direction:rtl}
 .noor-nav-main{flex:1 1 auto;min-width:0;display:flex;align-items:stretch;gap:2px;background:#fff;border:1px solid rgba(15,23,42,.07);border-radius:999px;box-shadow:0 10px 30px rgba(15,23,42,.16);padding:5px}
-.noor-nav-search{flex:0 0 64px;width:64px;height:64px;border-radius:50%;border:1px solid rgba(15,23,42,.07);background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.16);color:#334155;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:800;cursor:pointer;padding:0}
-.noor-nav-search i{font-size:19px}
-.noor-nav-search.active{color:#c1121f;background:#fde8ec}
+.noor-nav-search,.noor-nav-service{position:relative;flex:0 0 64px;width:64px;height:64px;border-radius:50%;border:1px solid rgba(15,23,42,.07);background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.16);color:#334155;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:800;cursor:pointer;padding:0}
+.noor-nav-search i,.noor-nav-service i{font-size:19px}
+.noor-nav-service span{font-size:9px;line-height:1.15;text-align:center;max-width:58px}
+.noor-nav-service-badge{top:-2px;left:-2px}
+.noor-nav-search.active,.noor-nav-service.active{color:#c1121f;background:#fde8ec}
 .noor-nav-tab{position:relative;flex:1 1 0;min-width:0;border:0;background:transparent;border-radius:999px;padding:7px 2px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#475569;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer}
 .noor-nav-tab i{font-size:18px;line-height:1}
 .noor-nav-tab.active{color:#c1121f;background:#fde8ec}
@@ -3241,7 +3243,7 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 @media(max-width:600px){
   body.noor-nav-on{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
   .noor-nav-bar{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));gap:7px}
-  .noor-nav-search{flex-basis:60px;width:60px;height:60px}
+  .noor-nav-search,.noor-nav-service{flex-basis:60px;width:60px;height:60px}
   .noor-nav-tab{min-height:54px;padding:6px 1px 5px;font-size:10px}
   .noor-nav-page{bottom:calc(80px + env(safe-area-inset-bottom))}
   .noor-nav-page-head{padding:11px 13px}
@@ -4375,7 +4377,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=301"></script>
+<script type="module" src="./app-main.js?v=302"></script>
 
 
 <style id="noor-preview-theme">
