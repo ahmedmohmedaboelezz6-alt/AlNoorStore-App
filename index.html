@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v308";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v309";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=308">
+<link rel="modulepreload" href="./app-main.js?v=309">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4096,6 +4096,10 @@ function noorApplyBanner(value, size){
             id="discountMessage"
             class="discount-message">
         </div>
+        <label id="cartWalletBox" hidden style="display:flex;align-items:center;gap:9px;margin-top:12px;padding:11px 12px;border:1px solid rgba(180,83,9,.28);border-radius:12px;background:#fff7ed;font-weight:800;cursor:pointer">
+            <input id="cartUseWallet" type="checkbox" onchange="window.noorToggleUseWallet(this.checked)" style="width:19px;height:19px;accent-color:#b45309">
+            <span id="cartWalletLabel">استخدم رصيد حسابي</span>
+        </label>
 
     </div><!-- /.discount-area -->
     </div><!-- /.cart-body-scroll -->
@@ -4113,6 +4117,11 @@ function noorApplyBanner(value, size){
         <div class="summary-line">
             <span>الخصم</span>
             <span id="discountTotal">٠ ج.م</span>
+        </div>
+
+        <div class="summary-line" id="walletSummaryLine" hidden>
+            <span>رصيد حسابي</span>
+            <span id="walletTotal">٠ ج.م</span>
         </div>
 
         <div class="summary-line">
@@ -4470,7 +4479,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=308"></script>
+<script type="module" src="./app-main.js?v=309"></script>
 
 
 <style id="noor-preview-theme">

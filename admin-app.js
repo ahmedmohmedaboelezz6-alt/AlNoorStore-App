@@ -3738,7 +3738,7 @@ function noorCouponMirrorBackfill(list){
     try{
         if(window.__noorCouponMirrorDone) return;
         window.__noorCouponMirrorDone=true;
-        (list||[]).forEach(function(c){ noorMirrorCoupon(c); });
+        (list||[]).filter(function(c){ return c&&c.type!=='gift_card'; }).forEach(function(c){ noorMirrorCoupon(c); });
     }catch(_){}
 }
 /* مرة كل يوم: يتأكد إن كل كوبون قديم له نسخة عامة، من غير ما حد يفتح صفحة الكوبونات */
@@ -6187,6 +6187,38 @@ window.resetWheelEntries=async function(){
         await batch.commit();storeSettings.wheelEntriesCount=0;storeSettings.wheelWinner=null;renderWheelAdminCount();toast("تم تصفير المشاركين");
     }catch(e){console.error(e);toast("تعذر تصفير المشاركين","error");}
 };
+function noorWheelPrizeAmount(prizeName){
+    const raw=String(prizeName||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    if(!/(بطاقة\s*هدايا|رصيد|هدايا|جائزة\s*مالية|كاش)/.test(raw)) return 0;
+    const words={'ألف':1000,'الف':1000,'خمسمية':500,'خمسمائة':500,'ميتين':200,'مئتين':200,'مية':100,'مائة':100};
+    for(const word of Object.keys(words)){ if(raw.includes(word)) return words[word]; }
+    const match=raw.match(/(\d+(?:\.\d+)?)\s*(?:جنيه|ج\.م|ج(?![\w]))/);
+    return match?Math.round((Number(match[1])||0)*100)/100:0;
+}
+async function noorCreditWheelPrize(winner,prizeName,stamp){
+    const amount=noorWheelPrizeAmount(prizeName);
+    const customerId=winner&&(winner.customerId||winner.id);
+    if(!(amount>0)||!customerId) return 0;
+    const customerRef=doc(db,'customers',String(customerId));
+    const historyRef=doc(db,'customers',String(customerId),'walletHistory','wheel_'+String(stamp));
+    const notificationRef=doc(collection(db,'notifications'));
+    let credited=0;
+    await runTransaction(db,async tx=>{
+        const historySnap=await tx.get(historyRef);
+        if(historySnap.exists()){ credited=Number(historySnap.data().amount)||amount; return; }
+        const snap=await tx.get(customerRef);
+        if(!snap.exists()) throw new Error('WHEEL_WINNER_NOT_FOUND');
+        const oldBalance=Math.max(0,Number(snap.data().walletBalance)||0);
+        const newBalance=Math.round((oldBalance+amount)*100)/100;
+        credited=amount;
+        tx.update(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp()});
+        tx.set(historyRef,{amount,oldBalance,newBalance,reason:'جائزة سحب: '+String(prizeName||'بطاقة هدايا'),source:'wheel_prize',createdAt:serverTimestamp()});
+        tx.set(notificationRef,{target:'customer',targetId:String(customerId),title:'مبروك 🎉 كسبت في السحب',message:`تمت إضافة ${money(amount)} إلى رصيد حسابك من جائزة السحب: ${prizeName}. رصيدك الحالي ${money(newBalance)}.`,type:'wallet',createdAt:serverTimestamp()});
+    });
+    const c=(customers||[]).find(x=>String(x.id)===String(customerId));
+    if(c) c.walletBalance=Math.max(0,Number(c.walletBalance)||0)+credited;
+    return credited;
+}
 window.adminSpinWheel=async function(){
     const btn=document.querySelector('[onclick="adminSpinWheel()"]');if(btn)btn.disabled=true;
     try{
@@ -6202,9 +6234,12 @@ window.adminSpinWheel=async function(){
         if(canvas){canvas.style.transform="rotate(0deg)";void canvas.offsetWidth;canvas.style.transform=`rotate(${360*7+target}deg)`;}
         const result={name:winner.name||"مشارك",customerId:winner.customerId||winner.id,prize:prize.name,entryId:winner.id};
         await new Promise(resolve=>setTimeout(resolve,5100));
-        await setDoc(doc(db,"settings","store"),{wheelWinner:result,wheelWinnerAt:Date.now(),wheelRegistrationOpen:false,updatedAt:serverTimestamp()},{merge:true});
+        const stamp=Date.now();
+        try{ result.walletCredited=await noorCreditWheelPrize(winner,prize.name,stamp); }
+        catch(creditError){ console.error('Wheel prize credit:',creditError); result.walletCredited=0; result.walletCreditError=true; }
+        await setDoc(doc(db,"settings","store"),{wheelWinner:result,wheelWinnerAt:stamp,wheelRegistrationOpen:false,updatedAt:serverTimestamp()},{merge:true});
         storeSettings={...storeSettings,wheelWinner:result,wheelRegistrationOpen:false};renderWheelAdminCount();
-        toast(`تم اختيار ${result.name} — ${result.prize}`);
+        toast(result.walletCredited>0?`تم اختيار ${result.name} — ${result.prize}، واتضاف ${money(result.walletCredited)} لرصيد حسابه`:result.walletCreditError?`تم اختيار ${result.name} — ${result.prize}، لكن تعذر إضافة الرصيد تلقائيًا. ضيفه يدويًا من ملف العميل.`:`تم اختيار ${result.name} — ${result.prize}`);
     }catch(e){console.error(e);toast("تعذر إجراء السحب. راجع صلاحيات Firebase","error");}
     finally{if(btn)btn.disabled=false;}
 };
@@ -7219,13 +7254,14 @@ async function noorLoadCustomerDiscountPanel(customerId){
     }
     host.innerHTML='<div class="profile-section"><h3><i class="fa-solid fa-gift"></i> النقاط والخصومات الخاصة بالعميل</h3><p>جاري تحميل النقاط وأكواد الخصم...</p></div>';
     try{
-        const [couponSnap,historySnap]=await Promise.all([
+        const [couponSnap,historySnap,walletSnap]=await Promise.all([
             getDocs(query(collection(db,'coupons'),where('customerId','==',customerId),limit(100))),
-            getDocs(query(collection(db,'customers',customerId,'loyaltyHistory'),orderBy('createdAt','desc'),limit(30)))
+            getDocs(query(collection(db,'customers',customerId,'loyaltyHistory'),orderBy('createdAt','desc'),limit(30))),
+            getDocs(query(collection(db,'customers',customerId,'walletHistory'),orderBy('createdAt','desc'),limit(30))).catch(()=>({empty:true,docs:[]}))
         ]);
         if(currentCustomerProfileId!==customerId || !document.getElementById('customerProfileModal')?.classList.contains('show')) return;
         const freshCustomer=(customers||[]).find(c=>c.id===customerId)||customer;
-        const couponRows=couponSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
+        const allCouponRows=couponSnap.docs.map(d=>({id:d.id,...d.data()})); const giftRows=allCouponRows.filter(c=>c.type==='gift_card'); const couponRows=allCouponRows.filter(c=>c.type!=='gift_card').sort((a,b)=>{
             const at=a.createdAt?.toDate?a.createdAt.toDate().getTime():new Date(a.createdAt||0).getTime();
             const bt=b.createdAt?.toDate?b.createdAt.toDate().getTime():new Date(b.createdAt||0).getTime();
             return bt-at;
@@ -7251,7 +7287,33 @@ async function noorLoadCustomerDiscountPanel(customerId){
             const h=d.data(),amount=Number(h.amount)||0;
             return `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--border)"><div><strong style="color:${amount<0?'var(--red)':'var(--green)'}">${amount>0?'+':''}${amount} نقطة</strong><div style="font-size:12px">${escapeHTML(h.reason||'حركة نقاط')}</div><small style="color:var(--muted)">${escapeHTML(noorCustomerSafeDate(h.createdAt))}</small></div><div style="text-align:left;font-size:11px;color:var(--muted)">الرصيد بعد العملية<br><strong>${Number(h.newBalance??0)} نقطة</strong></div></div>`;
         }).join('');
+        const walletRows=walletSnap.docs.map(d=>({id:d.id,...d.data()}));
+        const walletHtml=walletRows.length?walletRows.map(h=>{const amount=Number(h.amount)||0;return `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--border)"><div><strong style="color:${amount<0?'var(--red)':'var(--green)'}">${amount>0?'+':''}${money(amount)}</strong><div style="font-size:12px">${escapeHTML(h.reason||'عملية رصيد')}</div><small style="color:var(--muted)">${escapeHTML(noorCustomerSafeDate(h.createdAt))}</small></div><div style="text-align:left;font-size:11px;color:var(--muted)">الرصيد بعد العملية<br><strong>${money(h.newBalance||0)}</strong></div></div>`;}).join(''):'<div class="empty">لا توجد عمليات رصيد بعد.</div>';
+        for(const g of giftRows){ try{ const ms=await getDoc(doc(db,'couponCodes',String(g.code||'').toUpperCase())); if(ms.exists()) g.usedCount=Number(ms.data().usedCount||0); }catch(_){} }
+        const giftHtml=giftRows.length?giftRows.map(c=>{const used=Number(c.usedCount||0)>=Number(c.usageLimit||1);return `<article class="installment-account" style="margin:9px 0"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><strong style="font-size:15px;letter-spacing:.5px" dir="ltr">${escapeHTML(c.code||'')}</strong><div class="noor-admin-muted">بطاقة هدايا بقيمة ${money(c.value||0)} · ${used?'تم استردادها':'لسه ما اتستردتش'}</div></div><span class="status ${used?'red':'green'}">${used?'مستخدمة':'فعالة'}</span></div></article>`;}).join(''):'<div class="empty">لا توجد بطاقات هدايا لهذا العميل بعد.</div>';
         host.innerHTML=`
+        <section class="profile-section" id="noorProfileWalletSection">
+            <h3><i class="fa-solid fa-money-bill-wave"></i> رصيد حساب العميل وبطاقات الهدايا</h3>
+            <div class="customer-profile-grid" style="margin-top:8px">
+                <div class="customer-profile-stat"><small>رصيد الحساب الحالي</small><strong id="noorProfileWalletBalance">${money(freshCustomer.walletBalance||0)}</strong></div>
+                <div class="customer-profile-stat"><small>بطاقات هدايا العميل</small><strong>${giftRows.length}</strong></div>
+                <div class="customer-profile-stat"><small>عمليات الرصيد</small><strong>${walletRows.length}</strong></div>
+            </div>
+            <div class="noor-admin-grid" style="align-items:end">
+                <div><label>نوع تعديل الرصيد</label><select id="noorProfileWalletAction" class="form-control"><option value="add">إضافة رصيد / جائزة</option><option value="subtract">خصم رصيد</option><option value="set">تحديد الرصيد النهائي</option></select></div>
+                <div><label>المبلغ (جنيه)</label><input id="noorProfileWalletAmount" class="form-control" type="number" min="0" step="0.01" placeholder="مثال: 1000"></div>
+                <div><label>سبب العملية</label><input id="noorProfileWalletReason" class="form-control" maxlength="180" placeholder="مثال: جائزة سحب بطاقة هدايا"></div>
+                <div><button class="btn btn-primary" type="button" onclick="noorApplyProfileWallet('${customerId}')"><i class="fa-solid fa-floppy-disk"></i> حفظ الرصيد</button></div>
+            </div>
+            <p class="noor-admin-muted">مثال: لو العميل كسب سحب بطاقة هدايا ١٠٠٠ جنيه، اختر «إضافة رصيد / جائزة» واكتب 1000 وهيتضاف لحسابه فورًا ويقدر يشتري بيه.</p>
+            <div class="noor-admin-grid" style="align-items:end;margin-top:12px">
+                <div><label>قيمة بطاقة الهدايا (جنيه)</label><input id="noorProfileGiftAmount" class="form-control" type="number" min="1" step="0.01" placeholder="مثال: 1000"></div>
+                <div><label>ملحوظة البطاقة</label><input id="noorProfileGiftNote" class="form-control" maxlength="180" placeholder="مثال: بطاقة مدفوعة / جائزة سحب"></div>
+                <div><button class="btn btn-success" type="button" onclick="noorCreateGiftCard('${customerId}')"><i class="fa-solid fa-gift"></i> إنشاء بطاقة هدايا</button></div>
+            </div>
+            <h4 style="margin:15px 0 8px">بطاقات هدايا العميل</h4>${giftHtml}
+            <h4 style="margin:15px 0 8px">عمليات الرصيد</h4>${walletHtml}
+        </section>
         <section class="profile-section" id="noorProfilePointsSection">
             <h3><i class="fa-solid fa-star"></i> رصيد نقاط العميل</h3>
             <div class="customer-profile-grid" style="margin-top:8px">
@@ -7287,6 +7349,55 @@ async function noorLoadCustomerDiscountPanel(customerId){
     }
 }
 
+window.noorApplyProfileWallet=async function(customerId){
+    const action=document.getElementById('noorProfileWalletAction')?.value||'add';
+    const amountRaw=document.getElementById('noorProfileWalletAmount')?.value;
+    const amount=Math.round((Number(amountRaw)||0)*100)/100;
+    const reason=String(document.getElementById('noorProfileWalletReason')?.value||'').trim();
+    if(amountRaw===''||!Number.isFinite(amount)||amount<0||!reason){toast('أدخل مبلغًا صحيحًا وسبب العملية','error');return;}
+    if(action!=='set'&&amount===0){toast('أدخل مبلغًا أكبر من صفر للإضافة أو الخصم','error');return;}
+    try{
+        const customerRef=doc(db,'customers',customerId);
+        const historyRef=doc(collection(db,'customers',customerId,'walletHistory'));
+        const notificationRef=doc(collection(db,'notifications'));
+        let oldBalance=0,newBalance=0,delta=0;
+        await runTransaction(db,async tx=>{
+            const snap=await tx.get(customerRef);
+            if(!snap.exists()) throw new Error('CUSTOMER_NOT_FOUND');
+            oldBalance=Math.max(0,Number(snap.data().walletBalance)||0);
+            newBalance=action==='set'?amount:action==='add'?Math.round((oldBalance+amount)*100)/100:Math.max(0,Math.round((oldBalance-amount)*100)/100);
+            delta=Math.round((newBalance-oldBalance)*100)/100;
+            tx.update(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp()});
+            tx.set(historyRef,{amount:delta,oldBalance,newBalance,reason,action,source:'admin_wallet',createdAt:serverTimestamp()});
+            if(delta>0) tx.set(notificationRef,{target:'customer',targetId:customerId,title:'اتضاف رصيد لحسابك 🎁',message:`تمت إضافة ${money(delta)} إلى رصيد حسابك. رصيدك الحالي ${money(newBalance)}. السبب: ${reason}`,type:'wallet',createdAt:serverTimestamp()});
+        });
+        const c=(customers||[]).find(x=>x.id===customerId);if(c)c.walletBalance=newBalance;
+        toast(`تم تحديث رصيد العميل إلى ${money(newBalance)}`);
+        await noorLoadCustomerDiscountPanel(customerId);
+    }catch(error){console.error(error);toast('تعذر تعديل رصيد العميل. تأكد من صلاحيات Firebase.','error');}
+};
+window.noorCreateGiftCard=async function(customerId){
+    const c=(customers||[]).find(x=>x.id===customerId);if(!c)return toast('لم يتم العثور على العميل','error');
+    const amount=Math.round((Number(document.getElementById('noorProfileGiftAmount')?.value)||0)*100)/100;
+    const note=String(document.getElementById('noorProfileGiftNote')?.value||'').trim();
+    if(!Number.isFinite(amount)||amount<=0){toast('اكتب قيمة بطاقة الهدايا بالجنيه','error');return;}
+    try{
+        let code='',exists=true;
+        for(let i=0;i<6&&exists;i++){
+            code=`NOOR-GIFT-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
+            const check=await getDoc(doc(db,'couponCodes',code));
+            exists=check.exists();
+        }
+        if(exists) throw new Error('GIFT_CODE_GENERATION_FAILED');
+        const giftData={code,type:'gift_card',value:amount,minOrder:0,maxDiscount:null,active:true,customerId,customerName:c.name||'',source:'admin_gift_card',note,usageLimit:1,usedCount:0,createdAt:serverTimestamp()};
+        const giftRef=await addDoc(collection(db,'coupons'),giftData);
+        const mirrored=await noorMirrorCoupon(giftData);
+        if(!mirrored){ try{ await deleteDoc(giftRef); }catch(_){} throw new Error('GIFT_MIRROR_FAILED'); }
+        try{await addDoc(collection(db,'notifications'),{target:'customer',targetId:customerId,title:'بطاقة هدايا من متجر النور 🎁',message:`تم إصدار بطاقة هدايا بقيمة ${money(amount)}. الكود: ${code}. استردها من حسابي > بطاقة الهدايا وقيمتها هتتضاف لرصيدك.`,type:'gift_card',createdAt:serverTimestamp()});}catch(notificationError){console.warn('Gift card notification failed:',notificationError);}
+        toast(`تم إنشاء بطاقة هدايا ${money(amount)} — الكود ${code}`);
+        await noorLoadCustomerDiscountPanel(customerId);
+    }catch(error){console.error(error);toast('تعذر إنشاء بطاقة الهدايا. راجع صلاحيات Firebase لمجموعتي coupons وcouponCodes.','error');}
+};
 window.noorApplyProfilePoints=async function(customerId){
     const action=document.getElementById('noorProfilePointsAction')?.value||'set';
     const amountRaw=document.getElementById('noorProfilePointsAmount')?.value;

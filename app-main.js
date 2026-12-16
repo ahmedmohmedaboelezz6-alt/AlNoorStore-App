@@ -346,6 +346,9 @@ let favorites = JSON.parse(
 let currentCategory = "all";
 
 let appliedCoupon = null;
+let noorWalletBalance=0;
+let noorWalletHistory=[];
+let noorUseWallet=false;
 
 let customer = JSON.parse(
     localStorage.getItem(storeLocalKey("noor_customer")) || "null"
@@ -3026,7 +3029,7 @@ function noorAccountCompletion(c){
 function noorAccountMenu(){
   const items=[
     ["orders","الطلبيات","fa-bag-shopping"],["returns","الإرجاع","fa-rotate-left"],
-    ["points","رصيد النقاط","fa-wallet"],["favorites","المفضلة","fa-heart"],
+    ["points","رصيد النقاط","fa-wallet"],["wallet","رصيد حسابي","fa-money-bill-wave"],["favorites","المفضلة","fa-heart"],
     ["account","حسابك","fa-circle-user"],["addresses","العناوين","fa-location-dot"],
     ["payments","عمليات الدفع","fa-credit-card"],["warranty","مطالبات الضمان","fa-shield-halved"],
     ["gift","بطاقة الهدايا","fa-gift"],["notifications","التنبيهات","fa-bell"],
@@ -3034,13 +3037,86 @@ function noorAccountMenu(){
   ];
   return `<nav class="noor-account-menu" aria-label="أقسام حسابي">${items.map(it=>`<button type="button" data-noor-account-go="${it[0]}" class="${it[0]==="account"?"active":""}"><i class="fa-solid ${it[2]}"></i><span>${it[1]}</span></button>`).join("")}</nav>`;
 }
+function noorWalletUsedFor(grossTotal){
+  if(!noorUseWallet) return 0;
+  const gross=Math.max(0,Number(grossTotal)||0);
+  return Math.round(Math.min(Math.max(0,Number(noorWalletBalance)||0),gross)*100)/100;
+}
+function noorWalletHistoryHtml(){
+  if(!noorWalletHistory.length) return '<div class="noor-nav-note">لسه مفيش عمليات رصيد في حسابك.</div>';
+  return noorWalletHistory.slice(0,20).map(h=>{
+    const amount=Number(h.amount)||0;
+    const date=h.createdAt&&h.createdAt.toDate?h.createdAt.toDate().toLocaleString("ar-EG"):"";
+    return `<div class="noor-wallet-op"><div><strong class="${amount<0?"minus":"plus"}">${amount>0?"+":""}${money(amount)}</strong><div>${escapeHTML(h.reason||"عملية رصيد")}</div><small>${escapeHTML(date)}</small></div><span>الرصيد بعدها<br><b>${money(h.newBalance||0)}</b></span></div>`;
+  }).join("");
+}
 function noorAccountExtraSections(){
-  return `<section class="noor-account-card" id="noorAccountPayments"><h3>عمليات الدفع</h3><p class="noor-nav-note">الدفع عند الاستلام وفودافون كاش وإنستاباي متاحين حسب اختيارك وقت الطلب. مفيش بطاقة محفوظة في حسابك.</p></section>
-  <section class="noor-account-card" id="noorAccountWarranty"><h3>مطالبات الضمان</h3><p class="noor-nav-note">لسه مفيش مطالبات ضمان إلكترونية في المتجر. لو منتج فيه مشكلة كلّم خدمة العملاء وهنساعدك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>
-  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">بطاقات الهدايا لسه مش متاحة للشراء. تقدر تشارك قائمة مفضلتك كقائمة هدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمتي</button></section>
-  <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، ومبنطلبش كلمة سرك في الدردشة أبدًا. تسجيل الخروج تحت في آخر الصفحة.</p></section>
+  const balance=Math.max(0,Number(noorWalletBalance)||0);
+  return `<section class="noor-account-card" id="noorAccountWallet"><h3>رصيد حسابي</h3><div class="noor-wallet-balance"><span>الرصيد المتاح للشراء</span><strong>${money(balance)}</strong></div><p class="noor-nav-note">تقدر تستخدم الرصيد كله أو جزء منه من السلة قبل إتمام الطلب، وبيتخصم من الإجمالي تلقائيًا.</p><h4>عمليات الرصيد</h4><div id="noorWalletHistory">${noorWalletHistoryHtml()}</div></section>
+  <section class="noor-account-card" id="noorAccountPayments"><h3>عمليات الدفع</h3><p class="noor-nav-note">رصيد حسابك الحالي ${money(balance)}. الدفع عند الاستلام وفودافون كاش وإنستاباي متاحين حسب اختيارك وقت الطلب، وتقدر تخصم الرصيد من السلة. مفيش بطاقة بنكية محفوظة في حسابك.</p></section>
+  <section class="noor-account-card" id="noorAccountWarranty"><h3>مطالبات الضمان</h3><p class="noor-nav-note">لو منتج فيه مشكلة كلّم خدمة العملاء برقم الطلب وهنساعدك في الضمان أو الإرجاع حسب حالة المنتج.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>
+  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اشتري بطاقة هدايا بقيمة تختارها، وبعد تأكيد الدفع الإدارة تبعتلك كود البطاقة. اكتب الكود هنا وقيمته هتتضاف فورًا لرصيد حسابك، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${[100,250,500,1000].map(v=>`<button type="button" onclick="noorBuyGiftCard(${v})">بطاقة ${money(v)}</button>`).join("")}</div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
+  <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، ومبنطلبش كلمة سرك في الدردشة أبدًا. أكواد بطاقات الهدايا سرية ومتشاركهاش مع حد. تسجيل الخروج تحت في آخر الصفحة.</p></section>
   <section class="noor-account-card" id="noorAccountQr"><h3>كود QR</h3><p class="noor-nav-note">شارك رابط المتجر مع اللي تحب، أو انسخه وابعهته.</p><button type="button" class="noor-nav-primary" data-noor-account-go="copyStore">نسخ رابط المتجر</button></section>`;
 }
+window.noorToggleUseWallet=function(checked){
+  noorUseWallet=!!checked;
+  try{ updateCartSummary(); }catch(_){}
+  try{ window.updateCartInstallmentUI(); }catch(_){}
+};
+window.noorBuyGiftCard=function(amount){
+  const value=Math.max(0,Number(amount)||0); if(!value) return;
+  const raw=String((storeSettings&&storeSettings.aboutWhatsapp)||"01273248029").replace(/\D/g,"");
+  const phone=raw.startsWith("0")?"20"+raw.slice(1):raw;
+  const text=`أهلاً متجر النور، عايز أشتري بطاقة هدايا بقيمة ${value} جنيه. ابعتولي طريقة الدفع، وبعد التأكيد ابعتولي كود البطاقة.`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,"_blank","noopener");
+};
+window.noorRedeemGiftCard=async function(){
+  const input=document.getElementById("noorGiftCardCode");
+  const status=document.getElementById("noorGiftCardStatus");
+  const code=String(input?.value||"").trim().toUpperCase();
+  if(!customer||!customer.id){ toast("سجّل دخولك الأول عشان الرصيد يتضاف لحسابك","error"); return; }
+  if(code.length<6){ toast("اكتب كود بطاقة الهدايا الأول","error"); input?.focus(); return; }
+  if(status) status.textContent="جاري التحقق من البطاقة…";
+  try{
+    let credited=0,newBalance=0;
+    await runTransaction(db,async tx=>{
+      const cardRef=doc(db,"couponCodes",code);
+      const customerRef=doc(db,"customers",customer.id);
+      const cardSnap=await tx.get(cardRef);
+      const customerSnap=await tx.get(customerRef);
+      if(!cardSnap.exists()) throw new Error("GIFT_NOT_FOUND");
+      const card=cardSnap.data()||{};
+      if(card.type!=="gift_card") throw new Error("GIFT_NOT_FOUND");
+      if(card.active===false) throw new Error("GIFT_INACTIVE");
+      if(card.customerId&&card.customerId!==customer.id) throw new Error("GIFT_NOT_YOURS");
+      if(Number(card.usageLimit||1)>0&&Number(card.usedCount||0)>=Number(card.usageLimit||1)) throw new Error("GIFT_USED");
+      if(card.endDate&&new Date(card.endDate).getTime()<Date.now()) throw new Error("GIFT_EXPIRED");
+      credited=Math.round((Number(card.value)||0)*100)/100;
+      if(!(credited>0)) throw new Error("GIFT_INVALID");
+      const oldBalance=Math.max(0,Number(customerSnap.exists()?customerSnap.data().walletBalance:0)||0);
+      newBalance=Math.round((oldBalance+credited)*100)/100;
+      const historyRef=doc(collection(db,"customers",customer.id,"walletHistory"));
+      tx.update(cardRef,{usedCount:Number(card.usedCount||0)+1,lastUsedAt:serverTimestamp(),lastUsedBy:customer.id});
+      tx.set(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp(),lastSeen:serverTimestamp()},{merge:true});
+      tx.set(historyRef,{amount:credited,oldBalance,newBalance,reason:"استرداد بطاقة هدايا "+code,source:"gift_card",giftCardCode:code,createdAt:serverTimestamp()});
+    });
+    noorWalletBalance=newBalance; customer.walletBalance=newBalance; persistCustomer(customer);
+    if(input) input.value="";
+    toast(`مبروك 🎁 اتضاف ${money(credited)} لرصيد حسابك`);
+    await noorNavLoadPoints();
+    noorNavRenderAccount();
+    const fresh=document.getElementById("noorGiftCardStatus");
+    if(fresh) fresh.textContent=`تمت إضافة ${money(credited)} إلى رصيدك. رصيدك الحالي ${money(newBalance)}.`;
+    try{ updateCartSummary(); }catch(_){}
+  }catch(error){
+    console.error("Gift card redeem:",error);
+    const messages={GIFT_NOT_FOUND:"كود بطاقة الهدايا غير صحيح.",GIFT_INACTIVE:"بطاقة الهدايا دي متوقفة. كلّم خدمة العملاء.",GIFT_NOT_YOURS:"بطاقة الهدايا دي مخصصة لحساب عميل تاني.",GIFT_USED:"بطاقة الهدايا دي اتستخدمت قبل كده.",GIFT_EXPIRED:"بطاقة الهدايا دي انتهت صلاحيتها.",GIFT_INVALID:"قيمة بطاقة الهدايا غير صحيحة. كلّم خدمة العملاء."};
+    const msg=messages[error.message]||"تعذر استرداد البطاقة دلوقتي. الكود لسه زي ما هو، جرّب تاني أو كلّم خدمة العملاء.";
+    if(status) status.textContent=msg;
+    toast(msg,"error");
+  }
+};
 function noorNavRenderAccount(){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
@@ -3049,13 +3125,14 @@ function noorNavRenderAccount(){
   const email=(customer&&customer.email)||"";
   const pct=noorAccountCompletion(customer||{});
   const head=`<div class="noor-account-welcome"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div class="noor-account-welcome-main"><strong>أهلاً ${escapeHTML(name)}</strong>${email?`<div class="noor-nav-note" dir="ltr">${escapeHTML(email)}</div>`:""}<div class="noor-account-progress-row"><span>تنظيم تجربتك الشخصية</span><b>${pct.toLocaleString("ar-EG")}%</b></div><div class="noor-account-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div></div></div>`;
+  const walletBox=signedIn?`<div class="noor-nav-points noor-wallet-box" id="noorAccountWalletBox"><div><span>رصيد حسابي</span><strong>${money(Math.max(0,Number(noorWalletBalance)||0))}</strong></div><small>تقدر تستخدمه في السلة أو تسترد بطاقة هدايا من قسم بطاقة الهدايا تحت.</small></div>`:"";
   const pointsBox=(signedIn&&noorFeatureOn("loyalty"))?`<div class="noor-nav-points" id="noorAccountPoints"><div><span>رصيد النقاط</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
   const profile=noorNavProfileForm();
   const signOutBox=noorNavSignOutMarkup();
   const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل باسمك أو بجوجل وهتاخد كل مزايا المتجر: طلباتك ومفضلتك ونقاطك ودردشتك. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
   const ordersTitle=`<div class="noor-nav-sub" id="noorAccountOrders">الطلبيات${noorNavOrders.length?` (${noorNavOrders.length})`:""}</div>`;
   const ordersBody=noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`;
-  host.innerHTML=`<div class="noor-account-layout"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابك</h2><p class="noor-nav-note">استعرض وحدّث بيانات التواصل ومعلومات حسابك</p>${pointsBox}${profile}${ordersTitle}${ordersBody}${noorAccountExtraSections()}${signOutBox}${signedOutBox}</main></div>`;
+  host.innerHTML=`<div class="noor-account-layout"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابك</h2><p class="noor-nav-note">استعرض وحدّث بيانات التواصل ومعلومات حسابك</p>${walletBox}${pointsBox}${profile}${ordersTitle}${ordersBody}${noorAccountExtraSections()}${signOutBox}${signedOutBox}</main></div>`;
 }
 /* تسجيل الخروج من صفحة حسابي: تأكيد داخلي ثم خروج نظيف والسلة تفضل زي ما هي */
 window.noorNavSignOut=async function(){
@@ -3063,7 +3140,7 @@ window.noorNavSignOut=async function(){
   if(btn){ btn.disabled=true; btn.textContent="جاري تسجيل الخروج…"; }
   try{ await signOut(auth); }catch(error){ console.warn("Sign out failed:",error); }
   try{ persistCustomer(null); }catch(_){}
-  noorNavOrders=[]; noorNavPoints=0; noorNavPendingPoints=0;
+  noorNavOrders=[]; noorNavPoints=0; noorNavPendingPoints=0; noorWalletBalance=0; noorWalletHistory=[]; noorUseWallet=false;
   try{ const label=document.getElementById("accountLabel"); if(label) label.textContent="حسابي"; }catch(_){}
   try{ noorNavRenderAccount(); }catch(_){}
   try{ toast("تم تسجيل الخروج. السلة والمفضلة زي ما هي"); }catch(_){}
@@ -3084,6 +3161,7 @@ document.addEventListener("click", function(ev){
     const scrollToId=(id)=>{ const el=document.getElementById(id); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); };
     if(dest==="orders") scrollToId("noorAccountOrders");
     else if(dest==="returns"){ try{ window.noorOpenExtra("returns"); }catch(_){} }
+    else if(dest==="wallet") scrollToId("noorAccountWallet");
     else if(dest==="points"){ try{ window.noorOpenExtra("points"); }catch(_){ scrollToId("noorAccountPoints"); } }
     else if(dest==="favorites"){ try{ noorNavClosePages(); noorNavSetActive("home"); window.openFavorites(); }catch(_){} }
     else if(dest==="account") scrollToId("noorAccountProfile");
@@ -4922,6 +5000,10 @@ window.applyDiscount = async function(){
         const coupon =
             couponSnap.data();
 
+        if(coupon.type==="gift_card"){
+            showDiscountMessage("دي بطاقة هدايا. استردها من حسابي > بطاقة الهدايا عشان قيمتها تتضاف لرصيدك.", "error");
+            return;
+        }
         if(coupon.customerId && coupon.customerId !== customer?.id){
             showDiscountMessage("كود الخصم ده مخصص لحساب عميل آخر", "error");
             return;
@@ -5090,7 +5172,7 @@ function updateCartSummary(){
     const subtotal = Number(calculateSubtotal())||0;
     const pointsEl=document.getElementById("loyaltyPoints");
     if(pointsEl){
-        const estimatedTotal=Math.max(0,subtotal-(Number(calculateDiscount(subtotal))||0)+(Number(shippingInfo(subtotal)?.fee)||0));
+        const estimatedGross=Math.max(0,subtotal-(Number(calculateDiscount(subtotal))||0)+(Number(shippingInfo(subtotal)?.fee)||0)); const estimatedTotal=Math.max(0,estimatedGross-noorWalletUsedFor(estimatedGross));
         pointsEl.textContent=Math.floor(estimatedTotal/Math.max(1,Number(noorPointsPerMoney)||10)).toLocaleString("ar-EG");
     }
 
@@ -5105,7 +5187,24 @@ function updateCartSummary(){
         calculateDiscount(subtotal);
 
     const delivery=shippingInfo(subtotal);
-    const total = subtotal - discount + delivery.fee;
+    const grossTotal = Math.max(0,subtotal - discount + delivery.fee);
+    const walletUsed = noorWalletUsedFor(grossTotal);
+    const total = Math.max(0,grossTotal - walletUsed);
+    const walletLine=document.getElementById("walletSummaryLine");
+    if(walletLine){
+        walletLine.hidden=!(walletUsed>0);
+        const walletEl=document.getElementById("walletTotal");
+        if(walletEl) walletEl.textContent="- "+money(walletUsed);
+    }
+    const walletBox=document.getElementById("cartWalletBox");
+    if(walletBox){
+        const balance=Math.max(0,Number(noorWalletBalance)||0);
+        walletBox.hidden=!(customer&&customer.id&&balance>0);
+        const label=document.getElementById("cartWalletLabel");
+        if(label) label.textContent=`استخدم رصيد حسابي (${money(balance)} متاح)`;
+        const check=document.getElementById("cartUseWallet");
+        if(check) check.checked=!!noorUseWallet;
+    }
     const shippingEl=document.getElementById("shipping");
     if(shippingEl){
         shippingEl.textContent=delivery.zoneRequired?"اختر المنطقة":(delivery.configured?(delivery.free?"مجاني":money(delivery.fee)):"يحدد عند التأكيد");
@@ -5152,7 +5251,8 @@ function currentInstallmentSignature(months){
     const items = getCartDetails();
     const subtotal = Number(calculateSubtotal())||0;
     const delivery=shippingInfo(subtotal);
-    const total = subtotal - (Number(calculateDiscount(subtotal))||0) + delivery.fee;
+    const grossTotal = Math.max(0,subtotal - (Number(calculateDiscount(subtotal))||0) + delivery.fee);
+    const total = Math.max(0,grossTotal-noorWalletUsedFor(grossTotal));
     return makeInstallmentSignature(items,total,months);
 }
 
@@ -5183,7 +5283,8 @@ window.updateCartInstallmentUI = function(){
     const months = installmentMonthsFromSelection(select.value);
     const subtotal = Number(calculateSubtotal())||0;
     const delivery=shippingInfo(subtotal);
-    const total = Math.max(0,subtotal-(Number(calculateDiscount(subtotal))||0)+delivery.fee);
+    const grossTotal = Math.max(0,subtotal-(Number(calculateDiscount(subtotal))||0)+delivery.fee);
+    const total = Math.max(0,grossTotal-noorWalletUsedFor(grossTotal));
     const signature = months ? makeInstallmentSignature(getCartDetails(),total,months) : "";
     const status = signature && signature === activeInstallmentSignature ? activeInstallmentRequestStatus : null;
     summary.className = "cart-installment-summary";
@@ -5453,7 +5554,9 @@ window.checkout = async function(){
     const discount=Number(calculateDiscount(subtotal))||0;
     const delivery=shippingInfo(subtotal);
     const shippingFee=delivery.configured?delivery.fee:null;
-    const total=Math.max(0,subtotal-discount+delivery.fee);
+    const grossTotal=Math.max(0,subtotal-discount+delivery.fee);
+    const walletUsed=noorWalletUsedFor(grossTotal);
+    const total=Math.max(0,grossTotal-walletUsed);
     const paymentMethod=document.getElementById("cartPaymentMethod")?.value||"cash_on_delivery";
     const planValue=document.getElementById("cartPaymentPlan")?.value||"full";
     const installmentMonths=installmentMonthsFromSelection(planValue);
@@ -5467,7 +5570,7 @@ window.checkout = async function(){
         return;
     }
     try{ noorTrackCartEvent("begin_checkout", items, total); }catch(_){}
-    if(paymentMethod === "vodafone_cash"||paymentMethod === "paymob_vodafone_cash"){
+    if(total>0&&(paymentMethod === "vodafone_cash"||paymentMethod === "paymob_vodafone_cash")){
         if(installmentMonths){toast("الدفع الإلكتروني/التحويل متاح للشراء الكامل فقط.","error");return;}
         if(!window.__noorCheckoutZone?.id){toast("اختر منطقة التوصيل أولًا حتى يظهر إجمالي الطلب.","error");return;}
     }
@@ -5531,6 +5634,13 @@ window.checkout = async function(){
         const installmentRequestRef=approvedInstallmentRequest?doc(db,"installmentRequests",approvedInstallmentRequest.id):null;
         const couponRef=appliedCoupon?.id?doc(db,"coupons",appliedCoupon.id):null;
         await runTransaction(db,async transaction=>{
+            let walletOldBalance=0,walletNewBalance=0;
+            if(walletUsed>0){
+                const walletSnap=await transaction.get(customerRef);
+                walletOldBalance=Math.max(0,Number(walletSnap.exists()?walletSnap.data().walletBalance:0)||0);
+                if(walletOldBalance+0.001<walletUsed) throw new Error("WALLET_INSUFFICIENT");
+                walletNewBalance=Math.round((walletOldBalance-walletUsed)*100)/100;
+            }
             if(installmentRequestRef){
                 const requestSnap=await transaction.get(installmentRequestRef);
                 if(!requestSnap.exists()||requestSnap.data().status!=="approved"||requestSnap.data().cartSignature!==signature){
@@ -5592,7 +5702,7 @@ window.checkout = async function(){
                 customerId:customer.id,
                 customerName:checkoutName,
                 items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),
-                subtotal,discount,shippingFee,total,
+                subtotal,discount,shippingFee,grossTotal,walletUsed,total,
                 coupon:appliedCoupon?(appliedCoupon.code||null):null,
                 customerPhone:checkoutPhone,
                 customerPhoneNormalized:checkoutPhone.replace(/\D/g,""),
@@ -5602,7 +5712,7 @@ window.checkout = async function(){
                 status:"new",
                 paymentMethod,
                 paymentProvider:paymentMethod === "vodafone_cash" ? "manual_transfer" : (paymentMethod === "paymob_vodafone_cash" ? "paymob" : null),
-                paymentStatus:paymentStatusFor(paymentMethod),
+                paymentStatus:(total<=0&&walletUsed>0)?"paid_wallet":paymentStatusFor(paymentMethod),
                 paymentCurrency:"EGP",
                 paymentUpdatedAt:serverTimestamp(),
                 paymentPlan:installmentMonths?"installment":"full",
@@ -5613,7 +5723,11 @@ window.checkout = async function(){
                 createdAt:serverTimestamp()
             };
             transaction.set(orderRef,orderData);
-            transaction.set(customerRef,{name:checkoutName,phone:checkoutPhone,address:checkoutAddress,lastSeen:serverTimestamp()},{merge:true});
+            transaction.set(customerRef,{name:checkoutName,phone:checkoutPhone,address:checkoutAddress,lastSeen:serverTimestamp(),...(walletUsed>0?{walletBalance:walletNewBalance,walletUpdatedAt:serverTimestamp()}:{})},{merge:true});
+            if(walletUsed>0){
+                const walletHistoryRef=doc(collection(db,"customers",customer.id,"walletHistory"));
+                transaction.set(walletHistoryRef,{amount:-walletUsed,oldBalance:walletOldBalance,newBalance:walletNewBalance,reason:"استخدام رصيد حسابي في طلب "+orderRef.id,source:"order",orderId:orderRef.id,createdAt:serverTimestamp()});
+            }
             if(earnedPoints>0){
                 transaction.set(loyaltyRequestRef,{customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,orderId:orderRef.id,orderTotal:total,points:earnedPoints,status:"pending",createdAt:serverTimestamp(),reason:`نقاط طلب رقم ${orderRef.id}`});
             }
@@ -5650,10 +5764,10 @@ window.checkout = async function(){
             console.error("orderStatus write failed",statusError);
             try{ toast("تم حفظ طلبك، بس حالة التتبع مش اتسجلت. ابعتلنا رقم الطلب لو احتجت.","error"); }catch(_){}
         }
-        try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
-        customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
+        try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),grossTotal,walletUsed,total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
+        customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress,walletBalance:Math.max(0,Math.round((Number(noorWalletBalance||0)-walletUsed)*100)/100)}; noorWalletBalance=customer.walletBalance; if(walletUsed>0) noorUseWallet=false;
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
-        if(paymentMethod === "paymob_vodafone_cash"){
+        if(total>0&&paymentMethod === "paymob_vodafone_cash"){
             toast("تم حفظ طلبك، بنحوّلك لصفحة الدفع الآمنة عبر Paymob…");
             try{
                 await noorStartPaymobPayment(orderRef.id,total,checkoutName,checkoutPhone);
@@ -5664,7 +5778,7 @@ window.checkout = async function(){
                 return;
             }
         }
-        const noorNeedsTransferInstructions = paymentMethod === "vodafone_cash";
+        const noorNeedsTransferInstructions = total>0&&paymentMethod === "vodafone_cash";
         const successMessage=installmentMonths
             ? `تم تأكيد طلبك بالتقسيط بعد موافقة الإدارة. القسط ${money(Math.round((total/installmentMonths)*100)/100)} لمدة ${installmentMonths===1?"شهر":"شهرين"}.`
             : "تم إرسال طلبك بنجاح. رقم طلبك: "+orderRef.id+" — احتفظ بالرقم لمتابعة حالة الطلب.";
@@ -5687,6 +5801,7 @@ window.checkout = async function(){
         if(document.getElementById("trackOrderId")){document.getElementById("orderTrackingSection")?.scrollIntoView({behavior:"smooth",block:"center"});window.trackMyOrders();}
     }catch(error){
         console.error(error);
+        if(error.message==="WALLET_INSUFFICIENT"){toast("رصيد حسابك اتغيّر ومبقاش يكفي المبلغ المختار. راجع السلة وجرّب تاني.","error");try{noorNavLoadPoints();updateCartSummary();}catch(_){}return;}
         if(error.message==="PRICE_CHANGED"){toast("الأسعار اتحدّثت قبل إتمام الطلب. حدّث الصفحة وراجع السلة تاني.","error");try{noorProductsDone=false;noorProductsLastDoc=null;noorRestPageToken=null;products=[];noorLoadProductsPage();}catch(e){}return;}
         if(error.message==="INSTALLMENT_NOT_APPROVED"){toast("موافقة التقسيط لم تعد سارية. تحقق من الحالة في السلة.","error");return;}
         if(error.message==="COUPON_ALREADY_USED"){appliedCoupon=null;updateCartSummary();showDiscountMessage("تم استخدام كود الخصم من قبل. احذف الكود وجرّب كودًا آخر.","error");return;}
@@ -8904,7 +9019,8 @@ window.noorCatsEnsureAll=noorCatsEnsureAll;
 /* --- حسابي: بياناتي + النقاط --- */
 var noorNavPoints=0, noorNavPendingPoints=0, noorNavPointsLoaded=false;
 function noorNavProfileForm(){
-  const c=customer||{};
+  const authUser=(typeof auth!=="undefined"&&auth&&auth.currentUser)||null;
+  const c={...(customer||{}),name:(customer&&customer.name)||(authUser&&authUser.displayName)||"",email:(customer&&customer.email)||(authUser&&authUser.email)||"",phone:(customer&&customer.phone)||(authUser&&authUser.phoneNumber)||""};
   const parts=String(c.name||"").trim().split(/\s+/).filter(Boolean);
   const first=c.firstName||parts[0]||"";
   const last=c.lastName||parts.slice(1).join(" ")||"";
@@ -8936,13 +9052,29 @@ async function noorNavLoadPoints(){
   noorNavPointsLoaded=true;
   try{
     const snap=await getDoc(doc(db,"customers",customer.id));
-    noorNavPoints=snap.exists()?Math.max(0,Number(snap.data().loyaltyPoints||0)||0):0;
-  }catch(error){ console.warn("Account points:",error); noorNavPoints=Math.max(0,Number(customer.loyaltyPoints||0)||0); }
+    const data=snap.exists()?(snap.data()||{}):{};
+    noorNavPoints=Math.max(0,Number(data.loyaltyPoints||0)||0);
+    noorWalletBalance=Math.max(0,Number(data.walletBalance||0)||0);
+    const authUser=(typeof auth!=="undefined"&&auth&&auth.currentUser)||null;
+    customer={...customer,
+      name:customer.name||data.name||(authUser&&authUser.displayName)||"",
+      firstName:customer.firstName||data.firstName||"",lastName:customer.lastName||data.lastName||"",
+      email:customer.email||data.email||(authUser&&authUser.email)||"",
+      phone:customer.phone||data.phone||(authUser&&authUser.phoneNumber)||"",
+      address:customer.address||data.address||"",birthDate:customer.birthDate||data.birthDate||"",
+      gender:customer.gender||data.gender||"",nationality:customer.nationality||data.nationality||"",
+      walletBalance:noorWalletBalance};
+    persistCustomer(customer);
+  }catch(error){ console.warn("Account points:",error); noorNavPoints=Math.max(0,Number(customer.loyaltyPoints||0)||0); noorWalletBalance=Math.max(0,Number(customer.walletBalance||0)||0); }
+  try{
+    const hist=await getDocs(query(collection(db,"customers",customer.id,"walletHistory"),orderBy("createdAt","desc"),limit(20)));
+    noorWalletHistory=hist.docs.map(d=>({id:d.id,...d.data()}));
+  }catch(_){ noorWalletHistory=[]; }
   try{
     const pending=await getDocs(query(collection(db,"loyaltyRequests"),where("customerId","==",customer.id),where("status","==","pending")));
     noorNavPendingPoints=pending.docs.reduce((sum,d)=>sum+Math.max(0,Number(d.data().points||0)||0),0);
   }catch(_){ noorNavPendingPoints=0; }
-  customer.loyaltyPoints=noorNavPoints;
+  customer.loyaltyPoints=noorNavPoints; customer.walletBalance=noorWalletBalance;
   try{ persistCustomer(customer); }catch(_){}
   if(document.getElementById("noorNavAccountPage")?.classList.contains("open")) noorNavRenderAccount();
 }
@@ -9827,6 +9959,29 @@ function noorSearchIndex(){
 .noor-account-gender label{display:flex!important;align-items:center;gap:6px;border:1px solid rgba(23,19,16,.18);border-radius:10px;padding:9px 14px;margin:0!important;cursor:pointer;background:#fff}
 .noor-account-gender input{width:auto!important}
 @media(max-width:760px){.noor-account-layout{grid-template-columns:1fr}.noor-account-side{position:static}.noor-account-menu{display:grid;grid-template-columns:1fr 1fr}.noor-account-grid{grid-template-columns:1fr}}
+.noor-account-layout,.noor-account-side,.noor-account-main,.noor-account-card,.noor-nav-profile,.noor-account-welcome,.noor-account-menu{min-width:0;max-width:100%;box-sizing:border-box}
+.noor-account-layout{grid-template-columns:260px minmax(0,1fr);width:100%}
+.noor-account-main>*{min-width:0;max-width:100%}
+.noor-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.noor-account-grid>label,.noor-account-grid>fieldset{min-width:0;max-width:100%}
+.noor-nav-profile label{min-width:0}
+.noor-nav-profile input,.noor-nav-profile textarea,.noor-nav-profile select{max-width:100%;min-width:0}
+.noor-account-welcome-main .noor-nav-note{overflow-wrap:anywhere}
+.noor-account-menu button{min-width:0}
+.noor-account-menu button span{min-width:0;overflow-wrap:anywhere}
+.noor-account-gender{flex-wrap:wrap}
+.noor-wallet-balance{display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:#fff7ed;border:1px solid rgba(180,83,9,.25);border-radius:14px;padding:13px 15px;margin:8px 0}
+.noor-wallet-balance span{font-size:12px;font-weight:800;color:#92400e}
+.noor-wallet-balance strong{font-size:24px;color:#92400e;white-space:nowrap}
+.noor-wallet-op{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(15,23,42,.08);font-size:12px}
+.noor-wallet-op .plus{color:#15803d}.noor-wallet-op .minus{color:#b91c1c}
+.noor-wallet-op small{color:var(--muted)}
+.noor-gift-amounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.noor-gift-amounts button{border:1px solid rgba(180,83,9,.35);background:#fff7ed;color:#92400e;border-radius:12px;padding:11px 6px;font-family:inherit;font-weight:900;cursor:pointer}
+.noor-gift-redeem{display:block;font-size:12px;font-weight:800;margin-top:10px}
+.noor-gift-redeem input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:11px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;text-transform:uppercase}
+@media(max-width:900px){.noor-account-layout{grid-template-columns:220px minmax(0,1fr)}}
+@media(max-width:560px){.noor-gift-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
 #floatingCartWidget{display:none !important}
