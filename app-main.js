@@ -431,7 +431,7 @@ function applyCustomerToUI(){
     fill("applicationPhone", customer.phone);
     fill("trackPhone", customer.phone);
     const accountLabel=document.getElementById("accountLabel");
-    if(accountLabel) accountLabel.textContent = customer.name ? String(customer.name).split(" ")[0] : "حسابي";
+    if(accountLabel){ const __first=String(customer.name||"").trim().split(/\s+/)[0]; accountLabel.textContent = __first || "حسابي"; }
 }
 
 function mergeFavoriteIds(){
@@ -2810,14 +2810,14 @@ function normalizeProduct(product){
 
         id:product.id,
 
-        name:product.name || "منتج بدون اسم",
+        name:String(product.name||"").trim() || "منتج بدون اسم",
 
         description:
             product.description ||
             "منتج مميز من متجر النور",
 
         category:
-            product.category ||
+            String(product.category||"").trim() ||
             "عام",
 
         image:
@@ -3863,8 +3863,8 @@ function createCategories(){
     const cats = noorSortCategoryNames([
         ...new Set(
             products
-                .map(p=>normalizeProduct(p).category)
-                .filter(Boolean)
+                .map(p=>String(normalizeProduct(p).category||"").trim())
+                .filter(c=>c && /[\p{L}\p{N}]/u.test(c))
         )
     ]);
 
@@ -3885,7 +3885,9 @@ function createCategories(){
             "category " +
             (currentCategory===cat?"active":"");
 
+        button.type = "button";
         button.textContent = cat;
+        button.setAttribute("aria-label", "قسم " + cat);
 
         button.onclick =
             ()=>selectCategory(cat,button);
@@ -7426,7 +7428,7 @@ function noorRenderChatChrome(){
     panel.parentNode.insertBefore(chips, panel);
   }
   chips.innerHTML = '<button type="button" class="noor-quick-track" onclick="noorSendQuick(this)" data-q="متابعة طلب"><i class="fa-solid fa-truck-fast"></i> تتبع الطلب</button>'
-    + (cfg.quick||[]).filter(q=>!/تتبع|متابعة طلب/.test(String(q))).map(q=>'<button type="button" onclick="noorSendQuick(this)" data-q="'+escapeHTML(q)+'">'+escapeHTML(q)+'</button>').join("");
+    + (cfg.quick||[]).map(q=>String(q||"").trim()).filter(q=>q && !/تتبع|متابعة طلب/.test(q)).map(q=>'<button type="button" onclick="noorSendQuick(this)" data-q="'+escapeHTML(q)+'">'+escapeHTML(q)+'</button>').join("");
   /* rating row */
   let rate = document.getElementById("noorChatRate");
   if(!rate){
@@ -10654,7 +10656,7 @@ function noorSearchIndex(){
 .noor-account-card input::placeholder,.noor-nav-profile input::placeholder,.noor-gift-redeem input::placeholder{color:#6b7280!important;opacity:1}
 @media(max-width:900px){.noor-account-layout{grid-template-columns:220px minmax(0,1fr)}}
 @media(max-width:560px){.noor-gift-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.noor-account-back{align-self:flex-start;border:1px solid rgba(15,23,42,.14);background:#fff;border-radius:999px;padding:9px 14px;font-family:inherit;font-weight:900;cursor:pointer}
+.noor-account-back{align-self:flex-start;border:1px solid rgba(15,23,42,.14);background:#fff;color:#0f172a;border-radius:999px;padding:9px 14px;font-family:inherit;font-weight:900;cursor:pointer}
 @media(max-width:760px){
  #noorNavAccountBody{display:block!important;padding:10px 10px 96px!important;overflow-x:hidden}
  .noor-account-layout{grid-template-columns:minmax(0,1fr)!important;gap:10px;width:100%}

@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v328";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v329";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=328">
+<link rel="modulepreload" href="./app-main.js?v=329">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4545,7 +4545,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=328"></script>
+<script type="module" src="./app-main.js?v=329"></script>
 
 
 <style id="noor-preview-theme">
@@ -6640,6 +6640,44 @@ button,select,input,textarea{touch-action:manipulation}
 @media(prefers-contrast:more){.noor-search-hint{color:#fff}.category,.shop-action-btn{border-width:2px}}
 @media(forced-colors:active){.category,.shop-action-btn,.noor-recent-searches button{border:1px solid ButtonText}:focus-visible{outline:3px solid Highlight!important}}
 @media(prefers-reduced-motion:reduce){.noor-recent-searches button{transition:none!important}}
+</style>
+<style id="noor-empty-button-fix">
+/* إصلاح الزر الفاضي v329: أي زر/حقل أبيض أو فاتح نصه غامق صريح،
+   فلا يختفي النص لو ورث لونًا فاتحًا من سياق داكن قديم. */
+.noor-nav-page{color:#0f172a}
+.noor-account-back,.noor-nav-cat,.noor-cats-rail button,.noor-cats-all,.noor-cats-tile,
+.noor-account-menu button,.noor-addr-btn,.noor-co-addr-chip,.noor-account-gender label{
+  color:#0f172a !important;
+}
+.noor-account-menu button.active{color:#0f172a !important}
+.noor-cats-rail button.active,.noor-nav-cat.all{color:#fff !important}
+.category{color:#4a4038 !important}
+.category.active{color:#fff !important}
+.account-btn,.account-btn span,.account-btn i{color:#171310 !important}
+.store-switch-pill,.install-app-btn{color:#6d1414 !important}
+.noor-top-search{color:#171310}
+.noor-top-search i{color:#8c1c1c !important}
+.noor-top-search input{color:#171310 !important}
+.noor-top-search input::placeholder{color:#6b5d4f !important;opacity:1}
+.search-box input{color:#171310 !important}
+.search-box input::placeholder{color:#6b5d4f !important;opacity:1}
+.noor-search-hint{color:#6b5d4f !important}
+.noor-recent-searches button{background:#fff !important;color:#6d1414 !important;border-color:rgba(140,28,28,.4) !important}
+.noor-quick-chips button,.noor-asst-chips button,.noor-chat-rate button{color:#0f172a !important}
+.noor-addr-form input,.noor-addr-form textarea,.noor-tracking-field input,
+.noor-nav-profile input,.noor-nav-profile textarea,.noor-nav-profile select,
+.noor-account-card input,.noor-account-card textarea,.noor-account-card select,
+.noor-gift-redeem input,.noor-gift-redeem select,.noor-ic-input input{
+  color:#111827 !important;background-color:#fff !important;color-scheme:light;
+}
+.noor-addr-form input::placeholder,.noor-addr-form textarea::placeholder,
+.noor-tracking-field input::placeholder,.noor-nav-profile input::placeholder,
+.noor-account-card input::placeholder,.noor-ic-input input::placeholder{
+  color:#6b7280 !important;opacity:1;
+}
+.shop-toolbar select,.shop-toolbar .input{color:#171310 !important;background-color:#fff !important;color-scheme:light}
+.season-theme-badge{color:#065f46 !important}
+body.season-theme-ramadan .season-theme-badge,body.season-theme-eid .season-theme-badge{color:#fff !important}
 </style>
 </body>
 </html>
