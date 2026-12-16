@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v323";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v325";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=323">
+<link rel="modulepreload" href="./app-main.js?v=325">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1925,6 +1925,34 @@ html.noor-low-net .name-modal .modal-box,html.noor-low-net .name-modal .noor-log
 #nameModalGuest .noor-login-name-btn{order:5;margin-top:10px;animation:noorExactBtn 1.2s 8.6s ease both}
 #nameModalGuest .noor-login-name-btn::before,#nameModalGuest .noor-login-name-btn::after{animation:noorExactSpark 1.2s 8.6s ease both}
 #nameModalGuest .google-login-btn:focus-visible,#nameModalGuest .noor-login-name-btn:focus-visible{outline:3px solid #1FF2D2;outline-offset:3px}
+#nameModalGuest .noor-phone-recovery{order:6;width:100%;margin-top:12px;animation:noorExactFade 1.2s 9.4s ease both}
+.noor-phone-recovery{width:100%;margin-top:14px;text-align:right}
+.noor-phone-toggle,.noor-phone-send,.noor-phone-confirm{width:100%;min-height:48px;border-radius:14px;font:inherit;font-weight:800;cursor:pointer}
+.noor-phone-toggle{border:1px solid rgba(20,224,190,.65);background:rgba(6,26,23,.72);color:#eafffa}
+.noor-phone-panel{margin-top:10px;padding:14px;border:1px solid rgba(20,224,190,.38);border-radius:16px;background:rgba(4,35,29,.78);color:#eafffa}
+.noor-phone-panel p{margin:0 0 10px;line-height:1.8;color:#d7fff6}
+.noor-phone-panel label{display:block;margin:10px 0 6px;font-weight:800;color:#8ff7e2}
+.noor-phone-panel input{width:100%;min-height:48px;box-sizing:border-box;border:1px solid rgba(20,224,190,.55);border-radius:12px;background:#fff;color:#10201c;padding:10px 12px;font-size:16px;text-align:center}
+.noor-phone-send,.noor-phone-confirm{margin-top:10px;border:0;background:linear-gradient(90deg,#14E0BE,#1FF2D2);color:#04231d}
+.noor-phone-send:disabled,.noor-phone-confirm:disabled{opacity:.55;cursor:not-allowed}
+.noor-phone-status{min-height:24px;margin-top:9px;line-height:1.7;color:#b9fff2}
+.noor-phone-status.is-error{color:#fecaca}
+.noor-phone-panel small{display:block;margin-top:8px;line-height:1.7;color:#b9fff2}
+.noor-phone-recaptcha{min-height:1px}
+.noor-wa-code{margin-top:8px;padding:12px;border:2px dashed rgba(20,224,190,.7);border-radius:12px;background:rgba(255,255,255,.08);font-size:26px;font-weight:900;letter-spacing:3px;text-align:center}
+.noor-wa-send-link{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;background:linear-gradient(90deg,#25D366,#128C7E);color:#fff}
+.noor-wa-divider{margin:16px 0 4px;padding-top:14px;border-top:1px solid rgba(20,224,190,.35);font-weight:800;line-height:1.8}
+#noorAccountSecurity .noor-wa-code{border-color:#25D366;background:#ecfdf5;color:#065f46}
+#noorAccountSecurity .noor-wa-divider{border-top-color:#99f6e4;color:#047857}
+.noor-saved-recovery{margin-top:14px;padding-top:12px;border-top:1px solid rgba(0,0,0,.08)}
+.noor-saved-recovery h4{margin:0 0 6px}
+#noorSavedRecoveryStatus.is-error{color:#b91c1c}
+#noorAccountSecurity .noor-phone-toggle{background:#ecfdf5;color:#065f46;border-color:#6ee7b7}
+#noorAccountSecurity .noor-phone-panel{background:#f0fdf9;color:#12312b;border-color:#99f6e4}
+#noorAccountSecurity .noor-phone-panel p,#noorAccountSecurity .noor-phone-panel small{color:#315f57}
+#noorAccountSecurity .noor-phone-panel label{color:#047857}
+#noorAccountSecurity .noor-phone-status{color:#047857}
+#noorAccountSecurity .noor-phone-status.is-error{color:#b91c1c}
 @media(max-width:640px){
   #nameModalGuest .google-login-btn{height:48px}
   #nameModalGuest .login-divider{margin:8px 0 6px}
@@ -4348,7 +4376,7 @@ function noorApplyBanner(value, size){
             <h2 id="nameModalTitle">أهلاً بك</h2>
 
             <p>
-                ادخل بجوجل أو اكتب اسمك، وهتلاقي المنتجات على طول.
+                ادخل بجوجل أو اكتب اسمك أو استرجع حسابك برقم تليفونك، وهتلاقي المنتجات على طول.
             </p>
 
             <div class="account-signed" id="nameModalSignedIn" hidden>
@@ -4371,6 +4399,28 @@ function noorApplyBanner(value, size){
                     <i class="fa-solid fa-arrow-left"></i>
                     متابعة كزائر أو بالاسم
                 </button>
+                <div class="noor-phone-recovery" id="loginPhoneBox">
+                    <button type="button" class="noor-phone-toggle" onclick="noorTogglePhoneRecovery('loginPhone')" aria-expanded="false" aria-controls="loginPhonePanel"><i class="fa-brands fa-whatsapp"></i> استرجع حسابي بواتساب ببلاش</button>
+                    <div class="noor-phone-panel" id="loginPhonePanel" hidden>
+                        <p>اكتب رقم تليفونك وهيطلع لك كود استرجاع. ابعته بضغطة واحدة من واتسابك لرقم المتجر، والإدارة هتتأكد إن الرسالة جاية من نفس الرقم وتأكد من لوحة التحكم، فيرجع حسابك برصيده وطلباته. مفيش رسائل SMS ومفيش فلوس.</p>
+                        <label for="loginPhoneNumber">رقم التليفون (واتساب)</label>
+                        <input id="loginPhoneNumber" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="01xxxxxxxxx">
+                        <button type="button" class="noor-phone-send" data-noor-wa-create="loginPhone" onclick="noorCreateWhatsappRecovery('loginPhone','login')">طلّع كود الاسترجاع</button>
+                        <div id="loginPhoneResult" hidden>
+                            <label>كودك (صالح ٣٠ دقيقة)</label>
+                            <div class="noor-wa-code" id="loginPhoneCodeDisplay" dir="ltr"></div>
+                            <a class="noor-phone-confirm noor-wa-send-link" id="loginPhoneWaLink" href="#" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ابعت الكود من واتسابك للمتجر</a>
+                            <div class="noor-phone-status" id="loginPhoneWaitStatus" aria-live="polite">بعد ما تبعت الرسالة سيب الصفحة دي مفتوحة، وأول ما الإدارة تأكد حسابك هيرجع هنا لوحده.</div>
+                            <button type="button" class="noor-phone-send" onclick="noorCancelWhatsappRecovery('loginPhone')">إلغاء الطلب ده</button>
+                        </div>
+                        <div class="noor-wa-divider">عندك كود استرجاع محفوظ عملته من حسابك قبل كده؟</div>
+                        <label for="loginPhoneSavedCode">كود الاسترجاع المحفوظ</label>
+                        <input id="loginPhoneSavedCode" type="text" autocomplete="off" dir="ltr" maxlength="24" placeholder="XXXX-XXXX-XXXX">
+                        <button type="button" class="noor-phone-confirm" onclick="noorClaimSavedRecoveryCode('loginPhone')">استرجع حسابي بالكود المحفوظ</button>
+                        <div class="noor-phone-status" id="loginPhoneStatus" aria-live="polite"></div>
+                        <small>الكود بيتلغي بعد ٣٠ دقيقة أو بعد أول استعمال، وطلب كود جديد بيلغي اللي قبله. متبعتش الكود لأي حد غير رقم واتساب المتجر، وإحنا عمرنا ما هنطلبه منك في الدردشة.</small>
+                    </div>
+                </div>
             </div>
 
             <button type="button" class="primary-btn ghost" id="nameModalSignOut" style="width:100%;margin-top:9px" onclick="noorSignOut()">
@@ -4545,7 +4595,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=323"></script>
+<script type="module" src="./app-main.js?v=325"></script>
 
 
 <style id="noor-preview-theme">
