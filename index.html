@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v300";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v301";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=300">
+<link rel="modulepreload" href="./app-main.js?v=301">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3319,6 +3319,27 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 #chatWindow .chat-tool-btn,#chatWindow .chat-send{min-width:44px;min-height:44px}
 @media (prefers-reduced-motion:reduce){#chatWindow *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
+<style id="noor-chat-bar-glow-v301">
+/* شريط كتابة بسيط داكن مضيء: + وميكروفون وزر إرسال أزرق بسهم لأعلى */
+#chatWindow .chat-input-area{background:transparent!important;border-top:0!important;padding:8px 10px calc(10px + env(safe-area-inset-bottom))!important;position:relative}
+#chatWindow .chat-input-row{position:relative;display:flex;align-items:center;gap:4px;background:#2b2b2e;border:1px solid rgba(96,165,250,.55);border-radius:999px;padding:5px 7px;animation:noorChatBarGlow 2.6s ease-in-out infinite}
+@keyframes noorChatBarGlow{0%,100%{box-shadow:0 0 0 1px rgba(59,130,246,.25),0 0 14px rgba(59,130,246,.35),0 6px 22px rgba(0,0,0,.35)}50%{box-shadow:0 0 0 1px rgba(96,165,250,.65),0 0 28px rgba(59,130,246,.75),0 6px 22px rgba(0,0,0,.35)}}
+#chatWindow .chat-input-row #chatInput{flex:1 1 auto;min-width:0;background:transparent!important;border:0!important;outline:none;color:#f8fafc!important;font:inherit;font-size:15px;padding:9px 6px;resize:none;max-height:88px}
+#chatWindow .chat-input-row #chatInput::placeholder{color:#cbd5e1}
+#chatWindow .chat-plus-btn,#chatWindow #noorDictateBtn{width:42px;height:42px;min-width:42px;flex:0 0 42px;border-radius:50%;border:0;background:transparent;color:#f8fafc;font-size:20px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#chatWindow .chat-plus-btn{font-size:26px;font-weight:300;transition:transform .25s}
+#chatWindow .chat-plus-btn[aria-expanded="true"]{transform:rotate(45deg);color:#60a5fa}
+#chatWindow #noorDictateBtn{font-size:17px}
+#chatWindow .chat-send{width:42px;height:42px;min-width:42px;flex:0 0 42px;border-radius:50%;border:0;background:#1677ff;color:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 0 16px rgba(22,119,255,.85);animation:noorChatSendGlow 2.6s ease-in-out infinite}
+@keyframes noorChatSendGlow{0%,100%{box-shadow:0 0 10px rgba(22,119,255,.55)}50%{box-shadow:0 0 24px rgba(22,119,255,1)}}
+#chatWindow .chat-send:hover{transform:scale(1.06)}
+#chatWindow .chat-send:active{transform:scale(.94)}
+#chatWindow .noor-chat-plus-menu{position:absolute;bottom:calc(100% + 10px);inset-inline-end:6px;display:none;gap:6px;background:#2b2b2e;border:1px solid rgba(96,165,250,.5);border-radius:999px;padding:6px;box-shadow:0 0 22px rgba(59,130,246,.45),0 12px 30px rgba(0,0,0,.4);z-index:30}
+#chatWindow .noor-chat-plus-menu.show{display:flex}
+#chatWindow .noor-chat-plus-menu .chat-tool-btn{width:42px;height:42px;min-width:42px;flex:0 0 42px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:#f8fafc;font-size:17px;display:flex!important;align-items:center;justify-content:center;cursor:pointer}
+@media(max-width:600px){#chatWindow.noor-chat-fullpage .chat-input-row{gap:2px;padding:4px 5px}#chatWindow .chat-plus-btn,#chatWindow #noorDictateBtn,#chatWindow .chat-send{width:40px;height:40px;min-width:40px;flex-basis:40px}#chatWindow.noor-chat-fullpage #chatInput{font-size:16px;min-height:40px;padding:8px 4px}}
+@media (prefers-reduced-motion:reduce){#chatWindow .chat-input-row,#chatWindow .chat-send{animation:none;box-shadow:0 0 16px rgba(59,130,246,.45)}#chatWindow .chat-plus-btn{transition:none}}
+</style>
 </head>
 
 
@@ -4261,49 +4282,20 @@ function noorApplyBanner(value, size){
         <input type="file" id="chatImageInput" accept="image/*" style="display:none" onchange="handleImageUpload(event)">
 
         <div class="chat-input-row">
-            
-            <!-- Emoji button -->
-            <button class="chat-tool-btn" type="button" title="إيموجي" aria-label="إيموجي" onclick="noorToggleEmojiPicker()">
-                <i class="fa-regular fa-face-laugh"></i>
+            <button class="chat-send" type="button" aria-label="إرسال الرسالة" title="إرسال الرسالة" onclick="sendMessage()">
+                <i class="fa-solid fa-arrow-up"></i>
             </button>
-
-            <!-- Sticker button -->
-            <button class="chat-tool-btn" type="button" title="اختر ملصق" aria-label="اختر ملصق" onclick="toggleStickerPicker()">
-                <i class="fa-solid fa-face-smile"></i>
-            </button>
-
-            <!-- Image upload button -->
-            <button class="chat-tool-btn" type="button" title="إرسال صورة" aria-label="إرسال صورة" onclick="document.getElementById('chatImageInput').click()">
-                <i class="fa-regular fa-image"></i>
-            </button>
-
-            <!-- Dictation button (phase 8): speech-to-text into the box only, no voice notes -->
             <button class="chat-tool-btn" id="noorDictateBtn" type="button" title="إملاء صوتي (اكتب بصوتك وراجع قبل الإرسال)" aria-label="إملاء صوتي" onclick="noorDictate()">
                 <i class="fa-solid fa-microphone"></i>
             </button>
-
-            <textarea
-                id="chatInput"
-                rows="1"
-                maxlength="500"
-                placeholder="اكتب رسالتك..."
-                aria-label="اكتب رسالتك"
-                onkeydown="handleChatKey(event)"
-            ></textarea>
-
-            <button
-                class="chat-send"
-                type="button"
-                aria-label="إرسال الرسالة"
-                title="إرسال الرسالة"
-                onclick="sendMessage()">
-
-                <i class="fa-solid fa-paper-plane"></i>
-
-            </button>
-
+            <textarea id="chatInput" rows="1" maxlength="500" placeholder="اكتب رسالتك..." aria-label="اكتب رسالتك" onkeydown="handleChatKey(event)"></textarea>
+            <button class="chat-plus-btn" id="noorChatPlusBtn" type="button" title="المزيد: صورة وإيموجي وملصق" aria-label="المزيد: صورة وإيموجي وملصق" aria-expanded="false" onclick="noorToggleChatPlus()">+</button>
+            <div class="noor-chat-plus-menu" id="noorChatPlusMenu">
+                <button class="chat-tool-btn" type="button" title="إرسال صورة" aria-label="إرسال صورة" onclick="noorToggleChatPlus(false);document.getElementById('chatImageInput').click()"><i class="fa-regular fa-image"></i></button>
+                <button class="chat-tool-btn" type="button" title="إيموجي" aria-label="إيموجي" onclick="noorToggleChatPlus(false);noorToggleEmojiPicker()"><i class="fa-regular fa-face-laugh"></i></button>
+                <button class="chat-tool-btn" type="button" title="اختر ملصق" aria-label="اختر ملصق" onclick="noorToggleChatPlus(false);toggleStickerPicker()"><i class="fa-solid fa-face-smile"></i></button>
+            </div>
         </div>
-
     </div>
 
 </div>
@@ -4383,7 +4375,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=300"></script>
+<script type="module" src="./app-main.js?v=301"></script>
 
 
 <style id="noor-preview-theme">

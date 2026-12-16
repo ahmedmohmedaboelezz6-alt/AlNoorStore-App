@@ -8946,6 +8946,14 @@ window.noorInlineChatImage=async function(ev){
 };
 /* مرحلة 8: إملاء صوتي اختياري داخل خانة الكتابة فقط، بلا فويس نوت ولا تسجيل يُرسل.
    يظهر فقط إن دعم المتصفح التعرف على الكلام، والنص يراجعه العميل قبل الإرسال. */
+window.noorToggleChatPlus=function(force){
+  var menu=document.getElementById('noorChatPlusMenu');
+  var btn=document.getElementById('noorChatPlusBtn');
+  if(!menu) return;
+  var show=(typeof force==='boolean')?force:!menu.classList.contains('show');
+  menu.classList.toggle('show',show);
+  if(btn) btn.setAttribute('aria-expanded',show?'true':'false');
+};
 window.noorDictate=function(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const input=document.getElementById("chatInput");
