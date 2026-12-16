@@ -9855,3 +9855,1189 @@ function startNoorIsland(){
 }
 onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
 
+
+/* ============================================================
+   التحدث مع المتجر — أوامر عربية من لوحة التحكم لكل متجر
+   التنفيذ الآمن داخل بيانات المتجر الحالي فقط. طلبات المميزات
+   والكود تُحفظ كمهام تطوير، ولا تُعدّل ملفات الكود من المتصفح.
+============================================================ */
+(function noorAdminStoreChat(){
+  const PAGE_ID = "storechat";
+  const MESSAGES_COLLECTION = "adminStoreChatMessages";
+  const TASKS_COLLECTION = "adminDevelopmentTasks";
+  const CONFIRM_TTL_MS = 30 * 60 * 1000;
+  let initialized = false;
+  let busy = false;
+  let cloudMessages = [];
+  let cloudTasks = [];
+  let localMessages = [];
+  let localTasks = [];
+  let messagesUnsubscribe = null;
+  let tasksUnsubscribe = null;
+  let cloudState = "loading";
+  let pendingAction = null;
+  let pendingQuestion = null;
+
+  const byId = id => document.getElementById(id);
+  const esc = value => (typeof window.escapeHTML === "function" ? window.escapeHTML(value) : String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])));
+  const storeId = () => String(typeof activeAdminStoreId !== "undefined" ? activeAdminStoreId : "main");
+  const isInvalidStore = () => storeId() === "invalid";
+  const localKey = key => (typeof adminStoreLocalKey === "function" ? adminStoreLocalKey(key) : (storeId() === "main" ? key : key + "__" + storeId()));
+  const uid = () => {
+    try { return auth && auth.currentUser ? String(auth.currentUser.uid || "") : ""; } catch (_) { return ""; }
+  };
+  const userName = () => {
+    try { return auth && auth.currentUser ? String(auth.currentUser.displayName || auth.currentUser.email || "مدير المتجر") : "مدير المتجر"; } catch (_) { return "مدير المتجر"; }
+  };
+  const storeName = () => {
+    const managed = window.__activeManagedStoreData;
+    if (managed && managed.name) return String(managed.name);
+    if (typeof storeSettings !== "undefined" && storeSettings && storeSettings.name) return String(storeSettings.name);
+    return storeId() === "main" ? "متجر النور" : "هذا المتجر";
+  };
+  const timeMs = value => {
+    try {
+      if (!value) return 0;
+      if (typeof value === "number") return value;
+      if (value.toMillis) return value.toMillis();
+      if (value.seconds) return value.seconds * 1000;
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    } catch (_) { return 0; }
+  };
+  const dateText = value => {
+    const ms = timeMs(value);
+    if (!ms) return "";
+    try { return new Date(ms).toLocaleString("ar-EG", {dateStyle:"short", timeStyle:"short"}); } catch (_) { return ""; }
+  };
+  const makeClientId = prefix => prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 9);
+  const moneyText = value => (typeof window.money === "function" ? window.money(value) : (Number(value) || 0).toLocaleString("ar-EG") + " ج.م");
+
+  /* NOOR_STORE_CHAT_PURE_START */
+  function noorStoreChatNormalizeDigits(value){
+    return String(value ?? "")
+      .replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+      .replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
+      .replace(/٪/g, "%")
+      .replace(/٫/g, ".")
+      .replace(/٬/g, "");
+  }
+  function noorStoreChatNorm(value){
+    return noorStoreChatNormalizeDigits(value)
+      .toLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+      .replace(/[إأآ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
+      .replace(/ؤ/g, "و")
+      .replace(/ئ/g, "ي")
+      .replace(/[؟?!.,،؛:()[\]{}"']/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  function noorStoreChatNumberWords(text){
+    const n = noorStoreChatNorm(text);
+    const words = [
+      ["الفين",2000],["ألفين",2000],["الف",1000],["ألف",1000],
+      ["تسعمايه",900],["تسعمائه",900],["ثمانمايه",800],["ثمانمائه",800],
+      ["سبعمايه",700],["سبعمائه",700],["ستمايه",600],["ستمائه",600],
+      ["خمسمايه",500],["خمسمائه",500],["ربعمايه",400],["أربعمائه",400],["اربعمايه",400],
+      ["تلتمايه",300],["ثلاثمائه",300],["ميتين",200],["مئتين",200],["مائتين",200],
+      ["ميه",100],["مايه",100],["مائه",100],["مائة",100],
+      ["تسعين",90],["ثمانين",80],["سبعين",70],["ستين",60],["خمسين",50],
+      ["اربعين",40],["أربعين",40],["تلاتين",30],["ثلاثين",30],["عشرين",20],["عشره",10],["عشرة",10]
+    ];
+    for (const [word,value] of words) {
+      if (new RegExp("(^|\\s)" + word + "(\\s|$)").test(n)) return value;
+    }
+    return null;
+  }
+  function noorStoreChatNumbers(text){
+    const clean = noorStoreChatNormalizeDigits(text).replace(/,/g, "");
+    return Array.from(clean.matchAll(/-?\d+(?:\.\d+)?/g)).map(m => Number(m[0])).filter(Number.isFinite);
+  }
+  function noorStoreChatNumberAfter(text, markers){
+    const original = noorStoreChatNormalizeDigits(text);
+    const normalized = noorStoreChatNorm(text);
+    for (const marker of markers) {
+      const key = noorStoreChatNorm(marker);
+      const at = normalized.indexOf(key);
+      if (at < 0) continue;
+      const tail = normalized.slice(at + key.length, at + key.length + 90);
+      const nums = noorStoreChatNumbers(tail);
+      if (nums.length) return nums[0];
+      const word = noorStoreChatNumberWords(tail);
+      if (word !== null) return word;
+    }
+    const word = noorStoreChatNumberWords(original);
+    return word;
+  }
+  function noorStoreChatQuoted(text){
+    const m = String(text || "").match(/[«"“]([^»"”]{2,500})[»"”]/);
+    return m ? m[1].trim() : "";
+  }
+  function noorStoreChatAfter(text, markers, stopMarkers){
+    const original = String(text || "").trim();
+    const normalized = noorStoreChatNorm(original);
+    let best = null;
+    for (const marker of markers) {
+      const key = noorStoreChatNorm(marker);
+      const at = normalized.indexOf(key);
+      if (at >= 0 && (!best || at < best.at)) best = {at, end:at + key.length};
+    }
+    if (!best) return "";
+    let tail = original.slice(Math.min(best.end, original.length)).trim();
+    tail = tail.replace(/^[:：\-–—=]+/, "").trim().replace(/^(إلى|الى|الي|لـ|ل)\s+/, "").trim();
+    const tailNorm = noorStoreChatNorm(tail);
+    let cut = tail.length;
+    for (const stop of (stopMarkers || [])) {
+      const key = noorStoreChatNorm(stop);
+      const at = tailNorm.indexOf(" " + key + " ");
+      if (at > 0) cut = Math.min(cut, at);
+    }
+    return tail.slice(0, cut).replace(/[،,.؛;]+$/, "").trim();
+  }
+  function noorStoreChatCode(text){
+    const original = noorStoreChatNormalizeDigits(text).toUpperCase();
+    const tokens = original.match(/\b[A-Z][A-Z0-9_-]{2,31}\b/g) || [];
+    const blocked = new Set(["HTTP","HTTPS","WWW","GIF","PDF","NOOR"]);
+    return tokens.find(token => !blocked.has(token)) || "";
+  }
+  function noorStoreChatPercent(text){
+    const clean = noorStoreChatNormalizeDigits(text);
+    const m = clean.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (m) return Number(m[1]);
+    const n = noorStoreChatNorm(text);
+    if (/(في الميه|بالمايه|بالمائه|نسبه|نسبة)/.test(n)) {
+      return noorStoreChatNumberAfter(text, ["بنسبة","نسبة","خصم","بخصم"]);
+    }
+    return null;
+  }
+  function noorStoreChatPhone(text){
+    const clean = noorStoreChatNormalizeDigits(text);
+    const m = clean.match(/(?:\+?20[\s-]?)?0?1[0125](?:[\s-]?\d){8}/);
+    return m ? m[0].replace(/[\s-]/g, "") : "";
+  }
+  function noorStoreChatAction(type, data, summary, needsConfirm){
+    return {kind:"action", action:Object.assign({type}, data || {}), summary:String(summary || ""), needsConfirm:!!needsConfirm};
+  }
+  function noorStoreChatQuestion(questionKind, data, missing, prompt){
+    return {kind:"question", questionKind, data:data || {}, missing:missing || [], prompt:String(prompt || "")};
+  }
+  function noorStoreChatParse(raw){
+    const text = String(raw || "").trim().slice(0, 2000);
+    const n = noorStoreChatNorm(text);
+    if (!text) return {kind:"reply", text:"اكتب اللي عايز تعمله في المتجر، وأنا أقولك هنفذه إزاي أو أسألك عن الناقص."};
+    if (/^(اهلا|أهلا|السلام عليكم|صباح الخير|مساء الخير|هاي|مرحبا)(\s|$)/.test(n)) {
+      return {kind:"reply", text:"أهلًا بيك 👋 قولّي عايز تعمل إيه في المتجر؟ أقدر أنفذ إعدادات وكوبونات وبطاقات هدايا وإعلانات ومنتجات، وأسجل المميزات والكود كمهام تطوير."};
+    }
+    if (/^(شكرا|تسلم|تمام شكرا|حبيبي)/.test(n)) return {kind:"reply", text:"العفو ❤️ لو عايز تعديل تاني اكتبه وأنا أتابعه معاك."};
+    if (/(اعرض|وريني|قائمه|قائمة|حاله|حالة).*(مهام|مهمات|التطوير)|مهام التطوير/.test(n)) return {kind:"tasks"};
+    if (/(حال[هة] المتجر|ملخص المتجر|اخبار المتجر|أخبار المتجر|عندنا كام|عدد المنتجات|عدد الطلبات)/.test(n)) return {kind:"status"};
+    if (/^(مساعده|مساعدة|تقدر تعمل ايه|تعمل ايه|الاوامر|الأوامر|امثله|أمثلة)/.test(n)) {
+      return {kind:"reply", text:"جرّب تقول:\n• اعمل كود خصم NOOR10 بنسبة 10% وحد أدنى 500\n• انشر بطاقة هدايا قيمتها 1000 وسعرها 900\n• ضيف منتج اسمه خلاط بسعر 750 قسم مطبخ مخزون 12\n• اعمل إعلان عنوانه عرض خاص ونصه خصومات جديدة\n• اقفل المتجر / افتح المتجر\n• ضيف ميزة زر واتساب عائم في صفحة المنتج\n• اعرض مهام التطوير"};
+    }
+    const openMatch = n.match(/(?:افتح|روح|وديني|اعرض)\s+(?:قسم\s+|صفحه\s+|صفحة\s+)?(المنتجات|الطلبات|العملاء|الاعلانات|الإعلانات|اكواد الخصم|أكواد الخصم|الكوبونات|الاعدادات|الإعدادات|خدمه العملاء|خدمة العملاء|الاحصائيات|الإحصائيات|الاشعارات|الإشعارات)/);
+    if (openMatch) {
+      const pages = {"المنتجات":"products","الطلبات":"orders","العملاء":"customers","الاعلانات":"ads","الإعلانات":"ads","اكواد الخصم":"coupons","أكواد الخصم":"coupons","الكوبونات":"coupons","الاعدادات":"settings","الإعدادات":"settings","خدمه العملاء":"chat","خدمة العملاء":"chat","الاحصائيات":"dashboard","الإحصائيات":"dashboard","الاشعارات":"notifications","الإشعارات":"notifications"};
+      return {kind:"open", page:pages[openMatch[1]] || "dashboard", label:openMatch[1]};
+    }
+
+    const isDelete = /(احذف|امسح|شيل|الغي|إلغي)/.test(n);
+    if (isDelete && /(كود|كوبون|قسيمه|قسيمة)/.test(n)) {
+      const code = noorStoreChatCode(text);
+      if (!code) return noorStoreChatQuestion("delete_coupon", {}, ["code"], "اكتب كود الخصم اللي عايز تحذفه بالظبط، وهطلب تأكيدك قبل الحذف.");
+      return noorStoreChatAction("delete_coupon", {code}, "حذف كود الخصم " + code + " من هذا المتجر.", true);
+    }
+    if (isDelete && /(اعلان|إعلان)/.test(n)) {
+      const title = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["إعلان","اعلان","عنوانه","اسمه"], []);
+      if (!title || title.length < 2) return noorStoreChatQuestion("delete_ad", {}, ["title"], "اكتب عنوان الإعلان اللي عايز تحذفه بالظبط.");
+      return noorStoreChatAction("delete_ad", {title}, "حذف الإعلان «" + title + "» من هذا المتجر.", true);
+    }
+    if (isDelete && /منتج/.test(n)) {
+      const name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["منتج","المنتج","اسمه"], []);
+      if (!name || name.length < 2) return noorStoreChatQuestion("delete_product", {}, ["name"], "اكتب اسم المنتج اللي عايز تحذفه بالظبط، وهطلب تأكيدك قبل الحذف.");
+      return noorStoreChatAction("delete_product", {name}, "حذف المنتج «" + name + "» نهائيًا من هذا المتجر.", true);
+    }
+
+    if (/(اللي اشتري كتير|اللي اشترى كتير|المشترين الكتير|عملاء مميزين|منح.*قسيمه|امنح.*قسيمه|امنح.*رصيد)/.test(n) && !/(عميل محدد|للعميل)/.test(n)) {
+      const reward = noorStoreChatNumberAfter(text, ["قسيمة بقيمة","قسيمه بقيمه","بقيمة","بقيمه","رصيد","قسيمة","قسيمه","امنح","منح"]);
+      const minOrders = noorStoreChatNumberAfter(text, ["طلباته","طلبات","اشترى","اشتري","أقل عدد طلبات","اقل عدد طلبات"]) || 5;
+      const minSpend = noorStoreChatNumberAfter(text, ["مشترياته","مشتريات","إجمالي مشتريات","اجمالي مشتريات","صرف"]) || 0;
+      if (!(reward > 0)) return noorStoreChatQuestion("frequent_reward", {minOrders, minSpend}, ["reward"], "قيمة القسيمة/الرصيد لكل عميل مستحق كام جنيه؟");
+      return noorStoreChatAction("frequent_reward", {reward, minOrders:Math.max(1, Math.floor(minOrders)), minSpend:Math.max(0, minSpend)}, "منح " + reward + " جنيه رصيد لكل عميل طلباته " + Math.max(1, Math.floor(minOrders)) + " أو أكثر" + (minSpend > 0 ? " أو مشترياته " + minSpend + " جنيه أو أكثر" : "") + " في هذا المتجر.", true);
+    }
+    if (/(ضيف|زود|امنح|حط).*(رصيد|فلوس).*(عميل|للعميل)|رصيد.*للعميل/.test(n)) {
+      const amount = noorStoreChatNumberAfter(text, ["رصيد بقيمة","رصيد","بقيمة","بقيمه","ضيف","زود","امنح","حط"]);
+      const phone = noorStoreChatPhone(text);
+      let customerName = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["للعميل","العميل","اسمه"], ["رقمه","موبايله","تليفونه"]);
+      if (phone && noorStoreChatNormalizeDigits(customerName).replace(/\D/g, "").includes(noorStoreChatNormalizeDigits(phone).replace(/\D/g, ""))) customerName = "";
+      if (!(amount > 0) || (!phone && (!customerName || customerName.length < 2))) {
+        return noorStoreChatQuestion("wallet_credit", {amount:amount || 0, phone, customerName}, [!amount ? "amount" : "", (!phone && !customerName) ? "customer" : ""].filter(Boolean), "اكتب قيمة الرصيد واسم العميل أو رقم موبايله بالظبط، وهطلب تأكيدك قبل إضافة الفلوس.");
+      }
+      return noorStoreChatAction("wallet_credit", {amount, phone, customerName}, "إضافة " + amount + " جنيه لرصيد العميل " + (customerName || phone) + " في هذا المتجر.", true);
+    }
+
+    if (/(بطاقه هدايا|بطاقة هدايا|بطاقات هدايا|جفت كارد|gift card)/.test(n) && /(انشر|اعمل|ضيف|انشئ|أنشئ|نزل|حط)/.test(n)) {
+      const value = noorStoreChatNumberAfter(text, ["قيمتها","قيمه","قيمة","بقيمة","بقيمه","بطاقة هدايا بـ","بطاقه هدايا ب","هدايا بـ","هدايا ب"]);
+      const price = noorStoreChatNumberAfter(text, ["سعرها","بسعر","سعر البيع","سعر"]);
+      const quantity = noorStoreChatNumberAfter(text, ["عددها","العدد","عدد"]) || 0;
+      const title = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["اسمها","اسم البطاقة","اسم البطاقه","عنوانها"], ["قيمتها","قيمه","قيمة","سعرها","بسعر","عددها","العدد"]) || (value ? "بطاقة هدايا " + value + " جنيه" : "بطاقة هدايا");
+      const expiryMatch = noorStoreChatNormalizeDigits(text).match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+      const data = {title, value:value || 0, price:price === null || price === undefined ? value || 0 : price, quantity:Math.max(0, Math.floor(quantity || 0)), expiresAt:expiryMatch ? expiryMatch[1] : ""};
+      if (!(data.value > 0)) return noorStoreChatQuestion("gift_offer", data, ["value","price"], "بطاقة الهدايا قيمتها كام وسعر بيعها كام؟ مثال: قيمتها 1000 وسعرها 900.");
+      return noorStoreChatAction("gift_offer_create", data, "نشر بطاقة هدايا «" + data.title + "» قيمتها " + data.value + " جنيه وسعرها " + data.price + " جنيه" + (data.quantity ? " وعددها " + data.quantity : "") + " في هذا المتجر.", true);
+    }
+
+    if (/(كود خصم|كوبون|قسيمه خصم|قسيمة خصم)/.test(n) && /(اعمل|انشئ|أنشئ|ضيف|نزل|حط|انشر)/.test(n)) {
+      const percent = noorStoreChatPercent(text);
+      const fixed = percent === null ? noorStoreChatNumberAfter(text, ["بقيمة","بقيمه","خصم","قيمة","قيمه"]) : null;
+      const value = percent !== null ? percent : fixed;
+      const type = percent !== null ? "percent" : "fixed";
+      const code = noorStoreChatCode(text) || ("NOOR" + Math.random().toString(36).slice(2, 7).toUpperCase());
+      const minOrder = noorStoreChatNumberAfter(text, ["حد أدنى","حد ادني","أقل طلب","اقل طلب","من طلب","طلبات فوق"]) || 0;
+      const maxDiscount = noorStoreChatNumberAfter(text, ["حد أقصى للخصم","حد اقصي للخصم","أقصى خصم","اقصي خصم","بحد أقصى","بحد اقصي"]) || 0;
+      const data = {code, couponType:type, value:value || 0, minOrder:Math.max(0, minOrder), maxDiscount:Math.max(0, maxDiscount)};
+      if (!(data.value > 0) || (type === "percent" && data.value > 100)) {
+        return noorStoreChatQuestion("coupon", data, ["value"], "الخصم كام؟ اكتب نسبة زي 10% أو مبلغ زي 100 جنيه، ولو عايز حد أدنى اكتبه كمان.");
+      }
+      return noorStoreChatAction("coupon_create", data, "إنشاء كود خصم " + code + " بقيمة " + (type === "percent" ? value + "%" : value + " جنيه") + (minOrder ? " وحد أدنى للطلب " + minOrder + " جنيه" : "") + " في هذا المتجر.", true);
+    }
+
+    if (/(ابعت|ارسل|أرسل).*(اشعار|إشعار)|اشعار لكل العملاء|إشعار لكل العملاء/.test(n)) {
+      const title = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["عنوانه","عنوان الإشعار","عنوان الاشعار"], ["ونصه","نصه","بيقول","يقول"]);
+      const message = noorStoreChatAfter(text, ["نصه","بيقول","يقول","رسالته"], []) || noorStoreChatAfter(text, ["إشعار","اشعار"], []);
+      const data = {title:title || "إشعار من المتجر", message:message || ""};
+      if (!data.message || data.message.length < 3) return noorStoreChatQuestion("notification", data, ["message"], "اكتب نص الإشعار اللي هيوصل لكل عملاء هذا المتجر.");
+      return noorStoreChatAction("notification_send", data, "إرسال إشعار لكل عملاء هذا المتجر بعنوان «" + data.title + "»: " + data.message, true);
+    }
+
+    if (/(اعلان|إعلان)/.test(n) && /(اعمل|انشر|ضيف|نزل|حط|انشئ|أنشئ)/.test(n)) {
+      const title = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["عنوانه","عنوان الإعلان","عنوان الاعلان","اسمه"], ["ونصه","نصه","بيقول","يقول","زر","رابط"]);
+      const message = noorStoreChatAfter(text, ["نصه","بيقول","يقول","مكتوب فيه","رسالته"], ["زر","رابط","أولوية","اولويه"]);
+      const buttonText = noorStoreChatAfter(text, ["نص الزر","الزر"], ["رابط","أولوية","اولويه"]);
+      const linkMatch = text.match(/https?:\/\/[^\s]+/i);
+      const data = {title:title || "", message:message || "", buttonText:buttonText || "", buttonLink:linkMatch ? linkMatch[0] : "", priority:noorStoreChatNumberAfter(text, ["أولوية","اولويه","اولوية"]) || 0};
+      if (!data.title && !data.message) return noorStoreChatQuestion("ad", data, ["title","message"], "اكتب عنوان الإعلان ونصه. مثال: عنوانه عرض خاص ونصه خصومات جديدة وصلت.");
+      if (!data.title) data.title = data.message.slice(0, 60);
+      if (!data.message) data.message = data.title;
+      return noorStoreChatAction("ad_create", data, "نشر إعلان «" + data.title + "» في هذا المتجر: " + data.message, false);
+    }
+
+    if (/(ضيف|اضف|أضف|انشئ|أنشئ|اعمل|نزل)\s+(منتج|صنف)(\s|$)/.test(n) || /(منتج|صنف)\s+اسمه/.test(n)) {
+      const name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["اسمه","اسم المنتج","منتج اسمه","صنف اسمه","منتج","صنف"], ["بسعر","سعره","قسم","تصنيف","مخزون","وصف","شارة","مميز"]);
+      const price = noorStoreChatNumberAfter(text, ["بسعر","سعره","سعر"]);
+      const category = noorStoreChatAfter(text, ["قسمه","قسم","تصنيفه","تصنيف","فئته","فئة"], ["مخزون","وصف","شارة","بسعر","سعره"]) || "عام";
+      const stock = noorStoreChatNumberAfter(text, ["مخزونه","مخزون","المتاح","عدد"]) || 0;
+      const description = noorStoreChatAfter(text, ["وصفه","وصف"], ["قسم","مخزون","شارة"]);
+      const badge = noorStoreChatAfter(text, ["شارته","شارة"], ["قسم","مخزون","وصف"]);
+      const data = {name:name || "", price:price || 0, category, stock:Math.max(0, Math.floor(stock || 0)), description:description || "", badge:badge || "", featured:/مميز/.test(n)};
+      if (!data.name || data.name.length < 2 || !(data.price > 0)) {
+        return noorStoreChatQuestion("product_create", data, [!data.name ? "name" : "", !(data.price > 0) ? "price" : ""].filter(Boolean), "اكتب اسم المنتج وسعره، ولو تحب قسمه ومخزونه. مثال: اسمه خلاط بسعر 750 قسم مطبخ مخزون 12.");
+      }
+      return noorStoreChatAction("product_create", data, "إضافة منتج «" + data.name + "» بسعر " + data.price + " جنيه في قسم " + data.category + " ومخزون " + data.stock + " لهذا المتجر.", false);
+    }
+
+    if (/منتج/.test(n) && /(غير|عدل|خلي|خليه|ارفع|نزل|زود|قلل|اخفي|أخفي|اظهر|أظهر|مميز|(^|\s)ميز(\s|$))/.test(n) && !/(ميزه|ميزة|خاصيه|خاصية|كود|زر|صفحه|صفحة|شكل|تصميم)/.test(n)) {
+      const name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["منتج","المنتج","اسمه"], ["سعره","بسعر","مخزونه","مخزون","الى","إلى","لـ","بـ"]);
+      if (!name || name.length < 2) return noorStoreChatQuestion("product_update", {}, ["name"], "اكتب اسم المنتج بالظبط والتعديل اللي عايزه.");
+      if (/(اخفي|أخفي|خفي)/.test(n)) return noorStoreChatAction("product_update", {name, patch:{hidden:true}, label:"إخفاء المنتج"}, "إخفاء المنتج «" + name + "» من هذا المتجر.", false);
+      if (/(اظهر|أظهر|بين|رجع)/.test(n)) return noorStoreChatAction("product_update", {name, patch:{hidden:false}, label:"إظهار المنتج"}, "إظهار المنتج «" + name + "» في هذا المتجر.", false);
+      if (/(مميز|(^|\s)ميز(\s|$))/.test(n)) return noorStoreChatAction("product_update", {name, patch:{featured:true}, label:"تمييز المنتج"}, "تمييز المنتج «" + name + "» في هذا المتجر.", false);
+      if (/(مخزون|متاح|كمية|كميه)/.test(n)) {
+        const stock = noorStoreChatNumberAfter(text, ["مخزونه","مخزون","المتاح","كمية","كميه","الى","إلى"]);
+        if (stock === null || stock === undefined) return noorStoreChatQuestion("product_update", {name, field:"stock"}, ["stock"], "مخزون «" + name + "» يبقى كام؟");
+        return noorStoreChatAction("product_update", {name, patch:{stock:Math.max(0, Math.floor(stock))}, label:"تعديل المخزون"}, "تعديل مخزون «" + name + "» إلى " + Math.max(0, Math.floor(stock)) + ".", false);
+      }
+      const price = noorStoreChatNumberAfter(text, ["سعره","بسعر","سعر","الى","إلى"]);
+      if (!(price > 0)) return noorStoreChatQuestion("product_update", {name, field:"price"}, ["price"], "سعر «" + name + "» الجديد كام جنيه؟");
+      return noorStoreChatAction("product_update", {name, patch:{price}, label:"تعديل السعر"}, "تعديل سعر «" + name + "» إلى " + price + " جنيه.", true);
+    }
+
+    if (/(اقفل|أقفل|اغلق|أغلق).*(المتجر|المحل)|المتجر.*(مغلق|مقفل)/.test(n)) {
+      return noorStoreChatAction("settings_update", {patch:{open:false}, label:"إغلاق المتجر"}, "إغلاق هذا المتجر مؤقتًا أمام العملاء.", true);
+    }
+    if (/(افتح|شغل).*(المتجر|المحل)|المتجر.*مفتوح/.test(n)) {
+      return noorStoreChatAction("settings_update", {patch:{open:true}, label:"فتح المتجر"}, "فتح هذا المتجر أمام العملاء.", false);
+    }
+    if (/(المحادثه العامه|المحادثة العامة|الشات العام)/.test(n)) {
+      const enabled = !/(اقفل|أقفل|اوقف|أوقف|وقف|عطل)/.test(n);
+      return noorStoreChatAction("settings_update", {patch:{publicChatEnabled:enabled}, label:enabled ? "تشغيل المحادثة العامة" : "إيقاف المحادثة العامة"}, (enabled ? "تشغيل" : "إيقاف") + " المحادثة العامة في هذا المتجر.", false);
+    }
+    if (/(عجله الحظ|عجلة الحظ)/.test(n) && /(شغل|افتح|اقفل|أقفل|اوقف|أوقف|وقف)/.test(n)) {
+      const enabled = !/(اقفل|أقفل|اوقف|أوقف|وقف)/.test(n);
+      return noorStoreChatAction("settings_update", {patch:{wheelEnabled:enabled, wheelRegistrationOpen:enabled}, label:enabled ? "تشغيل عجلة الحظ" : "إيقاف عجلة الحظ"}, (enabled ? "تشغيل" : "إيقاف") + " عجلة الحظ في هذا المتجر.", false);
+    }
+    if (/(اسم المتجر|اسم المحل)/.test(n) && /(غير|خلي|خليه|سمي|سميه)/.test(n)) {
+      const name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["إلى","الى","لـ","اسم المتجر","اسم المحل"], []);
+      if (!name || name.length < 2) return noorStoreChatQuestion("settings_name", {}, ["name"], "اسم المتجر الجديد إيه؟");
+      return noorStoreChatAction("settings_update", {patch:{name}, label:"تغيير اسم المتجر"}, "تغيير اسم هذا المتجر إلى «" + name + "».", true);
+    }
+    if (/(وصف المتجر|الوصف المختصر|وصف المحل)/.test(n) && /(غير|خلي|اكتب|حط)/.test(n)) {
+      const subtitle = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["إلى","الى","وصف المتجر","الوصف المختصر","وصف المحل"], []);
+      if (!subtitle) return noorStoreChatQuestion("settings_subtitle", {}, ["subtitle"], "اكتب وصف المتجر المختصر الجديد.");
+      return noorStoreChatAction("settings_update", {patch:{subtitle}, label:"تغيير وصف المتجر"}, "تغيير وصف هذا المتجر إلى «" + subtitle + "».", false);
+    }
+    if (/(واتساب|رقم المتجر|رقم المحل)/.test(n) && /(غير|خلي|حط|رقم)/.test(n)) {
+      const phone = noorStoreChatPhone(text);
+      if (!phone) return noorStoreChatQuestion("settings_whatsapp", {}, ["phone"], "اكتب رقم واتساب المتجر الصحيح.");
+      return noorStoreChatAction("settings_update", {patch:{whatsapp:phone}, label:"تغيير رقم واتساب"}, "تغيير رقم واتساب هذا المتجر إلى " + phone + ".", true);
+    }
+    if (/(رسوم التوصيل|مصاريف الشحن|سعر التوصيل|رسوم الشحن)/.test(n)) {
+      const fee = noorStoreChatNumberAfter(text, ["رسوم التوصيل","مصاريف الشحن","سعر التوصيل","رسوم الشحن","الى","إلى"]);
+      if (fee === null || fee === undefined || fee < 0) return noorStoreChatQuestion("settings_shipping", {}, ["fee"], "رسوم التوصيل تبقى كام جنيه؟");
+      return noorStoreChatAction("settings_update", {patch:{shippingFee:fee}, label:"تعديل رسوم التوصيل"}, "تعديل رسوم توصيل هذا المتجر إلى " + fee + " جنيه.", true);
+    }
+    if (/(الشحن المجاني|شحن مجاني|التوصيل المجاني|توصيل مجاني)/.test(n)) {
+      const threshold = noorStoreChatNumberAfter(text, ["من","فوق","عند","حد","طلبات"]);
+      if (!(threshold >= 0) || threshold === null) return noorStoreChatQuestion("settings_free_shipping", {}, ["threshold"], "الشحن المجاني يبدأ من طلب بكام جنيه؟");
+      return noorStoreChatAction("settings_update", {patch:{freeShippingThreshold:threshold}, label:"تعديل حد الشحن المجاني"}, "الشحن المجاني في هذا المتجر من طلب " + threshold + " جنيه.", true);
+    }
+    const policyKinds = [
+      ["shippingPolicy", /(سياسه التوصيل|سياسة التوصيل)/, "سياسة التوصيل"],
+      ["returnPolicy", /(سياسه الاسترجاع|سياسة الاسترجاع|سياسه الاستبدال|سياسة الاستبدال)/, "سياسة الاستبدال والاسترجاع"],
+      ["faqText", /(الاسئله الشائعه|الأسئلة الشائعة)/, "الأسئلة الشائعة"],
+      ["closedMessage", /(رساله الاغلاق|رسالة الإغلاق|رساله القفل|رسالة القفل)/, "رسالة إغلاق المتجر"]
+    ];
+    for (const [field, pattern, label] of policyKinds) {
+      if (pattern.test(n)) {
+        const value = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["إلى","الى",label,"اكتب","حط"], []);
+        if (!value || value.length < 3) return noorStoreChatQuestion("settings_text", {field, label}, ["value"], "اكتب نص " + label + " الجديد.");
+        const patch = {}; patch[field] = value;
+        return noorStoreChatAction("settings_update", {patch, label:"تعديل " + label}, "تعديل " + label + " في هذا المتجر.", false);
+      }
+    }
+
+    const devPattern = /(طور|طوّر|عدل|غيّر|غير|صلح|اصلح|أصلح|برمج|كود|ميزه|ميزة|خاصيه|خاصية|زر|صفحه|صفحة|شكل|تصميم|لون|انيميشن|أنيميشن|حركه|حركة|خطأ|مشكله|مشكلة|bug|feature)/;
+    if (devPattern.test(n)) {
+      const details = text.replace(/^(ضيف|اضف|أضف|اعمل|انشئ|أنشئ|طور|طوّر|عدل|غيّر|غير|صلح|اصلح|أصلح)\s+(ميزه|ميزة|خاصيه|خاصية|كود)?\s*/i, "").trim();
+      if (details.length < 8 || /^(جديده|جديد|في المتجر|للمتجر|جديده في المتجر|جديد في المتجر)$/.test(noorStoreChatNorm(details))) {
+        return noorStoreChatQuestion("dev_task", {}, ["details"], "تمام، دي مهمة تطوير. اكتب الميزة أو الكود اللي عايزه بالتفصيل: هتظهر فين؟ والعميل هيعمل بيها إيه؟");
+      }
+      const priority = /(عاجل|ضروري|مهم جدا|مهم جدًا|بسرعه|بسرعة)/.test(n) ? "high" : "normal";
+      return noorStoreChatAction("dev_task", {title:details.slice(0, 140), details:text, priority}, "تسجيل مهمة تطوير لهذا المتجر: " + details, false);
+    }
+    if (/^(اعمل حاجه|اعمل حاجة|اعمل كذا|نفذ|نفّذ|اشتغل)$/.test(n)) {
+      return noorStoreChatQuestion("clarify", {}, ["details"], "أعمل إيه بالظبط؟ اكتب الحاجة نفسها، زي: اعمل كود خصم، ضيف منتج، انشر إعلان، أو ضيف ميزة كذا.");
+    }
+    return noorStoreChatQuestion("clarify", {original:text}, ["details"], "عشان أنفذ صح، تقصد دي حاجة في الإعدادات/منتج/كوبون/إعلان أعملها دلوقتي، ولا ميزة وكود أسجلها كمهمة تطوير؟ اكتب التفاصيل أو قول «سجلها مهمة تطوير».");
+  }
+  /* NOOR_STORE_CHAT_PURE_END */
+
+  function readLocal(key, fallback){
+    try {
+      const raw = localStorage.getItem(localKey(key));
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) { return fallback; }
+  }
+  function writeLocal(key, value){
+    try { localStorage.setItem(localKey(key), JSON.stringify(value)); } catch (_) {}
+  }
+  function loadLocalState(){
+    localMessages = Array.isArray(readLocal("noor_admin_store_chat_messages", [])) ? readLocal("noor_admin_store_chat_messages", []) : [];
+    localTasks = Array.isArray(readLocal("noor_admin_store_chat_tasks", [])) ? readLocal("noor_admin_store_chat_tasks", []) : [];
+    const savedAction = readLocal("noor_admin_store_chat_pending_action", null);
+    pendingAction = savedAction && savedAction.expiresAt > Date.now() ? savedAction : null;
+    const savedQuestion = readLocal("noor_admin_store_chat_pending_question", null);
+    pendingQuestion = savedQuestion && savedQuestion.expiresAt > Date.now() ? savedQuestion : null;
+  }
+  function saveLocalMessages(){ writeLocal("noor_admin_store_chat_messages", localMessages.slice(-120)); }
+  function saveLocalTasks(){ writeLocal("noor_admin_store_chat_tasks", localTasks.slice(-120)); }
+  function savePending(){
+    writeLocal("noor_admin_store_chat_pending_action", pendingAction);
+    writeLocal("noor_admin_store_chat_pending_question", pendingQuestion);
+  }
+  function mergedMessages(){
+    const map = new Map();
+    localMessages.forEach(m => map.set(String(m.clientId || m.id), m));
+    cloudMessages.forEach(m => map.set(String(m.clientId || m.id), m));
+    return Array.from(map.values()).sort((a,b) => timeMs(a.createdAtMs || a.createdAt) - timeMs(b.createdAtMs || b.createdAt)).slice(-120);
+  }
+  function mergedTasks(){
+    const map = new Map();
+    localTasks.forEach(t => map.set(String(t.clientId || t.id), t));
+    cloudTasks.forEach(t => map.set(String(t.clientId || t.id), t));
+    return Array.from(map.values()).sort((a,b) => timeMs(b.createdAtMs || b.createdAt) - timeMs(a.createdAtMs || a.createdAt)).slice(0, 120);
+  }
+  function statusLabel(status){
+    return {open:"مفتوحة", in_progress:"قيد التنفيذ", done:"تمت", cancelled:"ملغاة"}[String(status || "open")] || "مفتوحة";
+  }
+  function setStatus(text, ok){
+    const el = byId("noorStoreChatStatus");
+    if (!el) return;
+    el.textContent = text;
+    el.className = "status " + (ok === false ? "red" : "green");
+  }
+  function renderStoreName(){
+    const el = byId("noorStoreChatStoreName");
+    if (el) el.textContent = storeName();
+  }
+  function renderMessages(){
+    const host = byId("noorStoreChatMessages");
+    if (!host) return;
+    const rows = mergedMessages();
+    if (!rows.length) {
+      host.innerHTML = '<div class="noor-store-chat-msg store">أهلًا بيك في «التحدث مع المتجر» 👋<div style="margin-top:6px">قولّي عايز تعمل إيه في ' + esc(storeName()) + '، زي كود خصم أو بطاقة هدايا أو منتج أو إعلان أو ميزة جديدة.</div></div>';
+      return;
+    }
+    host.innerHTML = rows.map(m => {
+      const mine = m.sender === "admin";
+      return '<div class="noor-store-chat-msg ' + (mine ? "admin" : "store") + '">' + esc(m.text || "") +
+        '<div class="noor-store-chat-meta">' + esc(mine ? (m.senderName || "أنت") : "المتجر") + (dateText(m.createdAtMs || m.createdAt) ? " · " + esc(dateText(m.createdAtMs || m.createdAt)) : "") + (m.localOnly ? " · محفوظة على الجهاز" : "") + '</div></div>';
+    }).join("");
+    host.scrollTop = host.scrollHeight;
+  }
+  function renderConfirm(){
+    const host = byId("noorStoreChatConfirm");
+    if (!host) return;
+    if (!pendingAction) { host.innerHTML = ""; return; }
+    host.innerHTML = '<div class="noor-store-chat-confirm"><strong>محتاج تأكيدك قبل التنفيذ</strong><div>' + esc(pendingAction.summary || "تنفيذ الإجراء المطلوب") + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px"><button type="button" class="btn btn-success btn-sm" data-store-chat-confirm="yes" ' + (busy ? "disabled" : "") + '><i class="fa-solid fa-check"></i> أيوه، نفّذ</button>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-store-chat-confirm="no" ' + (busy ? "disabled" : "") + '>إلغاء</button></div></div>';
+  }
+  window.noorStoreChatRenderTasks = function(){
+    const host = byId("noorStoreChatTasks");
+    if (!host) return;
+    const filter = byId("noorStoreChatTaskFilter") ? byId("noorStoreChatTaskFilter").value : "open";
+    let rows = mergedTasks();
+    const openCount = rows.filter(t => ["open","in_progress"].includes(String(t.status || "open"))).length;
+    const badge = byId("storeChatTasksBadge");
+    if (badge) { badge.textContent = String(openCount); badge.hidden = openCount === 0; }
+    if (filter === "open") rows = rows.filter(t => ["open","in_progress"].includes(String(t.status || "open")));
+    if (filter === "done") rows = rows.filter(t => String(t.status || "") === "done");
+    if (!rows.length) {
+      host.innerHTML = '<div class="empty">لا توجد مهام تطوير ' + (filter === "open" ? "مفتوحة" : "") + ' لهذا المتجر.</div>';
+      return;
+    }
+    host.innerHTML = rows.map(t => {
+      const status = String(t.status || "open");
+      const id = String(t.id || t.clientId || "");
+      const buttons = [];
+      if (status === "open") buttons.push('<button type="button" class="btn btn-primary btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="in_progress">بدء التنفيذ</button>');
+      if (status !== "done" && status !== "cancelled") buttons.push('<button type="button" class="btn btn-success btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="done">تمت</button>');
+      if (status === "done" || status === "cancelled") buttons.push('<button type="button" class="btn btn-secondary btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="open">إعادة فتح</button>');
+      if (status !== "cancelled") buttons.push('<button type="button" class="btn btn-danger btn-sm" data-store-chat-task="' + esc(id) + '" data-store-chat-task-status="cancelled">إلغاء المهمة</button>');
+      return '<article class="noor-store-chat-task"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><strong>' + esc(t.title || "مهمة تطوير") + '</strong><span class="status ' + (status === "done" ? "green" : status === "cancelled" ? "red" : "") + '">' + esc(statusLabel(status)) + '</span></div>' +
+        '<div style="white-space:pre-wrap;line-height:1.85;margin-top:6px">' + esc(t.details || "") + '</div>' +
+        '<div class="noor-admin-muted" style="margin-top:6px">الأولوية: ' + esc(t.priority === "high" ? "عالية" : "عادية") + (dateText(t.createdAtMs || t.createdAt) ? " · " + esc(dateText(t.createdAtMs || t.createdAt)) : "") + (t.localOnly ? " · محفوظة على الجهاز" : "") + '</div>' +
+        '<div class="noor-store-chat-task-actions">' + buttons.join("") + '</div></article>';
+    }).join("");
+  };
+  function renderAll(){
+    renderStoreName();
+    renderMessages();
+    renderConfirm();
+    window.noorStoreChatRenderTasks();
+    const send = byId("noorStoreChatSend");
+    if (send) send.disabled = busy || isInvalidStore();
+  }
+  async function saveMessage(sender, text, extra){
+    const message = Object.assign({
+      clientId: makeClientId("msg"),
+      sender,
+      senderName: sender === "admin" ? userName() : "المتجر",
+      text: String(text || "").slice(0, 3000),
+      storeId: storeId(),
+      storeName: storeName(),
+      uid: uid(),
+      createdAtMs: Date.now()
+    }, extra || {});
+    localMessages.push(message);
+    saveLocalMessages();
+    renderMessages();
+    if (isInvalidStore() || !uid()) {
+      message.localOnly = true;
+      saveLocalMessages();
+      renderMessages();
+      return message;
+    }
+    try {
+      const ref = await addDoc(collection(db, MESSAGES_COLLECTION), Object.assign({}, message, {createdAt: serverTimestamp()}));
+      message.id = ref.id;
+      cloudState = "cloud";
+      setStatus("متصل وبيحفظ في المتجر", true);
+    } catch (error) {
+      console.warn("Store chat message save:", error);
+      message.localOnly = true;
+      cloudState = "local";
+      setStatus("الحفظ على الجهاز مؤقتًا", false);
+    }
+    saveLocalMessages();
+    renderMessages();
+    return message;
+  }
+  async function saveTask(action){
+    const task = {
+      clientId: makeClientId("task"),
+      title: String(action.title || "مهمة تطوير").slice(0, 180),
+      details: String(action.details || action.title || "").slice(0, 2000),
+      priority: action.priority === "high" ? "high" : "normal",
+      status: "open",
+      source: "admin_store_chat",
+      storeId: storeId(),
+      storeName: storeName(),
+      uid: uid(),
+      createdByName: userName(),
+      createdAtMs: Date.now(),
+      updatedAtMs: Date.now()
+    };
+    localTasks.push(task);
+    saveLocalTasks();
+    window.noorStoreChatRenderTasks();
+    if (!isInvalidStore() && uid()) {
+      try {
+        const ref = await addDoc(collection(db, TASKS_COLLECTION), Object.assign({}, task, {createdAt: serverTimestamp(), updatedAt: serverTimestamp()}));
+        task.id = ref.id;
+      } catch (error) {
+        console.warn("Store chat task save:", error);
+        task.localOnly = true;
+      }
+      try {
+        const mirror = await addDoc(firestoreCollection(db, "storeRequests"), {
+          storeId: storeId(),
+          storeName: storeName(),
+          uid: uid(),
+          name: userName(),
+          email: auth && auth.currentUser ? String(auth.currentUser.email || "") : "",
+          type: "feature",
+          text: task.details,
+          status: "open",
+          source: "admin_store_chat",
+          developmentTaskId: task.id || task.clientId,
+          priority: task.priority,
+          createdAt: serverTimestamp()
+        });
+        task.mirrorId = mirror.id;
+      } catch (error) {
+        console.warn("Store chat task mirror:", error);
+      }
+    } else {
+      task.localOnly = true;
+    }
+    saveLocalTasks();
+    window.noorStoreChatRenderTasks();
+    return task;
+  }
+  async function updateTaskStatus(id, status){
+    const task = mergedTasks().find(t => String(t.id || t.clientId) === String(id));
+    if (!task) return;
+    if (status === "cancelled" && !confirm("إلغاء مهمة التطوير دي؟")) return;
+    task.status = status;
+    task.updatedAtMs = Date.now();
+    const local = localTasks.find(t => String(t.clientId) === String(task.clientId));
+    if (local) Object.assign(local, task);
+    else localTasks.push(task);
+    saveLocalTasks();
+    window.noorStoreChatRenderTasks();
+    if (task.id && !task.localOnly && uid()) {
+      try {
+        await updateDoc(doc(db, TASKS_COLLECTION, task.id), {status, updatedAt: serverTimestamp(), updatedBy: uid()});
+      } catch (error) {
+        console.warn("Store chat task update:", error);
+        toast("اتحدثت المهمة على الجهاز، لكن تعذر تحديثها في Firebase", "error");
+      }
+    }
+    if (task.mirrorId && uid()) {
+      try {
+        await updateDoc(firestoreDoc(db, "storeRequests", task.mirrorId), {
+          status: status === "done" ? "done" : "open",
+          doneAt: status === "done" ? serverTimestamp() : null,
+          doneByUid: status === "done" ? uid() : ""
+        });
+      } catch (error) { console.warn("Store chat task mirror update:", error); }
+    }
+    await saveMessage("store", "تم تحديث مهمة «" + (task.title || "التطوير") + "» إلى: " + statusLabel(status) + ".");
+    renderAll();
+  }
+  function subscribeCloud(){
+    if (isInvalidStore()) {
+      setStatus("رابط المتجر غير صالح", false);
+      renderAll();
+      return;
+    }
+    if (!uid()) {
+      setStatus("سجّل الدخول للحفظ والتنفيذ", false);
+      renderAll();
+      return;
+    }
+    if (!messagesUnsubscribe) {
+      messagesUnsubscribe = onSnapshot(query(collection(db, MESSAGES_COLLECTION), orderBy("createdAt", "desc"), limit(100)), snap => {
+        cloudMessages = snap.docs.map(d => Object.assign({id:d.id}, d.data())).reverse();
+        cloudState = "cloud";
+        setStatus("متصل وبيحفظ في المتجر", true);
+        renderMessages();
+      }, error => {
+        console.warn("Store chat messages subscribe:", error);
+        messagesUnsubscribe = null;
+        cloudState = "local";
+        setStatus("الحفظ على الجهاز مؤقتًا", false);
+        renderMessages();
+      });
+    }
+    if (!tasksUnsubscribe) {
+      tasksUnsubscribe = onSnapshot(query(collection(db, TASKS_COLLECTION), orderBy("createdAt", "desc"), limit(100)), snap => {
+        cloudTasks = snap.docs.map(d => Object.assign({id:d.id}, d.data()));
+        window.noorStoreChatRenderTasks();
+      }, error => {
+        console.warn("Store chat tasks subscribe:", error);
+        tasksUnsubscribe = null;
+        window.noorStoreChatRenderTasks();
+      });
+    }
+  }
+  window.noorStoreChatRefresh = function(){
+    loadLocalState();
+    if (messagesUnsubscribe) { try { messagesUnsubscribe(); } catch (_) {} messagesUnsubscribe = null; }
+    if (tasksUnsubscribe) { try { tasksUnsubscribe(); } catch (_) {} tasksUnsubscribe = null; }
+    subscribeCloud();
+    renderAll();
+    toast("تم تحديث شات المتجر ومهام التطوير");
+  };
+
+  async function loadCollectionRows(name, max){
+    const snap = await getDocs(query(collection(db, name), limit(max || 500)));
+    return snap.docs.map(d => Object.assign({id:d.id}, d.data()));
+  }
+  function matchRows(rows, queryText, fields){
+    const q = noorStoreChatNorm(queryText);
+    if (!q) return [];
+    const exact = rows.filter(row => fields.some(field => noorStoreChatNorm(row[field]) === q));
+    if (exact.length) return exact;
+    return rows.filter(row => fields.some(field => {
+      const value = noorStoreChatNorm(row[field]);
+      return value && (value.includes(q) || q.includes(value));
+    }));
+  }
+  async function resolveProduct(action){
+    let rows = Array.isArray(products) && products.length ? products : await loadCollectionRows("products", 500);
+    const matches = matchRows(rows, action.name, ["name"]);
+    if (!matches.length) throw new Error("مش لاقي منتج باسم «" + action.name + "» في هذا المتجر. اكتب اسمه بالظبط زي ما هو في المنتجات.");
+    if (matches.length > 1) {
+      const list = matches.slice(0, 8).map((p,i) => (i + 1) + ". " + (p.name || "منتج") + " — " + moneyText(p.price || 0)).join("\n");
+      const error = new Error("لقيت أكتر من منتج قريب من الاسم. اختار الرقم:\n" + list);
+      error.question = {kind:"question", questionKind:"product_choice", data:{action, candidates:matches.slice(0,8).map(p => ({id:p.id, name:p.name || ""}))}, missing:["choice"], prompt:error.message};
+      throw error;
+    }
+    return matches[0];
+  }
+  async function resolveCustomer(action){
+    const rows = await loadCollectionRows("customers", 500);
+    let matches = [];
+    if (action.phone) {
+      const wanted = noorStoreChatNormalizeDigits(action.phone).replace(/\D/g, "").replace(/^20/, "").replace(/^0/, "");
+      matches = rows.filter(c => {
+        const phone = noorStoreChatNormalizeDigits(c.phone || c.customerPhone || c.mobile || "").replace(/\D/g, "").replace(/^20/, "").replace(/^0/, "");
+        return phone && phone === wanted;
+      });
+    }
+    if (!matches.length && action.customerName) matches = matchRows(rows, action.customerName, ["name","customerName","displayName"]);
+    if (!matches.length) throw new Error("مش لاقي العميل ده في هذا المتجر. اكتب رقم موبايله بالظبط.");
+    if (matches.length > 1) throw new Error("لقيت أكتر من عميل بنفس الاسم. اكتب رقم موبايل العميل بالظبط عشان ما أضيفش الرصيد لحد غلط.");
+    return matches[0];
+  }
+  async function prepareAction(action){
+    if (action.type === "product_update" || action.type === "delete_product") {
+      const product = await resolveProduct(action);
+      action.productId = product.id;
+      action.productName = product.name || action.name;
+    }
+    if (action.type === "wallet_credit") {
+      const customer = await resolveCustomer(action);
+      action.customerId = customer.id;
+      action.customerName = customer.name || customer.customerName || action.customerName || action.phone;
+    }
+    if (action.type === "frequent_reward") {
+      const [orderRows, customerRows] = await Promise.all([loadCollectionRows("orders", 1000), loadCollectionRows("customers", 1000)]);
+      const stats = new Map();
+      orderRows.forEach(order => {
+        if (!order.customerId || ["cancelled","canceled","rejected","returned"].includes(String(order.status || ""))) return;
+        const current = stats.get(order.customerId) || {orders:0, spend:0};
+        current.orders++;
+        current.spend += Math.max(0, Number(order.total) || 0);
+        stats.set(order.customerId, current);
+      });
+      const eligible = customerRows.filter(customer => {
+        const stat = stats.get(customer.id);
+        return stat && (stat.orders >= action.minOrders || (action.minSpend > 0 && stat.spend >= action.minSpend));
+      });
+      action.eligibleCustomerIds = eligible.map(c => c.id);
+      action.eligibleCount = eligible.length;
+      action.totalReward = Math.round(eligible.length * Number(action.reward || 0) * 100) / 100;
+    }
+    return action;
+  }
+  function actionSummary(action, fallback){
+    if (action.type === "frequent_reward") {
+      return "منح " + moneyText(action.reward) + " رصيد لعدد " + (action.eligibleCount || 0) + " عميل مستحق، بإجمالي " + moneyText(action.totalReward || 0) + " في هذا المتجر.";
+    }
+    if (action.type === "wallet_credit") return "إضافة " + moneyText(action.amount) + " لرصيد العميل «" + (action.customerName || action.phone) + "» في هذا المتجر.";
+    if (action.type === "product_update") return (action.label || "تعديل المنتج") + " للمنتج «" + (action.productName || action.name) + "» في هذا المتجر.";
+    if (action.type === "delete_product") return "حذف المنتج «" + (action.productName || action.name) + "» نهائيًا من هذا المتجر.";
+    return fallback || "تنفيذ الإجراء المطلوب في هذا المتجر.";
+  }
+  async function executeAction(action){
+    if (isInvalidStore()) throw new Error("رابط لوحة المتجر غير صالح، فمش هنفذ أي حاجة عشان ما تروحش لمتجر غلط.");
+    if (!uid()) throw new Error("سجّل الدخول بحساب إدارة المتجر الأول، وبعدين ابعت الأمر تاني.");
+    action = await prepareAction(action);
+    if (action.type === "dev_task") {
+      const task = await saveTask(action);
+      return "سجلتها مهمة تطوير لهذا المتجر بحالة «مفتوحة»" + (task.localOnly ? " على الجهاز مؤقتًا لحد ما قواعد Firebase تسمح بحفظها" : "") + ": " + task.title + "\nهتلاقيها في مهام التطوير جنب الشات وتقدر تتابع حالتها. ما عدّلتش كود مباشرة من المتصفح؛ التنفيذ والمراجعة بيتموا بأمان قبل النشر.";
+    }
+    if (action.type === "settings_update") {
+      await setDoc(doc(db, "settings", "store"), Object.assign({}, action.patch, {updatedAt: serverTimestamp(), updatedBy: uid(), updatedFrom: "admin_store_chat"}), {merge:true});
+      try { if (typeof storeSettings !== "undefined") Object.assign(storeSettings, action.patch); } catch (_) {}
+      try { if (typeof window.noorMirrorStoreSettings === "function") await window.noorMirrorStoreSettings(action.patch); } catch (_) {}
+      if (storeId() !== "main" && (action.patch.name || action.patch.subtitle)) {
+        const tenantPatch = {};
+        if (action.patch.name) tenantPatch.name = action.patch.name;
+        if (action.patch.subtitle) { tenantPatch.subtitle = action.patch.subtitle; tenantPatch.description = action.patch.subtitle; }
+        tenantPatch.updatedAt = serverTimestamp();
+        await setDoc(firestoreDoc(db, "stores", storeId()), tenantPatch, {merge:true});
+        if (window.__activeManagedStoreData) Object.assign(window.__activeManagedStoreData, tenantPatch);
+      }
+      try { if (typeof window.loadStoreSettings === "function") await window.loadStoreSettings(); } catch (_) {}
+      renderStoreName();
+      return "تم ✅ " + (action.label || "تعديل إعدادات المتجر") + " في " + storeName() + ".";
+    }
+    if (action.type === "coupon_create") {
+      const existingMirror = await getDoc(doc(db, "couponCodes", action.code));
+      if (existingMirror.exists()) throw new Error("الكود " + action.code + " موجود أصلًا في هذا المتجر، فما غيّرتوش. اختار كود تاني.");
+      const data = {
+        code: action.code,
+        type: action.couponType === "percent" ? "percent" : "fixed",
+        value: Number(action.value),
+        minOrder: Math.max(0, Number(action.minOrder) || 0),
+        maxDiscount: Math.max(0, Number(action.maxDiscount) || 0),
+        active: true,
+        storeId: storeId(),
+        source: "admin_store_chat",
+        usageLimit: 0,
+        usedCount: 0,
+        createdAt: serverTimestamp(),
+        createdBy: uid()
+      };
+      await addDoc(collection(db, "coupons"), data);
+      let mirrored = false;
+      try { mirrored = typeof noorMirrorCoupon === "function" ? await noorMirrorCoupon(data) : false; } catch (_) {}
+      return "تم إنشاء كود الخصم " + action.code + " بقيمة " + (data.type === "percent" ? data.value + "%" : moneyText(data.value)) + (data.minOrder ? " وحد أدنى " + moneyText(data.minOrder) : "") + " في " + storeName() + "." + (mirrored ? "" : " ملحوظة: نسخة التحقق العامة للكود ما اتحفظتش، راجع قواعد couponCodes قبل ما تبعته للعملاء.");
+    }
+    if (action.type === "gift_offer_create") {
+      const settingsRef = doc(db, "settings", "store");
+      const snap = await getDoc(settingsRef);
+      const offers = snap.exists() && Array.isArray(snap.data().giftCardOffers) ? snap.data().giftCardOffers.slice() : [];
+      const offer = {
+        id: "gift_" + Date.now(),
+        title: action.title,
+        value: Number(action.value),
+        price: Number(action.price),
+        quantity: Math.max(0, Math.floor(Number(action.quantity) || 0)),
+        expiresAt: action.expiresAt || "",
+        active: true,
+        storeId: storeId(),
+        source: "admin_store_chat",
+        createdAt: new Date().toISOString()
+      };
+      offers.unshift(offer);
+      await setDoc(settingsRef, {giftCardOffers: offers, updatedAt: serverTimestamp(), updatedBy: uid()}, {merge:true});
+      try { if (typeof noorLoadGiftOffers === "function") await noorLoadGiftOffers(); } catch (_) {}
+      return "تم نشر بطاقة هدايا «" + offer.title + "» قيمتها " + moneyText(offer.value) + " وسعرها " + moneyText(offer.price) + " في " + storeName() + ". طلب العميل هيظهر في أكواد الخصم > طلبات بطاقات الهدايا، وتفعّلها بعد تأكيد الدفع.";
+    }
+    if (action.type === "ad_create") {
+      await addDoc(collection(db, "ads"), {
+        title: action.title,
+        message: action.message,
+        image: "",
+        buttonText: action.buttonText || "",
+        buttonLink: action.buttonLink || "",
+        priority: Number(action.priority) || 0,
+        layout: "wide",
+        imageFit: "cover",
+        showText: true,
+        active: true,
+        effect: "aurora",
+        speed: "normal",
+        color1: "#f97316",
+        color2: "#f59e0b",
+        storeId: storeId(),
+        source: "admin_store_chat",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: uid()
+      });
+      return "تم نشر الإعلان «" + action.title + "» في " + storeName() + ".";
+    }
+    if (action.type === "product_create") {
+      const rows = Array.isArray(products) && products.length ? products : await loadCollectionRows("products", 500);
+      if (matchRows(rows, action.name, ["name"]).some(p => noorStoreChatNorm(p.name) === noorStoreChatNorm(action.name))) {
+        throw new Error("في منتج بنفس الاسم «" + action.name + "» أصلًا، فما عملتش نسخة تانية. قولّي تعديله أو اختار اسم مختلف.");
+      }
+      await addDoc(collection(db, "products"), {
+        name: action.name,
+        category: action.category || "عام",
+        price: Number(action.price),
+        oldPrice: 0,
+        stock: Math.max(0, Math.floor(Number(action.stock) || 0)),
+        rating: 0,
+        badge: action.badge || "",
+        image: "",
+        description: action.description || "",
+        featured: !!action.featured,
+        hidden: false,
+        videoUrl: "",
+        videoId: "",
+        videoPoster: "",
+        storeId: storeId(),
+        source: "admin_store_chat",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: uid()
+      });
+      return "تمت إضافة منتج «" + action.name + "» بسعر " + moneyText(action.price) + " في قسم " + (action.category || "عام") + " ومخزون " + (action.stock || 0) + " لهذا المتجر. تقدر تضيف صورته من قسم المنتجات.";
+    }
+    if (action.type === "product_update") {
+      await updateDoc(doc(db, "products", action.productId), Object.assign({}, action.patch, {updatedAt: serverTimestamp(), updatedBy: uid(), updatedFrom: "admin_store_chat"}));
+      return "تم ✅ " + (action.label || "تعديل المنتج") + " للمنتج «" + (action.productName || action.name) + "» في " + storeName() + ".";
+    }
+    if (action.type === "notification_send") {
+      await addDoc(collection(db, "notifications"), {
+        target: "all",
+        targetId: null,
+        title: action.title,
+        message: action.message,
+        type: "admin_store_chat",
+        storeId: storeId(),
+        read: false,
+        createdBy: uid(),
+        createdAt: serverTimestamp()
+      });
+      return "تم إرسال الإشعار لكل عملاء " + storeName() + ".";
+    }
+    if (action.type === "wallet_credit") {
+      const amount = Math.round(Number(action.amount) * 100) / 100;
+      const customerRef = doc(db, "customers", action.customerId);
+      const historyRef = doc(collection(db, "customers", action.customerId, "walletHistory"));
+      const notificationRef = doc(collection(db, "notifications"));
+      let newBalance = 0;
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(customerRef);
+        if (!snap.exists()) throw new Error("CUSTOMER_NOT_FOUND");
+        const oldBalance = Math.max(0, Number(snap.data().walletBalance) || 0);
+        newBalance = Math.round((oldBalance + amount) * 100) / 100;
+        tx.update(customerRef, {walletBalance:newBalance, walletUpdatedAt:serverTimestamp()});
+        tx.set(historyRef, {amount, oldBalance, newBalance, reason:"إضافة رصيد من التحدث مع المتجر", source:"admin_store_chat", storeId:storeId(), createdAt:serverTimestamp(), createdBy:uid()});
+        tx.set(notificationRef, {target:"customer", targetId:action.customerId, title:"اتضاف رصيد لحسابك 🎁", message:"تمت إضافة " + moneyText(amount) + " لرصيد حسابك. رصيدك الحالي " + moneyText(newBalance) + ".", type:"wallet", storeId:storeId(), createdAt:serverTimestamp()});
+      });
+      return "تمت إضافة " + moneyText(amount) + " لرصيد «" + action.customerName + "». رصيده الحالي " + moneyText(newBalance) + ".";
+    }
+    if (action.type === "frequent_reward") {
+      const ids = Array.isArray(action.eligibleCustomerIds) ? action.eligibleCustomerIds : [];
+      if (!ids.length) return "راجعت طلبات هذا المتجر، ومفيش عملاء مستحقين بالشروط دي دلوقتي، فما ضفتش رصيد لحد.";
+      let granted = 0;
+      for (const customerId of ids) {
+        const customerRef = doc(db, "customers", customerId);
+        const historyRef = doc(collection(db, "customers", customerId, "walletHistory"));
+        const notificationRef = doc(collection(db, "notifications"));
+        await runTransaction(db, async tx => {
+          const snap = await tx.get(customerRef);
+          if (!snap.exists()) return;
+          const oldBalance = Math.max(0, Number(snap.data().walletBalance) || 0);
+          const newBalance = Math.round((oldBalance + Number(action.reward)) * 100) / 100;
+          tx.update(customerRef, {walletBalance:newBalance, walletUpdatedAt:serverTimestamp(), lastFrequentRewardAt:serverTimestamp()});
+          tx.set(historyRef, {amount:Number(action.reward), oldBalance, newBalance, reason:"قسيمة مشتري كثير من التحدث مع المتجر", source:"admin_store_chat_frequent", storeId:storeId(), createdAt:serverTimestamp(), createdBy:uid()});
+          tx.set(notificationRef, {target:"customer", targetId:customerId, title:"قسيمة هدية 🎁", message:"مبروك! اتضاف " + moneyText(action.reward) + " لرصيد حسابك لأنك من عملائنا المميزين.", type:"frequent_reward", storeId:storeId(), createdAt:serverTimestamp()});
+        });
+        granted++;
+      }
+      return "تم منح " + moneyText(action.reward) + " رصيد لعدد " + granted + " عميل مستحق في " + storeName() + "، بإجمالي " + moneyText(granted * Number(action.reward)) + ".";
+    }
+    if (action.type === "delete_coupon") {
+      const rows = await loadCollectionRows("coupons", 500);
+      const matches = rows.filter(c => String(c.code || "").toUpperCase() === String(action.code).toUpperCase());
+      if (!matches.length) throw new Error("مش لاقي كود الخصم " + action.code + " في هذا المتجر.");
+      for (const coupon of matches) await deleteDoc(doc(db, "coupons", coupon.id));
+      try { if (typeof noorUnmirrorCoupon === "function") await noorUnmirrorCoupon(matches[0]); } catch (_) {}
+      return "تم حذف كود الخصم " + action.code + " من " + storeName() + ".";
+    }
+    if (action.type === "delete_ad") {
+      const rows = await loadCollectionRows("ads", 500);
+      const matches = matchRows(rows, action.title, ["title"]);
+      if (!matches.length) throw new Error("مش لاقي إعلان بالعنوان ده في هذا المتجر.");
+      if (matches.length > 1) throw new Error("لقيت أكتر من إعلان قريب من العنوان، فما حذفتش حاجة. احذفه من قسم الإعلانات أو اكتب عنوانه بالظبط.");
+      await deleteDoc(doc(db, "ads", matches[0].id));
+      return "تم حذف الإعلان «" + (matches[0].title || action.title) + "» من " + storeName() + ".";
+    }
+    if (action.type === "delete_product") {
+      await deleteDoc(doc(db, "products", action.productId));
+      return "تم حذف المنتج «" + (action.productName || action.name) + "» من " + storeName() + ".";
+    }
+    throw new Error("الأمر ده محتاج تفاصيل أوضح قبل التنفيذ.");
+  }
+  function continueQuestion(question, answer){
+    const kind = question.questionKind;
+    const data = Object.assign({}, question.data || {});
+    const text = String(answer || "").trim();
+    const n = noorStoreChatNorm(text);
+    if (kind === "clarify") {
+      if (/(مهمه تطوير|مهمة تطوير|سجلها|ميزه|ميزة|كود)/.test(n) && data.original) {
+        return {kind:"action", action:{type:"dev_task", title:String(data.original).slice(0,140), details:String(data.original), priority:"normal"}, summary:"تسجيل مهمة تطوير: " + data.original, needsConfirm:false};
+      }
+      return noorStoreChatParse(text);
+    }
+    if (kind === "dev_task") {
+      if (text.length < 8) return noorStoreChatQuestion("dev_task", data, ["details"], "اكتب تفاصيل أكتر شوية: الميزة هتظهر فين والعميل هيعمل بيها إيه؟");
+      return {kind:"action", action:{type:"dev_task", title:text.slice(0,140), details:text, priority:/(عاجل|ضروري)/.test(n) ? "high" : "normal"}, summary:"تسجيل مهمة تطوير: " + text, needsConfirm:false};
+    }
+    if (kind === "product_choice") {
+      const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+      const nums = noorStoreChatNumbers(text);
+      let chosen = null;
+      if (nums.length && candidates[Math.floor(nums[0]) - 1]) chosen = candidates[Math.floor(nums[0]) - 1];
+      if (!chosen) chosen = candidates.find(c => noorStoreChatNorm(c.name) === n) || candidates.find(c => noorStoreChatNorm(c.name).includes(n));
+      if (!chosen) return noorStoreChatQuestion("product_choice", data, ["choice"], "اختار رقم المنتج من القائمة اللي بعتها، أو اكتب اسمه بالظبط.");
+      const action = Object.assign({}, data.action, {productId:chosen.id, productName:chosen.name, name:chosen.name});
+      return {kind:"action", action, summary:actionSummary(action), needsConfirm:action.type === "delete_product" || !!(action.patch && action.patch.price)};
+    }
+    if (kind === "coupon") {
+      const parsed = noorStoreChatParse("اعمل كود خصم " + (data.code || "") + " " + text);
+      if (parsed.kind === "action") {
+        parsed.action.minOrder = parsed.action.minOrder || data.minOrder || 0;
+        parsed.action.maxDiscount = parsed.action.maxDiscount || data.maxDiscount || 0;
+      }
+      return parsed;
+    }
+    if (kind === "gift_offer") {
+      const parsed = noorStoreChatParse("انشر بطاقة هدايا " + text);
+      if (parsed.kind === "action" && data.title && !/بطاقة هدايا \d/.test(data.title)) parsed.action.title = data.title;
+      return parsed;
+    }
+    if (kind === "product_create") {
+      const combined = "ضيف منتج " + (data.name ? "اسمه " + data.name + " " : "") + (data.price ? "بسعر " + data.price + " " : "") + text;
+      return noorStoreChatParse(combined);
+    }
+    if (kind === "product_update") {
+      const nums = noorStoreChatNumbers(text);
+      const value = nums.length ? nums[0] : noorStoreChatNumberWords(text);
+      if (!data.name || value === null || value === undefined) return noorStoreChatQuestion("product_update", data, ["value"], "اكتب القيمة الجديدة برقم واضح.");
+      const patch = data.field === "stock" ? {stock:Math.max(0, Math.floor(value))} : {price:value};
+      return {kind:"action", action:{type:"product_update", name:data.name, patch, label:data.field === "stock" ? "تعديل المخزون" : "تعديل السعر"}, summary:"تعديل " + (data.field === "stock" ? "مخزون" : "سعر") + " «" + data.name + "» إلى " + value + ".", needsConfirm:data.field !== "stock"};
+    }
+    if (kind === "ad") {
+      return noorStoreChatParse("اعمل إعلان " + text);
+    }
+    if (kind === "notification") {
+      return {kind:"action", action:{type:"notification_send", title:data.title || "إشعار من المتجر", message:text}, summary:"إرسال إشعار لكل عملاء هذا المتجر: " + text, needsConfirm:true};
+    }
+    if (kind === "wallet_credit") {
+      return noorStoreChatParse("ضيف رصيد للعميل " + (data.amount ? data.amount + " " : "") + text);
+    }
+    if (kind === "frequent_reward") {
+      const reward = noorStoreChatNumbers(text)[0] || noorStoreChatNumberWords(text);
+      if (!(reward > 0)) return noorStoreChatQuestion("frequent_reward", data, ["reward"], "اكتب قيمة القسيمة برقم واضح.");
+      return {kind:"action", action:{type:"frequent_reward", reward, minOrders:data.minOrders || 5, minSpend:data.minSpend || 0}, summary:"منح " + reward + " جنيه رصيد للمستحقين في هذا المتجر.", needsConfirm:true};
+    }
+    if (kind === "delete_coupon") {
+      const code = noorStoreChatCode(text) || text.toUpperCase().replace(/\s+/g, "");
+      return {kind:"action", action:{type:"delete_coupon", code}, summary:"حذف كود الخصم " + code + " من هذا المتجر.", needsConfirm:true};
+    }
+    if (kind === "delete_ad") return {kind:"action", action:{type:"delete_ad", title:text}, summary:"حذف الإعلان «" + text + "» من هذا المتجر.", needsConfirm:true};
+    if (kind === "delete_product") return {kind:"action", action:{type:"delete_product", name:text}, summary:"حذف المنتج «" + text + "» نهائيًا من هذا المتجر.", needsConfirm:true};
+    if (kind === "settings_name") return {kind:"action", action:{type:"settings_update", patch:{name:text}, label:"تغيير اسم المتجر"}, summary:"تغيير اسم هذا المتجر إلى «" + text + "».", needsConfirm:true};
+    if (kind === "settings_subtitle") return {kind:"action", action:{type:"settings_update", patch:{subtitle:text}, label:"تغيير وصف المتجر"}, summary:"تغيير وصف هذا المتجر إلى «" + text + "».", needsConfirm:false};
+    if (kind === "settings_whatsapp") {
+      const phone = noorStoreChatPhone(text);
+      if (!phone) return noorStoreChatQuestion("settings_whatsapp", data, ["phone"], "اكتب رقم موبايل مصري صحيح لواتساب المتجر.");
+      return {kind:"action", action:{type:"settings_update", patch:{whatsapp:phone}, label:"تغيير رقم واتساب"}, summary:"تغيير رقم واتساب هذا المتجر إلى " + phone + ".", needsConfirm:true};
+    }
+    if (kind === "settings_shipping" || kind === "settings_free_shipping") {
+      const value = noorStoreChatNumbers(text)[0];
+      if (value === undefined || value < 0) return noorStoreChatQuestion(kind, data, ["value"], "اكتب المبلغ برقم واضح.");
+      const patch = kind === "settings_shipping" ? {shippingFee:value} : {freeShippingThreshold:value};
+      return {kind:"action", action:{type:"settings_update", patch, label:kind === "settings_shipping" ? "تعديل رسوم التوصيل" : "تعديل حد الشحن المجاني"}, summary:"تعديل " + (kind === "settings_shipping" ? "رسوم التوصيل" : "حد الشحن المجاني") + " إلى " + value + " جنيه.", needsConfirm:true};
+    }
+    if (kind === "settings_text") {
+      const patch = {}; patch[data.field] = text;
+      return {kind:"action", action:{type:"settings_update", patch, label:"تعديل " + (data.label || "إعدادات المتجر")}, summary:"تعديل " + (data.label || "إعدادات المتجر") + " في هذا المتجر.", needsConfirm:false};
+    }
+    return noorStoreChatParse(text);
+  }
+  async function handleParsed(parsed){
+    if (parsed.kind === "reply") {
+      await saveMessage("store", parsed.text);
+      return;
+    }
+    if (parsed.kind === "tasks") {
+      const rows = mergedTasks().filter(t => ["open","in_progress"].includes(String(t.status || "open")));
+      await saveMessage("store", rows.length ? "عندك " + rows.length + " مهمة تطوير مفتوحة في هذا المتجر:\n" + rows.slice(0,10).map((t,i) => (i+1) + ". " + t.title + " — " + statusLabel(t.status)).join("\n") : "مفيش مهام تطوير مفتوحة في هذا المتجر دلوقتي.");
+      window.noorStoreChatRenderTasks();
+      return;
+    }
+    if (parsed.kind === "open") {
+      await saveMessage("store", "تمام، هفتح قسم " + parsed.label + ".");
+      if (typeof window.showPage === "function") await window.showPage(parsed.page);
+      return;
+    }
+    if (parsed.kind === "status") {
+      const counts = {};
+      const names = [["products","المنتجات"],["orders","الطلبات"],["customers","العملاء"],["ads","الإعلانات"],["coupons","أكواد الخصم"],["giftCardOrders","طلبات بطاقات الهدايا"]];
+      await Promise.all(names.map(async ([name,label]) => {
+        try { counts[label] = (await getCountFromServer(collection(db, name))).data().count; }
+        catch (_) { counts[label] = "غير متاح"; }
+      }));
+      const openTasks = mergedTasks().filter(t => ["open","in_progress"].includes(String(t.status || "open"))).length;
+      await saveMessage("store", "ملخص " + storeName() + " دلوقتي:\n" + names.map(([,label]) => "• " + label + ": " + counts[label]).join("\n") + "\n• مهام تطوير مفتوحة: " + openTasks);
+      return;
+    }
+    if (parsed.kind === "question") {
+      pendingQuestion = Object.assign({}, parsed, {expiresAt: Date.now() + CONFIRM_TTL_MS});
+      savePending();
+      await saveMessage("store", parsed.prompt);
+      return;
+    }
+    if (parsed.kind === "action") {
+      let action = parsed.action;
+      try {
+        action = await prepareAction(action);
+      } catch (error) {
+        if (error && error.question) {
+          await handleParsed(error.question);
+          return;
+        }
+        throw error;
+      }
+      const summary = actionSummary(action, parsed.summary);
+      if (action.type === "frequent_reward" && !action.eligibleCount) {
+        await saveMessage("store", "راجعت طلبات هذا المتجر، ومفيش عملاء مستحقين بالشروط دي دلوقتي، فما ضفتش رصيد لحد.");
+        return;
+      }
+      if (parsed.needsConfirm) {
+        pendingAction = {action, summary, expiresAt: Date.now() + CONFIRM_TTL_MS};
+        savePending();
+        await saveMessage("store", "قبل ما أنفذ، أكّدلي:\n" + summary + "\nقول «أيوه نفّذ» أو اضغط زر التأكيد، ولو مش عايز قول «إلغاء».");
+        renderConfirm();
+        return;
+      }
+      const result = await executeAction(action);
+      await saveMessage("store", result);
+    }
+  }
+  async function sendCommand(raw){
+    const text = String(raw || "").trim().slice(0, 2000);
+    if (!text || busy) return;
+    busy = true;
+    renderAll();
+    try {
+      await saveMessage("admin", text);
+      const n = noorStoreChatNorm(text);
+      if (pendingAction && /^(ايوه|أيوه|نعم|موافق|نفذ|نفّذ|تمام نفذ|اكد|أكد|yes|ok)(\s|$)/.test(n)) {
+        const action = pendingAction.action;
+        pendingAction = null;
+        savePending();
+        renderConfirm();
+        const result = await executeAction(action);
+        await saveMessage("store", result);
+        return;
+      }
+      if ((pendingAction || pendingQuestion) && /^(لا|الغي|إلغي|الغاء|إلغاء|كنسل|cancel)(\s|$)/.test(n)) {
+        pendingAction = null;
+        pendingQuestion = null;
+        savePending();
+        renderConfirm();
+        await saveMessage("store", "تمام، لغيت الطلب ومفيش حاجة اتنفذت.");
+        return;
+      }
+      let parsed;
+      if (pendingQuestion) {
+        const question = pendingQuestion;
+        pendingQuestion = null;
+        savePending();
+        parsed = continueQuestion(question, text);
+      } else {
+        parsed = noorStoreChatParse(text);
+      }
+      await handleParsed(parsed);
+    } catch (error) {
+      console.error("Store chat command:", error);
+      const code = error && error.code ? String(error.code) : "";
+      const message = code === "permission-denied"
+        ? "التنفيذ وقف بسبب قواعد Firestore في هذا المتجر، فما ادّعيش إنه تم. راجع صلاحيات المجموعة المطلوبة أو سجّل الطلب كمهمة تطوير."
+        : (error && error.message ? error.message : "حصلت مشكلة أثناء التنفيذ، فما تمّش. جرّب تاني أو اكتب الأمر بتفاصيل أوضح.");
+      await saveMessage("store", message);
+    } finally {
+      busy = false;
+      renderAll();
+    }
+  }
+  function initStoreChat(){
+    if (!byId("page-storechat")) return;
+    loadLocalState();
+    renderAll();
+    subscribeCloud();
+    if (initialized) return;
+    initialized = true;
+    const form = byId("noorStoreChatForm");
+    const input = byId("noorStoreChatInput");
+    if (form && input) {
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        const value = input.value;
+        input.value = "";
+        sendCommand(value);
+      });
+      input.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      });
+    }
+    document.addEventListener("click", event => {
+      const chip = event.target.closest("[data-store-chat-command]");
+      if (chip) {
+        const command = chip.getAttribute("data-store-chat-command") || "";
+        if (input) input.value = command;
+        sendCommand(command);
+        return;
+      }
+      const confirmButton = event.target.closest("[data-store-chat-confirm]");
+      if (confirmButton) {
+        sendCommand(confirmButton.getAttribute("data-store-chat-confirm") === "yes" ? "أيوه نفّذ" : "إلغاء");
+        return;
+      }
+      const taskButton = event.target.closest("[data-store-chat-task]");
+      if (taskButton) {
+        updateTaskStatus(taskButton.getAttribute("data-store-chat-task"), taskButton.getAttribute("data-store-chat-task-status"));
+      }
+    });
+    try {
+      onAuthStateChanged(auth, () => {
+        if (messagesUnsubscribe) { try { messagesUnsubscribe(); } catch (_) {} messagesUnsubscribe = null; }
+        if (tasksUnsubscribe) { try { tasksUnsubscribe(); } catch (_) {} tasksUnsubscribe = null; }
+        subscribeCloud();
+        renderAll();
+      });
+    } catch (_) {}
+  }
+  try { pageNames[PAGE_ID] = "التحدث مع المتجر"; } catch (_) {}
+  try { lazySectionsLoaded[PAGE_ID] = false; } catch (_) {}
+  const prevShowPage = window.showPage;
+  if (typeof prevShowPage === "function") {
+    window.showPage = function(page){
+      const result = prevShowPage.apply(this, arguments);
+      Promise.resolve(result).then(() => {
+        if (page === PAGE_ID) {
+          const title = byId("pageTitle");
+          if (title) title.textContent = "التحدث مع المتجر";
+          initStoreChat();
+          setTimeout(() => { const input = byId("noorStoreChatInput"); if (input) input.focus(); }, 80);
+        }
+      });
+      return result;
+    };
+  }
+  window.noorStoreChatInit = initStoreChat;
+  window.noorStoreChatSend = sendCommand;
+  window.__noorStoreChatParse = noorStoreChatParse;
+  window.__noorStoreChatNormalize = noorStoreChatNorm;
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initStoreChat, {once:true});
+  else initStoreChat();
+})();

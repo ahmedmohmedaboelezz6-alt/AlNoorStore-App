@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v202";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v314";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -165,6 +165,23 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
         </button>
 
+
+        <button
+            class="menu-item"
+            data-page="storechat">
+
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+
+            التحدث مع المتجر
+
+            <span
+                class="menu-badge"
+                id="storeChatTasksBadge"
+                hidden>
+                0
+            </span>
+
+        </button>
 
         <div class="menu-title">
             التسويق
@@ -999,6 +1016,72 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 </section>
 
+
+
+<!-- ================= TALK TO STORE ================= -->
+<section class="page" id="page-storechat">
+  <style>
+    #page-storechat .noor-store-chat-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,.85fr);gap:16px;align-items:start}
+    #page-storechat .noor-store-chat-messages{height:min(58vh,620px);min-height:360px;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,rgba(15,23,42,.28),rgba(15,23,42,.08));border-radius:16px}
+    #page-storechat .noor-store-chat-msg{max-width:88%;padding:11px 13px;border-radius:16px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+    #page-storechat .noor-store-chat-msg.admin{align-self:flex-start;background:linear-gradient(135deg,#7f1d2d,#b91c1c);color:#fff;border-bottom-right-radius:5px}
+    #page-storechat .noor-store-chat-msg.store{align-self:flex-end;background:rgba(148,163,184,.14);border:1px solid var(--border);border-bottom-left-radius:5px}
+    #page-storechat .noor-store-chat-meta{font-size:10px;opacity:.72;margin-top:4px}
+    #page-storechat .noor-store-chat-compose{display:flex;gap:9px;align-items:flex-end;margin-top:12px}
+    #page-storechat .noor-store-chat-compose textarea{flex:1;min-height:52px;max-height:150px;resize:vertical}
+    #page-storechat .noor-store-chat-chips{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+    #page-storechat .noor-store-chat-chip{border:1px solid var(--border);background:rgba(148,163,184,.1);color:inherit;border-radius:999px;padding:7px 11px;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer}
+    #page-storechat .noor-store-chat-chip:hover{border-color:#f59e0b;color:#fbbf24}
+    #page-storechat .noor-store-chat-task{border:1px solid var(--border);border-radius:14px;padding:12px;margin:10px 0;background:rgba(148,163,184,.06)}
+    #page-storechat .noor-store-chat-task-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+    #page-storechat .noor-store-chat-confirm{border:1px solid rgba(245,158,11,.55);background:rgba(245,158,11,.09);border-radius:14px;padding:12px;margin-top:12px;line-height:1.9}
+    @media(max-width:900px){#page-storechat .noor-store-chat-grid{grid-template-columns:1fr}#page-storechat .noor-store-chat-messages{height:52vh;min-height:330px}#page-storechat .noor-store-chat-msg{max-width:94%}}
+  </style>
+  <div class="panel">
+    <div class="panel-header">
+      <div>
+        <div class="panel-title"><i class="fa-solid fa-wand-magic-sparkles"></i> التحدث مع المتجر</div>
+        <div class="panel-subtitle">اكتب بالعربي اللي عايز تعمله في <strong id="noorStoreChatStoreName">هذا المتجر</strong>. الحاجات الآمنة تتنفذ فورًا، والفلوس والحذف لازم تأكيد، والمميزات والكود بتتسجل كمهمة تطوير للتنفيذ والمراجعة.</div>
+      </div>
+      <span class="status green" id="noorStoreChatStatus">جاهز</span>
+    </div>
+    <div class="panel-body">
+      <div class="noor-store-chat-chips" aria-label="أمثلة سريعة">
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعمل كود خصم NOOR10 بنسبة 10% وحد أدنى 500 جنيه">كود خصم 10%</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="انشر بطاقة هدايا اسمها بطاقة هدايا قيمتها 1000 جنيه وسعرها 900 جنيه">بطاقة هدايا 1000</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="ضيف منتج اسمه منتج جديد بسعر 100 جنيه قسم عام مخزون 10">إضافة منتج</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعمل إعلان عنوانه عرض خاص ونصه خصومات جديدة وصلت المتجر">إعلان جديد</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="ضيف ميزة جديدة في المتجر">طلب ميزة / كود</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعرض مهام التطوير">مهام التطوير</button>
+      </div>
+      <div class="noor-store-chat-grid">
+        <div>
+          <div class="noor-store-chat-messages" id="noorStoreChatMessages" aria-live="polite">
+            <div class="empty">جاري تحميل محادثة المتجر...</div>
+          </div>
+          <div id="noorStoreChatConfirm"></div>
+          <form class="noor-store-chat-compose" id="noorStoreChatForm">
+            <textarea class="form-control" id="noorStoreChatInput" maxlength="2000" placeholder="مثال: اعمل كود خصم 10%، انشر بطاقة هدايا بـ1000، ضيف ميزة كذا، أو اعمل كود لزر جديد..." aria-label="اكتب أمرك للمتجر"></textarea>
+            <button class="btn btn-primary" type="submit" id="noorStoreChatSend"><i class="fa-solid fa-paper-plane"></i> نفّذ</button>
+          </form>
+          <small style="display:block;color:var(--muted);line-height:1.8;margin-top:8px">Enter للإرسال وShift+Enter لسطر جديد. الشات لا يعدّل ملفات الكود مباشرة من المتصفح؛ طلبات الكود تُحفظ كمهمة واضحة بحالة ومتابعة حتى تُنفّذ وتُراجع بأمان.</small>
+        </div>
+        <aside class="panel" style="margin:0">
+          <div class="panel-header"><div><div class="panel-title">مهام التطوير</div><div class="panel-subtitle">طلبات المميزات والكود الخاصة بهذا المتجر فقط</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="noorStoreChatRefresh()"><i class="fa-solid fa-rotate"></i> تحديث</button></div>
+          <div class="panel-body">
+            <label for="noorStoreChatTaskFilter">عرض</label>
+            <select class="form-control" id="noorStoreChatTaskFilter" onchange="noorStoreChatRenderTasks()">
+              <option value="open">المفتوحة</option>
+              <option value="all">كل المهام</option>
+              <option value="done">المنتهية</option>
+            </select>
+            <div id="noorStoreChatTasks" style="margin-top:10px"><div class="empty">جاري تحميل المهام...</div></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- ================= ADS ================= -->
 
@@ -2436,7 +2519,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=226"></script>
+<script type="module" src="admin-app.js?v=227"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->
