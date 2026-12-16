@@ -512,42 +512,6 @@ async function saveGoogleCustomer(user){
     return next;
 }
 
-/* ===== نسخة الجلسة: صاحب المتجر يقدر يطلب من كل العملاء تسجيل الدخول من جديد ===== */
-const NOOR_SESSION_VERSION=2;   /* ارفع الرقم ده لما تحب كل العملاء يسجلوا دخول من جديد */
-function noorSessionStamp(){
-    let v=NOOR_SESSION_VERSION;
-    try{
-        const s=Number(storeSettings&&storeSettings.sessionVersion);
-        if(isFinite(s)&&s>v) v=s;      /* إعدادات المتجر تقدر ترفعه، مش تنزّله */
-    }catch(_){}
-    return String(v);
-}
-function noorSessionMark(){ try{ localStorage.setItem("noor_session_v", noorSessionStamp()); }catch(_){} }
-function noorSessionStale(){ try{ return localStorage.getItem("noor_session_v")!==noorSessionStamp(); }catch(_){ return false; } }
-let noorSessionGuardDone=false;
-async function noorSessionGuard(){
-    if(noorSessionGuardDone) return false;
-    noorSessionGuardDone=true;
-    try{
-        const u=auth&&auth.currentUser;
-        if(!u||u.isAnonymous) return false;          /* الزائر مالهوش جلسة تتلغي */
-        try{
-            if(!storeSettings||storeSettings.sessionVersion===undefined){
-                const snap=await getDoc(doc(db,"settings","store"));
-                if(snap&&snap.exists()) storeSettings=Object.assign({},storeSettings||{},snap.data()||{});
-            }
-        }catch(_){}
-        if(!noorSessionStale()) return false;
-        try{ await signOut(auth); }catch(_){}
-        try{ persistCustomer(null); }catch(_){}
-        try{ localStorage.removeItem("noor_session_v"); }catch(_){}
-        try{ toast("لازم تسجل الدخول تاني عشان تكمل"); }catch(_){}
-        try{ window.noorOpenAccount&&window.noorOpenAccount(); }catch(_){}
-        return true;
-    }catch(_){ return false; }
-}
-window.noorSessionGuard=noorSessionGuard;
-window.noorSessionMark=noorSessionMark;
 function startIdentityWatcher(){
     try{
         onAuthStateChanged(auth, async user=>{
@@ -558,8 +522,6 @@ function startIdentityWatcher(){
                 // Do not relink a legacy inbox merely because a different anonymous user signs in.
                 return;
             }
-            if(await noorSessionGuard()) return;
-            noorSessionMark();
             if(customer?.id === googleCustomerId(user) && !window.__noorGateLocked){ applyCustomerToUI(); return; }
             try{
                 await saveGoogleCustomer(user);
@@ -826,7 +788,6 @@ window.signInWithGoogle=async function(){
     if(label) label.textContent="جاري الدخول بجوجل…";
     try{
         const result=await signInWithPopup(auth,googleProvider);
-        noorSessionMark();
         const saved=await saveGoogleCustomer(result.user);
         document.getElementById("nameModal")?.classList.remove("show");
         toast("تم تسجيل الدخول بحساب جوجل. أهلاً " + (saved?.name||""));
@@ -2050,13 +2011,28 @@ window.submitApplication=async function(){
 
 /* ================= MULTI STORE DIRECTORY / STORE CHOOSER / CHAT PAGE ================= */
 let storeDirectoryUnsubscribe=null;
+let storeChoiceRenderSignature="";
+function noorStoreChoiceEmojis(store={}){
+    const text=`${store.name||""} ${store.subtitle||""} ${store.description||""}`.toLowerCase();
+    if(/docen|دوسن|مأكول|مطعم|أكل|اكل|ساندوتش|برجر|بيتزا/.test(text))return{main:"🍔",a:"🔥",b:"😋"};
+    if(/موضه|موضة|ملابس|فاشون|fashion|clothes/.test(text))return{main:"👕",a:"✨",b:"🛍️"};
+    if(/نور|كهرب|منزل|مطبخ/.test(text))return{main:"💡",a:"👑",b:"✨"};
+    return{main:"🏪",a:"✨",b:"🛍️"};
+}
+function noorStoreChoiceIcon(store={}){
+    const e=noorStoreChoiceEmojis(store);
+    return `<span class="noor-choice-icon"><span class="noor-choice-emoji" aria-hidden="true">${e.main}</span><span class="noor-choice-mini noor-choice-mini--a" aria-hidden="true">${e.a}</span><span class="noor-choice-mini noor-choice-mini--b" aria-hidden="true">${e.b}</span></span>`;
+}
 function renderStoreChoices(rows=[],errorMessage=""){
     const host=document.getElementById("storeChoiceGrid");
     const status=document.getElementById("storeChoiceStatus");
     if(!host)return;
-    const mainCard=`<a class="noor-choice-card noor-choice-main" href="./index.html?store=main"><span class="noor-choice-icon"><i class="fa-solid fa-crown"></i></span><strong>متجر النور</strong><p>المتجر الأساسي ومنتجاته الأصلية وخدماته المعتادة.</p><span class="noor-choice-enter">دخول متجر النور <i class="fa-solid fa-arrow-left"></i></span></a>`;
-    const childCards=rows.map(store=>`<a class="noor-choice-card" href="${escapeHTML(noorBuildStoreUrl(store.id))}"><span class="noor-choice-icon"><i class="fa-solid fa-store"></i></span><strong>${escapeHTML(store.name||"متجر مستقل")}</strong><p>${escapeHTML(store.description||store.subtitle||"متجر مستقل، بمنتجات وطلبات ودردشة خاصة به.")}</p><span class="noor-choice-enter">دخول ${escapeHTML(store.name||"المتجر")} <i class="fa-solid fa-arrow-left"></i></span></a>`).join("");
-    host.innerHTML=mainCard+(childCards||`<article class="noor-choice-card"><span class="noor-choice-icon"><i class="fa-solid fa-shop"></i></span><strong>متاجر جديدة قريبًا</strong><p>عند إضافة متجر من لوحة التحكم وتفعيله، سيظهر هنا تلقائيًا بجوار متجر النور.</p><span class="noor-choice-enter" style="background:rgba(148,163,184,.15);color:#cbd5e1">لا توجد متاجر إضافية حاليًا</span></article>`);
+    const signature=JSON.stringify([errorMessage,rows.map(store=>[store.id,store.name,store.subtitle,store.description])]);
+    if(signature===storeChoiceRenderSignature&&host.children.length)return;
+    storeChoiceRenderSignature=signature;
+    const mainCard=`<a class="noor-choice-card noor-choice-main" href="./index.html?store=main" style="--choice-index:0">${noorStoreChoiceIcon({name:"متجر النور"})}<strong>متجر النور</strong><p>المتجر الأساسي ومنتجاته الأصلية وخدماته المعتادة.</p><span class="noor-choice-enter">دخول متجر النور <i class="fa-solid fa-arrow-left"></i></span></a>`;
+    const childCards=rows.map((store,index)=>`<a class="noor-choice-card" href="${escapeHTML(noorBuildStoreUrl(store.id))}" style="--choice-index:${index+1}">${noorStoreChoiceIcon(store)}<strong>${escapeHTML(store.name||"متجر مستقل")}</strong><p>${escapeHTML(store.description||store.subtitle||"متجر مستقل، بمنتجات وطلبات ودردشة خاصة به.")}</p><span class="noor-choice-enter">دخول ${escapeHTML(store.name||"المتجر")} <i class="fa-solid fa-arrow-left"></i></span></a>`).join("");
+    host.innerHTML=mainCard+(childCards||`<article class="noor-choice-card" style="--choice-index:1">${noorStoreChoiceIcon({})}<strong>متاجر جديدة قريبًا</strong><p>عند إضافة متجر من لوحة التحكم وتفعيله، سيظهر هنا تلقائيًا بجوار متجر النور.</p><span class="noor-choice-enter" style="background:rgba(148,163,184,.15);color:#cbd5e1">لا توجد متاجر إضافية حاليًا</span></article>`);
     if(status)status.textContent=errorMessage||`متجر النور${rows.length?` و${rows.length} متجر مستقل`:""} — اضغط على المتجر الذي تريد الدخول إليه.`;
 }
 function renderStoresDirectory(rows=[]){
@@ -2068,7 +2044,6 @@ function renderStoresDirectory(rows=[]){
 }
 function subscribeStoresDirectory(){
     if(activeStoreId!=="main"||storeDirectoryUnsubscribe)return;
-    if(isStoreChoiceLanding)renderStoreChoices([]);
     storeDirectoryUnsubscribe=onSnapshot(firestoreCollection(db,"stores"),snapshot=>{
         const rows=snapshot.docs.map(d=>({id:d.id,...d.data()})).filter(store=>store.active!==false&&store.status!=="inactive");
         renderStoreChoices(rows);
@@ -5009,7 +4984,7 @@ window.updateCartInstallmentUI = function(){
         if(method === "paymob_vodafone_cash"){
             summary.textContent = `الدفع الإلكتروني عبر Paymob: ${money(total)}.`;
             if(notice) notice.textContent = "هتتحول لصفحة Paymob الآمنة، والتأكيد بيتم تلقائيًا بعد الدفع.";
-            if(button) button.innerHTML = '<i class="fa-solid fa-lock"></i> ادفع الآن عبر Paymob';
+            if(button) button.innerHTML = '<i class="fa-solid fa-mobile-screen"></i> ادفع فودافون كاش عبر Paymob';
         }else if(method === "vodafone_cash"){
             summary.textContent = `الإجمالي المطلوب تحويله: ${money(total)}.`;
             if(notice) notice.textContent = "الطلب يفضل «بانتظار تأكيد التحويل» لحد ما الإدارة تراجع التحويل. مش بيتحسب مدفوع قبل كده.";
@@ -5055,7 +5030,7 @@ window.updateCartInstallmentUI = function(){
 const NOOR_PAYMENT = {
     cod:{ method:"cash_on_delivery", label:"الدفع عند الاستلام", enabled:true },
     transfer:{ method:"vodafone_cash", label:"تحويل بنكي أو محفظة", enabled:true },
-    paymob:{ method:"paymob_vodafone_cash", label:"بطاقة أو فودافون كاش عبر Paymob", enabled:false, gatewayUrl:"" },
+    paymob:{ method:"paymob_vodafone_cash", label:"فودافون كاش عبر Paymob", enabled:false, gatewayUrl:"" },
     card:{ method:"card", label:"بطاقة بنكية", enabled:false, gatewayUrl:"" }
 };
 window.NOOR_PAYMENT = NOOR_PAYMENT;
@@ -5130,7 +5105,7 @@ window.noorUpdatePaymentMethod = function(){
     }
     if(note){
         note.textContent = isPaymob
-            ? "الدفع بالبطاقة أو فودافون كاش عبر Paymob، والتأكيد تلقائي بعد إتمام الدفع. مش هنطلب منك بيانات بطاقة أو محفظة هنا."
+            ? "الدفع بفودافون كاش عبر Paymob، والتأكيد تلقائي بعد إتمام الدفع. مش هنطلب منك بيانات محفظة هنا."
             : isTransfer
             ? "هتحوّل المبلغ على رقم المتجر، وبعدها الإدارة تأكد التحويل. الطلب مش بيتحسب مدفوع قبل التأكيد."
             : "الدفع نقدي عند الاستلام. وتقدر كمان تطلب تقسيط بعد موافقة الإدارة.";
@@ -5471,7 +5446,7 @@ window.checkout = async function(){
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
         if(paymentMethod === "paymob_vodafone_cash"){
-            toast("تم حفظ طلبك، بنحوّلك لصفحة الدفع الآمنة عبر Paymob…");
+            toast("تم حفظ طلبك، بنحوّلك للدفع بفودافون كاش عبر Paymob…");
             try{
                 await noorStartPaymobPayment(orderRef.id,total,checkoutName,checkoutPhone);
                 return;
@@ -9113,11 +9088,6 @@ function noorSearchIndex(){
 .noor-top-search i{color:var(--accent);font-size:15px}
 .noor-top-search input{border:0;outline:0;background:transparent;color:var(--ink);font-family:inherit;font-size:14px;width:100%}
 .noor-top-search input::placeholder{color:#8a7f74}
-.noor-char-count{display:block;font-size:11px;line-height:1.2;margin-top:4px;color:#8a7f74;text-align:end}
-.noor-top-search .noor-char-count{position:absolute;left:18px;right:auto;bottom:6px;margin:0;font-size:9px;line-height:1;color:#a89c90;pointer-events:none;opacity:0;transition:opacity .15s}
-.noor-top-search:focus-within .noor-char-count{opacity:1}
-.noor-top-search input:placeholder-shown ~ .noor-char-count{opacity:0}
-
 .noor-cats-strip{position:sticky;top:78px;z-index:14000;background:var(--paper);border-bottom:1px solid rgba(23,19,16,.08);padding:8px 4%;display:flex;justify-content:center;overflow-x:auto;scrollbar-width:none}
 .noor-cats-strip::-webkit-scrollbar{display:none}
 .noor-cats-strip #categories{display:flex;gap:8px;flex-wrap:nowrap;margin:0 auto;padding:0}
@@ -9711,7 +9681,7 @@ try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handle
     /* عدّاد أحرف للحقول ذات الحد الأقصى */
     $$("textarea[maxlength],input[maxlength]").forEach(function(el){
       if(el.type==="file"||el.dataset.noorCounted)return;el.dataset.noorCounted="1";
-      var c=document.createElement("span");c.className="noor-char-count";c.setAttribute("aria-hidden","true");c.setAttribute("dir","ltr");
+      var c=document.createElement("span");c.className="noor-char-count";c.setAttribute("aria-hidden","true");
       el.insertAdjacentElement("afterend",c);
       var upd=function(){c.textContent=el.value.length+" / "+el.maxLength};
       el.addEventListener("input",upd);upd();

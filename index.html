@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v266";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v267";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=296">
+<link rel="modulepreload" href="./app-main.js?v=291">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2802,8 +2802,31 @@ html.store-choice-mode #loader{display:none!important}
 .noor-choice-enter{display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border-radius:12px;background:linear-gradient(135deg,#f97316,#d97706);font-size:12px;font-weight:900;position:relative}
 .noor-choice-main .noor-choice-icon{background:linear-gradient(135deg,#f97316,#f59e0b);color:white}
 .noor-choice-status{margin:18px auto 0;color:#8996a9;text-align:center;font-size:11px;min-height:22px}
-@media(max-width:600px){#storeChoiceLanding{padding:24px 16px}.noor-choice-grid{grid-template-columns:1fr}.noor-choice-card{min-height:205px;padding:20px}.noor-choice-heading{margin-bottom:24px}}
-@media(prefers-reduced-motion:reduce){.noor-choice-card{transition:none}}
+/* أنيميشن اختيار المتاجر: إيموشن حيّة، وكل بطاقة تظهر وحدها وبعد ثانية تظهر التالية */
+.noor-choice-mark{position:relative;animation:noorChoiceMarkFloat 2.6s ease-in-out infinite}
+.noor-choice-mark .noor-choice-mark-emoji{font-size:32px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.28))}
+.noor-choice-heading{position:relative}
+.noor-choice-heading:before,.noor-choice-heading:after{position:absolute;top:6px;font-size:25px;pointer-events:none;filter:drop-shadow(0 5px 10px rgba(249,115,22,.35))}
+.noor-choice-heading:before{content:"✨";inset-inline-start:12%;animation:noorChoiceSparkle 2.2s ease-in-out infinite}
+.noor-choice-heading:after{content:"💡";inset-inline-end:12%;animation:noorChoiceSparkle 2.2s ease-in-out .7s infinite}
+.noor-choice-card{opacity:0;transform:translateY(46px) scale(.94) rotate(-1.2deg);animation:noorChoiceCardIn .75s cubic-bezier(.2,.9,.25,1.25) forwards;animation-delay:calc(var(--choice-index,0)*1s);will-change:transform,opacity}
+.noor-choice-card:after{content:"";position:absolute;inset:auto -30% -55% auto;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.20),transparent 68%);pointer-events:none;animation:noorChoiceGlow 3.4s ease-in-out infinite}
+.noor-choice-icon{position:relative;overflow:visible;animation:noorChoiceIconFloat 2.8s ease-in-out infinite;animation-delay:calc(var(--choice-index,0)*.35s)}
+.noor-choice-emoji{font-size:34px;line-height:1;filter:drop-shadow(0 5px 8px rgba(0,0,0,.30));animation:noorChoiceEmojiDance 2.4s ease-in-out infinite;animation-delay:calc(var(--choice-index,0)*.3s)}
+.noor-choice-mini{position:absolute;font-size:17px;line-height:1;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+.noor-choice-mini--a{top:-10px;inset-inline-end:-9px;animation:noorChoiceMiniFloat 2s ease-in-out infinite}
+.noor-choice-mini--b{bottom:-9px;inset-inline-start:-8px;animation:noorChoiceMiniFloat 2.3s ease-in-out .55s infinite}
+.noor-choice-card:hover .noor-choice-emoji,.noor-choice-card:focus-visible .noor-choice-emoji{animation-duration:.75s}
+.noor-choice-card:focus-visible{outline:3px solid rgba(253,186,116,.9);outline-offset:4px}
+@keyframes noorChoiceCardIn{0%{opacity:0;transform:translateY(46px) scale(.94) rotate(-1.2deg)}60%{opacity:1;transform:translateY(-7px) scale(1.015) rotate(.4deg)}100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
+@keyframes noorChoiceEmojiDance{0%,100%{transform:translateY(0) rotate(-4deg) scale(1)}30%{transform:translateY(-6px) rotate(5deg) scale(1.08)}55%{transform:translateY(1px) rotate(-2deg) scale(.98)}75%{transform:translateY(-3px) rotate(3deg) scale(1.04)}}
+@keyframes noorChoiceIconFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes noorChoiceMiniFloat{0%,100%{transform:translateY(0) rotate(-7deg) scale(1)}50%{transform:translateY(-7px) rotate(8deg) scale(1.14)}}
+@keyframes noorChoiceMarkFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-7px) rotate(2deg)}}
+@keyframes noorChoiceSparkle{0%,100%{opacity:.45;transform:translateY(0) rotate(-8deg) scale(.9)}50%{opacity:1;transform:translateY(-9px) rotate(10deg) scale(1.18)}}
+@keyframes noorChoiceGlow{0%,100%{opacity:.45;transform:scale(1)}50%{opacity:.9;transform:scale(1.12)}}
+@media(max-width:600px){#storeChoiceLanding{padding:24px 16px}.noor-choice-grid{grid-template-columns:1fr}.noor-choice-card{min-height:205px;padding:20px}.noor-choice-heading{margin-bottom:24px}.noor-choice-heading:before{inset-inline-start:2%}.noor-choice-heading:after{inset-inline-end:2%}}
+@media(prefers-reduced-motion:reduce){.noor-choice-card,.noor-choice-icon,.noor-choice-emoji,.noor-choice-mini,.noor-choice-mark,.noor-choice-heading:before,.noor-choice-heading:after,.noor-choice-card:after{animation:none!important}.noor-choice-card{opacity:1;transform:none;transition:none}}
 .store-switch-pill{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 13px;border:1px solid rgba(249,115,22,.35);border-radius:13px;background:rgba(249,115,22,.10);color:#fed7aa;font:800 11px Cairo,sans-serif;white-space:nowrap}
 .store-switch-pill:hover{background:rgba(249,115,22,.18)}
 </style>
@@ -3305,20 +3328,20 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 <main id="storeChoiceLanding" aria-labelledby="storeChoiceTitle">
   <div class="noor-choice-shell">
     <header class="noor-choice-heading">
-      <div class="noor-choice-mark" role="button" tabindex="0" title="اضغط لرؤية شاشة الترحيب" style="cursor:pointer" onclick="if(window.noorPlayIntro){window.noorPlayIntro();}" onkeydown="if(event.key==='Enter'&&window.noorPlayIntro){window.noorPlayIntro();}"><i class="fa-solid fa-store"></i></div>
+      <div class="noor-choice-mark" role="button" tabindex="0" title="اضغط لرؤية شاشة الترحيب" style="cursor:pointer" onclick="if(window.noorPlayIntro){window.noorPlayIntro();}" onkeydown="if(event.key==='Enter'&&window.noorPlayIntro){window.noorPlayIntro();}"><span class="noor-choice-mark-emoji" aria-hidden="true">🏪</span></div>
       <div class="noor-choice-kicker">منصة متاجر النور</div>
       <h1 id="storeChoiceTitle">اختار المتجر اللي تحب تدخله</h1>
       <p>كل متجر له منتجاته وطلباته وخدمة العملاء الخاصة به. اختار المتجر المناسب وابدأ التسوق.</p>
     </header>
     <section class="noor-choice-grid" id="storeChoiceGrid" aria-live="polite">
-      <a class="noor-choice-card noor-choice-main" href="./index.html?store=main">
-        <span class="noor-choice-icon"><i class="fa-solid fa-crown"></i></span>
+      <a class="noor-choice-card noor-choice-main" href="./index.html?store=main" style="--choice-index:0">
+        <span class="noor-choice-icon"><span class="noor-choice-emoji" aria-hidden="true">💡</span><span class="noor-choice-mini noor-choice-mini--a" aria-hidden="true">👑</span><span class="noor-choice-mini noor-choice-mini--b" aria-hidden="true">✨</span></span>
         <strong>متجر النور</strong>
         <p>المتجر الأساسي ومنتجاته الأصلية وخدماته المعتادة.</p>
         <span class="noor-choice-enter">دخول متجر النور <i class="fa-solid fa-arrow-left"></i></span>
       </a>
-      <div class="noor-choice-card" aria-busy="true">
-        <span class="noor-choice-icon"><i class="fa-solid fa-store"></i></span>
+      <div class="noor-choice-card" aria-busy="true" style="--choice-index:1">
+        <span class="noor-choice-icon"><span class="noor-choice-emoji" aria-hidden="true">🏪</span><span class="noor-choice-mini noor-choice-mini--a" aria-hidden="true">✨</span><span class="noor-choice-mini noor-choice-mini--b" aria-hidden="true">🛍️</span></span>
         <strong>جاري تحميل المتاجر...</strong>
         <p>سيتم عرض المتاجر التي تمت إضافتها من لوحة التحكم هنا.</p>
       </div>
@@ -3909,7 +3932,7 @@ function noorApplyBanner(value, size){
         <select id="cartPaymentMethod" class="input" onchange="window.noorUpdatePaymentMethod()">
             <option value="cash_on_delivery">الدفع عند الاستلام</option>
             <option value="vodafone_cash">تحويل بنكي أو محفظة إلكترونية (إنستاباي / فودافون كاش)</option>
-            <option value="paymob_vodafone_cash" id="paymobPaymentOption" hidden disabled>بطاقة بنكية أو فودافون كاش عبر Paymob — تأكيد تلقائي</option>
+            <option value="paymob_vodafone_cash" id="paymobPaymentOption" hidden disabled>فودافون كاش إلكتروني عبر Paymob — تأكيد تلقائي</option>
             <option value="card" disabled>بطاقة بنكية — قريبًا (البوابة لسه مش متفعّلة)</option>
         </select>
         <div id="cartPaymentNote" class="cart-installment-notice" aria-live="polite">الدفع نقدي عند الاستلام. وتقدر كمان تطلب تقسيط بعد موافقة الإدارة.</div>
@@ -4358,7 +4381,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=296"></script>
+<script type="module" src="./app-main.js?v=291"></script>
 
 
 <style id="noor-preview-theme">
