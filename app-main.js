@@ -4970,7 +4970,7 @@ window.updateCartInstallmentUI = function(){
         if(method === "paymob_vodafone_cash"){
             summary.textContent = `الدفع الإلكتروني عبر Paymob: ${money(total)}.`;
             if(notice) notice.textContent = "هتتحول لصفحة Paymob الآمنة، والتأكيد بيتم تلقائيًا بعد الدفع.";
-            if(button) button.innerHTML = '<i class="fa-solid fa-mobile-screen"></i> ادفع فودافون كاش عبر Paymob';
+            if(button) button.innerHTML = '<i class="fa-solid fa-lock"></i> ادفع الآن عبر Paymob';
         }else if(method === "vodafone_cash"){
             summary.textContent = `الإجمالي المطلوب تحويله: ${money(total)}.`;
             if(notice) notice.textContent = "الطلب يفضل «بانتظار تأكيد التحويل» لحد ما الإدارة تراجع التحويل. مش بيتحسب مدفوع قبل كده.";
@@ -5016,7 +5016,7 @@ window.updateCartInstallmentUI = function(){
 const NOOR_PAYMENT = {
     cod:{ method:"cash_on_delivery", label:"الدفع عند الاستلام", enabled:true },
     transfer:{ method:"vodafone_cash", label:"تحويل بنكي أو محفظة", enabled:true },
-    paymob:{ method:"paymob_vodafone_cash", label:"فودافون كاش عبر Paymob", enabled:false, gatewayUrl:"" },
+    paymob:{ method:"paymob_vodafone_cash", label:"بطاقة أو فودافون كاش عبر Paymob", enabled:false, gatewayUrl:"" },
     card:{ method:"card", label:"بطاقة بنكية", enabled:false, gatewayUrl:"" }
 };
 window.NOOR_PAYMENT = NOOR_PAYMENT;
@@ -5091,7 +5091,7 @@ window.noorUpdatePaymentMethod = function(){
     }
     if(note){
         note.textContent = isPaymob
-            ? "الدفع بفودافون كاش عبر Paymob، والتأكيد تلقائي بعد إتمام الدفع. مش هنطلب منك بيانات محفظة هنا."
+            ? "الدفع بالبطاقة أو فودافون كاش عبر Paymob، والتأكيد تلقائي بعد إتمام الدفع. مش هنطلب منك بيانات بطاقة أو محفظة هنا."
             : isTransfer
             ? "هتحوّل المبلغ على رقم المتجر، وبعدها الإدارة تأكد التحويل. الطلب مش بيتحسب مدفوع قبل التأكيد."
             : "الدفع نقدي عند الاستلام. وتقدر كمان تطلب تقسيط بعد موافقة الإدارة.";
@@ -5432,7 +5432,7 @@ window.checkout = async function(){
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
         if(paymentMethod === "paymob_vodafone_cash"){
-            toast("تم حفظ طلبك، بنحوّلك للدفع بفودافون كاش عبر Paymob…");
+            toast("تم حفظ طلبك، بنحوّلك لصفحة الدفع الآمنة عبر Paymob…");
             try{
                 await noorStartPaymobPayment(orderRef.id,total,checkoutName,checkoutPhone);
                 return;

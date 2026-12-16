@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { handleRequest, HMAC_FIELDS, integrationIds, methodForIntegration, DEFAULT_CHECKOUT_URL } from '../src/index.js';
+import { handleRequest, HMAC_FIELDS, integrationIds, methodForIntegration, DEFAULT_CHECKOUT_URL, reconcile } from '../src/index.js';
 
 const env={ALLOWED_ORIGINS:'https://ahmedmohmedaboelezz6-alt.github.io',STORE_URL:'https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/',FIREBASE_PROJECT_ID:'al-amair',FIREBASE_API_KEY:'public-test',PAYMOB_SECRET_KEY:'secret-test',PAYMOB_PUBLIC_KEY:'public-paymob',PAYMOB_HMAC_SECRET:'hmac-test',PAYMOB_CARD_INTEGRATION_ID:'456',PAYMOB_WALLET_INTEGRATION_ID:'123'};
 
 // حالة قابلة للتحكم لكل سيناريو
-let order,status,lastIntention,commitFailures,commitAttempts;
+let order,status,lastIntention,commitFailures,commitAttempts,pendingRows,paymobOrderResponse;
 
 function reset(opts={}){
   order={name:'projects/al-amair/databases/(default)/documents/orders/ORDER123',updateTime:'t-order-1',data:{total:125.5,paymentStatus:'pending'}};
   status={name:'projects/al-amair/databases/(default)/documents/orderStatus/ORDER123',updateTime:'t-status-1',data:{total:125.5,paymentStatus:'pending'}};
   lastIntention=null; commitFailures=opts.commitFailures||0; commitAttempts=0;
+  pendingRows=[]; paymobOrderResponse=null;
 }
 function fsDoc(d){const fields={};for(const [k,v] of Object.entries(d.data))fields[k]=typeof v==='number'?{doubleValue:v}:{stringValue:String(v)};return {name:d.name,updateTime:d.updateTime,fields};}
 
@@ -24,6 +25,9 @@ async function fakeFetch(url,opts={}){
   if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'token'});
   if(url.includes('/documents/orders/ORDER123')&&opts.method==='GET')return Response.json(fsDoc(order));
   if(url.includes('/documents/orderStatus/ORDER123')&&opts.method==='GET')return Response.json(fsDoc(status));
+  if(url.endsWith('/documents/:runQuery')&&opts.method==='POST')return Response.json(pendingRows);
+  if(url==='https://accept.paymob.com/api/auth/tokens')return Response.json({token:'auth-token'});
+  if(url.startsWith('https://accept.paymob.com/api/ecommerce/orders/'))return Response.json(paymobOrderResponse);
   if(url.endsWith('/documents/:commit')&&opts.method==='POST'){
     commitAttempts++;
     if(commitFailures>0){commitFailures--;return new Response(JSON.stringify({error:{status:'FAILED_PRECONDITION'}}),{status:400});}
@@ -157,5 +161,77 @@ res=await handleRequest(new Request(`https://worker.test/webhooks/paymob?hmac=${
 assert.equal(res.status,502);
 assert.equal((await res.json()).error,'concurrent_update');
 assert.equal(order.data.paymentStatus,'pending','nothing written on a failed precondition');
+
+// ============ التسوية ============
+const ago=(min)=>new Date(Date.now()-min*60*1000).toISOString();
+function row(orderId,data){return {document:{name:`projects/al-amair/databases/(default)/documents/orders/${orderId}`,updateTime:'t-order-1',fields:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,{stringValue:String(v)}]))}};}
+const txOk=(over={})=>({id:501,integration_id:456,amount_cents:12550,success:true,pending:false,is_refunded:false,is_voided:false,...over});
+
+// بلا API key: لا نحاول أصلًا
+reset();
+assert.equal((await reconcile({...env,PAYMOB_API_KEY:''},fakeFetch)).error,'api_key_missing');
+
+// happy path: طلب معلّق عمره 20 دقيقة، وPaymob يقول نجح
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',paymobOrderId:'999',createdAt:ago(20)})];
+paymobOrderResponse={id:999,transactions:[txOk()]};
+let rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(rec.ok,true);
+assert.equal(rec.updated,1);
+assert.equal(order.data.paymentStatus,'paid');
+assert.equal(status.data.paymentStatus,'paid');
+assert.equal(order.data.paymentConfirmedBy,'paymob_reconcile','reconciliation must be distinguishable from a webhook');
+
+// Paymob يقول فشل
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',paymobOrderId:'999',createdAt:ago(20)})];
+paymobOrderResponse={id:999,transactions:[txOk({id:502,success:false})]};
+rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(rec.updated,1);
+assert.equal(order.data.paymentStatus,'failed');
+
+// أحدث معاملة هي التي تُحكم لو فيه أكثر من محاولة
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',paymobOrderId:'999',createdAt:ago(20)})];
+paymobOrderResponse={id:999,transactions:[txOk({id:600,success:false}),txOk({id:700,success:true})]};
+rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(order.data.paymentStatus,'paid','latest attempt wins');
+assert.equal(order.data.paymentTransactionId,'700');
+
+// أحدث من 10 دقائق: نترك webhook وقته
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',paymobOrderId:'999',createdAt:ago(2)})];
+paymobOrderResponse={id:999,transactions:[txOk()]};
+rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(rec.skipped,1); assert.equal(rec.updated,0);
+
+// بلا paymobOrderId لا يمكن السؤال
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',createdAt:ago(20)})];
+rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(rec.skipped,1); assert.equal(rec.checked,0);
+
+// لا معاملات بعد: تبقى معلّقة ولا نخمّن
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',paymobOrderId:'999',createdAt:ago(20)})];
+paymobOrderResponse={id:999,transactions:[]};
+rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(rec.skipped,1);
+assert.equal(order.data.paymentStatus,'pending');
+
+// أقدم من أسبوع: نتوقف عن المحاولة
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',paymobOrderId:'999',createdAt:ago(60*24*9)})];
+paymobOrderResponse={id:999,transactions:[txOk()]};
+rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(rec.skipped,1); assert.equal(rec.updated,0);
+
+// التسوية لا تثق بمبلغ مختلف عن الطلب
+reset();
+pendingRows=[row('ORDER123',{paymentStatus:'pending',paymentProvider:'paymob',paymobOrderId:'999',createdAt:ago(20)})];
+paymobOrderResponse={id:999,transactions:[txOk({amount_cents:1})]};
+rec=await reconcile({...env,PAYMOB_API_KEY:'k'},fakeFetch);
+assert.equal(order.data.paymentStatus,'pending','a mismatched amount must never mark an order paid');
+assert.equal(rec.failed,1);
 
 console.log('paymob worker tests passed');

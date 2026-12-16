@@ -22,3 +22,7 @@ PAYMOB_CHECKOUT_URL = "https://eg.checkout.paymob.com/"
 # PAYMOB_WALLET_INTEGRATION_ID    (Integration ID للمحفظة/فودافون كاش)
 # FIREBASE_API_KEY
 # FIREBASE_SERVICE_ACCOUNT_JSON
+
+# التسوية كل 15 دقيقة: تسأل Paymob عن الطلبات العالقة في pending.
+[triggers]
+crons = ["*/15 * * * *"]

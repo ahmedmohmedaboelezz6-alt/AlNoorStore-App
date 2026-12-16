@@ -137,6 +137,36 @@ function writeFor(doc, fields) {
     currentDocument: { updateTime: doc.updateTime }
   };
 }
+// المسار الوحيد لتغيير حالة الدفع، يستخدمه webhook والتسوية معًا.
+// state: {txId, paymentStatus, method, confirmedBy, expectedCents}
+async function applyPaymentState(env, orderId, state, fetchImpl=fetch){
+  const { txId, paymentStatus, method, confirmedBy="paymob_webhook", expectedCents } = state;
+  for(let attempt=0;attempt<MAX_CAS_ATTEMPTS;attempt++){
+    let order,status;
+    try{
+      [order,status]=await Promise.all([getFirestoreDoc(env,`orders/${encodeURIComponent(orderId)}`,fetchImpl),getFirestoreDoc(env,`orderStatus/${encodeURIComponent(orderId)}`,fetchImpl)]);
+    }catch{return {ok:false,status:502,error:"firestore_unavailable"};}
+    if(!order||!status)return {ok:false,status:404,error:"order_not_found"};
+    if(expectedCents!==undefined){
+      const orderCents=moneyToCents(order.data.total);
+      if(!orderCents||Number(expectedCents)!==orderCents||moneyToCents(status.data.total)!==orderCents)return {ok:false,status:422,error:"amount_mismatch"};
+    }
+    if(String(order.data.paymentTransactionId||"")===txId&&["paid","failed"].includes(String(order.data.paymentStatus||"")))
+      return {ok:true,duplicate:true,paymentStatus:order.data.paymentStatus,attempts:attempt+1};
+    const now=new Date().toISOString();
+    const orderFields={paymentStatus,paymentProvider:"paymob",paymentMethod:`paymob_${method}`,paymentTransactionId:txId,paymentUpdatedAt:now};
+    if(paymentStatus==="paid"){orderFields.paymentConfirmedAt=now;orderFields.paymentConfirmedBy=confirmedBy;}
+    const statusFields={paymentStatus,paymentProvider:"paymob",paymentTransactionId:txId,paymentUpdatedAt:now,updatedAt:now};
+    let result;
+    try{
+      result=await commitWithPreconditions(env,[writeFor(order,orderFields),writeFor(status,statusFields)],fetchImpl);
+    }catch{return {ok:false,status:502,error:"firestore_update_failed"};}
+    if(result.ok)return {ok:true,duplicate:false,paymentStatus,attempts:attempt+1};
+    if(!result.retryable)return {ok:false,status:502,error:"firestore_update_failed"};
+    // أحد المستندين اتغيّر بين القراءة والكتابة: نعيد القراءة ونقرر من جديد.
+  }
+  return {ok:false,status:502,error:"concurrent_update"};
+}
 async function createPayment(request, env, fetchImpl=fetch) {
   if(!allowedOrigin(request,env)) return json(request,env,403,{ok:false,error:"origin_not_allowed"});
   let body; try{body=await request.json();}catch{return json(request,env,400,{ok:false,error:"invalid_json"});}
@@ -167,6 +197,11 @@ async function createPayment(request, env, fetchImpl=fetch) {
   const res=await fetchImpl("https://accept.paymob.com/v1/intention/",{method:"POST",headers:{authorization:`Token ${env.PAYMOB_SECRET_KEY}`,"content-type":"application/json"},body:JSON.stringify(payload)});
   const data=await res.json().catch(()=>({}));
   if(!res.ok||!data.client_secret) return json(request,env,502,{ok:false,error:"paymob_create_failed"});
+  // نحفظ رقم طلب Paymob على الطلب ليكون التسوية قادرة على سؤاله لاحقًا.
+  // فشل الحفظ لا يمنع الدفع: الـwebhook يظل المصدر الأساسي.
+  if(data.intention_order_id){
+    try{ await patchFirestoreDoc(env,`orders/${encodeURIComponent(orderId)}`,{paymobOrderId:String(data.intention_order_id),paymentProvider:"paymob"},fetchImpl); }catch{}
+  }
   const { primary, legacy } = checkoutUrls(env);
   const redirectUrl=`${primary}?publicKey=${encodeURIComponent(env.PAYMOB_PUBLIC_KEY)}&clientSecret=${encodeURIComponent(data.client_secret)}`;
   const response={ok:true,orderId,amountCents,redirectUrl,intentionId:data.id||null,paymobOrderId:data.intention_order_id||null};
@@ -208,31 +243,77 @@ async function webhook(request,env,fetchImpl=fetch){
   const paid=obj.success===true&&obj.pending!==true&&obj.is_refunded!==true&&obj.is_voided!==true;
   const failed=!paid&&obj.pending!==true;
   const paymentStatus=paid?"paid":failed?"failed":"pending";
+  const result=await applyPaymentState(env,orderId,{txId,paymentStatus,method,confirmedBy:"paymob_webhook",expectedCents:Number(obj.amount_cents)},fetchImpl);
+  if(result.ok)return json(request,env,200,{ok:true,orderId,paymentStatus:result.paymentStatus,duplicate:!!result.duplicate,attempts:result.attempts});
+  return json(request,env,result.status||502,{ok:false,error:result.error});
+}
+// --- التسوية: سؤال Paymob عن الطلبات العالقة في pending ---
+// شبكة أمان لو ضاع webhook. تعمل من Cron Trigger ولا تعتمد على الإعداد فورًا.
+// ⚠️ غير مُثبتة على دفعة حقيقية بعد — راجع README قبل الاعتماد عليها.
+const RECONCILE_MIN_AGE_MS = 10*60*1000;
+const RECONCILE_MAX_AGE_MS = 7*24*60*60*1000;
 
-  for(let attempt=0;attempt<MAX_CAS_ATTEMPTS;attempt++){
-    let order,status;
+async function paymobAuthToken(env, fetchImpl=fetch){
+  if(!String(env.PAYMOB_API_KEY||""))throw new Error("PAYMOB_API_KEY_MISSING");
+  const res=await fetchImpl("https://accept.paymob.com/api/auth/tokens",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({api_key:String(env.PAYMOB_API_KEY)})});
+  if(!res.ok)throw new Error("PAYMOB_AUTH_FAILED");
+  const data=await res.json().catch(()=>({}));
+  if(!data.token)throw new Error("PAYMOB_AUTH_FAILED");
+  return data.token;
+}
+// فلترة المساواة فقط (بدون orderBy) حتى لا تحتاج فهرسًا مركّبًا في Firestore.
+async function queryPendingOrders(env, limit, fetchImpl=fetch){
+  const body={structuredQuery:{
+    from:[{collectionId:"orders"}],
+    where:{compositeFilter:{op:"AND",filters:[
+      {fieldFilter:{field:{fieldPath:"paymentStatus"},op:"EQUAL",value:{stringValue:"pending"}}},
+      {fieldFilter:{field:{fieldPath:"paymentProvider"},op:"EQUAL",value:{stringValue:"paymob"}}}
+    ]}},
+    limit
+  }};
+  const res=await firestoreRequest(env,":runQuery",{method:"POST",body:JSON.stringify(body)},fetchImpl);
+  if(!res.ok)throw new Error("FIRESTORE_QUERY_FAILED");
+  const rows=await res.json().catch(()=>[]);
+  return (Array.isArray(rows)?rows:[]).filter(r=>r&&r.document).map(r=>({name:r.document.name,updateTime:r.document.updateTime,data:Object.fromEntries(Object.entries(r.document.fields||{}).map(([k,v])=>[k,firestoreValue(v)]))}));
+}
+async function reconcile(env, fetchImpl=fetch){
+  if(!String(env.PAYMOB_API_KEY||""))return {ok:false,error:"api_key_missing"};
+  let token;
+  try{ token=await paymobAuthToken(env,fetchImpl); }catch{ return {ok:false,error:"paymob_auth_failed"}; }
+  let pending;
+  try{ pending=await queryPendingOrders(env,25,fetchImpl); }catch{ return {ok:false,error:"query_failed"}; }
+  const now=Date.now();
+  let checked=0,updated=0,skipped=0,failed=0;
+  for(const order of pending){
+    const orderId=String(order.name.split("/").pop()||"");
+    if(!validOrderId(orderId)){skipped++;continue;}
+    const paymobOrderId=String(order.data.paymobOrderId||"");
+    if(!paymobOrderId){skipped++;continue;}
+    // نترك webhook وقته أولًا، ونتوقف عن المحاولة بعد أسبوع بدل الدوران للأبد.
+    const created=Date.parse(order.data.createdAt||"")||0;
+    if(created){
+      const age=now-created;
+      if(age<RECONCILE_MIN_AGE_MS||age>RECONCILE_MAX_AGE_MS){skipped++;continue;}
+    }
+    let inquiry;
     try{
-      [order,status]=await Promise.all([getFirestoreDoc(env,`orders/${encodeURIComponent(orderId)}`,fetchImpl),getFirestoreDoc(env,`orderStatus/${encodeURIComponent(orderId)}`,fetchImpl)]);
-    }catch{return json(request,env,502,{ok:false,error:"firestore_unavailable"});}
-    if(!order||!status)return json(request,env,404,{ok:false,error:"order_not_found"});
-    const expectedCents=moneyToCents(order.data.total);
-    if(!expectedCents||Number(obj.amount_cents)!==expectedCents||moneyToCents(status.data.total)!==expectedCents)return json(request,env,422,{ok:false,error:"amount_mismatch"});
-    if(String(order.data.paymentTransactionId||"")===txId&&["paid","failed"].includes(String(order.data.paymentStatus||"")))
-      return json(request,env,200,{ok:true,duplicate:true,paymentStatus:order.data.paymentStatus});
-    const now=new Date().toISOString();
-    const orderFields={paymentStatus,paymentProvider:"paymob",paymentMethod:`paymob_${method}`,paymentTransactionId:txId,paymentUpdatedAt:now};
-    if(paid){orderFields.paymentConfirmedAt=now;orderFields.paymentConfirmedBy="paymob_webhook";}
-    const statusFields={paymentStatus,paymentProvider:"paymob",paymentTransactionId:txId,paymentUpdatedAt:now,updatedAt:now};
-    let result;
-    try{
-      result=await commitWithPreconditions(env,[writeFor(order,orderFields),writeFor(status,statusFields)],fetchImpl);
-    }catch{return json(request,env,502,{ok:false,error:"firestore_update_failed"});}
-    if(result.ok)return json(request,env,200,{ok:true,orderId,paymentStatus,duplicate:false,attempts:attempt+1});
-    if(!result.retryable)return json(request,env,502,{ok:false,error:"firestore_update_failed"});
-    // أحد المستندين اتغيّر بين القراءة والكتابة: نعيد القراءة ونقرر من جديد.
+      const res=await fetchImpl(`https://accept.paymob.com/api/ecommerce/orders/${encodeURIComponent(paymobOrderId)}?token=${encodeURIComponent(token)}`,{headers:{accept:"application/json"}});
+      if(!res.ok){failed++;continue;}
+      inquiry=await res.json();
+    }catch{failed++;continue;}
+    checked++;
+    const txs=Array.isArray(inquiry?.transactions)?inquiry.transactions:[];
+    if(!txs.length){skipped++;continue;}
+    const tx=txs.reduce((a,b)=>Number(b.id)>Number(a.id)?b:a);
+    const method=methodForIntegration(env,tx.integration_id);
+    if(!method){skipped++;continue;}
+    const paid=tx.success===true&&tx.pending!==true&&tx.is_refunded!==true&&tx.is_voided!==true;
+    const paymentStatus=paid?"paid":(tx.pending===true?"pending":"failed");
+    const r=await applyPaymentState(env,orderId,{txId:String(tx.id||""),paymentStatus,method,confirmedBy:"paymob_reconcile",expectedCents:Number(tx.amount_cents)},fetchImpl);
+    if(r.ok&&!r.duplicate)updated++;
+    else if(!r.ok)failed++;
   }
-  // فشل الشرط عدة مرات متتالية: نرد 502 ليعيد Paymob المحاولة لاحقًا بدل ادّعاء نجاح.
-  return json(request,env,502,{ok:false,error:"concurrent_update"});
+  return {ok:true,scanned:pending.length,checked,updated,skipped,failed};
 }
 export async function handleRequest(request,env,fetchImpl=fetch){
   const url=new URL(request.url);
@@ -242,5 +323,5 @@ export async function handleRequest(request,env,fetchImpl=fetch){
   if(request.method==="POST"&&url.pathname==="/webhooks/paymob")return webhook(request,env,fetchImpl);
   return json(request,env,404,{ok:false,error:"not_found"});
 }
-export { HMAC_FIELDS, verifyHmac, moneyToCents, orderIdFromWebhook, integrationIds, methodForIntegration, DEFAULT_CHECKOUT_URL, LEGACY_CHECKOUT_URL };
-export default { fetch(request,env){return handleRequest(request,env);} };
+export { HMAC_FIELDS, verifyHmac, moneyToCents, orderIdFromWebhook, integrationIds, methodForIntegration, DEFAULT_CHECKOUT_URL, LEGACY_CHECKOUT_URL, reconcile, queryPendingOrders, paymobAuthToken, applyPaymentState };
+export default { fetch(request,env){return handleRequest(request,env);}, async scheduled(event,env,ctx){ ctx.waitUntil(reconcile(env)); } };
