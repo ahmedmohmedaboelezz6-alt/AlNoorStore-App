@@ -9108,7 +9108,7 @@ function noorSearchIndex(){
 .noor-top-search input{border:0;outline:0;background:transparent;color:var(--ink);font-family:inherit;font-size:14px;width:100%}
 .noor-top-search input::placeholder{color:#8a7f74}
 .noor-char-count{display:block;font-size:11px;line-height:1.2;margin-top:4px;color:#8a7f74;text-align:end}
-.noor-top-search .noor-char-count{position:absolute;inset-inline-end:18px;bottom:6px;margin:0;font-size:9px;line-height:1;color:#a89c90;pointer-events:none;opacity:0;transition:opacity .15s}
+.noor-top-search .noor-char-count{position:absolute;left:18px;right:auto;bottom:6px;margin:0;font-size:9px;line-height:1;color:#a89c90;pointer-events:none;opacity:0;transition:opacity .15s}
 .noor-top-search:focus-within .noor-char-count{opacity:1}
 .noor-top-search input:placeholder-shown ~ .noor-char-count{opacity:0}
 
