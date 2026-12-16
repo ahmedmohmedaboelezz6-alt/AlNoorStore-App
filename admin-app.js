@@ -4645,11 +4645,35 @@ async function noorMasterWriteFeatures(storeId,map){
   await setDoc(doc(db,"stores",storeId),{settings:{features:map}},{merge:true});
   return true;
 }
+/* عدّ عربي صحيح: 1 = ميزة واحدة، 2 = ميزتان، 3-10 = ميزات، 11+ = ميزة */
+function noorMasterCount(n){
+  const v=Math.max(0,Math.round(Number(n)||0));
+  if(v===0) return "مفيش ميزات";
+  if(v===1) return "ميزة واحدة";
+  if(v===2) return "ميزتان";
+  if(v>=3&&v<=10) return v+" ميزات";
+  return v+" ميزة";
+}
+function noorMasterStyle(){
+  if(document.getElementById("noorMasterFeatStyle")) return;
+  const st=document.createElement("style"); st.id="noorMasterFeatStyle";
+  st.textContent='#noorMasterFeatCard .noor-msw-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid rgba(148,163,184,.14);cursor:pointer;margin:0}'
+    +'#noorMasterFeatCard .noor-msw-row:last-of-type{border-bottom:0}'
+    +'#noorMasterFeatCard .noor-msw-label{font-size:13px;color:#e2e8f0}'
+    +'#noorMasterFeatCard .noor-msw-switch{position:relative;width:48px;height:27px;flex:0 0 auto;display:inline-block}'
+    +'#noorMasterFeatCard .noor-msw-switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;z-index:2}'
+    +'#noorMasterFeatCard .noor-msw-knob{position:absolute;inset:0;border-radius:999px;background:#334155;transition:background .18s;pointer-events:none}'
+    +'#noorMasterFeatCard .noor-msw-knob:before{content:"";position:absolute;top:3px;right:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .18s}'
+    +'#noorMasterFeatCard .noor-msw-switch input:checked + .noor-msw-knob{background:#0f766e}'
+    +'#noorMasterFeatCard .noor-msw-switch input:checked + .noor-msw-knob:before{transform:translateX(-21px)}'
+    +'#noorMasterFeatCard .noor-msw-switch input:focus-visible + .noor-msw-knob{outline:2px solid #5eead4;outline-offset:2px}';
+  document.head.appendChild(st);
+}
 function noorMasterRowsHtml(){
   return NOOR_MASTER_FEATURES.map(function(pair){
-    return '<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(148,163,184,.14)">'
-      +'<span style="font-size:13px">'+pair[1]+'</span>'
-      +'<input type="checkbox" data-mfeat="'+pair[0]+'" checked style="width:18px;height:18px;accent-color:#0f766e">'
+    return '<label class="noor-msw-row">'
+      +'<span class="noor-msw-label">'+pair[1]+'</span>'
+      +'<span class="noor-msw-switch"><input type="checkbox" role="switch" data-mfeat="'+pair[0]+'" checked aria-label="'+pair[1]+'"><span class="noor-msw-knob"></span></span>'
       +'</label>';
   }).join("");
 }
@@ -4658,6 +4682,7 @@ async function noorMasterMount(){
     if(!noorMasterIsMain()) return;
     const page=document.getElementById("page-stores");
     if(!page||document.getElementById("noorMasterFeatCard")) return;
+    noorMasterStyle();
     const card=document.createElement("div");
     card.id="noorMasterFeatCard"; card.className="panel"; card.style.marginBottom="18px";
     card.innerHTML='<h3 style="margin:0 0 6px"><i class="fa-solid fa-sliders"></i> تحكم المتاجر: افتح أو اقفل أي ميزة</h3>'
@@ -4681,8 +4706,12 @@ async function noorMasterLoad(storeId){
   document.querySelectorAll("#noorMasterFeatCard [data-mfeat]").forEach(function(cb){
     cb.checked=noorFeatureOnAdmin(f,cb.getAttribute("data-mfeat"));
   });
-  const off=Object.keys(f).filter(function(k){ return !noorFeatureOnAdmin(f,k); }).length;
-  if(st){ st.style.color="#94a3b8"; st.textContent=off?("مقفول في المتجر ده: "+off+" ميزة."):"كل الميزات مفعّلة في المتجر ده."; }
+  const total=NOOR_MASTER_FEATURES.length;
+  const on=NOOR_MASTER_FEATURES.filter(function(p){ return noorFeatureOnAdmin(f,p[0]); }).length;
+  if(st){
+    st.style.color="#94a3b8";
+    st.textContent=(on===total)?"كل الميزات مفعّلة في المتجر ده.":(on===0?"مفيش ميزات مفعّلة في المتجر ده.":("مفعّلة: "+noorMasterCount(on)+" من "+total+"."));
+  }
 }
 async function noorMasterSave(){
   const btn=document.getElementById("noorMasterSave"), st=document.getElementById("noorMasterStatus");
