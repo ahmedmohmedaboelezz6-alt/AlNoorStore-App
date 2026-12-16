@@ -1020,6 +1020,7 @@ window.noorGateFinish=function(){
     document.documentElement.removeAttribute("data-noor-gate");
     try{ document.getElementById("nameModal")?.classList.remove("show"); }catch(_){}
     try{ window.noorStopLoginAnimation?.(); }catch(_){}
+    try{ if(typeof noorChoiceScheduleMotion==="function") noorChoiceScheduleMotion(); }catch(_){}
     try{ if(typeof applyCustomerToUI==="function") applyCustomerToUI(); }catch(_){}
     try{ renderCart(); updateProductCardControls(); }catch(_){}
     /* الأنيميشن اتعرض خلاص في بداية الزيارة قبل خطوة الاسم/التسجيل،
@@ -2051,6 +2052,55 @@ window.submitApplication=async function(){
 /* ================= MULTI STORE DIRECTORY / STORE CHOOSER / CHAT PAGE ================= */
 let storeDirectoryUnsubscribe=null;
 let storeChoiceRenderSignature="";
+let noorChoiceMotionTimers=[];
+let noorChoiceMotionWatchTimer=null;
+function noorChoiceLandingVisible(){
+    const landing=document.getElementById("storeChoiceLanding");
+    if(!landing||!document.documentElement.classList.contains("store-choice-mode"))return false;
+    if(document.documentElement.hasAttribute("data-noor-gate")||window.__noorIntroRunning)return false;
+    const style=getComputedStyle(landing),rect=landing.getBoundingClientRect();
+    return style.display!=="none"&&style.visibility!=="hidden"&&rect.width>0&&rect.height>0;
+}
+function noorChoiceShowAll(){
+    noorChoiceMotionTimers.forEach(timer=>clearTimeout(timer));
+    noorChoiceMotionTimers=[];
+    if(noorChoiceMotionWatchTimer){clearInterval(noorChoiceMotionWatchTimer);noorChoiceMotionWatchTimer=null;}
+    document.querySelectorAll("#storeChoiceGrid .noor-choice-card").forEach(card=>card.classList.add("noor-choice-in"));
+    document.documentElement.classList.remove("noor-choice-motion-pending");
+}
+function noorChoiceStartMotion(){
+    const cards=[...document.querySelectorAll("#storeChoiceGrid .noor-choice-card")];
+    if(!cards.length)return false;
+    if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches){noorChoiceShowAll();return true;}
+    noorChoiceMotionTimers.forEach(timer=>clearTimeout(timer));
+    noorChoiceMotionTimers=[];
+    window.__noorChoiceMotionStarted=true;
+    if(window.__noorChoiceMotionFallback){clearTimeout(window.__noorChoiceMotionFallback);window.__noorChoiceMotionFallback=null;}
+    document.documentElement.classList.add("noor-choice-motion-pending");
+    cards.forEach((card,index)=>{
+        if(card.classList.contains("noor-choice-in"))return;
+        noorChoiceMotionTimers.push(setTimeout(()=>card.classList.add("noor-choice-in"),index*1000));
+    });
+    /* fallback: مهما حصل، الكل يظهر بعد آخر متجر بثانيتين بدل تعليق على شاشة فارغة */
+    noorChoiceMotionTimers.push(setTimeout(noorChoiceShowAll,cards.length*1000+2000));
+    return true;
+}
+function noorChoiceScheduleMotion(){
+    if(!isStoreChoiceLanding)return;
+    if(noorChoiceLandingVisible()){noorChoiceStartMotion();return;}
+    if(noorChoiceMotionWatchTimer)return;
+    let ticks=0;
+    noorChoiceMotionWatchTimer=setInterval(()=>{
+        ticks++;
+        if(noorChoiceLandingVisible()){
+            clearInterval(noorChoiceMotionWatchTimer);noorChoiceMotionWatchTimer=null;
+            noorChoiceStartMotion();
+        }else if(ticks>=150){
+            /* دقيقة انتظار كحد أقصى وبعدها اظهر الكل */
+            noorChoiceShowAll();
+        }
+    },200);
+}
 function noorStoreChoiceEmojis(store={}){
     const text=`${store.name||""} ${store.subtitle||""} ${store.description||""}`.toLowerCase();
     if(/docen|دوسن|مأكول|مطعم|أكل|اكل|ساندوتش|برجر|بيتزا/.test(text))return{main:"🍔",a:"🔥",b:"😋"};
@@ -2073,6 +2123,7 @@ function renderStoreChoices(rows=[],errorMessage=""){
     const childCards=rows.map((store,index)=>`<a class="noor-choice-card" href="${escapeHTML(noorBuildStoreUrl(store.id))}" style="--choice-index:${index+1}">${noorStoreChoiceIcon(store)}<strong>${escapeHTML(store.name||"متجر مستقل")}</strong><p>${escapeHTML(store.description||store.subtitle||"متجر مستقل، بمنتجات وطلبات ودردشة خاصة به.")}</p><span class="noor-choice-enter">دخول ${escapeHTML(store.name||"المتجر")} <i class="fa-solid fa-arrow-left"></i></span></a>`).join("");
     host.innerHTML=mainCard+(childCards||`<article class="noor-choice-card" style="--choice-index:1">${noorStoreChoiceIcon({})}<strong>متاجر جديدة قريبًا</strong><p>عند إضافة متجر من لوحة التحكم وتفعيله، سيظهر هنا تلقائيًا بجوار متجر النور.</p><span class="noor-choice-enter" style="background:rgba(148,163,184,.15);color:#cbd5e1">لا توجد متاجر إضافية حاليًا</span></article>`);
     if(status)status.textContent=errorMessage||`متجر النور${rows.length?` و${rows.length} متجر مستقل`:""} — اضغط على المتجر الذي تريد الدخول إليه.`;
+    noorChoiceScheduleMotion();
 }
 function renderStoresDirectory(rows=[]){
     const section=document.getElementById("storesDirectorySection"),host=document.getElementById("storesDirectoryGrid");
@@ -7717,7 +7768,7 @@ setTimeout(function(){
     subscribeStoreBanner();
     subscribeActiveStoreStatus();
     /* صفحة اختيار المتاجر هي صفحة الدخول: حمّل دليل المتاجر فورًا هناك */
-    if(isStoreChoiceLanding){ try{ subscribeStoresDirectory(); }catch(_){} }
+    if(isStoreChoiceLanding){ try{ subscribeStoresDirectory(); }catch(_){} try{ noorChoiceScheduleMotion(); }catch(_){} }
     /* اشتراكات ثانوية بعد أول رسم للمنتجات، عشان ما تزاحمش تحميلها على الشبكة */
     const noorDeferSecondary=function(){
         try{ subscribeAds(); }catch(_){}
