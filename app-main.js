@@ -719,43 +719,7 @@ let storeIsOpen = (() => {
         return true;
     }
 })();
-let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"", facebook:"", instagram:"", tiktok:"", accentColor:"", categoryOrder:[], hiddenCategories:[], faqText:"", returnPolicy:"", shippingPolicy:"", seasonTheme:"normal", publicChatEnabled:true, musicUrl:"" };
-/* لون المتجر من لوحة التحكم/التحدث مع المتجر: يغيّر متغيرات الهوية فقط دون حذف أي تصميم */
-function noorApplyStoreAccent(){
-  try{
-    const raw=String((storeSettings&&(storeSettings.accentColor||storeSettings.primaryColor))||"").trim();
-    const rootEl=document.documentElement;
-    if(/^#[0-9a-f]{6}$/i.test(raw)){
-      rootEl.style.setProperty("--accent",raw);
-      rootEl.style.setProperty("--primary",raw);
-      rootEl.style.setProperty("--brand",raw);
-      rootEl.setAttribute("data-store-accent",raw);
-    }else{
-      rootEl.style.removeProperty("--accent");
-      rootEl.style.removeProperty("--primary");
-      rootEl.style.removeProperty("--brand");
-      rootEl.removeAttribute("data-store-accent");
-    }
-  }catch(_){}
-}
-window.noorApplyStoreAccent=noorApplyStoreAccent;
-function noorCategoryHidden(name){
-  try{
-    const hidden=Array.isArray(storeSettings&&storeSettings.hiddenCategories)?storeSettings.hiddenCategories:[];
-    const key=String(name||"").trim();
-    return hidden.some(x=>String(x||"").trim()===key);
-  }catch(_){ return false; }
-}
-window.noorCategoryHidden=noorCategoryHidden;
-function noorSortCategoryNames(names){
-  const order=Array.isArray(storeSettings&&storeSettings.categoryOrder)?storeSettings.categoryOrder.map(x=>String(x||"").trim()).filter(Boolean):[];
-  return [...names].filter(n=>!noorCategoryHidden(n)).sort((a,b)=>{
-    const ia=order.indexOf(a), ib=order.indexOf(b);
-    if(ia>=0||ib>=0) return (ia<0?9999:ia)-(ib<0?9999:ib);
-    return String(a).localeCompare(String(b),"ar");
-  });
-}
-window.noorSortCategoryNames=noorSortCategoryNames;
+let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"", facebook:"", faqText:"", returnPolicy:"", shippingPolicy:"", seasonTheme:"normal", publicChatEnabled:true, musicUrl:"" };
 
 /* ===== مفاتيح مميزات المتجر (features) — غياب المفتاح = الميزة مفعّلة ===== */
 const NOOR_FEATURE_KEYS=["wheel","ads","photoQuotes","loyalty","instalments","publicChat","serviceMode","scheduledOrders","reservations","coupons","returns","complaints"];
@@ -2080,9 +2044,6 @@ function subscribeStoreSettings(){
             const data=snap.data();
             try{ window.__noorStoreSettingsCache=data; if(data.chatPresence) window.__noorAdminPresence=data.chatPresence; noorRenderChatChrome(); }catch(e){}
             storeSettings={...storeSettings,...data};
-            try{ noorApplyStoreAccent(); }catch(_){}
-            try{ createCategories(); }catch(_){}
-            try{ if(window.filterProducts) filterProducts(); }catch(_){}
             try{ noorApplyFeatureSwitches(); }catch(_){}
             try{ noorApplyStoreNameBranding(); }catch(_){}
             try{ noorBrandClosedScreen(); }catch(_){}
@@ -2691,7 +2652,7 @@ function normalizeProduct(product){
     const __weightPrice=noorWeightPrice(product.id);
     const __discount=noorDiscountedPrice(product.id, Number(product.price || 0));
     const __stamp=[product.id,product.name,product.description,product.category,product.price,product.oldPrice,
-      product.stock,product.rating,product.badge,product.featured,product.soldCount,product.active,product.hidden,product.sortOrder,
+      product.stock,product.rating,product.badge,product.featured,product.soldCount,product.active,product.hidden,
       product.imageThumb&&product.imageThumb.length,product.image&&product.image.length,product.videoUrl,
       product.downloadUrl||product.fileUrl,product.fabric,product.care,
       Array.isArray(product.colors)?JSON.stringify(product.colors):"",Array.isArray(product.sizes)?product.sizes.join("|"):"",
@@ -2738,7 +2699,6 @@ function normalizeProduct(product){
             product.badge || "",
 
         featured:Boolean(product.featured),
-        sortOrder:(product.sortOrder===null||product.sortOrder===undefined||product.sortOrder===""?null:Number(product.sortOrder)),
         soldCount:Number(product.soldCount||0),
         createdAt:product.createdAt||null,
         downloadUrl:product.downloadUrl || product.fileUrl || "",
@@ -3258,7 +3218,7 @@ function noorNavRenderAccount(){
   const guestLine=`<div class="noor-nav-note">بتظهر بعد تسجيل الدخول بحساب جوجل.</div>`;
   const ordersBody=!signedIn?guestLine:(noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`);
   const extra=noorAccountExtraSections();
-  const sectionMap={orders:ordersTitle+ordersBody,returns:`<section class="noor-account-card"><h3>الإرجاع</h3><p class="noor-nav-note">لطلب إرجاع أو استبدال كلّم خدمة العملاء برقم الطلب.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>`,points:pointsBox||(signedIn?`<section class="noor-account-card"><h3>رصيد النقاط</h3><p class="noor-nav-note">نقاطك الحالية ${Number(noorNavPoints||0).toLocaleString("ar-EG")} نقطة.</p></section>`:`<section class="noor-account-card"><h3>رصيد النقاط</h3>${guestLine}</section>`),wallet:walletBox,account:profile,addresses:profile,payments:"",warranty:"",gift:"",security:"",qr:"",favorites:`<section class="noor-account-card"><h3>المفضلة</h3><p class="noor-nav-note">منتجاتك المفضلة محفوظة على حسابك وجهازك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openFavorites">فتح المفضلة</button></section>`,notifications:`<section class="noor-account-card"><h3>التنبيهات</h3><p class="noor-nav-note">تنبيهات الطلبات والعروض وبطاقات الهدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openNotifications">فتح التنبيهات</button></section>`};
+  const sectionMap={orders:ordersTitle+ordersBody,returns:`<section class="noor-account-card"><h3>الإرجاع</h3><p class="noor-nav-note">لطلب إرجاع أو استبدال كلّم خدمة العملاء برقم الطلب.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>`,points:pointsBox||(signedIn?`<section class="noor-account-card"><h3>رصيد النقاط</h3><p class="noor-nav-note">نقاطك الحالية ${Number(noorNavPoints||0).toLocaleString("ar-EG")} نقطة.</p></section>`:`<section class="noor-account-card"><h3>رصيد النقاط</h3>${guestLine}</section>`),wallet:walletBox,account:profile,addresses:noorAddressBookSection(),payments:"",warranty:"",gift:"",security:"",qr:"",favorites:`<section class="noor-account-card"><h3>المفضلة</h3><p class="noor-nav-note">منتجاتك المفضلة محفوظة على حسابك وجهازك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openFavorites">فتح المفضلة</button></section>`,notifications:`<section class="noor-account-card"><h3>التنبيهات</h3><p class="noor-nav-note">تنبيهات الطلبات والعروض وبطاقات الهدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openNotifications">فتح التنبيهات</button></section>`};
   // extract extra sections by id for their own pages
   const pick=id=>{const m=extra.match(new RegExp(`<section class="noor-account-card" id="${id}">[\\s\\S]*?</section>`));return m?m[0]:"";};
   sectionMap.wallet=pick("noorAccountWallet")||walletBox; sectionMap.payments=pick("noorAccountPayments"); sectionMap.warranty=pick("noorAccountWarranty"); sectionMap.gift=pick("noorAccountGift"); sectionMap.security=pick("noorAccountSecurity")+signOutBox; sectionMap.qr=pick("noorAccountQr");
@@ -3269,6 +3229,7 @@ function noorNavRenderAccount(){
     host.innerHTML=`<div class="noor-account-layout noor-account-section"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><button type="button" class="noor-account-back" data-noor-account-go="home">← رجوع لحسابي</button><h2 class="noor-account-title">${titles[noorAccountView]||"حسابي"}</h2>${sectionMap[noorAccountView]}${signedOutBox}</main></div>`;
   }
   if(noorAccountView==="gift"){ try{ window.noorLoadMyGiftOrders(); }catch(_){} }
+  if(noorAccountView==="addresses"){ try{ window.noorAddrRender(); }catch(_){} }
 }
 /* تسجيل الخروج من صفحة حسابي: تأكيد داخلي ثم خروج نظيف والسلة تفضل زي ما هي */
 window.noorNavSignOut=async function(){
@@ -3433,15 +3394,10 @@ setTimeout(()=>{
 },2500);
 let noorCatsSelected="";
 function noorCatsMap(){
-  const raw={};
+  const map={};
   (noorCatsAll||noorCatalog()).map(normalizeProduct).forEach(p=>{
     const c=String(p.category||"").trim()||"منتجات متنوعة";
-    if(noorCategoryHidden(c)) return;
-    (raw[c]=raw[c]||[]).push(p);
-  });
-  const map={};
-  noorSortCategoryNames(Object.keys(raw)).forEach(c=>{
-    map[c]=raw[c].slice().sort((a,b)=>((a.sortOrder===null||a.sortOrder===undefined?999999:a.sortOrder)-(b.sortOrder===null||b.sortOrder===undefined?999999:b.sortOrder)));
+    (map[c]=map[c]||[]).push(p);
   });
   return map;
 }
@@ -3581,13 +3537,13 @@ function createCategories(){
     const container =
         document.getElementById("categories");
 
-    const cats = noorSortCategoryNames([
+    const cats = [
         ...new Set(
             products
                 .map(p=>normalizeProduct(p).category)
                 .filter(Boolean)
         )
-    ]);
+    ];
 
     container.innerHTML = `
         <button
@@ -3652,7 +3608,7 @@ window.filterProducts = function(){
         const searchMatch = !searchTokens.length || searchTokens.every(token=>noorSearchTokenMatch(token,text));
         const minMatch = minPrice === null || !Number.isFinite(minPrice) || product.price >= minPrice;
         const maxMatch = maxPrice === null || !Number.isFinite(maxPrice) || product.price <= maxPrice;
-        return categoryMatch && !noorCategoryHidden(product.category) && searchMatch && minMatch && maxMatch;
+        return categoryMatch && searchMatch && minMatch && maxMatch;
     });
 
     const timeOf = value => value?.toDate ? value.toDate().getTime() : (typeof value === "number" ? value : Date.parse(value||"") || 0);
@@ -3664,11 +3620,7 @@ window.filterProducts = function(){
         if(sort === "rating") return b.rating-a.rating;
         if(sort === "name") return a.name.localeCompare(b.name,"ar");
         if(sort === "newest") return timeOf(b.createdAt)-timeOf(a.createdAt);
-        const relevance=noorSearchRelevance(b,searchTokens)-noorSearchRelevance(a,searchTokens);
-        if(searchTokens.length && relevance) return relevance;
-        const orderA=(a.sortOrder===null||a.sortOrder===undefined||!Number.isFinite(Number(a.sortOrder)))?999999:Number(a.sortOrder);
-        const orderB=(b.sortOrder===null||b.sortOrder===undefined||!Number.isFinite(Number(b.sortOrder)))?999999:Number(b.sortOrder);
-        return (orderA-orderB) || relevance || (b.soldCount-a.soldCount) || Number(b.featured)-Number(a.featured) || (b.rating-a.rating);
+        return (noorSearchRelevance(b,searchTokens)-noorSearchRelevance(a,searchTokens)) || (b.soldCount-a.soldCount) || Number(b.featured)-Number(a.featured) || (b.rating-a.rating);
     });
     productBatchIndex = 0;
     renderProducts();
@@ -3832,10 +3784,6 @@ function renderStoreInformation(){
     if(rawPhone){let digits=rawPhone.replace(/\D/g,"");if(digits.startsWith("0"))digits="20"+digits.slice(1);links.push(`<a href="https://wa.me/${digits}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> تواصل واتساب</a>`);}
     const facebook=String(storeSettings.facebook||"").trim();
     if(facebook&&/^https?:\/\//i.test(facebook)) links.push(`<a href="${escapeHTML(facebook)}" target="_blank" rel="noopener"><i class="fa-brands fa-facebook"></i> صفحة فيسبوك</a>`);
-    const instagram=String(storeSettings.instagram||"").trim();
-    if(instagram&&/^https?:\/\//i.test(instagram)) links.push(`<a href="${escapeHTML(instagram)}" target="_blank" rel="noopener"><i class="fa-brands fa-instagram"></i> إنستجرام</a>`);
-    const tiktok=String(storeSettings.tiktok||"").trim();
-    if(tiktok&&/^https?:\/\//i.test(tiktok)) links.push(`<a href="${escapeHTML(tiktok)}" target="_blank" rel="noopener"><i class="fa-brands fa-tiktok"></i> تيك توك</a>`);
     const markup=links.join("");
     if(contacts) contacts.innerHTML=markup;
     if(footer) footer.innerHTML=markup;
@@ -5042,6 +4990,7 @@ window.openCart = function(){
 
     renderCart();
     try{ updateCartSummary(); }catch(_){}
+    try{ window.noorCheckoutAddrRender(); }catch(_){}
 
     document
         .getElementById("cart")
@@ -5679,6 +5628,12 @@ window.checkout = async function(){
     const checkoutPhone=document.getElementById("checkoutPhone").value.trim();
     const checkoutAddress=document.getElementById("checkoutAddress").value.trim();
     if(checkoutName.length<2||checkoutPhone.length<7||checkoutAddress.length<5){toast("اكتب الاسم ورقم التليفون والعنوان أولاً","error");document.getElementById("checkoutName")?.focus();return;}
+    try{
+        const saveBox=document.getElementById("noorCheckoutSaveAddr");
+        if(saveBox&&saveBox.checked&&customer){
+            noorAddressUpsert({id:(noorChosenAddressFor(checkoutAddress)||{}).id,label:"عنوان الطلب",name:checkoutName,phone:checkoutPhone,street:checkoutAddress,isDefault:noorAddressBook().length===0});
+        }
+    }catch(_){}
     if(!customer) await ensureGuestProfile(checkoutName, checkoutPhone);
     if(!await verifyCustomerAllowed()) return;
     try{
@@ -5847,6 +5802,8 @@ window.checkout = async function(){
                 customerPhone:checkoutPhone,
                 customerPhoneNormalized:checkoutPhone.replace(/\D/g,""),
                 customerAddress:checkoutAddress,
+                customerAddressId:((noorChosenAddressFor(checkoutAddress)||{}).id)||null,
+                deliveryAddress:(()=>{const a=noorChosenAddressFor(checkoutAddress);return a?{id:a.id,label:a.label||"",gov:a.gov||"",city:a.city||"",street:a.street||"",details:a.details||"",phone:a.phone||"",name:a.name||""}:null;})(),
                 shippingZoneId:window.__noorCheckoutZone?.id||null,
                 shippingZoneName:window.__noorCheckoutZone?.name||null,
                 status:"new",
@@ -5904,7 +5861,7 @@ window.checkout = async function(){
             console.error("orderStatus write failed",statusError);
             try{ toast("تم حفظ طلبك، بس حالة التتبع مش اتسجلت. ابعتلنا رقم الطلب لو احتجت.","error"); }catch(_){}
         }
-        try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),grossTotal,walletUsed,total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
+        try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,customerAddressId:((noorChosenAddressFor(checkoutAddress)||{}).id)||null,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),grossTotal,walletUsed,total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress,walletBalance:Math.max(0,Math.round((Number(noorWalletBalance||0)-walletUsed)*100)/100)}; noorWalletBalance=customer.walletBalance; if(walletUsed>0) noorUseWallet=false;
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
         if(total>0&&paymentMethod === "paymob_vodafone_cash"){
@@ -9158,6 +9115,199 @@ window.noorCatsEnsureAll=noorCatsEnsureAll;
 
 /* --- حسابي: بياناتي + النقاط --- */
 var noorNavPoints=0, noorNavPendingPoints=0, noorNavPointsLoaded=false;
+/* ===== دفتر عناوين التوصيل: إضافة وتعديل وحذف وعنوان افتراضي، ومربوط بصفحة الدفع ===== */
+function noorAddrKey(){ return storeLocalKey("noor_address_book"); }
+function noorAddrOwner(){ try{ return (customer&&(customer.id||customer.uid))||""; }catch(_){ return ""; } }
+function noorAddrAll(){
+  try{ const rows=JSON.parse(localStorage.getItem(noorAddrKey())||"[]"); return Array.isArray(rows)?rows.filter(Boolean):[]; }catch(_){ return []; }
+}
+function noorAddressBook(){
+  const owner=noorAddrOwner();
+  if(!owner) return [];
+  return noorAddrAll().filter(a=>a.owner===owner).sort((a,b)=>((b.isDefault?1:0)-(a.isDefault?1:0))||((a.updatedAt||0)-(b.updatedAt||0)));
+}
+function noorAddrWrite(rows){
+  const owner=noorAddrOwner();
+  try{
+    const others=noorAddrAll().filter(a=>a.owner!==owner);
+    localStorage.setItem(noorAddrKey(), JSON.stringify(others.concat(rows).slice(-80)));
+  }catch(_){}
+}
+function noorAddressById(id){
+  if(!id) return null;
+  return noorAddressBook().find(a=>a.id===id)||null;
+}
+function noorAddressLine(a){
+  if(!a) return "";
+  return [a.street,a.city,a.gov].filter(Boolean).join("، ");
+}
+function noorAddressUpsert(addr){
+  const owner=noorAddrOwner();
+  if(!owner) return null;
+  const rows=noorAddressBook();
+  const id=(addr&&addr.id)||("ad-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
+  const clean={id,owner,label:String((addr&&addr.label)||"").trim()||"عنوان",name:String((addr&&addr.name)||"").trim(),phone:String((addr&&addr.phone)||"").trim(),gov:String((addr&&addr.gov)||"").trim(),city:String((addr&&addr.city)||"").trim(),street:String((addr&&addr.street)||"").trim(),details:String((addr&&addr.details)||"").trim(),isDefault:!!(addr&&addr.isDefault),updatedAt:Date.now()};
+  const i=rows.findIndex(a=>a.id===id);
+  if(i>=0) rows[i]=Object.assign({},rows[i],clean); else rows.push(clean);
+  if(clean.isDefault||rows.length===1) rows.forEach(a=>{ a.isDefault=(a.id===id); });
+  noorAddrWrite(rows);
+  return clean;
+}
+function noorAddressDelete(id){ noorAddrWrite(noorAddressBook().filter(a=>a.id!==id)); }
+function noorAddressMakeDefault(id){ const rows=noorAddressBook(); rows.forEach(a=>{ a.isDefault=(a.id===id); }); noorAddrWrite(rows); }
+function noorAddrCard(a){
+  return '<div class="noor-addr-card'+(a.isDefault?" is-default":"")+'" data-noor-addr-card="'+escapeHTML(a.id)+'">'
+    +'<div class="noor-addr-card-head"><strong>'+escapeHTML(a.label||"عنوان")+'</strong>'+(a.isDefault?'<span class="noor-addr-default-tag">الافتراضي</span>':'')+'</div>'
+    +'<div class="noor-addr-card-line">'+escapeHTML(noorAddressLine(a)||"—")+'</div>'
+    +(a.details?'<div class="noor-addr-card-note">'+escapeHTML(a.details)+'</div>':'')
+    +(a.name?'<div class="noor-addr-card-meta">'+escapeHTML(a.name)+'</div>':'')
+    +(a.phone?'<div class="noor-addr-card-meta" dir="ltr">'+escapeHTML(a.phone)+'</div>':'')
+    +'<div class="noor-addr-card-actions">'
+    +'<button type="button" class="noor-addr-btn" data-noor-addr="edit" data-id="'+escapeHTML(a.id)+'">تعديل</button>'
+    +'<button type="button" class="noor-addr-btn" data-noor-addr="default" data-id="'+escapeHTML(a.id)+'"'+(a.isDefault?" disabled":"")+'>اجعله الافتراضي</button>'
+    +'<button type="button" class="noor-addr-btn danger" data-noor-addr="delete" data-id="'+escapeHTML(a.id)+'">حذف</button>'
+    +'</div></div>';
+}
+function noorAddressBookSection(){
+  return '<section class="noor-account-card noor-addr-book" id="noorAccountAddresses">'
+    +'<h3>العناوين</h3>'
+    +'<p class="noor-nav-note">احفظ عناوين التوصيل مرة واحدة، واختار واحد منها وقت الطلب بدل ما تكتبه كل مرة.</p>'
+    +'<div class="noor-addr-toolbar"><button type="button" class="noor-nav-primary" data-noor-addr="new">إضافة عنوان جديد</button></div>'
+    +'<div id="noorAddrStatus" class="noor-addr-status" aria-live="polite"></div>'
+    +'<div id="noorAddrList" class="noor-addr-list"><div class="noor-nav-note">جاري التحميل…</div></div>'
+    +'<div id="noorAddrForm" class="noor-addr-form" hidden>'
+    +'<input type="hidden" id="noorAddrId" value="">'
+    +'<div class="noor-addr-form-grid">'
+    +'<label>اسم العنوان<input id="noorAddrLabel" type="text" placeholder="المنزل، العمل…" maxlength="40"></label>'
+    +'<label>اسم المستلم<input id="noorAddrName" type="text" autocomplete="name" maxlength="60"></label>'
+    +'<label>رقم التليفون<input id="noorAddrPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" maxlength="20" placeholder="01xxxxxxxxx"></label>'
+    +'<label>المحافظة<input id="noorAddrGov" type="text" maxlength="40"></label>'
+    +'<label>المدينة أو المنطقة<input id="noorAddrCity" type="text" maxlength="60"></label>'
+    +'</div>'
+    +'<label>الشارع ورقم العمارة<textarea id="noorAddrStreet" rows="2" maxlength="160" placeholder="اسم الشارع، رقم العمارة، الدور"></textarea></label>'
+    +'<label>علامة مميزة أو ملاحظات (اختياري)<textarea id="noorAddrDetails" rows="2" maxlength="160"></textarea></label>'
+    +'<label class="noor-addr-check"><input type="checkbox" id="noorAddrDefault"> اعمل العنوان ده الافتراضي</label>'
+    +'<div class="noor-addr-form-actions">'
+    +'<button type="button" class="noor-nav-primary" data-noor-addr="save">حفظ العنوان</button>'
+    +'<button type="button" class="noor-addr-btn" data-noor-addr="cancel">إلغاء</button>'
+    +'</div></div></section>';
+}
+let noorAddrDraft=null;
+function noorAddrReadForm(){
+  const v=id=>{ const el=document.getElementById(id); return el?String(el.value||""):""; };
+  const chk=document.getElementById("noorAddrDefault");
+  return {id:v("noorAddrId"),label:v("noorAddrLabel"),name:v("noorAddrName"),phone:v("noorAddrPhone"),gov:v("noorAddrGov"),city:v("noorAddrCity"),street:v("noorAddrStreet"),details:v("noorAddrDetails"),isDefault:!!(chk&&chk.checked)};
+}
+function noorAddrApplyDraft(d){
+  if(!d) return;
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v||""; };
+  set("noorAddrId",d.id||""); set("noorAddrLabel",d.label); set("noorAddrName",d.name); set("noorAddrPhone",d.phone);
+  set("noorAddrGov",d.gov); set("noorAddrCity",d.city); set("noorAddrStreet",d.street); set("noorAddrDetails",d.details);
+  const chk=document.getElementById("noorAddrDefault"); if(chk) chk.checked=!!d.isDefault;
+  const form=document.getElementById("noorAddrForm"); if(form) form.hidden=false;
+}
+/* أي إعادة رسم لصفحة الحساب (تحميل الطلبات أو النقاط) بتعيد بناء الأقسام،
+   فبنحتفظ بمسودة الفورم عشان مايتقفلش في إيد العميل وهو بيكتب */
+document.addEventListener("input",function(ev){
+  const t=ev.target; if(!t||!t.closest||!t.closest("#noorAddrForm")) return;
+  noorAddrDraft=noorAddrReadForm();
+},true);
+document.addEventListener("change",function(ev){
+  const t=ev.target; if(!t||!t.closest||!t.closest("#noorAddrForm")) return;
+  noorAddrDraft=noorAddrReadForm();
+},true);
+window.noorAddrRender=function(){
+  const list=document.getElementById("noorAddrList");
+  if(!list) return;
+  if(!noorAddrOwner()){ list.innerHTML='<div class="noor-nav-note">سجّل دخولك الأول عشان نحفظ عناوينك على حسابك.</div>'; return; }
+  const rows=noorAddressBook();
+  list.innerHTML=rows.length?rows.map(noorAddrCard).join(""):'<div class="noor-nav-note">مفيش عناوين محفوظة لسه. اضغط «إضافة عنوان جديد».</div>';
+  if(noorAddrDraft){ try{ noorAddrApplyDraft(noorAddrDraft); }catch(_){} }
+};
+function noorAddrFillForm(a){
+  noorAddrDraft={id:(a&&a.id)||"",label:(a&&a.label)||"",name:(a&&a.name)||((customer&&customer.name)||""),phone:(a&&a.phone)||((customer&&customer.phone)||""),gov:(a&&a.gov)||"",city:(a&&a.city)||"",street:(a&&a.street)||"",details:(a&&a.details)||"",isDefault:a?!!a.isDefault:(noorAddressBook().length===0)};
+  noorAddrApplyDraft(noorAddrDraft);
+  const st=document.getElementById("noorAddrStatus"); if(st) st.textContent="";
+}
+window.noorAddrSave=function(){
+  const v=id=>{ const el=document.getElementById(id); return el?String(el.value||"").trim():""; };
+  const status=document.getElementById("noorAddrStatus");
+  const say=msg=>{ if(status) status.textContent=msg; };
+  const name=v("noorAddrName"), phone=v("noorAddrPhone"), street=v("noorAddrStreet");
+  if(name.length<2){ say("اكتب اسم المستلم."); return; }
+  if(phone.replace(/\D/g,"").length<7){ say("اكتب رقم تليفون صحيح."); return; }
+  if(street.length<5){ say("اكتب الشارع ورقم العمارة."); return; }
+  const chk=document.getElementById("noorAddrDefault");
+  const saved=noorAddressUpsert({id:v("noorAddrId")||undefined,label:v("noorAddrLabel")||"عنوان",name,phone,gov:v("noorAddrGov"),city:v("noorAddrCity"),street,details:v("noorAddrDetails"),isDefault:!!(chk&&chk.checked)});
+  const form=document.getElementById("noorAddrForm"); if(form) form.hidden=true;
+  noorAddrDraft=null;
+  window.noorAddrRender();
+  say(saved&&saved.isDefault?"تم حفظ العنوان وهو الافتراضي الآن.":"تم حفظ العنوان.");
+  try{ window.noorCheckoutAddrRender(); }catch(_){}
+  try{ toast("تم حفظ العنوان"); }catch(_){}
+};
+document.addEventListener("click",function(ev){
+  const t=ev.target; if(!t||!t.closest) return;
+  const act=t.closest("[data-noor-addr]");
+  if(!act) return;
+  const what=act.getAttribute("data-noor-addr");
+  const id=act.getAttribute("data-id")||"";
+  if(what==="new"){ ev.preventDefault(); noorAddrFillForm(null); return; }
+  if(what==="cancel"){ ev.preventDefault(); noorAddrDraft=null; const f=document.getElementById("noorAddrForm"); if(f) f.hidden=true; return; }
+  if(what==="save"){ ev.preventDefault(); window.noorAddrSave(); return; }
+  if(what==="edit"){ ev.preventDefault(); noorAddrFillForm(noorAddressById(id)); return; }
+  if(what==="default"){ ev.preventDefault(); noorAddressMakeDefault(id); window.noorAddrRender(); try{ window.noorCheckoutAddrRender(); }catch(_){} return; }
+  if(what==="delete"){
+    ev.preventDefault();
+    if(!window.confirm("تحذف العنوان ده؟")) return;
+    noorAddressDelete(id); window.noorAddrRender();
+    try{ window.noorCheckoutAddrRender(); }catch(_){}
+    const st=document.getElementById("noorAddrStatus"); if(st) st.textContent="تم حذف العنوان.";
+    return;
+  }
+},false);
+/* اختيار عنوان محفوظ جوه صفحة الدفع */
+window.noorCheckoutAddrRender=function(){
+  const box=document.getElementById("noorCheckoutAddrPicker");
+  const chips=document.getElementById("noorCheckoutAddrChips");
+  if(!box||!chips) return;
+  const rows=noorAddressBook();
+  if(!rows.length){ box.hidden=true; chips.innerHTML=""; return; }
+  box.hidden=false;
+  const chosen=window.__noorCheckoutAddrId||"";
+  chips.innerHTML=rows.map(a=>'<button type="button" class="noor-co-addr-chip'+(a.id===chosen?" active":"")+'" data-noor-co-addr="'+escapeHTML(a.id)+'"><strong>'+escapeHTML(a.label||"عنوان")+'</strong><span>'+escapeHTML(noorAddressLine(a))+'</span></button>').join("")
+    +'<button type="button" class="noor-co-addr-chip noor-co-addr-new" data-noor-co-addr="__new">+ عنوان جديد</button>';
+};
+window.noorCheckoutPickAddress=function(id){
+  if(id==="__new"){
+    window.__noorCheckoutAddrId="";
+    try{ window.noorOpenAccount(); const go=document.querySelector('[data-noor-account-go="addresses"]'); if(go) go.click(); }catch(_){}
+    return;
+  }
+  const a=noorAddressById(id); if(!a) return;
+  window.__noorCheckoutAddrId=a.id;
+  const set=(el,v)=>{ if(el) el.value=v||""; };
+  set(document.getElementById("checkoutName"),a.name||"");
+  set(document.getElementById("checkoutPhone"),a.phone||"");
+  set(document.getElementById("checkoutAddress"),noorAddressLine(a));
+  try{ window.noorCheckoutAddrRender(); }catch(_){}
+  try{ toast("تم اختيار العنوان"); }catch(_){}
+};
+document.addEventListener("click",function(ev){
+  const t=ev.target; if(!t||!t.closest) return;
+  const chip=t.closest("[data-noor-co-addr]");
+  if(!chip) return;
+  ev.preventDefault();
+  window.noorCheckoutPickAddress(chip.getAttribute("data-noor-co-addr"));
+},false);
+function noorChosenAddressFor(text){
+  try{
+    const a=noorAddressById(window.__noorCheckoutAddrId);
+    if(!a) return null;
+    return noorAddressLine(a)===String(text||"").trim()?a:null;
+  }catch(_){ return null; }
+}
+
 function noorNavProfileForm(){
   const authUser=(typeof auth!=="undefined"&&auth&&auth.currentUser)||null;
   const c={...(customer||{}),name:(customer&&customer.name)||(authUser&&authUser.displayName)||"",email:(customer&&customer.email)||(authUser&&authUser.email)||"",phone:(customer&&customer.phone)||(authUser&&authUser.phoneNumber)||""};
