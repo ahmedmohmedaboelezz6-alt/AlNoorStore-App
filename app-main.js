@@ -3145,6 +3145,15 @@ function noorNavTimeline(status){
   const current=status==="delivered"?3:Math.max(0,stages.indexOf(String(status||"new")));
   return `<div class="noor-nav-timeline">${steps.map((s,i)=>`<span class="${i<=current?"done":""}">${s}</span>`).join("")}</div>`;
 }
+function noorNavTrackingNumber(order){
+  if(!order) return "";
+  const v=order.trackingNumber||order.trackingNo||order.tracking_number||order.tracking||order.shipmentNumber||order.shipmentId||order.barcode||"";
+  return String(v||"").trim();
+}
+function noorNavTrackingLine(order){
+  const tn=noorNavTrackingNumber(order);
+  return tn?'<div class="noor-nav-tracking"><span>رقم التتبع</span><strong dir="ltr">'+escapeHTML(tn)+'</strong></div>':"";
+}
 function noorNavOrderCard(order){
   const items=Array.isArray(order.items)?order.items:[];
   const itemRows=items.map(it=>{
@@ -3163,6 +3172,7 @@ function noorNavOrderCard(order){
     <div class="noor-nav-note">${escapeHTML(order.customerAddress||"")}</div>
     <div class="noor-nav-note">${escapeHTML(order.customerPhone||"")} · ${pay}</div>
     ${etaLine}
+    ${noorNavTrackingLine(order)}
   </article>`;
 }
 function noorNavSignOutMarkup(){
@@ -3175,9 +3185,57 @@ function noorAccountCompletion(c){
   return Math.round(fields.filter(v=>String(v||"").trim()).length/fields.length*100);
 }
 let noorAccountView="home";
+/* ===== تتبع الطلب: مدخل واضح للعميل، بحالة الطلب ورقم التتبع ===== */
+function noorTrackingSection(){
+  return '<section class="noor-account-card" id="noorAccountTracking">'
+    +'<h3>تتبع الطلب</h3>'
+    +'<p class="noor-nav-note">اكتب رقم الطلب وهقولك حالته ورقم التتبع لو موجود.</p>'
+    +'<label class="noor-tracking-field">رقم الطلب<input id="noorTrackingKey" type="text" dir="ltr" autocomplete="off" placeholder="رقم الطلب"></label>'
+    +'<button type="button" class="noor-nav-primary" data-noor-tracking="lookup">اعرض حالة الطلب</button>'
+    +'<div id="noorTrackingStatus" class="noor-tracking-status" aria-live="polite"></div>'
+    +'<div id="noorTrackingResult"></div>'
+    +'<h4 class="noor-tracking-sub">طلباتك المحفوظة</h4>'
+    +'<div id="noorTrackingOrders"><div class="noor-nav-note">جاري التحميل…</div></div>'
+    +'</section>';
+}
+function noorTrackingResultCard(key,found){
+  const tn=noorNavTrackingNumber(found);
+  return '<article class="noor-nav-order"><div class="noor-nav-order-top"><div><strong>طلب رقم '+escapeHTML(key)+'</strong></div><span class="noor-nav-status">'+noorNavStatusLabel(found&&found.status)+'</span></div>'
+    +noorNavStages(found&&found.status)
+    +(tn?'<div class="noor-nav-tracking"><span>رقم التتبع</span><strong dir="ltr">'+escapeHTML(tn)+'</strong></div>':'<div class="noor-nav-note">لسه مفيش رقم تتبع للطلب ده.</div>')
+    +'</article>';
+}
+window.noorTrackingRender=function(){
+  const host=document.getElementById("noorTrackingOrders");
+  if(!host) return;
+  const rows=(typeof noorNavOrders!=="undefined"&&Array.isArray(noorNavOrders))?noorNavOrders:[];
+  host.innerHTML=rows.length?rows.slice(0,5).map(noorNavOrderCard).join(""):'<div class="noor-nav-note">مفيش طلبات محفوظة عندك على الجهاز. اكتب رقم الطلب فوق وأنا أجيب حالته.</div>';
+};
+window.noorTrackingLookup=async function(){
+  const el=document.getElementById("noorTrackingKey");
+  const key=el?String(el.value||"").trim():"";
+  const st=document.getElementById("noorTrackingStatus");
+  const out=document.getElementById("noorTrackingResult");
+  if(!key){ if(st) st.textContent="اكتب رقم الطلب الأول."; return; }
+  if(st) st.textContent="بجيب حالة الطلب…";
+  if(out) out.innerHTML="";
+  let found=null;
+  try{ found=await noorAssistantBridge().lookupOrder(key); }catch(_){ found=null; }
+  if(found&&found.exists){
+    if(st) st.textContent="";
+    if(out) out.innerHTML=noorTrackingResultCard(key,found);
+  }else if(st){
+    st.textContent="مش لاقي طلب بالرقم ده. اتأكد من رقم الطلب وابعتهولي تاني.";
+  }
+};
+document.addEventListener("click",function(ev){
+  const t=ev.target; if(!t||!t.closest) return;
+  const btn=t.closest('[data-noor-tracking="lookup"]');
+  if(btn){ ev.preventDefault(); window.noorTrackingLookup(); }
+},false);
 function noorAccountMenu(){
   const items=[
-    ["orders","الطلبيات","fa-bag-shopping"],["returns","الإرجاع","fa-rotate-left"],
+    ["tracking","تتبع الطلب","fa-truck-fast"],["orders","الطلبيات","fa-bag-shopping"],["returns","الإرجاع","fa-rotate-left"],
     ["points","رصيد النقاط","fa-wallet"],["wallet","رصيد حسابي","fa-money-bill-wave"],["favorites","المفضلة","fa-heart"],
     ["account","حسابك","fa-circle-user"],["addresses","العناوين","fa-location-dot"],
     ["payments","عمليات الدفع","fa-credit-card"],["warranty","مطالبات الضمان","fa-shield-halved"],
@@ -3398,8 +3456,9 @@ function noorNavRenderAccount(){
   const sectionMap={orders:ordersTitle+ordersBody,returns:`<section class="noor-account-card"><h3>الإرجاع</h3><p class="noor-nav-note">لطلب إرجاع أو استبدال كلّم خدمة العملاء برقم الطلب.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>`,points:pointsBox||(signedIn?`<section class="noor-account-card"><h3>رصيد النقاط</h3><p class="noor-nav-note">نقاطك الحالية ${Number(noorNavPoints||0).toLocaleString("ar-EG")} نقطة.</p></section>`:`<section class="noor-account-card"><h3>رصيد النقاط</h3>${guestLine}</section>`),wallet:walletBox,account:profile,addresses:noorAddressBookSection(),payments:"",warranty:"",gift:"",security:"",qr:"",favorites:`<section class="noor-account-card"><h3>المفضلة</h3><p class="noor-nav-note">منتجاتك المفضلة محفوظة على حسابك وجهازك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openFavorites">فتح المفضلة</button></section>`,notifications:`<section class="noor-account-card"><h3>التنبيهات</h3><p class="noor-nav-note">تنبيهات الطلبات والعروض وبطاقات الهدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openNotifications">فتح التنبيهات</button></section>`};
   // extract extra sections by id for their own pages
   const pick=id=>{const m=extra.match(new RegExp(`<section class="noor-account-card" id="${id}">[\\s\\S]*?</section>`));return m?m[0]:"";};
+  sectionMap.tracking=noorTrackingSection();
   sectionMap.wallet=pick("noorAccountWallet")||walletBox; sectionMap.payments=pick("noorAccountPayments"); sectionMap.warranty=pick("noorAccountWarranty"); sectionMap.gift=pick("noorAccountGift"); sectionMap.security=pick("noorAccountSecurity")+signOutBox; sectionMap.qr=pick("noorAccountQr");
-  const titles={orders:"الطلبيات",returns:"الإرجاع",points:"رصيد النقاط",wallet:"رصيد حسابي",favorites:"المفضلة",account:"حسابك",addresses:"العناوين",payments:"عمليات الدفع",warranty:"مطالبات الضمان",gift:"بطاقة الهدايا",notifications:"التنبيهات",security:"إعدادات الأمان",qr:"كود QR"};
+  const titles={tracking:"تتبع الطلب",orders:"الطلبيات",returns:"الإرجاع",points:"رصيد النقاط",wallet:"رصيد حسابي",favorites:"المفضلة",account:"حسابك",addresses:"العناوين",payments:"عمليات الدفع",warranty:"مطالبات الضمان",gift:"بطاقة الهدايا",notifications:"التنبيهات",security:"إعدادات الأمان",qr:"كود QR"};
   if(noorAccountView==="home"||!sectionMap[noorAccountView]){
     host.innerHTML=`<div class="noor-account-layout noor-account-home"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابي</h2><p class="noor-nav-note">اختر قسمًا وكل قسم هيفتح في صفحة لوحده.</p>${walletBox}${pointsBox}${signedOutBox}</main></div>`;
   }else{
@@ -3407,6 +3466,7 @@ function noorNavRenderAccount(){
   }
   if(noorAccountView==="gift"){ try{ window.noorLoadMyGiftOrders(); }catch(_){} }
   if(noorAccountView==="addresses"){ try{ window.noorAddrRender(); }catch(_){} }
+  if(noorAccountView==="tracking"){ try{ window.noorTrackingRender(); }catch(_){} }
 }
 /* تسجيل الخروج من صفحة حسابي: تأكيد داخلي ثم خروج نظيف والسلة تفضل زي ما هي */
 window.noorNavSignOut=async function(){
@@ -4563,10 +4623,10 @@ function noorAssistantBridge(){
         if(pub.exists()){
           const d=pub.data()||{};
           const updated=d.updatedAt&&d.updatedAt.toMillis?d.updatedAt.toMillis():(d.updatedAt?new Date(d.updatedAt).getTime():0);
-          return {exists:true,status:d.status||'new',total:Number(d.total)||0,itemsCount:Number(d.itemsCount)||0,updatedAtMs:updated};
+          return {exists:true,status:d.status||'new',total:Number(d.total)||0,itemsCount:Number(d.itemsCount)||0,updatedAtMs:updated,trackingNumber:noorNavTrackingNumber(d)};
         }
       }catch(e){}
-      try{ const snap=await getDoc(doc(db,'orders',String(key))); return {exists:snap.exists(),status:snap.exists()?(snap.data().status||'new'):null}; }
+      try{ const snap=await getDoc(doc(db,'orders',String(key))); return {exists:snap.exists(),status:snap.exists()?(snap.data().status||'new'):null,trackingNumber:snap.exists()?noorNavTrackingNumber(snap.data()):""}; }
       catch(e){ return {exists:false}; }
     },
     storeSettings:()=>storeSettings,
@@ -7289,7 +7349,8 @@ function noorRenderChatChrome(){
     chips.className = "noor-quick-chips";
     panel.parentNode.insertBefore(chips, panel);
   }
-  chips.innerHTML = (cfg.quick||[]).map(q=>'<button type="button" onclick="noorSendQuick(this)" data-q="'+escapeHTML(q)+'">'+escapeHTML(q)+'</button>').join("");
+  chips.innerHTML = '<button type="button" class="noor-quick-track" onclick="noorSendQuick(this)" data-q="متابعة طلب"><i class="fa-solid fa-truck-fast"></i> تتبع الطلب</button>'
+    + (cfg.quick||[]).filter(q=>!/تتبع|متابعة طلب/.test(String(q))).map(q=>'<button type="button" onclick="noorSendQuick(this)" data-q="'+escapeHTML(q)+'">'+escapeHTML(q)+'</button>').join("");
   /* rating row */
   let rate = document.getElementById("noorChatRate");
   if(!rate){
