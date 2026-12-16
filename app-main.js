@@ -349,6 +349,7 @@ let appliedCoupon = null;
 let noorWalletBalance=0;
 let noorWalletHistory=[];
 let noorUseWallet=false;
+let noorCheckoutGift=null; /* {code,value} بطاقة هدايا مفعّلة للدفع في الطلب الحالي */
 
 let customer = JSON.parse(
     localStorage.getItem(storeLocalKey("noor_customer")) || "null"
@@ -3189,6 +3190,54 @@ function noorWalletUsedFor(grossTotal){
   const gross=Math.max(0,Number(grossTotal)||0);
   return Math.round(Math.min(Math.max(0,Number(noorWalletBalance)||0),gross)*100)/100;
 }
+/* تقسيم الدفع في إتمام الطلب: بطاقة الهدايا الأول، فائضها يرجع للرصيد، وبعدها رصيد الحساب، والباقي بوسيلة الدفع المختارة */
+function noorCheckoutPaymentSplit(grossTotal,giftValue,walletBalance){
+  const gross=Math.max(0,Math.round((Number(grossTotal)||0)*100)/100);
+  const gift=Math.max(0,Math.round((Number(giftValue!==undefined?giftValue:(noorCheckoutGift?noorCheckoutGift.value:0))||0)*100)/100);
+  const giftUsed=Math.min(gift,gross);
+  const giftSurplus=Math.round((gift-giftUsed)*100)/100;
+  const balance=Math.max(0,Number(walletBalance!==undefined?walletBalance:noorWalletBalance)||0);
+  const walletUsed=noorUseWallet?Math.round(Math.min(balance,Math.max(0,gross-giftUsed))*100)/100:0;
+  const total=Math.round(Math.max(0,gross-giftUsed-walletUsed)*100)/100;
+  return {gross,giftValue:gift,giftUsed,giftSurplus,walletUsed,total};
+}
+function noorGiftCardError(card){
+  if(!card||card.type!=="gift_card") return "GIFT_NOT_FOUND";
+  if(card.active===false) return "GIFT_INACTIVE";
+  if(card.customerId&&(!customer||card.customerId!==customer.id)) return "GIFT_NOT_YOURS";
+  if(card.storeId&&String(card.storeId)!==String(activeStoreId)) return "GIFT_OTHER_STORE";
+  if(Number(card.usageLimit||1)>0&&Number(card.usedCount||0)>=Number(card.usageLimit||1)) return "GIFT_USED";
+  if(card.endDate&&new Date(card.endDate).getTime()<Date.now()) return "GIFT_EXPIRED";
+  if(!(Number(card.value)>0)) return "GIFT_INVALID";
+  return "";
+}
+const NOOR_GIFT_ERROR_MESSAGES={GIFT_NOT_FOUND:"كود بطاقة الهدايا غير صحيح.",GIFT_INACTIVE:"بطاقة الهدايا دي متوقفة. كلّم خدمة العملاء.",GIFT_NOT_YOURS:"بطاقة الهدايا دي مخصصة لحساب عميل تاني.",GIFT_USED:"بطاقة الهدايا دي اتستخدمت قبل كده.",GIFT_EXPIRED:"بطاقة الهدايا دي انتهت صلاحيتها.",GIFT_INVALID:"قيمة بطاقة الهدايا غير صحيحة. كلّم خدمة العملاء.",GIFT_OTHER_STORE:"بطاقة الهدايا دي لمتجر تاني، ادفع بيها من نفس المتجر.",GIFT_CHANGED:"قيمة بطاقة الهدايا اتغيّرت. راجع السلة وجرّب تاني."};
+window.noorApplyCheckoutGift=async function(){
+  const input=document.getElementById("checkoutGiftCode");
+  const status=document.getElementById("checkoutGiftStatus");
+  const code=String(input?.value||"").trim().toUpperCase();
+  if(code.length<6){ toast("اكتب كود بطاقة الهدايا الأول","error"); input?.focus(); return; }
+  if(appliedCoupon&&(appliedCoupon.code||"")===code){ toast("الكود ده مستخدم كخصم بالفعل","error"); return; }
+  if(status) status.textContent="جاري التحقق من بطاقة الهدايا…";
+  try{
+    const snap=await getDoc(doc(db,"couponCodes",code));
+    const card=snap.exists()?snap.data():null;
+    const err=noorGiftCardError(card);
+    if(err){ noorCheckoutGift=null; const msg=NOOR_GIFT_ERROR_MESSAGES[err]; if(status) status.textContent=msg; toast(msg,"error"); updateCartSummary(); return; }
+    noorCheckoutGift={code,value:Math.round(Number(card.value)*100)/100};
+    toast(`اتفعّلت بطاقة الهدايا 🎁 قيمتها ${money(noorCheckoutGift.value)}`);
+    updateCartSummary();
+  }catch(error){
+    console.error("Checkout gift card:",error);
+    if(status) status.textContent="تعذر التحقق من البطاقة دلوقتي. الكود لسه زي ما هو، جرّب تاني.";
+    toast("تعذر التحقق من بطاقة الهدايا دلوقتي","error");
+  }
+};
+window.noorRemoveCheckoutGift=function(){
+  noorCheckoutGift=null;
+  const input=document.getElementById("checkoutGiftCode"); if(input) input.value="";
+  updateCartSummary();
+};
 function noorWalletHistoryHtml(){
   if(!noorWalletHistory.length) return '<div class="noor-nav-note">لسه مفيش عمليات رصيد في حسابك.</div>';
   return noorWalletHistory.slice(0,20).map(h=>{
@@ -3364,7 +3413,7 @@ window.noorNavSignOut=async function(){
   if(btn){ btn.disabled=true; btn.textContent="جاري تسجيل الخروج…"; }
   try{ await signOut(auth); }catch(error){ console.warn("Sign out failed:",error); }
   try{ persistCustomer(null); }catch(_){}
-  noorNavOrders=[]; noorNavPoints=0; noorNavPendingPoints=0; noorWalletBalance=0; noorWalletHistory=[]; noorUseWallet=false;
+  noorNavOrders=[]; noorNavPoints=0; noorNavPendingPoints=0; noorWalletBalance=0; noorWalletHistory=[]; noorUseWallet=false; noorCheckoutGift=null;
   try{ const label=document.getElementById("accountLabel"); if(label) label.textContent="حسابي"; }catch(_){}
   try{ noorNavRenderAccount(); }catch(_){}
   try{ toast("تم تسجيل الخروج. السلة والمفضلة زي ما هي"); }catch(_){}
@@ -5237,7 +5286,7 @@ window.applyDiscount = async function(){
             couponSnap.data();
 
         if(coupon.type==="gift_card"){
-            showDiscountMessage("دي بطاقة هدايا. استردها من حسابي > بطاقة الهدايا عشان قيمتها تتضاف لرصيدك.", "error");
+            showDiscountMessage("دي بطاقة هدايا. حط كودها في خانة «الدفع ببطاقة هدايا» تحت، أو استردها من حسابي > بطاقة الهدايا.", "error");
             return;
         }
         if(coupon.customerId && coupon.customerId !== customer?.id){
@@ -5408,7 +5457,7 @@ function updateCartSummary(){
     const subtotal = Number(calculateSubtotal())||0;
     const pointsEl=document.getElementById("loyaltyPoints");
     if(pointsEl){
-        const estimatedGross=Math.max(0,subtotal-(Number(calculateDiscount(subtotal))||0)+(Number(shippingInfo(subtotal)?.fee)||0)); const estimatedTotal=Math.max(0,estimatedGross-noorWalletUsedFor(estimatedGross));
+        const estimatedGross=Math.max(0,subtotal-(Number(calculateDiscount(subtotal))||0)+(Number(shippingInfo(subtotal)?.fee)||0)); const estimatedTotal=noorCheckoutPaymentSplit(estimatedGross).total;
         pointsEl.textContent=Math.floor(estimatedTotal/Math.max(1,Number(noorPointsPerMoney)||10)).toLocaleString("ar-EG");
     }
 
@@ -5424,8 +5473,22 @@ function updateCartSummary(){
 
     const delivery=shippingInfo(subtotal);
     const grossTotal = Math.max(0,subtotal - discount + delivery.fee);
-    const walletUsed = noorWalletUsedFor(grossTotal);
-    const total = Math.max(0,grossTotal - walletUsed);
+    const split = noorCheckoutPaymentSplit(grossTotal);
+    const walletUsed = split.walletUsed;
+    const total = split.total;
+    const giftLine=document.getElementById("giftSummaryLine");
+    if(giftLine){
+        giftLine.hidden=!(split.giftUsed>0);
+        const giftEl=document.getElementById("giftTotal");
+        if(giftEl) giftEl.textContent="- "+money(split.giftUsed);
+    }
+    const giftStatus=document.getElementById("checkoutGiftStatus");
+    const giftRemove=document.getElementById("checkoutGiftRemove");
+    if(giftRemove) giftRemove.hidden=!noorCheckoutGift;
+    if(giftStatus&&noorCheckoutGift){
+        const methodText=total>0?" والباقي "+money(total)+" بوسيلة الدفع اللي اخترتها فوق.":" ومفيش باقي تدفعه.";
+        giftStatus.textContent="بطاقة الهدايا "+noorCheckoutGift.code+": قيمتها "+money(split.giftValue)+"، هيتخصم منها "+money(split.giftUsed)+" في الطلب ده"+(split.giftSurplus>0?"، والفائض "+money(split.giftSurplus)+" هيتضاف لرصيد حسابك":"")+(walletUsed>0?"، ورصيد حسابك هيغطي "+money(walletUsed):"")+methodText;
+    }
     const walletLine=document.getElementById("walletSummaryLine");
     if(walletLine){
         walletLine.hidden=!(walletUsed>0);
@@ -5488,7 +5551,7 @@ function currentInstallmentSignature(months){
     const subtotal = Number(calculateSubtotal())||0;
     const delivery=shippingInfo(subtotal);
     const grossTotal = Math.max(0,subtotal - (Number(calculateDiscount(subtotal))||0) + delivery.fee);
-    const total = Math.max(0,grossTotal-noorWalletUsedFor(grossTotal));
+    const total = noorCheckoutPaymentSplit(grossTotal).total;
     return makeInstallmentSignature(items,total,months);
 }
 
@@ -5520,7 +5583,7 @@ window.updateCartInstallmentUI = function(){
     const subtotal = Number(calculateSubtotal())||0;
     const delivery=shippingInfo(subtotal);
     const grossTotal = Math.max(0,subtotal-(Number(calculateDiscount(subtotal))||0)+delivery.fee);
-    const total = Math.max(0,grossTotal-noorWalletUsedFor(grossTotal));
+    const total = noorCheckoutPaymentSplit(grossTotal).total;
     const signature = months ? makeInstallmentSignature(getCartDetails(),total,months) : "";
     const status = signature && signature === activeInstallmentSignature ? activeInstallmentRequestStatus : null;
     summary.className = "cart-installment-summary";
@@ -5800,14 +5863,17 @@ window.checkout = async function(){
     const delivery=shippingInfo(subtotal);
     const shippingFee=delivery.configured?delivery.fee:null;
     const grossTotal=Math.max(0,subtotal-discount+delivery.fee);
-    const walletUsed=noorWalletUsedFor(grossTotal);
-    const total=Math.max(0,grossTotal-walletUsed);
+    const checkoutSplit=noorCheckoutPaymentSplit(grossTotal);
+    const walletUsed=checkoutSplit.walletUsed;
+    const giftUsed=checkoutSplit.giftUsed;
+    const giftSurplus=checkoutSplit.giftSurplus;
+    const total=checkoutSplit.total;
     const paymentMethod=document.getElementById("cartPaymentMethod")?.value||"cash_on_delivery";
     if(total>0 && !paymentMethodEnabled(paymentMethod)){toast("وسيلة الدفع دي متوقفة حاليًا، اختر وسيلة تانية","error");return;}
     const planValue=document.getElementById("cartPaymentPlan")?.value||"full";
-    const installmentMonths=installmentMonthsFromSelection(planValue);
+    const installmentMonths=total>0?installmentMonthsFromSelection(planValue):0;
     const signature=installmentMonths?makeInstallmentSignature(items,total,installmentMonths):"";
-    if(!paymentMethodEnabled(paymentMethod)){
+    if(total>0&&!paymentMethodEnabled(paymentMethod)){
         toast(paymentMethod === "paymob_vodafone_cash"
             ? "الدفع الإلكتروني عبر Paymob لسه مش مفعّل. اختار الدفع عند الاستلام أو التحويل اليدوي."
             : paymentMethod === "card"
@@ -5880,13 +5946,21 @@ window.checkout = async function(){
         const installmentRequestRef=approvedInstallmentRequest?doc(db,"installmentRequests",approvedInstallmentRequest.id):null;
         const couponRef=appliedCoupon?.id?doc(db,"coupons",appliedCoupon.id):null;
         await runTransaction(db,async transaction=>{
-            let walletOldBalance=0,walletNewBalance=0;
-            if(walletUsed>0){
+            let walletOldBalance=0,walletNewBalance=0,giftCardRef=null,giftCardData=null;
+            if(walletUsed>0||noorCheckoutGift){
                 const walletSnap=await transaction.get(customerRef);
                 walletOldBalance=Math.max(0,Number(walletSnap.exists()?walletSnap.data().walletBalance:0)||0);
                 if(walletOldBalance+0.001<walletUsed) throw new Error("WALLET_INSUFFICIENT");
-                walletNewBalance=Math.round((walletOldBalance-walletUsed)*100)/100;
             }
+            if(noorCheckoutGift){
+                giftCardRef=doc(db,"couponCodes",noorCheckoutGift.code);
+                const giftSnap=await transaction.get(giftCardRef);
+                giftCardData=giftSnap.exists()?giftSnap.data():null;
+                const giftErr=noorGiftCardError(giftCardData);
+                if(giftErr) throw new Error(giftErr);
+                if(Math.abs(Number(giftCardData.value)-Number(noorCheckoutGift.value))>0.001) throw new Error("GIFT_CHANGED");
+            }
+            walletNewBalance=Math.round((walletOldBalance+(noorCheckoutGift?Number(noorCheckoutGift.value):0)-giftUsed-walletUsed)*100)/100;
             if(installmentRequestRef){
                 const requestSnap=await transaction.get(installmentRequestRef);
                 if(!requestSnap.exists()||requestSnap.data().status!=="approved"||requestSnap.data().cartSignature!==signature){
@@ -5949,7 +6023,7 @@ window.checkout = async function(){
                 customerId:customer.id,
                 customerName:checkoutName,
                 items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),
-                subtotal,discount,shippingFee,grossTotal,walletUsed,total,
+                subtotal,discount,shippingFee,grossTotal,walletUsed,giftCardCode:noorCheckoutGift?noorCheckoutGift.code:null,giftCardValue:noorCheckoutGift?noorCheckoutGift.value:0,giftCardUsed:giftUsed,giftCardSurplus:giftSurplus,total,
                 coupon:appliedCoupon?(appliedCoupon.code||null):null,
                 customerPhone:checkoutPhone,
                 customerPhoneNormalized:checkoutPhone.replace(/\D/g,""),
@@ -5961,7 +6035,7 @@ window.checkout = async function(){
                 status:"new",
                 paymentMethod,
                 paymentProvider:paymentMethod === "vodafone_cash" ? "manual_transfer" : (paymentMethod === "paymob_vodafone_cash" ? "paymob" : null),
-                paymentStatus:(total<=0&&walletUsed>0)?"paid_wallet":paymentStatusFor(paymentMethod),
+                paymentStatus:(total<=0&&(walletUsed>0||giftUsed>0))?"paid_wallet":paymentStatusFor(paymentMethod),
                 paymentCurrency:"EGP",
                 paymentUpdatedAt:serverTimestamp(),
                 paymentPlan:installmentMonths?"installment":"full",
@@ -5972,10 +6046,16 @@ window.checkout = async function(){
                 createdAt:serverTimestamp()
             };
             transaction.set(orderRef,orderData);
-            transaction.set(customerRef,{name:checkoutName,phone:checkoutPhone,address:checkoutAddress,lastSeen:serverTimestamp(),...(walletUsed>0?{walletBalance:walletNewBalance,walletUpdatedAt:serverTimestamp()}:{})},{merge:true});
-            if(walletUsed>0){
+            const giftRedemptionId=noorCheckoutGift?"gift-card-"+noorCheckoutGift.code:null;
+            transaction.set(customerRef,{name:checkoutName,phone:checkoutPhone,address:checkoutAddress,lastSeen:serverTimestamp(),...((walletUsed>0||noorCheckoutGift)?{walletBalance:walletNewBalance,walletUpdatedAt:serverTimestamp()}:{}),...(noorCheckoutGift?{lastGiftCardRedemptionCode:noorCheckoutGift.code,lastGiftCardRedemptionId:giftRedemptionId,lastGiftCardRedemptionAmount:noorCheckoutGift.value,lastGiftCardRedemptionStoreId:activeStoreId,lastGiftCardRedemptionAt:serverTimestamp()}:{})},{merge:true});
+            if(noorCheckoutGift){
+                transaction.update(giftCardRef,{usedCount:Number(giftCardData.usedCount||0)+1,lastUsedAt:serverTimestamp(),lastUsedBy:customer.id,lastRedemptionId:giftRedemptionId});
+                const giftHistoryRef=doc(db,"customers",customer.id,"walletHistory",giftRedemptionId);
+                transaction.set(giftHistoryRef,{amount:noorCheckoutGift.value,oldBalance:walletOldBalance,newBalance:Math.round((walletOldBalance+noorCheckoutGift.value)*100)/100,reason:"دفع ببطاقة هدايا "+noorCheckoutGift.code+" في طلب "+orderRef.id,source:"gift_card",giftCardCode:noorCheckoutGift.code,redemptionId:giftRedemptionId,storeId:activeStoreId,orderId:orderRef.id,createdAt:serverTimestamp()});
+            }
+            if(walletUsed>0||giftUsed>0){
                 const walletHistoryRef=doc(collection(db,"customers",customer.id,"walletHistory"));
-                transaction.set(walletHistoryRef,{amount:-walletUsed,oldBalance:walletOldBalance,newBalance:walletNewBalance,reason:"استخدام رصيد حسابي في طلب "+orderRef.id,source:"order",orderId:orderRef.id,createdAt:serverTimestamp()});
+                transaction.set(walletHistoryRef,{amount:-(walletUsed+giftUsed),oldBalance:Math.round((walletOldBalance+(noorCheckoutGift?noorCheckoutGift.value:0))*100)/100,newBalance:walletNewBalance,reason:"دفع من بطاقة الهدايا/رصيد حسابي في طلب "+orderRef.id,source:"order",orderId:orderRef.id,...(noorCheckoutGift?{giftCardCode:noorCheckoutGift.code}:{}),createdAt:serverTimestamp()});
             }
             if(earnedPoints>0){
                 transaction.set(loyaltyRequestRef,{customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,orderId:orderRef.id,orderTotal:total,points:earnedPoints,status:"pending",createdAt:serverTimestamp(),reason:`نقاط طلب رقم ${orderRef.id}`});
@@ -6013,8 +6093,8 @@ window.checkout = async function(){
             console.error("orderStatus write failed",statusError);
             try{ toast("تم حفظ طلبك، بس حالة التتبع مش اتسجلت. ابعتلنا رقم الطلب لو احتجت.","error"); }catch(_){}
         }
-        try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,customerAddressId:((noorChosenAddressFor(checkoutAddress)||{}).id)||null,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),grossTotal,walletUsed,total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
-        customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress,walletBalance:Math.max(0,Math.round((Number(noorWalletBalance||0)-walletUsed)*100)/100)}; noorWalletBalance=customer.walletBalance; if(walletUsed>0) noorUseWallet=false;
+        try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,customerAddressId:((noorChosenAddressFor(checkoutAddress)||{}).id)||null,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),grossTotal,walletUsed,giftCardUsed:giftUsed,giftCardSurplus,total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
+        customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress,walletBalance:Math.max(0,Math.round((Number(noorWalletBalance||0)-walletUsed+giftSurplus)*100)/100)}; noorWalletBalance=customer.walletBalance; if(walletUsed>0) noorUseWallet=false; if(noorCheckoutGift){ noorCheckoutGift=null; const giftInput=document.getElementById("checkoutGiftCode"); if(giftInput) giftInput.value=""; }
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
         if(total>0&&paymentMethod === "paymob_vodafone_cash"){
             toast("تم حفظ طلبك، بنحوّلك لصفحة الدفع الآمنة عبر Paymob…");
@@ -6050,6 +6130,7 @@ window.checkout = async function(){
         if(document.getElementById("trackOrderId")){document.getElementById("orderTrackingSection")?.scrollIntoView({behavior:"smooth",block:"center"});window.trackMyOrders();}
     }catch(error){
         console.error(error);
+        if(NOOR_GIFT_ERROR_MESSAGES[error.message]){const msg=NOOR_GIFT_ERROR_MESSAGES[error.message];noorCheckoutGift=null;toast(msg+" الطلب ما اتعملش والبطاقة ما اتصرفتش.","error");try{updateCartSummary();}catch(_){}return;}
         if(error.message==="WALLET_INSUFFICIENT"){toast("رصيد حسابك اتغيّر ومبقاش يكفي المبلغ المختار. راجع السلة وجرّب تاني.","error");try{noorNavLoadPoints();updateCartSummary();}catch(_){}return;}
         if(error.message==="PRICE_CHANGED"){toast("الأسعار اتحدّثت قبل إتمام الطلب. حدّث الصفحة وراجع السلة تاني.","error");try{noorProductsDone=false;noorProductsLastDoc=null;noorRestPageToken=null;products=[];noorLoadProductsPage();}catch(e){}return;}
         if(error.message==="INSTALLMENT_NOT_APPROVED"){toast("موافقة التقسيط لم تعد سارية. تحقق من الحالة في السلة.","error");return;}
