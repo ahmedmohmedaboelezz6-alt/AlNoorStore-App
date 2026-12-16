@@ -2151,13 +2151,13 @@
   }
   function orderStatusText(found, key) {
     if (!found || !found.exists)
-      return 'مش لاقي طلب مسجل بالرقم ' + key + ' في اللي أقدر أوصله هنا. اتأكد من الرقم، أو ابعته على واتساب ' + waNumber() + ' وصاحب المتجر يراجعه بنفسه.';
+      return 'مش لاقي طلب بالرقم ' + key + '. اتأكد من رقم الطلب وابعتهولي تاني وأنا أقولك حالته ورقم التتبع.';
     const status = String(found.status || 'new');
     const labels = { new: 'تم استلام الطلب', processing: 'قيد التجهيز', ready: 'جاهز', shipping: 'تم الشحن وفي الطريق', out_for_delivery: 'في الطريق إليك', completed: 'تم التسليم', delivered: 'تم التسليم', cancelled: 'تم إلغاء الطلب', canceled: 'تم إلغاء الطلب', rejected: 'مرفوض', returned: 'مرتجع', refunded: 'مسترجع' };
     const stages = [['new', 'استلام الطلب'], ['processing', 'التجهيز'], ['shipping', 'الشحن'], ['completed', 'التسليم']];
     let timeline = '';
     if (['cancelled', 'canceled', 'rejected', 'returned', 'refunded'].includes(status)) {
-      timeline = 'لو الإلغاء مش منك أو محتاج توضيح، كلمنا على واتساب ' + waNumber() + ' بنفس الرقم.';
+      timeline = 'لو الإلغاء مش منك، اكتبلي هنا وأنا أسجل طلبك للمراجعة.';
     } else {
       const current = (status === 'completed' || status === 'delivered') ? 3
         : (status === 'shipping' || status === 'out_for_delivery') ? 2
@@ -2172,7 +2172,7 @@
     if (updated) bits.push('آخر تحديث ' + new Date(updated).toLocaleString('ar-EG'));
     return 'طلبك رقم ' + key + ' حالته: ' + (labels[status] || 'تم تحديث الحالة') + ' 📦\n' + timeline
       + (bits.length ? '\n' + bits.join(' · ') + '.' : '')
-      + '\nلو عايز تعديل أو استفسار عن معاد التوصيل، كلمنا على واتساب ' + waNumber() + ' بنفس الرقم.';
+      + (String(found.trackingNumber||'').trim() ? '\nرقم التتبع: ' + String(found.trackingNumber).trim() : '\nلسه مفيش رقم تتبع للطلب، أول ما يتشحن هيظهر هنا.');
   }
 
   /* ================= مرحلة 11: محادثة عامة أعمق ================= */
