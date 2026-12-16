@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v263";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v264";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=287">
+<link rel="modulepreload" href="./app-main.js?v=288">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1929,6 +1929,11 @@ html.noor-low-net .name-modal .modal-box,html.noor-low-net .name-modal .noor-log
 html.noor-low-net .name-modal::before,html.noor-low-net .name-modal::after,html.noor-low-net #nameModalGuest>*{animation:none!important}
 @media(prefers-reduced-motion:reduce){.name-modal::before,.name-modal::after,#nameModalGuest>*{animation:none!important;transition:none!important}}
 </style>
+<style id="noorLoginIntroFixStyles">
+/* أنيميشن الدخول يبدأ لحظة ظهور البوابة فعليًا، لا وهو مخفي خلف مقدمة المتجر */
+.name-modal:not(.noor-login-anim-run),.name-modal:not(.noor-login-anim-run)::before,.name-modal:not(.noor-login-anim-run)::after,.name-modal:not(.noor-login-anim-run) *,.name-modal:not(.noor-login-anim-run) *::before,.name-modal:not(.noor-login-anim-run) *::after{animation-play-state:paused!important}
+.name-modal.noor-login-anim-reset,.name-modal.noor-login-anim-reset::before,.name-modal.noor-login-anim-reset::after,.name-modal.noor-login-anim-reset *,.name-modal.noor-login-anim-reset *::before,.name-modal.noor-login-anim-reset *::after{animation:none!important}
+</style>
 <link rel="manifest" href="./manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2931,6 +2936,47 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
 (function(){
   const root=document.documentElement;
   window.__noorGateLocked=true;
+  /* بدء أنيميشن الدخول من الصفر لحظة ظهور البوابة فعليًا (بعد المقدمة أو التخطي)،
+     مرة واحدة لكل ظهور. وهو مخفي خلف المقدمة يبقى متجمدًا عند أول إطار. */
+  window.noorStartLoginAnimation=function(force){
+    const modal=document.getElementById('nameModal');
+    if(!modal) return false;
+    if(window.__noorIntroRunning){
+      modal.classList.remove('noor-login-anim-run');
+      delete modal.dataset.noorLoginAnimStartedAt;
+      return false;
+    }
+    const rect=modal.getBoundingClientRect();
+    const style=getComputedStyle(modal);
+    if(style.display==='none'||style.visibility==='hidden'||rect.width<=0||rect.height<=0) return false;
+    if(modal.classList.contains('noor-login-anim-run')&&!force) return false;
+    const token=String(Date.now())+'-'+Math.random().toString(36).slice(2);
+    modal.dataset.noorLoginAnimToken=token;
+    const begin=function(){
+      if(modal.dataset.noorLoginAnimToken!==token||window.__noorIntroRunning) return;
+      modal.classList.remove('noor-login-anim-reset');
+      modal.classList.add('noor-login-anim-run');
+      modal.dataset.noorLoginAnimStartedAt=String(Date.now());
+      try{ document.dispatchEvent(new CustomEvent('noor-login-animation-start')); }catch(_){}
+    };
+    if(force){
+      modal.classList.remove('noor-login-anim-run');
+      modal.classList.add('noor-login-anim-reset');
+      void modal.offsetWidth;
+      requestAnimationFrame(function(){ requestAnimationFrame(begin); });
+    }else{
+      begin();
+    }
+    return true;
+  };
+  window.noorStopLoginAnimation=function(){
+    const modal=document.getElementById('nameModal');
+    if(!modal) return;
+    modal.classList.remove('noor-login-anim-run');
+    modal.classList.remove('noor-login-anim-reset');
+    delete modal.dataset.noorLoginAnimStartedAt;
+    delete modal.dataset.noorLoginAnimToken;
+  };
   try{
     const identity=JSON.parse(localStorage.getItem('noor_gate_identity')||'null');
     if(identity&&typeof identity.id==='string'&&identity.id.trim()&&typeof identity.name==='string'&&identity.name.trim().length>=2){
@@ -2958,6 +3004,7 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
            تكتمل الحركة أبدًا وتظهر رسالة تعذّر الفتح. الأبعاد والرؤية
            يكفيان لإثبات أن الشاشة موجودة وقابلة للاستخدام. */
         if(rect&&rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<innerHeight&&style.visibility!=='hidden'&&style.display!=='none'){
+          if(!window.__noorIntroRunning&&window.noorStartLoginAnimation) window.noorStartLoginAnimation(false);
           clearInterval(timer);
           return;
         }
@@ -4303,7 +4350,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=287"></script>
+<script type="module" src="./app-main.js?v=288"></script>
 
 
 <style id="noor-preview-theme">
@@ -5670,11 +5717,13 @@ html.noor-vintro-on body{overflow:hidden}
           try{ var h=document.getElementById('noorVIntro'); if(h && h.parentNode) h.parentNode.removeChild(h); }catch(_){}
           try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){}
           try{ window.__noorIntroRunning=false; }catch(_){}
+          try{ if(window.noorStartLoginAnimation) window.noorStartLoginAnimation(false); }catch(_){}
         }
         function done(){
           if(closing) return;
           closing=true;
           try{ window.__noorIntroRunning=false; }catch(_){}
+          try{ if(window.noorStartLoginAnimation) window.noorStartLoginAnimation(false); }catch(_){}
           try{ sessionStorage.setItem(VK+'_done','1'); }catch(_){}
           try{ if(window.__noorPendingSwReload){ window.__noorPendingSwReload=false; setTimeout(function(){ location.reload(); },900); } }catch(_){}
           try{ if(vid) vid.pause(); }catch(_){}
@@ -5751,7 +5800,8 @@ html.noor-vintro-on body{overflow:hidden}
         setTimeout(function(){ try{ if(!document.getElementById('noorVIntro')) document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 5000);
       }catch(_){ try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(__){}
         try{ var __h=document.getElementById('noorVIntro'); if(__h && __h.parentNode) __h.parentNode.removeChild(__h); }catch(__){}
-        try{ window.__noorIntroRunning=false; }catch(__){} }
+        try{ window.__noorIntroRunning=false; }catch(__){}
+        try{ if(window.noorStartLoginAnimation) window.noorStartLoginAnimation(false); }catch(__){} }
     }
     if(document.body) boot(); else document.addEventListener('DOMContentLoaded',boot,{once:true});
   }catch(_){}

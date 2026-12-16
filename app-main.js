@@ -544,16 +544,19 @@ window.noorOpenAccount=function(){
     const out=document.getElementById("nameModalSignOut");
     if(out) out.hidden = true;
     modal?.classList.add("show");
+    try{ window.noorStartLoginAnimation?.(true); }catch(_){}
 };
 
 window.noorCloseAccount=function(){
     document.getElementById("nameModal")?.classList.remove("show");
+    try{ window.noorStopLoginAnimation?.(); }catch(_){}
 };
 
 window.noorSignOut=async function(){
     try{ await signOut(auth); }catch(_){}
     persistCustomer(null);
     document.getElementById("nameModal")?.classList.remove("show");
+    try{ window.noorStopLoginAnimation?.(); }catch(_){}
     toast("تم تسجيل الخروج. طلباتك محفوظة برقم تليفونك");
 };
 
@@ -956,10 +959,15 @@ function showEntryGate(){
     const out=document.getElementById("nameModalSignOut");
     if(out) out.hidden=true;
     modal.classList.add("show");
-    try{ noorScheduleLoginSounds(); }catch(_){}
-    /* ركّز على الاسم عند ظهوره في تسلسل أنيميشن الدخول، ومباشرة مع تقليل الحركة/توفير النت */
-    const focusDelay=(document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches)?250:7400;
-    setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },focusDelay);
+    /* الأنيميشن والصوت وتركيز الاسم يبدأوا لحظة ظهور البوابة فعليًا:
+       لو المقدمة لسه شغالة يفضلوا متجمدين، وحدث بدء الأنيميشن بعد انتهائها
+       أو التخطي هو اللي يشغّل الصوت والتركيز بمزامنة مع البداية الجديدة. */
+    let started=false;
+    try{ started=window.noorStartLoginAnimation?.(false)===true; }catch(_){}
+    if(!started&&modal.classList.contains("noor-login-anim-run")){
+        const startedAt=Number(modal.dataset.noorLoginAnimStartedAt||0);
+        try{ noorSyncLoginAnimationEffects(startedAt?Math.max(0,Date.now()-startedAt):0); }catch(_){}
+    }
 }
 
 /* افتح البوابة لو داخل جديد */
@@ -972,6 +980,7 @@ window.noorGateFinish=function(){
     window.__noorGateLocked=false;
     document.documentElement.removeAttribute("data-noor-gate");
     try{ document.getElementById("nameModal")?.classList.remove("show"); }catch(_){}
+    try{ window.noorStopLoginAnimation?.(); }catch(_){}
     try{ if(typeof applyCustomerToUI==="function") applyCustomerToUI(); }catch(_){}
     try{ renderCart(); updateProductCardControls(); }catch(_){}
     /* الأنيميشن اتعرض خلاص في بداية الزيارة قبل خطوة الاسم/التسجيل،
@@ -1094,16 +1103,17 @@ window.noorToggleSounds=function(){
    فلو فات الموعد بلا تفاعل يُشغَّل الصوت المستحق عند أول لمس/ضغط والبوابة مفتوحة. */
 let noorLoginSoundState=null;
 function noorLoginGateOpen(){ try{ return document.getElementById("nameModal")?.classList.contains("show")===true; }catch(_){ return false; } }
-function noorScheduleLoginSounds(){
+function noorScheduleLoginSounds(elapsedMs){
+    const elapsed=Math.max(0,Number(elapsedMs)||0);
     if(noorLoginSoundState?.timers) noorLoginSoundState.timers.forEach(clearTimeout);
-    const st={startedAt:Date.now(),lampPlayed:false,glowPlayed:false,timers:[]};
+    const st={startedAt:Date.now()-elapsed,lampPlayed:false,glowPlayed:false,timers:[]};
     noorLoginSoundState=st;
     try{
         if(document.documentElement.classList.contains("noor-low-net")) return;
         if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     }catch(_){}
-    st.timers.push(setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("lamp")) st.lampPlayed=true; },2800));
-    st.timers.push(setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("glow")) st.glowPlayed=true; },9800));
+    st.timers.push(setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("lamp")) st.lampPlayed=true; },Math.max(0,2800-elapsed)));
+    st.timers.push(setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("glow")) st.glowPlayed=true; },Math.max(0,9800-elapsed)));
 }
 function noorLoginSoundOnUnlock(){
     const st=noorLoginSoundState; if(!st || !noorLoginGateOpen()) return;
@@ -1115,6 +1125,17 @@ function noorLoginSoundOnUnlock(){
     if(elapsed>=2800 && elapsed<13000 && !st.lampPlayed && noorPlaySound("lamp")) st.lampPlayed=true;
     if(elapsed>=9800 && elapsed<13000 && !st.glowPlayed){ setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("glow")) st.glowPlayed=true; },350); }
 }
+/* مزامنة الصوت وتركيز الاسم مع بداية الأنيميشن الفعلية بعد المقدمة/التخطي */
+let noorLoginFocusTimer=null;
+function noorSyncLoginAnimationEffects(elapsedMs){
+    const elapsed=Math.max(0,Number(elapsedMs)||0);
+    try{ noorScheduleLoginSounds(elapsed); }catch(_){}
+    if(noorLoginFocusTimer) clearTimeout(noorLoginFocusTimer);
+    const reduced=document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const focusDelay=reduced?250:Math.max(0,7400-elapsed);
+    noorLoginFocusTimer=setTimeout(function(){ try{ if(noorLoginGateOpen()) document.getElementById("gateGuestName")?.focus(); }catch(_){} },focusDelay);
+}
+document.addEventListener("noor-login-animation-start",function(){ noorSyncLoginAnimationEffects(0); });
 window.__noorSoundTest={enabled:noorSoundsEnabled,played:noorSoundPlayedSet,play:noorPlaySound,loginState:function(){ return noorLoginSoundState; },scheduleLogin:noorScheduleLoginSounds};
 
 /* ================= مرحلة 2: حضور الموظف + Push =================
