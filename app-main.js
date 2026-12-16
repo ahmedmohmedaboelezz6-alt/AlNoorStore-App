@@ -2841,12 +2841,13 @@ function noorRenderDetailWhatsapp(product){
 })();
 
 
-/* ================= NOOR BOTTOM NAV (الرئيسية / الأقسام / السلة / حسابي) ================= */
+/* ================= NOOR BOTTOM NAV (الرئيسية / الطلبات / السلة / حسابي + الأقسام وخدمة العملاء + بحث منفصل) ================= */
 const NOOR_NAV_TABS=[
   {id:"home",label:"الرئيسية",icon:"fa-house"},
-  {id:"cats",label:"الأقسام",icon:"fa-table-cells-large"},
-  {id:"cart",label:"السلة",icon:"fa-bag-shopping"},
+  {id:"orders",label:"الطلبات",icon:"fa-bag-shopping"},
+  {id:"cart",label:"السلة",icon:"fa-cart-shopping"},
   {id:"account",label:"حسابي",icon:"fa-user"},
+  {id:"cats",label:"الأقسام",icon:"fa-table-cells-large"},
   {id:"service",label:"خدمة العملاء",icon:"fa-headset"}
 ];
 let noorNavActive="home";
@@ -3137,6 +3138,8 @@ window.noorNavGo=function(tab){
   if(tab==="home"){ noorNavClosePages(); noorNavSetActive("home"); window.scrollTo({top:0,behavior:"smooth"}); return; }
   if(tab==="cats"){ noorNavSetActive("cats"); noorNavRenderCategories(); noorNavShowPage("noorNavCatsPage"); return; }
   if(tab==="account"){ noorNavSetActive("account"); noorNavShowPage("noorNavAccountPage"); noorNavLoadOrders(); return; }
+  if(tab==="orders"){ noorNavSetActive("orders"); noorNavShowPage("noorNavAccountPage"); const scrollToOrders=()=>{ try{ const body=document.getElementById("noorNavAccountBody"); const sub=body&&Array.from(body.querySelectorAll(".noor-nav-sub")).find(el=>el.textContent.includes("طلباتي")); if(sub) sub.scrollIntoView({behavior:"smooth",block:"start"}); }catch(_){} }; Promise.resolve(noorNavLoadOrders()).then(()=>setTimeout(scrollToOrders,60)).catch(()=>{}); setTimeout(scrollToOrders,450); return; }
+  if(tab==="search"){ noorNavClosePages(); noorNavSetActive("search"); window.scrollTo({top:0,behavior:"smooth"}); setTimeout(()=>{ const input=document.getElementById("noorTopSearch")||document.getElementById("searchInput"); if(input){ input.scrollIntoView({behavior:"smooth",block:"center"}); input.focus({preventScroll:true}); } },350); return; }
   if(tab==="service"){ noorNavSetActive("service"); window.noorOpenService(); return; }
 };
 document.addEventListener("click",event=>{
@@ -3176,7 +3179,7 @@ document.addEventListener("click",event=>{
   bar.id="noorNavBar";
   bar.className="noor-nav-bar";
   bar.setAttribute("aria-label","تنقل المتجر");
-  bar.innerHTML=NOOR_NAV_TABS.map(t=>`<button type="button" class="noor-nav-tab${t.id==="home"?" active":""}" data-noor-tab="${t.id}" onclick="noorNavGo('${t.id}')"><i class="fa-solid ${t.icon}"></i><span>${t.label}</span>${t.id==="cart"?'<b id="noorNavCartBadge" class="noor-nav-badge" hidden>0</b>':""}</button>`).join("");
+  bar.innerHTML=`<div class="noor-nav-main">${NOOR_NAV_TABS.map(t=>`<button type="button" class="noor-nav-tab${t.id==="home"?" active":""}" data-noor-tab="${t.id}" onclick="noorNavGo('${t.id}')"><i class="fa-solid ${t.icon}"></i><span>${t.label}</span>${t.id==="cart"?'<b id="noorNavCartBadge" class="noor-nav-badge" hidden>0</b>':""}</button>`).join("")}</div><button type="button" class="noor-nav-search" data-noor-tab="search" onclick="noorNavGo('search')" aria-label="البحث"><i class="fa-solid fa-magnifying-glass"></i><span>البحث</span></button>`;
   document.body.appendChild(bar);
   const cats=document.createElement("section");
   cats.id="noorNavCatsPage";
@@ -9163,10 +9166,10 @@ function noorSearchIndex(){
   .noor-service-pop{left:8px;right:8px;transform:none;min-width:0}
 }
 
-.noor-nav-bar{gap:2px}
-.noor-nav-tab{padding:6px 2px !important;min-width:0;flex:1 1 0}
-.noor-nav-tab span{font-size:9px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.noor-nav-tab i{font-size:15px !important}
+.noor-nav-main{gap:2px}
+.noor-nav-tab{padding:6px 1px !important;min-width:0;flex:1 1 0}
+.noor-nav-tab span{font-size:9.5px !important;line-height:1.15;text-align:center;max-width:100%}
+.noor-nav-tab i{font-size:17px !important}
 .noor-service-wrap{padding:6px 2px;display:flex;flex-direction:column;gap:10px}
 .noor-service-head{display:flex;flex-direction:column;gap:3px;margin-bottom:4px}
 .noor-service-head strong{font-size:16px}
@@ -9493,7 +9496,7 @@ setInterval(function(){
 .noor-sp-row:hover,.noor-sp-chip button:hover{background:#ece6df}
 .noor-sp-row-all{border-bottom:1px solid #eee6dc;margin-bottom:4px}
 .noor-sp-empty{padding:12px 8px;font-size:13px;color:#655950;text-align:center}
-body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-area-inset-bottom))}
+body:has(#noorSearchPage.open) .noor-nav-bar{min-height:64px}
 #noorSearchPage,#noorSearchPage .noor-nav-page-body{max-width:none;width:100%;box-sizing:border-box}
 #noorSearchPage .noor-nav-page-body{padding:14px clamp(12px,2.8vw,44px) 32px}
 #noorSearchPage .noor-search-box input{flex:1;min-width:0}
@@ -9582,7 +9585,7 @@ body:has(#noorSearchPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-are
     e.preventDefault();open(ad.dataset.noorOffer);
   });
   window.noorOfferDiscountMap=function(){ const m={}; try{ visibleOffers.forEach(function(o){ const t=String(o.discountType||''); const v=Number(o.discountValue||0); if(!(v>0)) return; if(t!=='percent'&&t!=='fixed') return; onlyIds(o).forEach(function(id){ m[String(id)]={type:t,value:v}; }); }); }catch(_){ } return m; };
-  const styles=document.createElement('style');styles.textContent=`#noorOfferPage,#noorOfferPage .noor-nav-page-body{max-width:none;width:100%;box-sizing:border-box}#noorOfferPage .noor-search-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:760px){#noorOfferPage .noor-search-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}body:has(#noorOfferPage.open) .noor-nav-bar{min-height:calc(62px + env(safe-area-inset-bottom))}.noor-offer-ad--cover .ad-poster-link{display:block;width:100%;height:100%}.noor-offer-ad--cover .ad-image{position:absolute;inset:0;width:100%;height:100%}
+  const styles=document.createElement('style');styles.textContent=`#noorOfferPage,#noorOfferPage .noor-nav-page-body{max-width:none;width:100%;box-sizing:border-box}#noorOfferPage .noor-search-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:760px){#noorOfferPage .noor-search-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}body:has(#noorOfferPage.open) .noor-nav-bar{min-height:64px}.noor-offer-ad--cover .ad-poster-link{display:block;width:100%;height:100%}.noor-offer-ad--cover .ad-image{position:absolute;inset:0;width:100%;height:100%}
 .noor-offer-ad .ad-content h3{color:#fff!important;overflow-wrap:anywhere}.noor-offer-ad .ad-content small{color:#ffe2b7!important}.noor-offer-ad .ad-content .ad-btn{color:#fff!important}`;document.head.append(styles);
 })();
 

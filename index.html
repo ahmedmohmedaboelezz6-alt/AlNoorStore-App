@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v297";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v298";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=297">
+<link rel="modulepreload" href="./app-main.js?v=298">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2782,51 +2782,34 @@ body.chat-page-mode #toastContainer{z-index:30000!important}
 </style>
 
 <style id="noor-store-choice-landing-style">
-#storeChoiceLanding{display:none;min-height:100vh;width:100%;padding:clamp(22px,5vw,64px);align-items:center;justify-content:center;background:radial-gradient(circle at 12% 12%,rgba(249,115,22,.20),transparent 32%),radial-gradient(circle at 88% 80%,rgba(245,158,11,.13),transparent 34%),#080b12;color:#f8fafc;direction:rtl}
+#storeChoiceLanding{display:none;min-height:100vh;min-height:100dvh;width:100%;padding:clamp(22px,5vw,64px);align-items:center;justify-content:center;background:#000;color:#fff;direction:rtl}
 html.store-choice-mode:not([data-noor-gate]) body>*:not(#storeChoiceLanding):not(#loader){display:none!important}
 html.store-choice-mode #storeChoiceLanding{display:flex!important}
 html.store-choice-mode #loader{display:none!important}
 .noor-choice-shell{width:min(1120px,100%);margin:auto}
+/* المتاجر فقط على شاشة سوداء: العنوان والحالة موجودين في الصفحة لكن مش معروضين */
+.noor-choice-heading,.noor-choice-status{display:none!important}
 .noor-choice-heading{text-align:center;margin:0 auto 34px;max-width:720px}
 .noor-choice-mark{width:68px;height:68px;border-radius:22px;margin:0 auto 17px;display:grid;place-items:center;background:linear-gradient(135deg,#f97316,#f59e0b);box-shadow:0 15px 45px rgba(249,115,22,.25);font-size:27px}
 .noor-choice-kicker{color:#fdba74;font-size:12px;font-weight:900;letter-spacing:.4px}
 .noor-choice-heading h1{font-size:clamp(28px,4vw,48px);font-weight:900;line-height:1.35;margin:8px 0 10px}
 .noor-choice-heading p{color:#aeb9c9;font-size:14px;line-height:2;margin:0}
 .noor-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
-.noor-choice-card{position:relative;min-height:245px;padding:24px;border:1px solid rgba(255,255,255,.1);border-radius:24px;background:linear-gradient(145deg,rgba(24,34,49,.96),rgba(12,18,29,.96));display:flex;flex-direction:column;align-items:flex-start;text-decoration:none;color:#fff;overflow:hidden;transition:transform .22s,border-color .22s,box-shadow .22s}
-.noor-choice-card:before{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:rgba(249,115,22,.10);left:-65px;top:-75px;pointer-events:none}
-.noor-choice-card:hover{transform:translateY(-5px);border-color:rgba(249,115,22,.58);box-shadow:0 22px 55px rgba(0,0,0,.3)}
-.noor-choice-icon{width:62px;height:62px;border-radius:19px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(249,115,22,.2),rgba(245,158,11,.12));border:1px solid rgba(249,115,22,.3);color:#fdba74;font-size:26px;margin-bottom:20px}
-.noor-choice-card strong{font-size:21px;font-weight:900;position:relative}
-.noor-choice-card p{font-size:12px;color:#aeb9c9;line-height:1.9;margin:8px 0 20px;flex:1;position:relative}
-.noor-choice-enter{display:inline-flex;align-items:center;gap:8px;padding:10px 15px;border-radius:12px;background:linear-gradient(135deg,#f97316,#d97706);font-size:12px;font-weight:900;position:relative}
-.noor-choice-main .noor-choice-icon{background:linear-gradient(135deg,#f97316,#f59e0b);color:white}
+.noor-choice-card{position:relative;min-height:210px;padding:26px;border:1px solid rgba(212,175,55,.38);border-radius:22px;background:#0a0a0a;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-decoration:none;color:#fff;overflow:hidden;transition:transform .22s,border-color .22s,box-shadow .22s}
+.noor-choice-card:before{content:none}
+.noor-choice-card:hover{transform:translateY(-4px);border-color:rgba(212,175,55,.85);box-shadow:0 18px 45px rgba(212,175,55,.14)}
+.noor-choice-icon{display:none!important}
+.noor-choice-card strong{font-size:clamp(22px,3vw,30px);font-weight:900;position:relative;color:#f5d67b;letter-spacing:.2px}
+.noor-choice-card p{font-size:13px;color:#d6d6d6;line-height:1.9;margin:10px 0 22px;flex:1;position:relative}
+.noor-choice-enter{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:999px;border:1px solid rgba(212,175,55,.75);background:rgba(212,175,55,.10);color:#f5d67b;font-size:13px;font-weight:900;position:relative}
+.noor-choice-main{border-color:rgba(212,175,55,.65)}
 .noor-choice-status{margin:18px auto 0;color:#8996a9;text-align:center;font-size:11px;min-height:22px}
-/* أنيميشن اختيار المتاجر: إيموشن حيّة، وكل بطاقة تظهر وحدها وبعد ثانية تظهر التالية */
-.noor-choice-mark{position:relative;animation:noorChoiceMarkFloat 2.6s ease-in-out infinite}
-.noor-choice-mark .noor-choice-mark-emoji{font-size:32px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.28))}
-.noor-choice-heading{position:relative}
-.noor-choice-heading:before,.noor-choice-heading:after{position:absolute;top:6px;font-size:25px;pointer-events:none;filter:drop-shadow(0 5px 10px rgba(249,115,22,.35))}
-.noor-choice-heading:before{content:"✨";inset-inline-start:12%;animation:noorChoiceSparkle 2.2s ease-in-out infinite}
-.noor-choice-heading:after{content:"💡";inset-inline-end:12%;animation:noorChoiceSparkle 2.2s ease-in-out .7s infinite}
-.noor-choice-card{opacity:0;transform:translateY(46px) scale(.94) rotate(-1.2deg);animation:noorChoiceCardIn .75s cubic-bezier(.2,.9,.25,1.25) forwards;animation-delay:calc(var(--choice-index,0)*1s);will-change:transform,opacity}
-.noor-choice-card:after{content:"";position:absolute;inset:auto -30% -55% auto;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.20),transparent 68%);pointer-events:none;animation:noorChoiceGlow 3.4s ease-in-out infinite}
-.noor-choice-icon{position:relative;overflow:visible;animation:noorChoiceIconFloat 2.8s ease-in-out infinite;animation-delay:calc(var(--choice-index,0)*.35s)}
-.noor-choice-emoji{font-size:34px;line-height:1;filter:drop-shadow(0 5px 8px rgba(0,0,0,.30));animation:noorChoiceEmojiDance 2.4s ease-in-out infinite;animation-delay:calc(var(--choice-index,0)*.3s)}
-.noor-choice-mini{position:absolute;font-size:17px;line-height:1;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
-.noor-choice-mini--a{top:-10px;inset-inline-end:-9px;animation:noorChoiceMiniFloat 2s ease-in-out infinite}
-.noor-choice-mini--b{bottom:-9px;inset-inline-start:-8px;animation:noorChoiceMiniFloat 2.3s ease-in-out .55s infinite}
-.noor-choice-card:hover .noor-choice-emoji,.noor-choice-card:focus-visible .noor-choice-emoji{animation-duration:.75s}
-.noor-choice-card:focus-visible{outline:3px solid rgba(253,186,116,.9);outline-offset:4px}
-@keyframes noorChoiceCardIn{0%{opacity:0;transform:translateY(46px) scale(.94) rotate(-1.2deg)}60%{opacity:1;transform:translateY(-7px) scale(1.015) rotate(.4deg)}100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
-@keyframes noorChoiceEmojiDance{0%,100%{transform:translateY(0) rotate(-4deg) scale(1)}30%{transform:translateY(-6px) rotate(5deg) scale(1.08)}55%{transform:translateY(1px) rotate(-2deg) scale(.98)}75%{transform:translateY(-3px) rotate(3deg) scale(1.04)}}
-@keyframes noorChoiceIconFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-@keyframes noorChoiceMiniFloat{0%,100%{transform:translateY(0) rotate(-7deg) scale(1)}50%{transform:translateY(-7px) rotate(8deg) scale(1.14)}}
-@keyframes noorChoiceMarkFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-7px) rotate(2deg)}}
-@keyframes noorChoiceSparkle{0%,100%{opacity:.45;transform:translateY(0) rotate(-8deg) scale(.9)}50%{opacity:1;transform:translateY(-9px) rotate(10deg) scale(1.18)}}
-@keyframes noorChoiceGlow{0%,100%{opacity:.45;transform:scale(1)}50%{opacity:.9;transform:scale(1.12)}}
-@media(max-width:600px){#storeChoiceLanding{padding:24px 16px}.noor-choice-grid{grid-template-columns:1fr}.noor-choice-card{min-height:205px;padding:20px}.noor-choice-heading{margin-bottom:24px}.noor-choice-heading:before{inset-inline-start:2%}.noor-choice-heading:after{inset-inline-end:2%}}
-@media(prefers-reduced-motion:reduce){.noor-choice-card,.noor-choice-icon,.noor-choice-emoji,.noor-choice-mini,.noor-choice-mark,.noor-choice-heading:before,.noor-choice-heading:after,.noor-choice-card:after{animation:none!important}.noor-choice-card{opacity:1;transform:none;transition:none}}
+/* اختيار المتاجر فقط: شاشة سوداء، وكل متجر يظهر لوحده بعد ثانية من اللي قبله ويبقى ظاهر */
+.noor-choice-card{opacity:1;animation:noorChoiceCardIn .7s cubic-bezier(.22,.8,.3,1) backwards;animation-delay:calc(var(--choice-index,0)*1s);will-change:transform,opacity}
+.noor-choice-card:focus-visible{outline:3px solid rgba(245,214,123,.95);outline-offset:4px}
+@keyframes noorChoiceCardIn{0%{opacity:0;transform:translateY(34px) scale(.96);pointer-events:none}100%{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}}
+@media(max-width:600px){#storeChoiceLanding{padding:24px 16px}.noor-choice-grid{grid-template-columns:1fr}.noor-choice-card{min-height:180px;padding:22px}}
+@media(prefers-reduced-motion:reduce){.noor-choice-card{animation:none!important;opacity:1;transform:none;transition:none;pointer-events:auto}}
 .store-switch-pill{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 13px;border:1px solid rgba(249,115,22,.35);border-radius:13px;background:rgba(249,115,22,.10);color:#fed7aa;font:800 11px Cairo,sans-serif;white-space:nowrap}
 .store-switch-pill:hover{background:rgba(249,115,22,.18)}
 </style>
@@ -2893,14 +2876,19 @@ try{
 .noor-wa-action:hover{background:rgba(37,211,102,.16) !important}
 .noor-wa-btn{background:#166534 !important;border-color:#166534 !important;color:#dcfce7 !important}
 /* ===== bottom navigation ===== */
-body.noor-nav-on{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
-.noor-nav-bar{position:fixed;left:0;right:0;bottom:0;z-index:19000;display:flex;justify-content:space-around;align-items:stretch;background:#fff;border-top:1px solid rgba(15,23,42,.12);box-shadow:0 -6px 18px rgba(15,23,42,.08);padding-bottom:env(safe-area-inset-bottom);font-family:Cairo,sans-serif}
-.noor-nav-tab{position:relative;flex:1;border:0;background:transparent;padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#64748b;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer}
-.noor-nav-tab i{font-size:17px}
-.noor-nav-tab.active{color:#b91c1c}
+body.noor-nav-on{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+/* شريط سفلي عائم زي اللقطة: كبسولة بيضاء مدوّرة وزر بحث دائري منفصل */
+.noor-nav-bar{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:19000;display:flex;align-items:stretch;gap:8px;max-width:760px;margin:0 auto;background:transparent;font-family:Cairo,sans-serif;direction:rtl}
+.noor-nav-main{flex:1 1 auto;min-width:0;display:flex;align-items:stretch;gap:2px;background:#fff;border:1px solid rgba(15,23,42,.07);border-radius:999px;box-shadow:0 10px 30px rgba(15,23,42,.16);padding:5px}
+.noor-nav-search{flex:0 0 64px;width:64px;height:64px;border-radius:50%;border:1px solid rgba(15,23,42,.07);background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.16);color:#334155;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:800;cursor:pointer;padding:0}
+.noor-nav-search i{font-size:19px}
+.noor-nav-search.active{color:#c1121f;background:#fde8ec}
+.noor-nav-tab{position:relative;flex:1 1 0;min-width:0;border:0;background:transparent;border-radius:999px;padding:7px 2px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#475569;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer}
+.noor-nav-tab i{font-size:18px;line-height:1}
+.noor-nav-tab.active{color:#c1121f;background:#fde8ec}
 .noor-nav-tab.active i{transform:translateY(-1px)}
-.noor-nav-badge{position:absolute;top:4px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#b91c1c;color:#fff;font-size:10px;line-height:17px;text-align:center;font-weight:800}
-.noor-nav-page{position:fixed;inset:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:18500;background:#f8fafc;display:none;flex-direction:column;font-family:Cairo,sans-serif}
+.noor-nav-badge{position:absolute;top:2px;left:calc(50% + 5px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#b91c1c;color:#fff;font-size:10px;line-height:17px;text-align:center;font-weight:800}
+.noor-nav-page{position:fixed;inset:0;bottom:calc(86px + env(safe-area-inset-bottom));z-index:18500;background:#f8fafc;display:none;flex-direction:column;font-family:Cairo,sans-serif}
 .noor-nav-page.open{display:flex}
 .noor-nav-page-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#fff;border-bottom:1px solid rgba(15,23,42,.1)}
 .noor-nav-page-head strong{font-size:16px;color:#0f172a}
@@ -3238,10 +3226,11 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 .chat-input-row .noor-char-count{display:none!important}
 .chat-input-row #chatInput{min-width:0;flex:1 1 auto}
 @media(max-width:600px){
-  body.noor-nav-on{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
-  .noor-nav-bar{min-height:calc(56px + env(safe-area-inset-bottom))}
-  .noor-nav-tab{min-height:56px;padding:7px 2px 6px;font-size:10.5px}
-  .noor-nav-page{bottom:calc(56px + env(safe-area-inset-bottom))}
+  body.noor-nav-on{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  .noor-nav-bar{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));gap:7px}
+  .noor-nav-search{flex-basis:60px;width:60px;height:60px}
+  .noor-nav-tab{min-height:54px;padding:6px 1px 5px;font-size:10px}
+  .noor-nav-page{bottom:calc(80px + env(safe-area-inset-bottom))}
   .noor-nav-page-head{padding:11px 13px}
   .noor-nav-page-body{padding:10px 10px calc(16px + env(safe-area-inset-bottom))}
   .noor-nav-page-body:has(>.noor-service-chat-page){padding:8px}
@@ -4381,7 +4370,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=297"></script>
+<script type="module" src="./app-main.js?v=298"></script>
 
 
 <style id="noor-preview-theme">
