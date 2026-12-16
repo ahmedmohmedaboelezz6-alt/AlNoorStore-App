@@ -262,7 +262,7 @@ const activeStoreId = requestedStoreId === "main" ? "main" : (/^[A-Za-z0-9_-]{1,
 const noorChatPageMode = noorUrlParams.get("view") === "chat";
 const isStoreChoiceLanding = !hasExplicitStoreRoute && !noorChatPageMode;
 function noorBuildStoreUrl(storeId="main", extra={}){
-    const targetFile = String(storeId || "main") === "main" ? "index.html" : "storefront.html";
+    const targetFile = "index.html"; /* كل المتاجر بنفس الواجهة والمميزات، والعزل بمعرّف المتجر */
     const url = new URL("./" + targetFile, window.location.href);
     url.searchParams.set("store", String(storeId || "main"));
     for(const [key,value] of Object.entries(extra||{})){
@@ -2705,7 +2705,7 @@ function noorVariantsOn(){
     try{
         if(storeSettings&&typeof storeSettings.variantsEnabled==="boolean") return storeSettings.variantsEnabled===true;
     }catch(_){}
-    return activeStoreId==="main"||activeStoreId===NOOR_VARIANTS_STORE_ID;
+    return true; /* المتغيرات متاحة في كل المتاجر ما لم تُعطّل من إعدادات المتجر */
 }
 function noorAttr(v){ return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
 function noorNormColor(c){ const hex=String((c&&c.hex)||""); return {name:String((c&&c.name)||"").trim(),hex:/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)?hex:"#d4d4d8"}; }

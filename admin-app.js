@@ -526,7 +526,7 @@ window.saveManagedStore=async function(event){
     if(name.length<2)return toast("اكتب اسمًا واضحًا للمتجر","error");
     try{
       const normalizedSubtitle=subtitle||name;
-      const data={name,subtitle:normalizedSubtitle,description:description||normalizedSubtitle,active:true,status:"active",storefrontFile:"storefront.html",updatedAt:serverTimestamp()};
+      const data={name,subtitle:normalizedSubtitle,description:description||normalizedSubtitle,active:true,status:"active",storefrontFile:"index.html",updatedAt:serverTimestamp()};
       let storeId=existingId;
       if(existingId){
         await setDoc(firestoreDoc(db,"stores",existingId),data,{merge:true});
@@ -556,7 +556,7 @@ window.openManagedStore=function(id){
     if(!store){toast("لم يتم العثور على بيانات المتجر المختار","error");return;}
     // افتح قالب المتجر العام مع معرّف المتجر واسمه؛ لا تستخدم مسار متجر النور الرئيسي.
     // استخدم صفحة العرض المخصصة للمتاجر المستقلة، وليس index.html الخاص بالواجهة الرئيسية.
-    const url=new URL("./storefront.html",window.location.href);
+    const url=new URL("./index.html",window.location.href);
     url.searchParams.set("store",String(id));
     url.searchParams.set("storeName",String(store.name||"متجر مستقل"));
     url.searchParams.set("storeSubtitle",String(store.subtitle||store.name||"متجر مستقل"));
@@ -728,7 +728,7 @@ window.toggleSidebar = function(){
 window.visitStore = function(){
     if(activeAdminStoreId==="invalid")return toast("رابط المتجر غير صالح؛ لم يتم فتح متجر النور بالخطأ","error");
     const targetStoreId = activeAdminStoreId;
-    const targetFile = targetStoreId === "main" ? "index.html" : "storefront.html";
+    const targetFile = "index.html";
     const url = new URL("./" + targetFile, window.location.href);
     url.searchParams.set("store", targetStoreId);
     if(targetStoreId !== "main"){
