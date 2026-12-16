@@ -3388,7 +3388,11 @@ document.addEventListener("click", function(ev){
     if(dest==="openNotifications"){ try{ window.toggleNotifications(); }catch(_){} return; }
     if(dest==="openCart"){ try{ noorNavClosePages(); window.openCart(); }catch(_){} return; }
     noorAccountView=dest; noorNavRenderAccount();
-    const body=document.getElementById("noorNavAccountBody"); if(body) body.scrollTop=0;
+    /* بعد اختيار قسم من القائمة، نرجّع التمرير لأول الصفحة عشان عنوان القسم يبان
+       (الحاوية اللي بتتمرر مش دايماً noorNavAccountBody) */
+    ["noorNavAccountBody","noorNavAccountPage"].forEach(function(id){ const el=document.getElementById(id); if(el) el.scrollTop=0; });
+    Array.prototype.forEach.call(document.querySelectorAll(".noor-account-main,.noor-nav-page-body"),function(el){ el.scrollTop=0; });
+    try{ window.scrollTo(0,0); }catch(_){}
     return; }
   if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(); return; }
 }, false);
