@@ -719,7 +719,43 @@ let storeIsOpen = (() => {
         return true;
     }
 })();
-let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"", facebook:"", faqText:"", returnPolicy:"", shippingPolicy:"", seasonTheme:"normal", publicChatEnabled:true, musicUrl:"" };
+let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"", facebook:"", instagram:"", tiktok:"", accentColor:"", categoryOrder:[], hiddenCategories:[], faqText:"", returnPolicy:"", shippingPolicy:"", seasonTheme:"normal", publicChatEnabled:true, musicUrl:"" };
+/* لون المتجر من لوحة التحكم/التحدث مع المتجر: يغيّر متغيرات الهوية فقط دون حذف أي تصميم */
+function noorApplyStoreAccent(){
+  try{
+    const raw=String((storeSettings&&(storeSettings.accentColor||storeSettings.primaryColor))||"").trim();
+    const rootEl=document.documentElement;
+    if(/^#[0-9a-f]{6}$/i.test(raw)){
+      rootEl.style.setProperty("--accent",raw);
+      rootEl.style.setProperty("--primary",raw);
+      rootEl.style.setProperty("--brand",raw);
+      rootEl.setAttribute("data-store-accent",raw);
+    }else{
+      rootEl.style.removeProperty("--accent");
+      rootEl.style.removeProperty("--primary");
+      rootEl.style.removeProperty("--brand");
+      rootEl.removeAttribute("data-store-accent");
+    }
+  }catch(_){}
+}
+window.noorApplyStoreAccent=noorApplyStoreAccent;
+function noorCategoryHidden(name){
+  try{
+    const hidden=Array.isArray(storeSettings&&storeSettings.hiddenCategories)?storeSettings.hiddenCategories:[];
+    const key=String(name||"").trim();
+    return hidden.some(x=>String(x||"").trim()===key);
+  }catch(_){ return false; }
+}
+window.noorCategoryHidden=noorCategoryHidden;
+function noorSortCategoryNames(names){
+  const order=Array.isArray(storeSettings&&storeSettings.categoryOrder)?storeSettings.categoryOrder.map(x=>String(x||"").trim()).filter(Boolean):[];
+  return [...names].filter(n=>!noorCategoryHidden(n)).sort((a,b)=>{
+    const ia=order.indexOf(a), ib=order.indexOf(b);
+    if(ia>=0||ib>=0) return (ia<0?9999:ia)-(ib<0?9999:ib);
+    return String(a).localeCompare(String(b),"ar");
+  });
+}
+window.noorSortCategoryNames=noorSortCategoryNames;
 
 /* ===== مفاتيح مميزات المتجر (features) — غياب المفتاح = الميزة مفعّلة ===== */
 const NOOR_FEATURE_KEYS=["wheel","ads","photoQuotes","loyalty","instalments","publicChat","serviceMode","scheduledOrders","reservations","coupons","returns","complaints"];
@@ -2044,6 +2080,9 @@ function subscribeStoreSettings(){
             const data=snap.data();
             try{ window.__noorStoreSettingsCache=data; if(data.chatPresence) window.__noorAdminPresence=data.chatPresence; noorRenderChatChrome(); }catch(e){}
             storeSettings={...storeSettings,...data};
+            try{ noorApplyStoreAccent(); }catch(_){}
+            try{ createCategories(); }catch(_){}
+            try{ if(window.filterProducts) filterProducts(); }catch(_){}
             try{ noorApplyFeatureSwitches(); }catch(_){}
             try{ noorApplyStoreNameBranding(); }catch(_){}
             try{ noorBrandClosedScreen(); }catch(_){}
@@ -2652,7 +2691,7 @@ function normalizeProduct(product){
     const __weightPrice=noorWeightPrice(product.id);
     const __discount=noorDiscountedPrice(product.id, Number(product.price || 0));
     const __stamp=[product.id,product.name,product.description,product.category,product.price,product.oldPrice,
-      product.stock,product.rating,product.badge,product.featured,product.soldCount,product.active,product.hidden,
+      product.stock,product.rating,product.badge,product.featured,product.soldCount,product.active,product.hidden,product.sortOrder,
       product.imageThumb&&product.imageThumb.length,product.image&&product.image.length,product.videoUrl,
       product.downloadUrl||product.fileUrl,product.fabric,product.care,
       Array.isArray(product.colors)?JSON.stringify(product.colors):"",Array.isArray(product.sizes)?product.sizes.join("|"):"",
@@ -2699,6 +2738,7 @@ function normalizeProduct(product){
             product.badge || "",
 
         featured:Boolean(product.featured),
+        sortOrder:(product.sortOrder===null||product.sortOrder===undefined||product.sortOrder===""?null:Number(product.sortOrder)),
         soldCount:Number(product.soldCount||0),
         createdAt:product.createdAt||null,
         downloadUrl:product.downloadUrl || product.fileUrl || "",
@@ -3208,17 +3248,16 @@ function noorNavRenderAccount(){
   const name=(customer&&customer.name)||"زائر";
   const email=(customer&&customer.email)||"";
   const pct=noorAccountCompletion(customer||{});
-  const head=`<div class="noor-account-welcome"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div class="noor-account-welcome-main"><strong>أهلاً ${escapeHTML(name)}</strong>${email?`<div class="noor-nav-note" dir="ltr">${escapeHTML(email)}</div>`:""}<div class="noor-account-progress-row"><span>تنظيم تجربتك الشخصية</span><b dir="ltr">${Math.round(Number(pct)||0)}%</b></div><div class="noor-account-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div></div></div>`;
+  const head=`<div class="noor-account-welcome"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div class="noor-account-welcome-main"><strong>أهلاً ${escapeHTML(name)}</strong>${email?`<div class="noor-nav-note" dir="ltr">${escapeHTML(email)}</div>`:""}<div class="noor-account-progress-row"><span>تنظيم تجربتك الشخصية</span><b>${pct.toLocaleString("ar-EG")}%</b></div><div class="noor-account-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div></div></div>`;
   const walletBox=signedIn?`<div class="noor-nav-points noor-wallet-box" id="noorAccountWalletBox"><div><span>رصيد حسابي</span><strong>${money(Math.max(0,Number(noorWalletBalance)||0))}</strong></div><small>تقدر تستخدمه في السلة أو تسترد بطاقة هدايا من قسم بطاقة الهدايا تحت.</small></div>`:"";
   const pointsBox=(signedIn&&noorFeatureOn("loyalty"))?`<div class="noor-nav-points" id="noorAccountPoints"><div><span>رصيد النقاط</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
   const profile=noorNavProfileForm();
   const signOutBox=noorNavSignOutMarkup();
   const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل باسمك أو بجوجل وهتاخد كل مزايا المتجر: طلباتك ومفضلتك ونقاطك ودردشتك. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
   const ordersTitle=`<div class="noor-nav-sub" id="noorAccountOrders">الطلبيات${noorNavOrders.length?` (${noorNavOrders.length})`:""}</div>`;
-  const guestLine=`<div class="noor-nav-note">بتظهر بعد تسجيل الدخول بحساب جوجل.</div>`;
-  const ordersBody=!signedIn?guestLine:(noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`);
+  const ordersBody=noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`;
   const extra=noorAccountExtraSections();
-  const sectionMap={orders:ordersTitle+ordersBody,returns:`<section class="noor-account-card"><h3>الإرجاع</h3><p class="noor-nav-note">لطلب إرجاع أو استبدال كلّم خدمة العملاء برقم الطلب.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>`,points:pointsBox||(signedIn?`<section class="noor-account-card"><h3>رصيد النقاط</h3><p class="noor-nav-note">نقاطك الحالية ${Number(noorNavPoints||0).toLocaleString("ar-EG")} نقطة.</p></section>`:`<section class="noor-account-card"><h3>رصيد النقاط</h3>${guestLine}</section>`),wallet:walletBox,account:profile,addresses:profile,payments:"",warranty:"",gift:"",security:"",qr:"",favorites:`<section class="noor-account-card"><h3>المفضلة</h3><p class="noor-nav-note">منتجاتك المفضلة محفوظة على حسابك وجهازك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openFavorites">فتح المفضلة</button></section>`,notifications:`<section class="noor-account-card"><h3>التنبيهات</h3><p class="noor-nav-note">تنبيهات الطلبات والعروض وبطاقات الهدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openNotifications">فتح التنبيهات</button></section>`};
+  const sectionMap={orders:ordersTitle+ordersBody,returns:`<section class="noor-account-card"><h3>الإرجاع</h3><p class="noor-nav-note">لطلب إرجاع أو استبدال كلّم خدمة العملاء برقم الطلب.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>`,points:pointsBox||`<section class="noor-account-card"><h3>رصيد النقاط</h3><p class="noor-nav-note">نقاطك الحالية ${Number(noorNavPoints||0).toLocaleString("ar-EG")} نقطة.</p></section>`,wallet:walletBox,account:profile,addresses:profile,payments:"",warranty:"",gift:"",security:"",qr:"",favorites:`<section class="noor-account-card"><h3>المفضلة</h3><p class="noor-nav-note">منتجاتك المفضلة محفوظة على حسابك وجهازك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openFavorites">فتح المفضلة</button></section>`,notifications:`<section class="noor-account-card"><h3>التنبيهات</h3><p class="noor-nav-note">تنبيهات الطلبات والعروض وبطاقات الهدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openNotifications">فتح التنبيهات</button></section>`};
   // extract extra sections by id for their own pages
   const pick=id=>{const m=extra.match(new RegExp(`<section class="noor-account-card" id="${id}">[\\s\\S]*?</section>`));return m?m[0]:"";};
   sectionMap.wallet=pick("noorAccountWallet")||walletBox; sectionMap.payments=pick("noorAccountPayments"); sectionMap.warranty=pick("noorAccountWarranty"); sectionMap.gift=pick("noorAccountGift"); sectionMap.security=pick("noorAccountSecurity")+signOutBox; sectionMap.qr=pick("noorAccountQr");
@@ -3393,10 +3432,15 @@ setTimeout(()=>{
 },2500);
 let noorCatsSelected="";
 function noorCatsMap(){
-  const map={};
+  const raw={};
   (noorCatsAll||noorCatalog()).map(normalizeProduct).forEach(p=>{
     const c=String(p.category||"").trim()||"منتجات متنوعة";
-    (map[c]=map[c]||[]).push(p);
+    if(noorCategoryHidden(c)) return;
+    (raw[c]=raw[c]||[]).push(p);
+  });
+  const map={};
+  noorSortCategoryNames(Object.keys(raw)).forEach(c=>{
+    map[c]=raw[c].slice().sort((a,b)=>((a.sortOrder===null||a.sortOrder===undefined?999999:a.sortOrder)-(b.sortOrder===null||b.sortOrder===undefined?999999:b.sortOrder)));
   });
   return map;
 }
@@ -3536,13 +3580,13 @@ function createCategories(){
     const container =
         document.getElementById("categories");
 
-    const cats = [
+    const cats = noorSortCategoryNames([
         ...new Set(
             products
                 .map(p=>normalizeProduct(p).category)
                 .filter(Boolean)
         )
-    ];
+    ]);
 
     container.innerHTML = `
         <button
@@ -3607,7 +3651,7 @@ window.filterProducts = function(){
         const searchMatch = !searchTokens.length || searchTokens.every(token=>noorSearchTokenMatch(token,text));
         const minMatch = minPrice === null || !Number.isFinite(minPrice) || product.price >= minPrice;
         const maxMatch = maxPrice === null || !Number.isFinite(maxPrice) || product.price <= maxPrice;
-        return categoryMatch && searchMatch && minMatch && maxMatch;
+        return categoryMatch && !noorCategoryHidden(product.category) && searchMatch && minMatch && maxMatch;
     });
 
     const timeOf = value => value?.toDate ? value.toDate().getTime() : (typeof value === "number" ? value : Date.parse(value||"") || 0);
@@ -3619,7 +3663,11 @@ window.filterProducts = function(){
         if(sort === "rating") return b.rating-a.rating;
         if(sort === "name") return a.name.localeCompare(b.name,"ar");
         if(sort === "newest") return timeOf(b.createdAt)-timeOf(a.createdAt);
-        return (noorSearchRelevance(b,searchTokens)-noorSearchRelevance(a,searchTokens)) || (b.soldCount-a.soldCount) || Number(b.featured)-Number(a.featured) || (b.rating-a.rating);
+        const relevance=noorSearchRelevance(b,searchTokens)-noorSearchRelevance(a,searchTokens);
+        if(searchTokens.length && relevance) return relevance;
+        const orderA=(a.sortOrder===null||a.sortOrder===undefined||!Number.isFinite(Number(a.sortOrder)))?999999:Number(a.sortOrder);
+        const orderB=(b.sortOrder===null||b.sortOrder===undefined||!Number.isFinite(Number(b.sortOrder)))?999999:Number(b.sortOrder);
+        return (orderA-orderB) || relevance || (b.soldCount-a.soldCount) || Number(b.featured)-Number(a.featured) || (b.rating-a.rating);
     });
     productBatchIndex = 0;
     renderProducts();
@@ -3783,6 +3831,10 @@ function renderStoreInformation(){
     if(rawPhone){let digits=rawPhone.replace(/\D/g,"");if(digits.startsWith("0"))digits="20"+digits.slice(1);links.push(`<a href="https://wa.me/${digits}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> تواصل واتساب</a>`);}
     const facebook=String(storeSettings.facebook||"").trim();
     if(facebook&&/^https?:\/\//i.test(facebook)) links.push(`<a href="${escapeHTML(facebook)}" target="_blank" rel="noopener"><i class="fa-brands fa-facebook"></i> صفحة فيسبوك</a>`);
+    const instagram=String(storeSettings.instagram||"").trim();
+    if(instagram&&/^https?:\/\//i.test(instagram)) links.push(`<a href="${escapeHTML(instagram)}" target="_blank" rel="noopener"><i class="fa-brands fa-instagram"></i> إنستجرام</a>`);
+    const tiktok=String(storeSettings.tiktok||"").trim();
+    if(tiktok&&/^https?:\/\//i.test(tiktok)) links.push(`<a href="${escapeHTML(tiktok)}" target="_blank" rel="noopener"><i class="fa-brands fa-tiktok"></i> تيك توك</a>`);
     const markup=links.join("");
     if(contacts) contacts.innerHTML=markup;
     if(footer) footer.innerHTML=markup;

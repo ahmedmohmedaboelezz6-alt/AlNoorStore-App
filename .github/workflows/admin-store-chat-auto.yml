@@ -1,0 +1,48 @@
+name: تنفيذ طلبات التحدث مع المتجر تلقائيًا
+
+# يربط طلبات الكود من شات لوحة التحكم بمسار تطوير GitHub ويتابع حالتها.
+# لا ينفّذ كودًا بنفسه ولا يدّعي الانتهاء: إغلاق الـIssue هو علامة الانتهاء.
+# السر الوحيد المطلوب: FIREBASE_SERVICE_ACCOUNT_JSON في GitHub Secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "تجربة دون إنشاء Issues"
+        type: boolean
+        default: true
+      sample_data:
+        description: "تشغيل بعينة للتحقق من الإعداد"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: admin-store-chat-auto
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: مزامنة طلبات التنفيذ التلقائي
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: جلب الكود
+        uses: actions/checkout@v4
+      - name: تجهيز Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: تثبيت Firebase Admin
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12
+      - name: مزامنة الطلبات مع GitHub Issues
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          SAMPLE_DATA: ${{ github.event_name == 'workflow_dispatch' && inputs.sample_data || 'false' }}
+        run: node .github/scripts/admin-store-chat-auto.mjs
