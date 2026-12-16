@@ -956,7 +956,9 @@ function showEntryGate(){
     const out=document.getElementById("nameModalSignOut");
     if(out) out.hidden=true;
     modal.classList.add("show");
-    setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },250);
+    /* ركّز على الاسم عند ظهوره في تسلسل أنيميشن الدخول، ومباشرة مع تقليل الحركة/توفير النت */
+    const focusDelay=(document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches)?250:3350;
+    setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },focusDelay);
 }
 
 /* افتح البوابة لو داخل جديد */

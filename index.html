@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v259";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v260";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=283">
+<link rel="modulepreload" href="./app-main.js?v=284">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1769,6 +1769,57 @@ html.noor-low-net .name-modal .modal-box,html.noor-low-net .noor-login-form>*,ht
 }
 html.noor-low-net .name-modal .modal-box,html.noor-low-net .noor-login-name-btn{animation:none}
 @media(prefers-reduced-motion:reduce){.name-modal .modal-box,.noor-lamp-shade,.name-modal .avatar.noor-lamp-bulb,.noor-lamp-cone,.noor-login-name-btn{animation:none!important;transition:none!important}}
+</style>
+<style id="noorLoginAnimationStyles">
+/* تسلسل فيديو الدخول بالظبط: قطرات، بطاقة فارغة، مصباح ينزل، ضوء، وجه، انقسام، نموذج */
+.name-modal::before{animation:noorSeqDroplets 8s ease-in-out infinite alternate}
+.name-modal::after{animation:noorSeqDroplets 11s ease-in-out infinite alternate-reverse}
+.name-modal .modal-box{transform-origin:center;animation:noorSeqCard 4.4s cubic-bezier(.22,.9,.28,1) both}
+.name-modal .noor-login-layout{animation:noorSeqSplit 4.4s cubic-bezier(.22,.9,.28,1) both}
+.noor-login-visual::before{animation:noorSeqHex 4.4s ease both}
+.noor-lamp-cord{transform-origin:top center;animation:noorSeqCord .75s .65s cubic-bezier(.22,.9,.28,1) both}
+.noor-lamp-shade{animation:noorSeqLampDrop .8s .65s cubic-bezier(.22,.9,.28,1) both,noorLampSway 5s ease-in-out 4.5s infinite}
+.noor-lamp-cone{transform-origin:top center;animation:noorSeqCone 1s 1.35s ease-out both,noorLampCone 2.4s 4.5s ease-in-out infinite}
+.name-modal .avatar.noor-lamp-bulb{-webkit-box-reflect:below 8px linear-gradient(transparent 62%,rgba(45,212,191,.28));animation:noorSeqFace .75s 1.85s cubic-bezier(.22,.9,.28,1) both,noorVideoGlow 2.4s 4.5s ease-in-out infinite}
+.noor-lamp-spark{animation:noorSeqFade .5s 2.25s ease both,noorGoogleSpark 2.6s 4.5s ease-in-out infinite}
+.noor-login-brand{animation:noorSeqFade .55s 2.55s ease both}
+.noor-login-tagline{animation:noorSeqFade .55s 2.7s ease both}
+.noor-login-form{min-width:0;animation:noorSeqFormPanel 4.4s ease both}
+.noor-login-form>*{animation:noorSeqRise .55s cubic-bezier(.22,.9,.28,1) both}
+.noor-login-form>*:nth-child(1){animation-delay:3s}
+.noor-login-form>*:nth-child(2){animation-delay:3.12s}
+.noor-login-form>*:nth-child(3){animation-delay:3.12s}
+.noor-login-form>*:nth-child(4){animation:none}
+.noor-login-form>*:nth-child(5){animation-delay:4.05s}
+#nameModalGuest{display:flex;flex-direction:column}
+#nameModalGuest .noor-login-name-label{order:1;animation:noorSeqRise .5s 3.22s cubic-bezier(.22,.9,.28,1) both}
+#nameModalGuest .noor-login-name-input{order:2;animation:noorSeqRise .5s 3.32s cubic-bezier(.22,.9,.28,1) both}
+#nameModalGuest .noor-login-name-btn{order:3;transform-origin:center;animation:noorSeqBtnExpand .65s 3.5s cubic-bezier(.22,.9,.28,1) both}
+#nameModalGuest .login-divider{order:4;animation:noorSeqRise .5s 3.82s cubic-bezier(.22,.9,.28,1) both}
+#nameModalGuest .google-login-btn{order:5;animation:noorSeqRise .55s 3.95s cubic-bezier(.22,.9,.28,1) both}
+@keyframes noorSeqDroplets{from{transform:translateY(-6px)}to{transform:translateY(12px)}}
+@keyframes noorSeqCard{0%,14%{transform:scaleX(.4) scaleY(.76) translateY(10px)}38%{transform:scaleX(.46) scaleY(.82) translateY(6px)}58%{transform:scaleX(.72) scaleY(.94) translateY(2px)}72%,100%{transform:scaleX(1) scaleY(1) translateY(0)}}
+@keyframes noorSeqSplit{0%,52%{grid-template-columns:1fr 0fr}72%,100%{grid-template-columns:1fr 1.08fr}}
+@keyframes noorSeqHex{0%,52%{opacity:0}72%,100%{opacity:.34}}
+@keyframes noorSeqCord{from{opacity:0;transform:translateX(-50%) scaleY(0)}to{opacity:1;transform:translateX(-50%) scaleY(1)}}
+@keyframes noorSeqLampDrop{from{opacity:0;transform:translateX(-50%) translateY(-115px)}60%{opacity:1}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+@keyframes noorSeqCone{from{opacity:0;transform:translateX(-50%) scaleY(.12)}to{opacity:1;transform:translateX(-50%) scaleY(1)}}
+@keyframes noorSeqFace{from{opacity:0;transform:translateX(-50%) translateY(16px) scale(.58)}to{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
+@keyframes noorSeqFade{from{opacity:0;visibility:hidden;transform:translateY(10px)}to{opacity:1;visibility:visible;transform:translateY(0)}}
+@keyframes noorSeqFormPanel{0%,56%{opacity:0;padding-left:0;padding-right:0}72%,100%{opacity:1;padding-left:34px;padding-right:34px}}
+@keyframes noorSeqRise{from{opacity:0;visibility:hidden;transform:translateY(18px)}to{opacity:1;visibility:visible;transform:translateY(0)}}
+@keyframes noorSeqBtnExpand{from{opacity:0;visibility:hidden;transform:scaleX(.3)}55%{opacity:1;visibility:visible}to{opacity:1;visibility:visible;transform:scaleX(1)}}
+@media(max-width:640px){
+  .name-modal .modal-box{animation:noorSeqCardMobile 4.4s cubic-bezier(.22,.9,.28,1) both}
+  .name-modal .noor-login-layout{animation:none}
+  .noor-login-visual{animation:noorSeqVisualMobile 4.4s cubic-bezier(.22,.9,.28,1) both}
+  .noor-login-form{animation:noorSeqFormMobile 4.4s ease both}
+  @keyframes noorSeqCardMobile{0%,14%{transform:scale(.9,.94) translateY(8px)}52%{transform:scale(.94,.97) translateY(4px)}72%,100%{transform:scale(1,1) translateY(0)}}
+  @keyframes noorSeqVisualMobile{0%,52%{min-height:420px}72%,100%{min-height:238px}}
+  @keyframes noorSeqFormMobile{0%,56%{opacity:0}72%,100%{opacity:1}}
+}
+html.noor-low-net .name-modal::before,html.noor-low-net .name-modal::after,html.noor-low-net .name-modal .modal-box,html.noor-low-net .name-modal .noor-login-layout,html.noor-low-net .noor-login-visual,html.noor-low-net .noor-login-visual::before,html.noor-low-net .noor-lamp-cord,html.noor-low-net .noor-lamp-shade,html.noor-low-net .noor-lamp-cone,html.noor-low-net .name-modal .avatar.noor-lamp-bulb,html.noor-low-net .noor-lamp-spark,html.noor-low-net .noor-login-brand,html.noor-low-net .noor-login-tagline,html.noor-low-net .noor-login-form,html.noor-low-net .noor-login-form>*,html.noor-low-net #nameModalGuest>*{animation:none!important}
+@media(prefers-reduced-motion:reduce){.name-modal::before,.name-modal::after,.name-modal .modal-box,.name-modal .noor-login-layout,.noor-login-visual,.noor-login-visual::before,.noor-lamp-cord,.noor-lamp-shade,.noor-lamp-cone,.name-modal .avatar.noor-lamp-bulb,.noor-lamp-spark,.noor-login-brand,.noor-login-tagline,.noor-login-form,.noor-login-form>*,#nameModalGuest>*{animation:none!important;transition:none!important}}
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
@@ -4144,7 +4195,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=283"></script>
+<script type="module" src="./app-main.js?v=284"></script>
 
 
 <style id="noor-preview-theme">
