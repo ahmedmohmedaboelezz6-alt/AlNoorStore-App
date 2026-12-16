@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v316";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v317";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -1022,11 +1022,19 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 <section class="page" id="page-storechat">
   <style>
     #page-storechat .noor-store-chat-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,.85fr);gap:16px;align-items:start}
-    #page-storechat .noor-store-chat-messages{height:min(58vh,620px);min-height:360px;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,rgba(15,23,42,.28),rgba(15,23,42,.08));border-radius:16px}
-    #page-storechat .noor-store-chat-msg{max-width:88%;padding:11px 13px;border-radius:16px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
-    #page-storechat .noor-store-chat-msg.admin{align-self:flex-start;background:linear-gradient(135deg,#7f1d2d,#b91c1c);color:#fff;border-bottom-right-radius:5px}
-    #page-storechat .noor-store-chat-msg.store{align-self:flex-end;background:rgba(148,163,184,.14);border:1px solid var(--border);border-bottom-left-radius:5px}
-    #page-storechat .noor-store-chat-meta{font-size:10px;opacity:.72;margin-top:4px}
+    #page-storechat .noor-store-chat-messages{height:min(58vh,620px);min-height:360px;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,var(--noor-admin-chat-color,#0b2e2a),#071f1c);border:1px solid rgba(45,212,191,.35);border-radius:16px;color:#f8fafc}
+    #page-storechat .noor-store-chat-msg{max-width:88%;padding:11px 13px;border-radius:16px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;font-weight:650;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+    #page-storechat .noor-store-chat-msg.admin{align-self:flex-start;background:linear-gradient(135deg,#b45309,#dc2626);color:#ffffff;border:1px solid rgba(255,255,255,.28);border-bottom-right-radius:5px}
+    #page-storechat .noor-store-chat-msg.store{align-self:flex-end;background:linear-gradient(135deg,#ecfeff,#ccfbf1);color:#042f2e;border:1px solid rgba(20,184,166,.55);border-bottom-left-radius:5px}
+    #page-storechat .noor-store-chat-meta{font-size:10px;opacity:.88;margin-top:4px;font-weight:700}
+    #page-storechat .noor-store-chat-msg.store .noor-store-chat-meta{color:#115e59}
+    #page-storechat .noor-store-chat-msg.admin .noor-store-chat-meta{color:#ffedd5}
+    #page-storechat .noor-store-chat-compose textarea{background:#ecfeff;color:#042f2e;border:1px solid rgba(20,184,166,.55)}
+    #page-storechat .noor-store-chat-compose textarea::placeholder{color:#0f766e;opacity:1}
+    #page-storechat .noor-store-chat-chip{background:#ecfeff;color:#042f2e;border-color:rgba(20,184,166,.55)}
+    #page-storechat .noor-store-chat-chip:hover{background:#ccfbf1;color:#042f2e;border-color:#14b8a6}
+    #page-storechat .noor-store-chat-task{background:#ecfeff;color:#042f2e;border-color:rgba(20,184,166,.45)}
+    #page-storechat .noor-store-chat-confirm{background:#fff7ed;color:#431407;border-color:rgba(245,158,11,.75)}
     #page-storechat .noor-store-chat-compose{display:flex;gap:9px;align-items:flex-end;margin-top:12px}
     #page-storechat .noor-store-chat-compose textarea{flex:1;min-height:52px;max-height:150px;resize:vertical}
     #page-storechat .noor-store-chat-chips{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
@@ -1053,6 +1061,9 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
         <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعمل إعلان عنوانه عرض خاص ونصه خصومات جديدة وصلت المتجر">إعلان جديد</button>
         <button type="button" class="noor-store-chat-chip" data-store-chat-command="ضيف ميزة جديدة في المتجر">طلب ميزة / كود</button>
         <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعرض طلبات التنفيذ">طلبات التنفيذ</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="متخليش يبيع منتجات">إيقاف البيع</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="اعمل خصم 10% على كل المنتجات">خصم كل المنتجات</button>
+        <button type="button" class="noor-store-chat-chip" data-store-chat-command="اخفي الشريط السفلي">إخفاء الشريط السفلي</button>
       </div>
       <div class="noor-store-chat-grid">
         <div>
@@ -2519,7 +2530,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=229"></script>
+<script type="module" src="admin-app.js?v=230"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->

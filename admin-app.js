@@ -10040,6 +10040,36 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   function noorStoreChatList(text){
     return String(text||"").split(/[,،]|\s+ثم\s+|\s+وبعدين\s+|\s+->\s+|\s+>\s+/).map(x=>x.trim().replace(/^(قسم|الاقسام|الأقسام)\s+/,"")).filter(x=>x.length>=2).slice(0,40);
   }
+  /* اسم كيان نظيف: ممنوع استخراج بقايا كلمات الأوامر كاسم (منتجات -> ات) */
+  function noorStoreChatCleanName(value){
+    let v=String(value||"").trim().replace(/^[«"“]|[»"”]$/g,"").trim();
+    v=v.replace(/^(المنتجات|منتجات|المنتج|منتج|الاقسام|الأقسام|التصنيفات|تصنيفات|القسم|قسم|التصنيف|تصنيف)\s+/,"").trim();
+    v=v.split(/\s+(?:بسعر|سعره|مخزونه|مخزون|وصفه|وصف|شارته|شارة|ترتيبه|ترتيب|بنسبه|بنسبة|بخصم|خصم|في قسم|من قسم|لقسم|ومتخليهوش|ومتخليش|وما تخليهوش|واخفيه|واخفيها|واظهره|واظهرها|ووقفه|ووقفها|وشغله|وشغلها|ومتخلهوش)(?:\s+|$)/)[0].trim();
+    const nv=noorStoreChatNorm(v);
+    if(!nv || /^(ات|ها|ه|كل|جميع|الكل|كله|كلها|ده|دي|هذا|هذه|الحالي|الحاليه|الحالية|الموجود|اللي|يبيع|تبيع|بيع|الشراء|يشتري|تشتري)$/.test(nv)) return "";
+    return v.length>=2 ? v : "";
+  }
+  function noorStoreChatToggle(text){
+    const n=noorStoreChatNorm(text);
+    if(/(متخليش|ماتخليش|متخلهوش|متخلي|لا تبيع|ميبيعش|مايبيعش|مش عايز[^ ]* يبيع|امنع|منع البيع|وقف|اوقف|أوقف|اقفل|أقفل|عطل|اخفي|أخفي|شيل|الغي|إلغي|متعرضش|ما تعرضش)/.test(n)) return false;
+    if(/(خليه يبيع|خليها تبيع|رجع البيع|اسمح|سمح|شغل|افتح|فعل|فعّل|اظهر|أظهر|بين|رجع|رجّع)/.test(n)) return true;
+    return null;
+  }
+  function noorStoreChatCategoryFrom(text){
+    const quoted=noorStoreChatQuoted(text);
+    if(quoted && /(قسم|تصنيف)/.test(noorStoreChatNorm(text))) return noorStoreChatCleanName(quoted);
+    const raw=noorStoreChatAfter(text,["منتجات قسم","منتجات التصنيف","قسم","التصنيف","تصنيف"],["بنسبه","بنسبة","بخصم","خصم","بسعر","سعر","اسعار","أسعار","مخزون","بنسبه","في الميه","في المية","جنيه"]);
+    let cat=noorStoreChatCleanName(raw);
+    cat=cat.split(/\s+\d/)[0].replace(/\s+(بنسبه|بنسبة|بخصم|خصم|بسعر|في)$/,"").trim();
+    return noorStoreChatCleanName(cat);
+  }
+  function noorStoreChatProductFrom(text){
+    const quoted=noorStoreChatQuoted(text);
+    if(quoted) return noorStoreChatCleanName(quoted);
+    const m=String(text||"").match(/(?:^|\s)منتج\s+(.+)$/);
+    if(m) return noorStoreChatCleanName(m[1]);
+    return "";
+  }
 
   function noorStoreChatEntityInfo(text){
     const n=noorStoreChatNorm(text);
@@ -10125,7 +10155,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if (/(اعرض|وريني|قائمه|قائمة|حاله|حالة).*(مهام|مهمات|التطوير|طلبات التنفيذ|التنفيذ التلقائي)|مهام التطوير|طلبات التنفيذ/.test(n)) return {kind:"tasks"};
     if (/(حال[هة] المتجر|ملخص المتجر|اخبار المتجر|أخبار المتجر|عندنا كام|عدد المنتجات|عدد الطلبات)/.test(n)) return {kind:"status"};
     if (/^(مساعده|مساعدة|تقدر تعمل ايه|تعمل ايه|الاوامر|الأوامر|امثله|أمثلة)/.test(n)) {
-      return {kind:"reply", text:"أنا أتحكم في كل حتة في المتجر الحالي. جرّب:\n• احذف الإعلان / احذف كل الإعلانات / اعرض الإعلانات\n• اعرض الطلبات أو ابحث عن عميل برقم موبايله\n• غيّر حالة طلب أحمد إلى تم الشحن\n• أكّد دفع طلب بطاقة هدايا أحمد ثم فعّله\n• ضيف منطقة شحن طنطا رسومها 80 / عدّل رسوم منطقة الشون إلى 40\n• احظر عميل أحمد / ضيف 100 نقطة للعميل أحمد\n• اعرض الحجوزات وطلبات التسعير والتقسيط والنقاط والمحادثات والمهام والمتاجر\n• صلّح رابط فيسبوك، غيّر لون المتجر، رتّب الأقسام، عدّل منتج أو كوبون أو بطاقة\n• ضيف ميزة كذا (هبعتها للتنفيذ التلقائي وأتابعها)"};
+      return {kind:"reply", text:"أنا أتحكم في كل حتة في المتجر الحالي. جرّب:\n• احذف الإعلان / احذف كل الإعلانات / اعرض الإعلانات\n• اعرض الطلبات أو ابحث عن عميل برقم موبايله\n• غيّر حالة طلب أحمد إلى تم الشحن\n• أكّد دفع طلب بطاقة هدايا أحمد ثم فعّله\n• ضيف منطقة شحن طنطا رسومها 80 / عدّل رسوم منطقة الشون إلى 40\n• احظر عميل أحمد / ضيف 100 نقطة للعميل أحمد\n• اعرض الحجوزات وطلبات التسعير والتقسيط والنقاط والمحادثات والمهام والمتاجر\n• متخليش يبيع منتجات / وقّف بيع قسم مطبخ / شغّل البيع تاني\n• وقّف الطلبات أو الدردشة أو الشحن، واخفي الشريط السفلي أو زر خدمة العملاء\n• اعمل خصم 10% على كل المنتجات، أو زوّد أسعار قسم مطبخ 5%، أو خلي مخزون كل المنتجات 20\n• صلّح رابط فيسبوك، غيّر لون المتجر، رتّب الأقسام، عدّل منتج أو كوبون أو بطاقة\n• ضيف ميزة كذا (هبعتها للتنفيذ التلقائي وأتابعها)"};
     }
     const openMatch = n.match(/(?:افتح|روح|وديني)\s+(?:قسم\s+|صفحه\s+|صفحة\s+)?(لوحه التحكم|لوحة التحكم|الرئيسيه|الرئيسية|المنتجات|الطلبات|التقسيط|العملاء|الحجوزات|طلبات التسعير|التسعير|خدمه العملاء|خدمة العملاء|المحادثات|التحدث مع المتجر|الاعلانات|الإعلانات|اكواد الخصم|أكواد الخصم|الكوبونات|بطاقات الهدايا|الاعدادات|الإعدادات|المتاجر|الاشعارات|الإشعارات|النقاط|الولاء|مناطق الشحن|الشحن|الارجاع|الإرجاع|الاستبدال|تجهيز الطلبات|اموال باي موب|أموال باي موب|باي موب|الاحصائيات|الإحصائيات)/);
     if (openMatch) {
@@ -10134,6 +10164,131 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     }
 
     const isDelete = /(احذف|امسح|شيل|الغي|إلغي)/.test(n);
+
+    /* ===== تحكم أوسع: بيع/طلبات/دردشة/واجهة/دفع/شحن/منتجات جماعية =====
+       قبل أي استخراج اسم، عشان «متخليش يبيع منتجات» ما تتحولش لمنتج اسمه «ات». */
+    const toggleValue=noorStoreChatToggle(text);
+    const hideIntent=/(اخفي|أخفي|متعرضش|ما تعرضش|شيل[^ ]* من العرض|من العرض)/.test(n);
+    if(toggleValue!==null && /(بيع|يبيع|تبيع|تتباع|ينباع|تنباع|الشراء|يشتري|تشتري|المبيعات|بيع المنتجات)/.test(n) && !/(كود خصم|كوبون|بطاقه هدايا|بطاقة هدايا)/.test(n)){
+      const enabled=toggleValue;
+      const category=noorStoreChatCategoryFrom(text);
+      const productName=category ? "" : noorStoreChatProductFrom(text);
+      if(category){
+        return noorStoreChatAction("products_bulk",{scope:"category",category,ops:{salesEnabled:enabled,hidden:hideIntent?true:(enabled&&/(اظهر|أظهر|بين)/.test(n)?false:undefined)},label:(enabled?"تشغيل":"إيقاف")+" بيع منتجات قسم "+category},(enabled?"تشغيل":"إيقاف")+" بيع منتجات قسم «"+category+"» في هذا المتجر"+(hideIntent?" وإخفاؤها من العرض":" (تفضل ظاهرة لكن الشراء "+(enabled?"يشتغل":"يتعطل")+")")+".",true);
+      }
+      if(productName){
+        const patch={salesEnabled:enabled};
+        if(hideIntent){patch.hidden=true;patch.active=false;}
+        if(enabled&&/(اظهر|أظهر|بين)/.test(n)){patch.hidden=false;patch.active=true;}
+        return noorStoreChatAction("product_update",{name:productName,patch,label:(enabled?"تشغيل":"إيقاف")+" بيع المنتج"},(enabled?"تشغيل":"إيقاف")+" بيع منتج «"+productName+"» في هذا المتجر"+(hideIntent?" وإخفاؤه من العرض":"")+".",true);
+      }
+      if(hideIntent && !enabled){
+        return noorStoreChatAction("products_bulk",{scope:"all",category:"",ops:{salesEnabled:false,hidden:true},label:"إيقاف بيع وإخفاء كل المنتجات"},"إيقاف بيع كل منتجات هذا المتجر وإخفاؤها من العرض.",true);
+      }
+      if(enabled && /(اظهر|أظهر|بين).*(كل المنتجات|المنتجات كلها)/.test(n)){
+        return noorStoreChatAction("products_bulk",{scope:"all",category:"",ops:{salesEnabled:true,hidden:false},label:"تشغيل بيع وإظهار كل المنتجات"},"تشغيل بيع كل منتجات هذا المتجر وإظهارها.",true);
+      }
+      return noorStoreChatAction("settings_update",{patch:{salesEnabled:enabled},label:(enabled?"تشغيل":"إيقاف")+" البيع"},(enabled?"تشغيل":"إيقاف")+" البيع في هذا المتجر: الإضافة للسلة وإتمام الشراء "+(enabled?"يشتغلوا":"يتعطلوا")+"، والمنتجات تفضل ظاهرة.",true);
+    }
+    if(/(لون الدردشه|لون الدردشة|لون الشات|لون المحادثه|لون المحادثة)/.test(n) && /(غير|غيّر|خلي|خليه|حط|عدل)/.test(n)){
+      const color=noorStoreChatColor(text);
+      if(!color) return noorStoreChatQuestion("settings_color",{field:"adminChatColor"},["color"],"اختار لون واضح لدردشة لوحة التحكم أو اكتب كوده زي #0d9488.");
+      return noorStoreChatAction("settings_update",{patch:{adminChatColor:color},label:"تغيير لون دردشة لوحة التحكم إلى "+color},"تغيير لون دردشة «التحدث مع المتجر» في هذا المتجر إلى "+color+" مع نص واضح مقروء.",false);
+    }
+    const uiDefs=[
+      ["serviceButton",/(زرار خدمه العملاء|زر خدمه العملاء|زرار خدمة العملاء|زر خدمة العملاء|ايقونه خدمه العملاء|أيقونة خدمة العملاء)/,"زر خدمة العملاء"],
+      ["bottomBar",/(الشريط السفلي|الشريط اللي تحت|شريط التنقل|الناف بار|الشريط التحتاني)/,"الشريط السفلي"],
+      ["search",/(زرار البحث|زر البحث|خانة البحث|خانه البحث|البحث)/,"البحث"],
+      ["cartButton",/(زرار السله|زر السلة|ايقونه السله|أيقونة السلة)/,"زر السلة"],
+      ["accountButton",/(زرار حسابي|زر حسابي|ايقونه حسابي|أيقونة حسابي)/,"زر حسابي"],
+      ["notificationsButton",/(زرار الاشعارات|زر الإشعارات|جرس الاشعارات|جرس الإشعارات)/,"زر الإشعارات"],
+      ["favorites",/(قسم المفضله|قسم المفضلة|المفضله|المفضلة)/,"المفضلة"],
+      ["bestSellers",/(الاكثر مبيعا|الأكثر مبيعًا|الاكثر طلبا|الأكثر طلبًا|قسم الاكثر|قسم الأكثر)/,"قسم الأكثر مبيعًا"],
+      ["adsSection",/(قسم الاعلانات|قسم الإعلانات)/,"قسم الإعلانات"],
+      ["categoriesSection",/(قسم الاقسام|قسم الأقسام|شريط الاقسام|شريط الأقسام)/,"قسم الأقسام"],
+      ["productsSection",/(قسم المنتجات|شبكه المنتجات|شبكة المنتجات)/,"قسم المنتجات"],
+      ["wheelSection",/(قسم عجله الحظ|قسم عجلة الحظ)/,"قسم عجلة الحظ"],
+      ["giftCards",/(قسم بطاقات الهدايا|بطاقات الهدايا في حسابي)/,"بطاقات الهدايا في حسابي"],
+      ["storeInfo",/(قسم معلومات المتجر|معلومات المتجر)/,"معلومات المتجر"],
+      ["banner",/(البانر|بنر الواجهه|بنر الواجهة)/,"بانر الواجهة"]
+    ];
+    if(toggleValue!==null && /(اخفي|أخفي|اظهر|أظهر|شيل|رجع|رجّع|بين)/.test(n)){
+      for(const [key,pattern,label] of uiDefs){
+        if(pattern.test(n)){
+          const visible=toggleValue;
+          return noorStoreChatAction("ui_visibility",{key,visible,label},(visible?"إظهار":"إخفاء")+" "+label+" في واجهة هذا المتجر.",false);
+        }
+      }
+    }
+    const paymentDefs=[
+      ["cod",/(الدفع عند الاستلام|الكاش عند الاستلام|الدفع كاش)/,"الدفع عند الاستلام"],
+      ["transfer",/(فودافون كاش|انستاباي|إنستاباي|التحويل البنكي|الدفع بالتحويل)/,"فودافون كاش / إنستاباي / التحويل"],
+      ["paymob",/(باي موب|paymob|الدفع الالكتروني|الدفع الإلكتروني)/i,"الدفع الإلكتروني عبر Paymob"]
+    ];
+    if(toggleValue!==null && /(وقف|اوقف|أوقف|اقفل|أقفل|عطل|شغل|افتح|فعل|فعّل|اسمح|امنع)/.test(n) && !/(رابط|لينك|غير|غيّر|صلح|اصلح|أصلح|عدل)/.test(n)){
+      for(const [key,pattern,label] of paymentDefs){
+        if(pattern.test(n)||pattern.test(text)){
+          return noorStoreChatAction("payment_toggle",{key,enabled:toggleValue,label},(toggleValue?"تشغيل":"إيقاف")+" "+label+" في هذا المتجر.",!toggleValue);
+        }
+      }
+    }
+    const controlDefs=[
+      ["ordersEnabled",/(استقبال الطلبات|الطلبات|الاوردرات|الأوردرات)/,"استقبال الطلبات"],
+      ["customerChatEnabled",/(دردشه العملاء|دردشة العملاء|شات العملاء|خدمه العملاء|خدمة العملاء|المساعد)/,"دردشة خدمة العملاء"],
+      ["publicChatEnabled",/(المحادثه العامه|المحادثة العامة|الشات العام)/,"المحادثة العامة"],
+      ["cartEnabled",/(السله|السلة)/,"السلة"],
+      ["shippingEnabled",/(الشحن|التوصيل)/,"الشحن والتوصيل"]
+    ];
+    if(toggleValue!==null && /(وقف|اوقف|أوقف|اقفل|أقفل|عطل|شغل|افتح|فعل|فعّل|اسمح|امنع|متخليش|ماتخليش)/.test(n) && !isDelete && !/(اعرض|وريني|قائمه|قائمة|ابحث|دور|رسوم|مصاريف|سعر التوصيل|منطقه|منطقة|حاله|حالة|طلب بطاقه|طلب بطاقة)/.test(n)){
+      for(const [field,pattern,label] of controlDefs){
+        if(pattern.test(n)){
+          const patch={}; patch[field]=toggleValue;
+          return noorStoreChatAction("settings_update",{patch,label:(toggleValue?"تشغيل":"إيقاف")+" "+label},(toggleValue?"تشغيل":"إيقاف")+" "+label+" في هذا المتجر.",!toggleValue);
+        }
+      }
+      if(/(عجله الحظ|عجلة الحظ)/.test(n)){
+        return noorStoreChatAction("settings_update",{patch:{wheelEnabled:toggleValue,wheelRegistrationOpen:toggleValue},label:(toggleValue?"تشغيل":"إيقاف")+" عجلة الحظ"},(toggleValue?"تشغيل":"إيقاف")+" عجلة الحظ في هذا المتجر.",false);
+      }
+    }
+    const bulkScopeAll=/(كل المنتجات|المنتجات كلها|جميع المنتجات|كل الاصناف|كل الأصناف)/.test(n);
+    const bulkCategory=noorStoreChatCategoryFrom(text);
+    if((bulkScopeAll||(bulkCategory&&/(منتجات قسم|منتجات التصنيف|اسعار قسم|أسعار قسم|سعر قسم|مخزون قسم)/.test(n))) && /(سعر|اسعار|أسعار|خصم|مخزون|اخفي|أخفي|اظهر|أظهر|ميز|ميّز|تمييز|وقف|شغل|فعل|فعّل|عطل|زود|زوّد|قلل|ارفع|نزل|نزّل)/.test(n) && !/(كود خصم|كوبون)/.test(n)){
+      const ops={}; const labels=[];
+      const percent=noorStoreChatPercent(text);
+      const discountIntent=/(خصم|تخفيض|نزل الاسعار|نزّل الأسعار|قلل الاسعار|قلل الأسعار)/.test(n);
+      if(/(شيل الخصم|الغي الخصم|إلغي الخصم|من غير خصم)/.test(n)){ops.clearDiscount=true;labels.push("إلغاء الخصم");}
+      else if(percent!==null && percent>0 && percent<=100){
+        if(discountIntent){ops.discountPercent=percent;labels.push("خصم "+percent+"%");}
+        else if(/(زود|زوّد|ارفع|علي|علّي)/.test(n)){ops.pricePercent=percent;labels.push("زيادة الأسعار "+percent+"%");}
+        else if(/(قلل|نزل|نزّل|خفض)/.test(n)){ops.pricePercent=-percent;labels.push("تخفيض الأسعار "+percent+"%");}
+      }
+      if(!Object.keys(ops).length && /(سعر|اسعار|أسعار)/.test(n)){
+        const amount=noorStoreChatNumberAfter(text,["بقيمه","بقيمة","بمبلغ","جنيه","بـ","ب"]);
+        const nums=noorStoreChatNumbers(text);
+        const value=(amount!==null&&amount!==undefined&&amount>0)?amount:(nums.length?nums[nums.length-1]:null);
+        if(value>0 && /(زود|زوّد|ارفع|علي|علّي)/.test(n)){ops.priceDelta=value;labels.push("زيادة الأسعار "+value+" جنيه");}
+        else if(value>0 && /(قلل|نزل|نزّل|خفض|خصم)/.test(n)){ops.priceDelta=-value;labels.push("تخفيض الأسعار "+value+" جنيه");}
+      }
+      if(/(مخزون|كميه|كمية)/.test(n)){
+        const nums=noorStoreChatNumbers(text);
+        const value=nums.length?nums[nums.length-1]:noorStoreChatNumberWords(text);
+        if(value!==null&&value!==undefined&&value>=0){
+          if(/(زود|زوّد|ضيف|اضف|أضف)/.test(n)){ops.stockAdd=Math.floor(value);labels.push("زيادة المخزون "+Math.floor(value));}
+          else{ops.stock=Math.max(0,Math.floor(value));labels.push("تحديد المخزون عند "+ops.stock);}
+        }
+      }
+      if(hideIntent){ops.hidden=true;labels.push("إخفاء من العرض");}
+      else if(/(اظهر|أظهر|بين)/.test(n)){ops.hidden=false;labels.push("إظهار في العرض");}
+      if(/(شيل التمييز|الغي التمييز|إلغي التمييز|مش مميز)/.test(n)){ops.featured=false;labels.push("إلغاء التمييز");}
+      else if(/(ميز|ميّز|مميز|تمييز)/.test(n)){ops.featured=true;labels.push("تمييز");}
+      if(toggleValue!==null && /(وقف|عطل|شغل|فعل|فعّل)/.test(n) && !/(سعر|اسعار|أسعار|خصم|مخزون)/.test(n)){ops.salesEnabled=toggleValue;labels.push((toggleValue?"تشغيل":"إيقاف")+" البيع");}
+      const scope=bulkCategory&&!bulkScopeAll?"category":"all";
+      if(!Object.keys(ops).length){
+        return noorStoreChatQuestion("bulk_products",{scope,category:bulkCategory||""},["ops"],"أعمل إيه في "+(scope==="category"?"منتجات قسم «"+bulkCategory+"»":"كل المنتجات")+"؟ قول خصم/زيادة أسعار بنسبة أو مبلغ، أو مخزون، أو إخفاء/إظهار/تمييز.");
+      }
+      const label=labels.join(" + ");
+      return noorStoreChatAction("products_bulk",{scope,category:scope==="category"?bulkCategory:"",ops,label},label+" على "+(scope==="category"?"منتجات قسم «"+bulkCategory+"»":"كل منتجات")+" هذا المتجر.",true);
+    }
     if (!isDelete && /(كود خصم|كوبون|قسيمه خصم|قسيمة خصم)/.test(n) && !/(الكوبونات|اكواد الخصم|أكواد الخصم)/.test(n) && /(صلح|اصلح|أصلح|عدل|غير|غيّر|وقف|اوقف|أوقف|شغل|فعل|فعّل|اظهر|أظهر|اخفي|أخفي)/.test(n) && !/(اعمل|انشئ|أنشئ|ضيف|انشر)/.test(n)) {
       const code=noorStoreChatCode(text);
       if(!code) return noorStoreChatQuestion("coupon_fix", {}, ["code"], "اكتب كود الخصم اللي عايز أصلّحه بالظبط، وقول التعديل: تفعيل/إيقاف أو قيمة جديدة.");
@@ -10196,8 +10351,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       title = String(title || "").replace(/^(الاعلانات|الإعلانات|البانرات|كل|جميع)\s+/, "").trim();
       return noorStoreChatAction("delete_ad", {title, all}, all ? "حذف كل الإعلانات والبانرات والإشعارات الترويجية من هذا المتجر." : "حذف الإعلان" + (title ? " «" + title + "»" : " الحالي") + " من هذا المتجر.", true);
     }
-    if (isDelete && /منتج/.test(n)) {
-      const name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["منتج","المنتج","اسمه"], []);
+    if (isDelete && /(^|\s)منتج(\s|$)/.test(n)) {
+      const name = noorStoreChatProductFrom(text) || noorStoreChatCleanName(noorStoreChatAfter(text, ["اسمه"], []));
       if (!name || name.length < 2) return noorStoreChatQuestion("delete_product", {}, ["name"], "اكتب اسم المنتج اللي عايز تحذفه بالظبط، وهطلب تأكيدك قبل الحذف.");
       return noorStoreChatAction("delete_product", {name}, "حذف المنتج «" + name + "» نهائيًا من هذا المتجر.", true);
     }
@@ -10280,9 +10435,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       return noorStoreChatAction("product_create", data, "إضافة منتج «" + data.name + "» بسعر " + data.price + " جنيه في قسم " + data.category + " ومخزون " + data.stock + " لهذا المتجر.", false);
     }
 
-    if (/منتج/.test(n) && /(غير|عدل|خلي|خليه|ارفع|نزل|زود|قلل|اخفي|أخفي|اظهر|أظهر|مميز|(^|\s)ميز(\s|$)|صلح|اصلح|أصلح|رتب|رتّب|انقل|حط|قدم|قدّم|اخر|أخّر|وقف|شغل)/.test(n) && !/(ميزه|ميزة|خاصيه|خاصية|زر|صفحه|صفحة|شكل|تصميم)/.test(n)) {
-      let name = noorStoreChatQuoted(text) || noorStoreChatAfter(text, ["منتج","المنتج","اسمه"], ["سعره","بسعر","مخزونه","مخزون","الى","إلى","لقسم","قسم","وصفه","وصف","شارته","شارة","صوره","صورة","رابط","ترتيبه","ترتيب","الاول","الأول","لـ","بـ"]);
-      name=String(name||"").replace(/^(المنتج|منتج)\s+/,"").trim();
+    if (/(^|\s)منتج(\s|$)/.test(n) && /(غير|عدل|خلي|خليه|ارفع|نزل|زود|قلل|اخفي|أخفي|اظهر|أظهر|مميز|(^|\s)ميز(\s|$)|صلح|اصلح|أصلح|رتب|رتّب|انقل|حط|قدم|قدّم|اخر|أخّر|وقف|شغل)/.test(n) && !/(ميزه|ميزة|خاصيه|خاصية|زر|صفحه|صفحة|شكل|تصميم)/.test(n)) {
+      let name = noorStoreChatProductFrom(text) || noorStoreChatCleanName(noorStoreChatAfter(text, ["اسمه"], ["سعره","بسعر","مخزونه","مخزون","الى","إلى","لقسم","قسم","وصفه","وصف","شارته","شارة","صوره","صورة","رابط","ترتيبه","ترتيب","الاول","الأول","لـ","بـ"]));
       if (!name || name.length < 2) return noorStoreChatQuestion("product_update", {}, ["name"], "اكتب اسم المنتج بالظبط والتعديل اللي عايزه، وأنا أنفذه.");
       const patch={}; const labels=[];
       if (/(اخفي|أخفي|خفي|وقف المنتج|عطل المنتج)/.test(n)) { patch.hidden=true; patch.active=false; labels.push("إخفاء المنتج"); }
@@ -10662,6 +10816,15 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     el.textContent = text;
     el.className = "status " + (ok === false ? "red" : "green");
   }
+  function applyAdminChatColor(){
+    try{
+      const page=byId("page-storechat");
+      const color=String((typeof storeSettings!=="undefined"&&storeSettings&&storeSettings.adminChatColor)||"").trim();
+      if(page&&/^#[0-9a-f]{6}$/i.test(color)) page.style.setProperty("--noor-admin-chat-color",color);
+      else if(page) page.style.removeProperty("--noor-admin-chat-color");
+    }catch(_){}
+  }
+  window.noorApplyAdminChatColor=applyAdminChatColor;
   function renderStoreName(){
     const el = byId("noorStoreChatStoreName");
     if (el) el.textContent = storeName();
@@ -11208,6 +11371,13 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       action.customerId = customer.id;
       action.customerName = customer.name || customer.customerName || action.customerName || action.phone;
     }
+    if (action.type === "products_bulk") {
+      const rows=await loadCollectionRows("products",1000);
+      const matched=action.scope==="category" ? rows.filter(p=>noorStoreChatNorm(p.category||"عام")===noorStoreChatNorm(action.category)) : rows;
+      if(!matched.length) throw new Error(action.scope==="category" ? "راجعت منتجات هذا المتجر ومفيش منتجات في قسم «"+action.category+"»، فما نفذتش حاجة." : "مفيش منتجات في هذا المتجر دلوقتي، فما نفذتش حاجة.");
+      action.matchedCount=matched.length;
+      return action;
+    }
     if (action.type === "frequent_reward") {
       const [orderRows, customerRows] = await Promise.all([loadCollectionRows("orders", 1000), loadCollectionRows("customers", 1000)]);
       const stats = new Map();
@@ -11240,6 +11410,9 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if (action.type === "entity_status") return "تغيير حالة " + (action.label || "العنصر") + (action.selectedLabel ? " «" + action.selectedLabel + "»" : "") + " إلى " + action.status + " في " + storeName() + ".";
     if (action.type === "entity_update") return "تعديل " + ((action.fields || []).join(" + ") || action.label || "العنصر") + (action.selectedLabel ? " في «" + action.selectedLabel + "»" : "") + " بهذا المتجر.";
     if (action.type === "gift_order_action") return (action.operation === "activate" ? "تفعيل" : action.operation === "reject" ? "رفض" : "تأكيد دفع") + " طلب بطاقة الهدايا" + (action.selectedLabel ? " «" + action.selectedLabel + "»" : "") + " في " + storeName() + ".";
+    if (action.type === "products_bulk") return (action.label || "تعديل جماعي") + " على " + (action.matchedCount || 0) + " منتج" + (action.scope==="category" ? " في قسم «"+action.category+"»" : "") + " في " + storeName() + ".";
+    if (action.type === "ui_visibility") return (action.visible?"إظهار":"إخفاء") + " " + (action.label||"عنصر الواجهة") + " في " + storeName() + ".";
+    if (action.type === "payment_toggle") return (action.enabled?"تشغيل":"إيقاف") + " " + (action.label||"وسيلة الدفع") + " في " + storeName() + ".";
     return fallback || "تنفيذ الإجراء المطلوب في هذا المتجر.";
   }
   async function executeAction(action){
@@ -11263,8 +11436,75 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         if (window.__activeManagedStoreData) Object.assign(window.__activeManagedStoreData, tenantPatch);
       }
       try { if (typeof window.loadStoreSettings === "function") await window.loadStoreSettings(); } catch (_) {}
+      try{ applyAdminChatColor(); }catch(_){}
       renderStoreName();
       return "تم ✅ " + (action.label || "تعديل إعدادات المتجر") + " في " + storeName() + ".";
+    }
+
+    if (action.type === "ui_visibility" || action.type === "payment_toggle") {
+      const settingsRef=doc(db,"settings","store");
+      const snap=await getDoc(settingsRef);
+      const data=snap.exists()?snap.data():{};
+      const patch={updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"};
+      if(action.type==="ui_visibility"){
+        const uiVisibility=Object.assign({}, data.uiVisibility&&typeof data.uiVisibility==="object"?data.uiVisibility:{});
+        uiVisibility[action.key]=!!action.visible;
+        patch.uiVisibility=uiVisibility;
+      }else{
+        const paymentMethods=Object.assign({}, data.paymentMethods&&typeof data.paymentMethods==="object"?data.paymentMethods:{});
+        paymentMethods[action.key]=!!action.enabled;
+        patch.paymentMethods=paymentMethods;
+      }
+      await setDoc(settingsRef,patch,{merge:true});
+      try{ if(typeof storeSettings!=="undefined") Object.assign(storeSettings,patch); }catch(_){}
+      try{ if(typeof window.noorMirrorStoreSettings==="function") await window.noorMirrorStoreSettings(patch); }catch(_){}
+      try{ if(typeof window.loadStoreSettings==="function") await window.loadStoreSettings(); }catch(_){}
+      return action.type==="ui_visibility"
+        ? "تم "+(action.visible?"إظهار":"إخفاء")+" "+(action.label||"عنصر الواجهة")+" في واجهة "+storeName()+"."
+        : "تم "+(action.enabled?"تشغيل":"إيقاف")+" "+(action.label||"وسيلة الدفع")+" في "+storeName()+".";
+    }
+    if (action.type === "products_bulk") {
+      const rows=await loadCollectionRows("products",1000);
+      const matched=action.scope==="category" ? rows.filter(p=>noorStoreChatNorm(p.category||"عام")===noorStoreChatNorm(action.category)) : rows;
+      if(!matched.length) throw new Error("مفيش منتجات مطابقة في هذا المتجر، فما نفذتش حاجة.");
+      const ops=action.ops||{};
+      const round2=v=>Math.round(Number(v||0)*100)/100;
+      for(let start=0; start<matched.length; start+=400){
+        const batch=writeBatch(db);
+        matched.slice(start,start+400).forEach(product=>{
+          const patch={updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"};
+          const price=Math.max(0,Number(product.price)||0);
+          if(ops.discountPercent!==undefined){
+            const next=Math.max(0.01,round2(price*(1-Number(ops.discountPercent)/100)));
+            patch.oldPrice=Math.max(Number(product.oldPrice)||0,price);
+            patch.price=next;
+          }else if(ops.pricePercent!==undefined){
+            patch.price=Math.max(0.01,round2(price*(1+Number(ops.pricePercent)/100)));
+          }else if(ops.priceDelta!==undefined){
+            patch.price=Math.max(0.01,round2(price+Number(ops.priceDelta)));
+          }
+          if(ops.clearDiscount) patch.oldPrice=0;
+          if(ops.stock!==undefined) patch.stock=Math.max(0,Math.floor(Number(ops.stock)||0));
+          if(ops.stockAdd!==undefined) patch.stock=Math.max(0,Math.floor((Number(product.stock)||0)+Number(ops.stockAdd)));
+          if(ops.hidden!==undefined){patch.hidden=!!ops.hidden;patch.active=!ops.hidden;}
+          if(ops.featured!==undefined) patch.featured=!!ops.featured;
+          if(ops.salesEnabled!==undefined) patch.salesEnabled=!!ops.salesEnabled;
+          batch.update(doc(db,"products",product.id),patch);
+        });
+        await batch.commit();
+      }
+      if(action.scope==="category" && ops.hidden!==undefined){
+        const settingsRef=doc(db,"settings","store");
+        const snap=await getDoc(settingsRef);
+        const data=snap.exists()?snap.data():{};
+        let hidden=Array.isArray(data.hiddenCategories)?data.hiddenCategories.slice():[];
+        if(ops.hidden){ if(!hidden.some(x=>noorStoreChatNorm(x)===noorStoreChatNorm(action.category))) hidden.push(action.category); }
+        else hidden=hidden.filter(x=>noorStoreChatNorm(x)!==noorStoreChatNorm(action.category));
+        await setDoc(settingsRef,{hiddenCategories:hidden,updatedAt:serverTimestamp(),updatedBy:uid(),updatedFrom:"admin_store_chat"},{merge:true});
+        try{ if(typeof window.noorMirrorStoreSettings==="function") await window.noorMirrorStoreSettings({hiddenCategories:hidden}); }catch(_){}
+      }
+      try{ if(typeof loadProducts==="function") await loadProducts(); }catch(_){}
+      return "تم تنفيذ «"+(action.label||"التعديل الجماعي")+"» على "+matched.length+" منتج"+(action.scope==="category"?" في قسم «"+action.category+"»":"")+" في "+storeName()+".";
     }
     if (action.type === "coupon_create") {
       const existingMirror = await getDoc(doc(db, "couponCodes", action.code));
@@ -11810,6 +12050,10 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       }
       return {kind:"action",action,summary:actionSummary(action),needsConfirm:true};
     }
+    if (kind === "bulk_products") {
+      const target=data.scope==="category" ? "منتجات قسم "+(data.category||"") : "كل المنتجات";
+      return noorStoreChatParse(text+" على "+target);
+    }
     if (kind === "shipping_zone_create") return noorStoreChatParse("ضيف منطقة شحن "+(data.name||"")+" "+text);
     if (kind === "category_create") return {kind:"action",action:{type:"category_create",name:text},summary:"إضافة قسم «"+text+"» لهذا المتجر.",needsConfirm:false};
     if (kind === "store_create") return {kind:"action",action:{type:"store_create",name:text,description:text},summary:"إنشاء متجر مستقل «"+text+"».",needsConfirm:true};
@@ -11865,6 +12109,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     if (kind === "settings_color") {
       const color=noorStoreChatColor(text);
       if(!color) return noorStoreChatQuestion("settings_color", data, ["color"], "اختار لون واضح أو اكتب كوده زي #2563eb.");
+      if(data.field==="adminChatColor") return {kind:"action", action:{type:"settings_update",patch:{adminChatColor:color},label:"تغيير لون دردشة لوحة التحكم إلى "+color}, summary:"تغيير لون دردشة «التحدث مع المتجر» إلى "+color+".", needsConfirm:false};
       return {kind:"action", action:{type:"settings_update",patch:{accentColor:color,primaryColor:color},label:"تغيير لون المتجر إلى "+color}, summary:"تغيير لون هذا المتجر إلى "+color+".", needsConfirm:false};
     }
     if (kind === "settings_link") {
@@ -12006,6 +12251,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   }
   function initStoreChat(){
     if (!byId("page-storechat")) return;
+    applyAdminChatColor();
     loadLocalState();
     renderAll();
     subscribeCloud();

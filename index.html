@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v314";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v317";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=316">
+<link rel="modulepreload" href="./app-main.js?v=317">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3435,41 +3435,6 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 @media(max-width:600px){#chatWindow #stickerPicker{left:6px;right:6px;bottom:70px;max-height:64vh}.noor-picker-cats{display:none}.noor-emoji-grid{grid-template-columns:repeat(7,1fr)}.noor-emoji-grid button{font-size:25px}.noor-picker-tabs button{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.noor-emoji-grid button:hover{transform:none}}
 </style>
-<style>
-/* دفتر عناوين التوصيل + اختيار العنوان في الدفع */
-.noor-addr-book .noor-addr-toolbar{margin:10px 0}
-.noor-addr-list{display:grid;gap:10px}
-.noor-addr-card{border:1px solid rgba(15,23,42,.08);border-radius:14px;padding:12px;background:#fff}
-.noor-addr-card.is-default{border-color:#f59e0b;box-shadow:0 0 0 2px rgba(245,158,11,.12)}
-.noor-addr-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;color:#0f172a}
-.noor-addr-default-tag{background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 8px;font-size:10px;font-weight:800}
-.noor-addr-card-line{font-size:12px;color:#334155;margin-top:6px;line-height:1.6}
-.noor-addr-card-note{font-size:11px;color:#64748b;margin-top:3px}
-.noor-addr-card-meta{font-size:11px;color:#475569;margin-top:4px}
-.noor-addr-card-actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
-.noor-addr-btn{border:1px solid rgba(15,23,42,.12);background:#f8fafc;color:#0f172a;border-radius:10px;padding:7px 11px;font-size:11px;font-weight:800;font-family:inherit;cursor:pointer}
-.noor-addr-btn.danger{color:#b91c1c;border-color:rgba(185,28,28,.25);background:#fef2f2}
-.noor-addr-btn[disabled]{opacity:.45}
-.noor-addr-status{font-size:11px;color:#b45309;min-height:14px;margin:6px 0}
-.noor-addr-form{border:1px dashed rgba(15,23,42,.18);border-radius:14px;padding:12px;margin-top:10px;display:grid;gap:8px}
-.noor-addr-form[hidden]{display:none}
-.noor-addr-form label{display:block;font-size:11px;font-weight:800;color:#475569}
-.noor-addr-form input[type=text],.noor-addr-form input[type=tel],.noor-addr-form textarea{width:100%;border:1px solid rgba(15,23,42,.14);border-radius:10px;padding:9px 11px;font-size:12px;font-family:inherit;margin-top:4px;background:#fff;box-sizing:border-box}
-.noor-addr-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.noor-addr-check{display:flex!important;align-items:center;gap:7px;font-size:11px!important}
-.noor-addr-check input{width:16px;height:16px;margin:0}
-.noor-addr-form-actions{display:flex;gap:8px;flex-wrap:wrap}
-.noor-co-addr{margin-bottom:10px}
-.noor-co-addr[hidden]{display:none}
-.noor-co-addr-title{font-size:11px;font-weight:800;color:#475569;margin-bottom:6px}
-.noor-co-addr-chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
-.noor-co-addr-chip{flex:0 0 auto;max-width:220px;text-align:right;border:1px solid rgba(15,23,42,.12);background:#f8fafc;border-radius:12px;padding:8px 10px;font-family:inherit;cursor:pointer}
-.noor-co-addr-chip strong{display:block;font-size:12px;color:#0f172a}
-.noor-co-addr-chip span{display:block;font-size:10px;color:#64748b;margin-top:2px;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.noor-co-addr-chip.active{border-color:#f59e0b;background:#fffbeb}
-.noor-co-saveaddr{display:flex;align-items:center;gap:8px;font-size:11px;color:#475569;margin:2px 0 9px;font-weight:700}
-.noor-co-saveaddr input{width:16px;height:16px;margin:0}
-</style>
 </head>
 
 
@@ -4072,14 +4037,9 @@ function noorApplyBanner(value, size){
 
         <div class="checkout-fields">
         <h3><i class="fa-solid fa-location-dot" style="color:#f97316"></i> بيانات استلام الطلب</h3>
-        <div class="noor-co-addr" id="noorCheckoutAddrPicker" hidden>
-            <div class="noor-co-addr-title">اختار عنوان محفوظ</div>
-            <div class="noor-co-addr-chips" id="noorCheckoutAddrChips"></div>
-        </div>
         <input id="checkoutName" class="input" placeholder="الاسم بالكامل" autocomplete="name" aria-label="الاسم بالكامل" aria-required="true">
         <input id="checkoutPhone" class="input" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="رقم التليفون" aria-label="رقم التليفون" aria-required="true">
         <input id="checkoutAddress" class="input" placeholder="العنوان بالتفصيل" autocomplete="street-address" aria-label="العنوان بالتفصيل" aria-required="true">
-        <label class="noor-co-saveaddr"><input type="checkbox" id="noorCheckoutSaveAddr"> احفظ العنوان ده في دفتر عناويني</label>
         <div class="checkout-note" id="checkoutNote">لن يتم إرسال الطلب إلا بعد إدخال الاسم ورقم التليفون والعنوان.</div>
     </div>
 
@@ -4519,7 +4479,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=316"></script>
+<script type="module" src="./app-main.js?v=317"></script>
 
 
 <style id="noor-preview-theme">
