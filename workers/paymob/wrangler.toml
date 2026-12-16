@@ -1,0 +1,19 @@
+name = "alnoor-paymob"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://ahmedmohmedaboelezz6-alt.github.io"
+STORE_URL = "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/"
+FIREBASE_PROJECT_ID = "al-amair"
+PAYMOB_CHECKOUT_URL = "https://accept.paymob.com/unifiedcheckout/"
+
+# الأسرار لا تُكتب هنا أبدًا. أضفها من Cloudflare Dashboard أو wrangler secret put:
+# PAYMOB_SECRET_KEY
+# PAYMOB_PUBLIC_KEY
+# PAYMOB_HMAC_SECRET
+# PAYMOB_API_KEY (اختياري للاستعلامات/الاسترداد لاحقًا)
+# PAYMOB_WALLET_INTEGRATION_ID
+# FIREBASE_API_KEY
+# FIREBASE_SERVICE_ACCOUNT_JSON
