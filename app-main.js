@@ -4269,7 +4269,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=27").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=28").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -5920,6 +5920,7 @@ function publicChatVerifiedBadge(message){
     return "";
 }
 function renderPublicChatMessages(messages){
+    messages=(Array.isArray(messages)?messages:[]).filter(m=>m && m.deleted!==true);
     const legacy=document.getElementById("publicChatMessages");
     const room=document.getElementById("publicRoomMessages");
     renderPublicChatDock(messages);
@@ -5965,17 +5966,30 @@ window.deleteOwnPublicChatMessage=async function(id,source){
     if(!confirm("هل تريد حذف رسالتك من المحادثة العامة؟")) return;
     try{
         const ref=doc(db,"publicChatMessages",String(id));
-        const snap=await getDoc(ref);
-        if(!snap.exists()) return toast("الرسالة غير موجودة","error");
-        const data=snap.data();
+        let data=(window.__noorPublicChatLatestMessages||[]).find(m=>String(m.id)===String(id))||null;
+        if(!data){
+            const snap=await getDoc(ref);
+            if(!snap.exists()) return toast("الرسالة غير موجودة","error");
+            data=snap.data();
+        }
         const age=Date.now()-publicChatSortTime(data.createdAt);
         if(data.sender!=="customer"||data.customerId!==customer.id) return toast("يمكنك حذف رسائلك أنت فقط","error");
         if(age<0||age>PUBLIC_CHAT_EDIT_WINDOW_MS) return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
         try{ window.noorDeleteFly(source); }catch(_){}
-        try{ window.noorDeleteFly(source); }catch(_){}
-        await deleteDoc(ref);
+        try{
+            await deleteDoc(ref);
+        }catch(hardError){
+            /* بعض قواعد Firestore تمنع delete وتسمح update: نخفيها من الطرفين بدل فشل الحذف */
+            try{
+                await updateDoc(ref,{deleted:true,deletedAt:serverTimestamp(),deletedBy:"customer",text:""});
+            }catch(_){
+                await updateDoc(ref,{deleted:true});
+            }
+            window.__noorPublicChatLatestMessages=(window.__noorPublicChatLatestMessages||[]).filter(m=>String(m.id)!==String(id));
+            renderPublicChatMessages(window.__noorPublicChatLatestMessages);
+        }
         toast("تم حذف رسالتك");
-    }catch(error){console.error("Delete public message:",error);toast("تعذر حذف الرسالة. حاول مرة أخرى بعد شوية.","error");}
+    }catch(error){console.error("Delete public message:",error);toast(noorDeleteErrorText(error),"error");}
 };
 
 /* ===== الشات: مستمع بيموت بعد خطأ صلاحيات/انقطاع لازم يرجع لوحده بدل ما يحتاج ريفريش ===== */
@@ -6088,7 +6102,7 @@ function subscribeChat(){
                 const msgs=snapshot.docs.map(d=>({id:d.id,...d.data()})).reverse();
                 renderMessages(msgs);
                 try{ noorAutoAnswerFromSnapshot(msgs); }catch(e){}
-                const synthetic=msgs.filter(m=>m.sender==="admin").slice(-20).map(m=>({id:"chat_"+m.id,title:"رسالة جديدة من متجر النور",message:m.text||(m.type==="image"?"أرسل لك صورة":"أرسل لك محتوى جديد"),createdAt:m.createdAt,readByCustomer:m.readByCustomer===true,syntheticChat:true}));
+                const synthetic=msgs.filter(m=>m.deleted!==true && m.sender==="admin").slice(-20).map(m=>({id:"chat_"+m.id,title:"رسالة جديدة من متجر النور",message:m.text||(m.type==="image"?"أرسل لك صورة":"أرسل لك محتوى جديد"),createdAt:m.createdAt,readByCustomer:m.readByCustomer===true,syntheticChat:true}));
                 mergeNotifications(synthetic);
 
             },
@@ -6117,7 +6131,7 @@ function noorChatMsgTimeMs(message){
     return 0;
 }
 function noorMergedChatItems(){
-    const store=(window.__noorStoreMsgs||[]).map(m=>Object.assign({},m,{
+    const store=(window.__noorStoreMsgs||[]).filter(m=>m && m.deleted!==true).map(m=>Object.assign({},m,{
         _kind: m.sender==="admin" ? "store" : (m.auto===true ? "assistant" : "customer"),
         _ts: noorChatMsgTimeMs(m)
     }));
@@ -6140,7 +6154,7 @@ function noorMergedChatItems(){
 function renderMessages(messages){
     window.__noorStoreMsgs = Array.isArray(messages) ? messages : [];
     window.__noorChatMsgs = window.__noorStoreMsgs;
-    unreadChatCount=window.__noorStoreMsgs.filter(m=>m.sender==="admin" && m.readByCustomer!==true).length;
+    unreadChatCount=window.__noorStoreMsgs.filter(m=>m.deleted!==true && m.sender==="admin" && m.readByCustomer!==true).length;
     updateChatUnreadUI();
     /* الدردشة مفتوحة: رسالة المتجر الجديدة مقروءة فورًا، بلا إشعار فوقها */
     if(unreadChatCount && noorChatIsOpen()){
@@ -7760,20 +7774,56 @@ window.deleteOwnCustomerChatMessage = async function(messageId,source){
     if(!ensureCustomer()) return;
     if(!confirm("حذف رسالتك من المحادثة؟")) return;
     try{
-        const ref=doc(db,"customers",customer.id,"messages",String(messageId));
-        const snap=await getDoc(ref);
-        if(!snap.exists()) return toast("الرسالة غير موجودة","error");
-        const data=snap.data();
-        if(data.sender!=="customer" || data.customerId!==customer.id) return toast("يمكنك حذف رسائلك أنت فقط","error");
-        const sentAt = data.createdAt?.toDate ? data.createdAt.toDate().getTime() : 0;
-        if(!sentAt || (Date.now()-sentAt) > (window.__noorDeleteWin || PRIVATE_CHAT_DELETE_WINDOW_MS)) return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
+        const id=String(messageId||"");
+        if(!id) return toast("الرسالة غير موجودة","error");
+        /* الرسالة المعروضة هي مصدر التحقق الأول؛ قراءة SDK إضافية كانت ممكن تعلّق أو تترفض
+           رغم إن الزائر كتب وقرأ بنجاح عبر REST، فكانت سبب «تعذّر حذف الرسالة». */
+        let data=(window.__noorStoreMsgs||[]).find(m=>String(m.id)===id)||null;
+        if(!data && customer.authProvider==="anonymous" && NOOR_GUEST_REST){
+            const rows=await noorRestMessagesRead(customer.id,100);
+            data=rows.find(m=>String(m.id)===id)||null;
+        }
+        const ref=doc(db,"customers",customer.id,"messages",id);
+        if(!data){
+            const snap=await getDoc(ref);
+            if(!snap.exists()) return toast("الرسالة غير موجودة","error");
+            data=snap.data();
+        }
+        if(data.deleted===true) return toast("الرسالة اتحذفت قبل كده");
+        if(data.sender!=="customer" || (data.customerId && data.customerId!==customer.id))
+            return toast("يمكنك حذف رسائلك أنت فقط","error");
+        const sentAt=noorChatMsgTimeMs(data);
+        if(!sentAt || (Date.now()-sentAt) > (window.__noorDeleteWin || PRIVATE_CHAT_DELETE_WINDOW_MS))
+            return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
         try{ window.noorDeleteFly(source); }catch(_){}
-        try{ window.noorDeleteFly(source); }catch(_){}
-        await deleteDoc(ref);
+        if(customer.authProvider==="anonymous" && NOOR_GUEST_REST){
+            try{
+                await noorRestMessageDelete(customer.id,id);
+            }catch(hardError){
+                /* لو القواعد منعت الحذف النهائي، جرّب إخفاءً محدثًا يختفي عند العميل والأدمن */
+                try{
+                    await noorRestMessagePatch(customer.id,id,{deleted:true,deletedAt:new Date(),deletedBy:"customer",text:"",mediaUrl:"",sticker:""});
+                }catch(_){
+                    await noorRestMessagePatch(customer.id,id,{deleted:true});
+                }
+            }
+        }else{
+            try{
+                await deleteDoc(ref);
+            }catch(hardError){
+                try{
+                    await updateDoc(ref,{deleted:true,deletedAt:serverTimestamp(),deletedBy:"customer",text:"",mediaUrl:"",sticker:""});
+                }catch(_){
+                    await updateDoc(ref,{deleted:true});
+                }
+            }
+        }
+        window.__noorStoreMsgs=(window.__noorStoreMsgs||[]).filter(m=>String(m.id)!==id);
+        renderMessages(window.__noorStoreMsgs);
         toast("تم حذف رسالتك");
     }catch(error){
         console.error("Delete own chat message:",error);
-        toast("تعذر حذف الرسالة","error");
+        toast(noorDeleteErrorText(error),"error");
     }
 };
 
@@ -8998,6 +9048,7 @@ function noorChatTime(ts){
 }
 function noorChatBubbles(list,messages){
   if(!list) return;
+  messages=(Array.isArray(messages)?messages:[]).filter(m=>m && m.deleted!==true);
   if(!messages.length){
     list.innerHTML='<div class="noor-ic-empty">ابدأ المحادثة، رسالتك بتوصل لإدارة المتجر.</div>';
     return;
@@ -9128,6 +9179,37 @@ async function noorRestMessageSend(custId, data){
   if(!r.ok) throw await noorFirestoreRestError(r,'message-write');
   return r.json();
 }
+function noorDeleteErrorText(error){
+  const code=String((error&&error.code)||"");
+  const msg=String((error&&error.message)||"");
+  if(/PERMISSION_DENIED|permission-denied|insufficient permissions/i.test(code+" "+msg))
+    return "الحذف مش مسموح من قواعد المتجر حاليًا، فالرسالة لسه موجودة. جرّب بعد شوية أو كلّم صاحب المتجر.";
+  if(/guest-identity-changed|legacy-chat-owner-mismatch|chat-auth-unavailable|guest-auth-unavailable/i.test(code+" "+msg))
+    return "جلستك اتغيرت، فمش قادر أتأكد إن الرسالة بتاعتك. حدّث الصفحة وجرّب تاني.";
+  if(/unavailable|network|failed to fetch|deadline|timeout/i.test(code+" "+msg))
+    return "الاتصال قطع أثناء الحذف، فالرسالة لسه موجودة. جرّب تاني لما النت يثبت.";
+  return "تعذر حذف الرسالة دلوقتي، فهي لسه موجودة. جرّب مرة تانية بعد شوية.";
+}
+window.noorDeleteErrorText=noorDeleteErrorText;
+async function noorRestMessageDelete(custId,messageId){
+  const {token:tok,uid}=await noorRestAuth();
+  if(uid!==custId) throw new Error('guest-identity-changed');
+  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(custId)+'/messages/'+encodeURIComponent(messageId)+'?key='+encodeURIComponent(firebaseConfig.apiKey);
+  const r=await fetch(url,{method:'DELETE',headers:{'Authorization':'Bearer '+tok}});
+  if(!r.ok) throw await noorFirestoreRestError(r,'message-delete');
+  return true;
+}
+async function noorRestMessagePatch(custId,messageId,data){
+  const {token:tok,uid}=await noorRestAuth();
+  if(uid!==custId) throw new Error('guest-identity-changed');
+  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(custId)+'/messages/'+encodeURIComponent(messageId)
+    +'?'+Object.keys(data).map(k=>'updateMask.fieldPaths='+encodeURIComponent(k)).join('&')
+    +'&key='+encodeURIComponent(firebaseConfig.apiKey);
+  const r=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({fields:noorRestEncFields(data)})});
+  if(!r.ok) throw await noorFirestoreRestError(r,'message-delete-soft');
+  return true;
+}
+window.__noorDeleteTest={errorText:noorDeleteErrorText};
 /* New guest writes use the same Firebase user as the SDK; one transport per write. */
 async function noorGuestWriteMessage(custId, data){
   const current=customer;

@@ -416,6 +416,7 @@
     { id: 'store_about', keys: { 'ماذا تبيعون':7,'ما هي منتجاتكم':7,'ما الأقسام':7,'ماذا يوجد لديكم':7,'what do you sell':6,'categories':5,'products':3,'بتبيعوا ايه':6,'عندكم ايه':5,'اقسام المتجر':6,'منتجاتكم':5,'بتشتغلوا في ايه':6,'المتجر بيبيع':6,'انواع المنتجات':5,'في ايه عندكم':6 } },
     { id: 'contact', keys: { 'ما رقم الهاتف':7,'ما رقم الواتساب':8,'كيف أتواصل معكم':8,'أريد رقم الهاتف':7,'whatsapp number':6,'phone number':5,'contact':4,'رقمكم':5,'رقم الواتساب':6,'واتساب':4,'تليفونكم':5,'رقم التليفون':5,'ازاي اكلمكم':6,'للتواصل':4,'موبايلكم':5 } },
     { id: 'complaint', keys: { 'لدي شكوى':8,'أريد تقديم شكوى':8,'المنتج تالف':7,'وصلني منتج خاطئ':7,'أريد الشكوى':7,'complaint':6,'broken':5,'damaged':5,'wrong item':6,'late order':5,'شكوى':6,'زعلان':5,'مكسور':5,'تالف':5,'بايظ':5,'مش شغال':5,'وصل غلط':6,'وصل ناقص':6,'اتاخر الطلب':6,'تاخير':4,'وحش':3,'مش راضي':5,'غلط في الطلب':6,'خدمه وحشه':6 } },
+    { id: 'help', keys: { 'عايز مساعدتك':10,'عاوز مساعدتك':10,'عايزه مساعدتك':10,'محتاج مساعدتك':10,'محتاجه مساعدتك':10,'اريد مساعدتك':10,'احتاج مساعدتك':10,'عايز مساعده':9,'عاوز مساعده':9,'محتاج مساعده':9,'اريد مساعده':9,'احتاج مساعده':9,'ممكن تساعدني':9,'تقدر تساعدني':9,'ساعدني':8,'مساعده لو سمحت':9,'ممكن مساعده':9,'عايز حد يساعدني':9,'محتاج حد يساعدني':9,'help me':8,'i need help':9,'need help':8,'can you help':8 } },
     { id: 'human', keys: { 'أريد التحدث مع موظف':9,'تحدث مع موظف':8,'أريد التحدث إلى موظف':9,'هل يمكنني التحدث مع موظف':9,'أريد موظف':7,'أريد التحدث مع خدمة العملاء':9,'talk to a human':7,'customer service':6,'agent':5,'employee':5,'manager':4,'اكلم حد':6,'عايز حد':5,'موظف':5,'صاحب المتجر':5,'خدمه العملاء':5,'انسان':5,'بشري':5,'كلموني':5,'حد يرد':6,'المدير':4,'مسؤول':4 } }
   ];
   function classifyIntent(nRaw) {
@@ -447,6 +448,20 @@
   function cairoHour() {
     try { return Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Africa/Cairo' }).format(new Date())); }
     catch (_) { return new Date().getHours(); }
+  }
+  function helpRequestAnswer(nRaw) {
+    const n = fixTypos(nRaw);
+    const general = /^(عايز|عاوز|عايزه|عاوزه|محتاج|محتاجه|اريد|احتاج|ممكن|تقدر|لو سمحت)? ?(مساعدتك|مساعده|تساعدني|حد يساعدني)( لو سمحت| من فضلك)?$/.test(n)
+      || /^(ساعدني|مساعده|help me|i need help|need help|can you help( me)?)$/.test(n);
+    const withTopic = /^(عايز|عاوز|عايزه|عاوزه|محتاج|محتاجه|اريد|احتاج) مساعدتك في /.test(n)
+      || /^(ممكن|تقدر) تساعدني في /.test(n) || /^ساعدني في /.test(n);
+    if (!general && !withTopic) return null;
+    state.lastIntent = 'help';
+    if (withTopic) return 'حاضر، أنا معاك 🙏 قولي التفاصيل اللي محتاج مساعدة فيها، وأنا أساعدك خطوة بخطوة.';
+    return pickVariant([
+      'حاضر، أنا معاك 🙏 قولي محتاج مساعدة في إيه بالظبط؟ منتج، طلب، توصيل، ولا حاجة تانية؟',
+      'أكيد، أقدر أساعدك 😊 إيه اللي محتاجه؟ اكتب طلبك وأنا أكمل معاك.'
+    ]);
   }
   function faqAnswer(nRaw) {
     const n = fixTypos(nRaw);
@@ -512,6 +527,8 @@
       }
       case 'contact':
         return { text: 'واتساب المتجر ' + waNumber() + '، كلمنا في أي وقت ' + STORE_FACTS.hours + '.', link: { href: waHref(''), label: 'افتح واتساب' } };
+      case 'help':
+        return helpRequestAnswer(n) || 'حاضر، أنا معاك 🙏 قولي محتاج مساعدة في إيه بالظبط؟';
       default:
         return null;
     }
@@ -2709,7 +2726,7 @@
         const sizes = state.pendingProduct.sizes || [];
         const pick = sizes.find(s => norm(s) === n || n.split(' ').indexOf(norm(s)) !== -1);
         if (pick) { const prod = state.pendingProduct; state.pendingProduct = null; state.stage = 'idle'; state.size = pick; return stageProduct(prod, state.pendingQty || 1); }
-        const unrelated = wantsHuman(n) || isComplaint(n) || !!faqAnswer(n) || !!smallTalk(fixTypos(n))
+        const unrelated = wantsHuman(n) || isComplaint(n) || !!helpRequestAnswer(n) || !!faqAnswer(n) || !!smallTalk(fixTypos(n))
           || /(منتجات|قارن|مقارنه|السله|شكوى|تقييم|بكام|سعر|موجود|متوفر|مقاسات|خامه|ميزانيه|بديل|ارخص|طلب موظف|متابعه)/.test(n);
         if (!unrelated) return addMessage('bot', 'اختار مقاس ' + state.pendingProduct.name + ': ' + sizes.join(' / '));
         state.pendingProduct = null; state.stage = 'idle';
@@ -2723,12 +2740,12 @@
         if (/(بكام|سعر|كام)/.test(n)) {
           return addMessage('bot', state.options.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب الرقم أو اسم اللي تقصده.');
         }
-        if (!smallTalk(n) && !faqAnswer(n) && !wantsHuman(n)) {
+        if (!smallTalk(n) && !helpRequestAnswer(n) && !faqAnswer(n) && !wantsHuman(n)) {
           state.options = null; state.stage = 'idle';
           addMessage('bot', 'تمام، هدور على اللي كتبته في كل المتجر.');
         }
       }
-      if (state.stage === 'collect' && !wantsHuman(n) && !isComplaint(n) && !/^(الغاء|الغي|بلاش|مش عايز)$/.test(n)) {
+      if (state.stage === 'collect' && !wantsHuman(n) && !helpRequestAnswer(n) && !isComplaint(n) && !/^(الغاء|الغي|بلاش|مش عايز)$/.test(n)) {
         return collectFields(t, true);
       }
 
@@ -2776,6 +2793,13 @@
       const identityOut = identityAnswer(n);
       if (identityOut) return addMessage('bot', identityOut);
       if (wantsHuman(n)) return handoff();
+      const helpOut = helpRequestAnswer(n);
+      if (helpOut) return addMessage('bot', helpOut, { chips: [
+        { label: 'بدور على منتج', send: 'منتجات' },
+        { label: 'متابعة طلب', send: 'متابعة طلب' },
+        { label: 'التوصيل والدفع', send: 'ما سعر الشحن؟' },
+        { label: 'تحدث مع موظف', send: 'تحدث مع موظف' }
+      ] });
       const emoOut = emotionAnswer(t);
       if (emoOut) return replyOut(emoOut);
 
@@ -3154,5 +3178,5 @@
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
   async function imageMerged(meta) { const out = imageMetaAnswer(meta || {}); if (out.products && out.products.length) { state.options = out.products.map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean); state.stage = 'ask_product'; state.pendingQty = 1; } return replyOut(out); }
-  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, phase16Answer, hesitationAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, helpRequestAnswer, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, phase16Answer, hesitationAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
 })();
