@@ -1321,8 +1321,35 @@ function formatDate(timestamp){
 }
 
 
+/* رقم التتبع: بيتكتب مرة على الطلب ويظهر للعميل في شاشة تتبع الطلب وفي رد الشات */
+window.noorSaveTracking = async function(orderId){
+  const input=document.getElementById("noorTrack_"+orderId);
+  const state=document.getElementById("noorTrackState_"+orderId);
+  const value=input?String(input.value||"").trim().slice(0,60):"";
+  if(!orderId) return;
+  if(input) input.disabled=true;
+  try{
+    await updateDoc(doc(db,"orders",String(orderId)),{trackingNumber:value,trackingUpdatedAt:serverTimestamp()});
+    try{ await setDoc(doc(db,"orderStatus",String(orderId)),{trackingNumber:value,updatedAt:serverTimestamp()},{merge:true}); }catch(_){}
+    if(state) state.textContent=value?("محفوظ: "+value):"اتشال رقم التتبع";
+    try{ if(typeof toast==="function") toast(value?"تم حفظ رقم التتبع":"تم مسح رقم التتبع"); }catch(_){}
+  }catch(e){
+    if(state) state.textContent="تعذر الحفظ: "+String((e&&(e.code||e.message))||e).slice(0,60);
+  }finally{ if(input) input.disabled=false; }
+};
+function noorTrackingStyles(){
+  if(document.getElementById("noorTrackStyle")) return;
+  const st=document.createElement("style"); st.id="noorTrackStyle";
+  st.textContent='.noor-track-row{display:flex;gap:6px;align-items:center;margin-top:8px}'
+    +'.noor-track-row input{width:118px;padding:6px 8px;border-radius:8px;border:1px solid rgba(148,163,184,.35);background:#0b1220;color:#e2e8f0;font-size:11px;font-family:inherit}'
+    +'.noor-track-row input::placeholder{color:#64748b}'
+    +'.noor-track-row .btn{white-space:nowrap}'
+    +'.noor-track-state{font-size:10px;color:#94a3b8;margin-top:4px}';
+  document.head.appendChild(st);
+}
 function renderOrders(){
 
+    try{ noorTrackingStyles(); }catch(_){}
     const tbody =
         document.getElementById(
             "ordersTable"
@@ -1479,6 +1506,11 @@ function renderOrders(){
                         </option>
 
                     </select>
+                    <div class="noor-track-row">
+                        <input type="text" dir="ltr" id="noorTrack_${escapeHTML(order.id)}" value="${escapeHTML(order.trackingNumber||order.trackingNo||"")}" placeholder="رقم التتبع" aria-label="رقم التتبع">
+                        <button type="button" class="btn btn-sm" onclick="noorSaveTracking('${escapeHTML(order.id)}')">حفظ</button>
+                    </div>
+                    <div class="noor-track-state" id="noorTrackState_${escapeHTML(order.id)}">${order.trackingNumber?("محفوظ: "+escapeHTML(order.trackingNumber)):"مفيش رقم تتبع لسه"}</div>
 
                 </td>
 
