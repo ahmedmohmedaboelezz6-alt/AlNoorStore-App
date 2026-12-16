@@ -512,6 +512,36 @@ async function saveGoogleCustomer(user){
     return next;
 }
 
+/* ===== نسخة الجلسة: صاحب المتجر يقدر يطلب من كل العملاء تسجيل الدخول من جديد ===== */
+function noorSessionStamp(){
+    try{ const v=(storeSettings&&storeSettings.sessionVersion); return (v===undefined||v===null||v==="")?"1":String(v); }catch(_){ return "1"; }
+}
+function noorSessionMark(){ try{ localStorage.setItem("noor_session_v", noorSessionStamp()); }catch(_){} }
+function noorSessionStale(){ try{ return localStorage.getItem("noor_session_v")!==noorSessionStamp(); }catch(_){ return false; } }
+let noorSessionGuardDone=false;
+async function noorSessionGuard(){
+    if(noorSessionGuardDone) return false;
+    noorSessionGuardDone=true;
+    try{
+        const u=auth&&auth.currentUser;
+        if(!u||u.isAnonymous) return false;          /* الزائر مالهوش جلسة تتلغي */
+        try{
+            if(!storeSettings||storeSettings.sessionVersion===undefined){
+                const snap=await getDoc(doc(db,"settings","store"));
+                if(snap&&snap.exists()) storeSettings=Object.assign({},storeSettings||{},snap.data()||{});
+            }
+        }catch(_){}
+        if(!noorSessionStale()) return false;
+        try{ await signOut(auth); }catch(_){}
+        try{ persistCustomer(null); }catch(_){}
+        try{ localStorage.removeItem("noor_session_v"); }catch(_){}
+        try{ toast("لازم تسجل الدخول تاني عشان تكمل"); }catch(_){}
+        try{ window.noorOpenAccount&&window.noorOpenAccount(); }catch(_){}
+        return true;
+    }catch(_){ return false; }
+}
+window.noorSessionGuard=noorSessionGuard;
+window.noorSessionMark=noorSessionMark;
 function startIdentityWatcher(){
     try{
         onAuthStateChanged(auth, async user=>{
@@ -522,6 +552,8 @@ function startIdentityWatcher(){
                 // Do not relink a legacy inbox merely because a different anonymous user signs in.
                 return;
             }
+            if(await noorSessionGuard()) return;
+            noorSessionMark();
             if(customer?.id === googleCustomerId(user) && !window.__noorGateLocked){ applyCustomerToUI(); return; }
             try{
                 await saveGoogleCustomer(user);
@@ -788,6 +820,7 @@ window.signInWithGoogle=async function(){
     if(label) label.textContent="جاري الدخول بجوجل…";
     try{
         const result=await signInWithPopup(auth,googleProvider);
+        noorSessionMark();
         const saved=await saveGoogleCustomer(result.user);
         document.getElementById("nameModal")?.classList.remove("show");
         toast("تم تسجيل الدخول بحساب جوجل. أهلاً " + (saved?.name||""));
@@ -9672,7 +9705,7 @@ try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handle
     /* عدّاد أحرف للحقول ذات الحد الأقصى */
     $$("textarea[maxlength],input[maxlength]").forEach(function(el){
       if(el.type==="file"||el.dataset.noorCounted)return;el.dataset.noorCounted="1";
-      var c=document.createElement("span");c.className="noor-char-count";c.setAttribute("aria-hidden","true");
+      var c=document.createElement("span");c.className="noor-char-count";c.setAttribute("aria-hidden","true");c.setAttribute("dir","ltr");
       el.insertAdjacentElement("afterend",c);
       var upd=function(){c.textContent=el.value.length+" / "+el.maxLength};
       el.addEventListener("input",upd);upd();
