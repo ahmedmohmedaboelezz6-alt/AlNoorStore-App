@@ -8,11 +8,16 @@
   "start_url": "./index.html?store=main",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
   "background_color": "#080b12",
   "theme_color": "#f97316",
-  "categories": ["shopping"],
+  "categories": [
+    "shopping"
+  ],
   "prefer_related_applications": false,
   "icons": [
     {
@@ -58,6 +63,22 @@
     {
       "name": "تتبع الطلب",
       "url": "./index.html?store=main#orderTrackingSection"
+    },
+    {
+      "name": "خدمة العملاء",
+      "url": "./index.html?store=main&view=chat"
     }
-  ]
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "share_target": {
+    "action": "./index.html?store=main",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

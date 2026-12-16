@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v264";
+const VERSION = "noor-v266";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -91,11 +91,14 @@ self.addEventListener("message", event => {
 });
 
 self.addEventListener("activate", event => {
-    event.waitUntil(
-        caches.keys()
+    event.waitUntil((async () => {
+        if (self.registration.navigationPreload) {
+            try { await self.registration.navigationPreload.enable(); } catch (_) {}
+        }
+        await caches.keys()
             .then(keys => Promise.all(keys.filter(key => key.indexOf(VERSION) !== 0).map(key => caches.delete(key))))
-            .then(() => self.clients.claim())
-    );
+            .then(() => self.clients.claim());
+    })());
 });
 
 function isFirebase(url) {
@@ -137,7 +140,13 @@ async function networkFirstNavigation(request) {
 
     /* no-store: صفحة HTML ما تتقدمش من كاش المتصفح، وإلا يفضل يشوف نسخة قديمة
        حتى بعد ما ننشر بناء جديد. الكاش بتاعنا هو اللي بيخدم وقت الانقطاع فقط. */
-    const network = fetch(request, { cache: "no-store" }).then(response => {
+    const network = (async () => {
+        try {
+            const preload = self.__noorPreloadResponse;
+            if (preload) { self.__noorPreloadResponse = null; const r = await preload; if (r) return r; }
+        } catch (_) {}
+        return fetch(request, { cache: "no-store" });
+    })().then(response => {
         if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
         return response;
     }).catch(() => undefined);
@@ -166,7 +175,12 @@ async function cacheFirst(request) {
     const cached = await cache.match(request);
     if (cached) return cached;
     const response = await fetch(request);
-    if (response && response.ok) cache.put(request, response.clone()).catch(() => undefined);
+    if (response && response.ok) {
+        cache.put(request, response.clone()).then(async () => {
+            const keys = await cache.keys();
+            if (keys.length > 220) await Promise.all(keys.slice(0, keys.length - 220).map(k => cache.delete(k)));
+        }).catch(() => undefined);
+    }
     return response;
 }
 
@@ -196,6 +210,7 @@ self.addEventListener("fetch", event => {
     if (url.protocol !== "https:" && url.origin !== location.origin) return;
 
     if (request.mode === "navigate") {
+        self.__noorPreloadResponse = event.preloadResponse || null;
         event.respondWith(networkFirstNavigation(request));
         return;
     }

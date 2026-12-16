@@ -1286,7 +1286,7 @@ function renderOrders(){
 
     const summary = document.getElementById("ordersFilterSummary");
     if(summary){
-        const shownTotal = list.reduce((sum,order)=>sum + ((order.status === "cancelled" || (order.paymentMethod === "vodafone_cash" && order.paymentStatus !== "paid")) ? 0 : Number(order.total || 0)),0);
+        const shownTotal = list.reduce((sum,order)=>sum + ((order.status === "cancelled" || ((order.paymentMethod === "vodafone_cash"||order.paymentMethod === "paymob_vodafone_cash") && order.paymentStatus !== "paid")) ? 0 : Number(order.total || 0)),0);
         summary.textContent = `المعروض ${list.length} من ${orders.length} طلب · إجمالي غير الملغي في النتائج: ${money(shownTotal)}`;
     }
 
@@ -1350,7 +1350,7 @@ function renderOrders(){
 
                 <td>
                     ${money(order.total)}
-                    ${order.paymentMethod === "vodafone_cash" ? `<div style="margin-top:6px"><span class="status ${order.paymentStatus === "paid" ? "green" : (order.paymentStatus === "failed" ? "red" : "orange")}">${order.paymentStatus === "paid" ? "مدفوع إلكترونيًا" : (order.paymentStatus === "failed" ? "فشل الدفع" : "بانتظار تأكيد فودافون كاش")}</span></div>` : `<div style="margin-top:6px;color:#94a3b8;font-size:10px">الدفع عند الاستلام</div>`}
+                    ${(order.paymentMethod === "vodafone_cash"||order.paymentMethod === "paymob_vodafone_cash") ? `<div style="margin-top:6px"><span class="status ${order.paymentStatus === "paid" ? "green" : (order.paymentStatus === "failed" ? "red" : "orange")}">${order.paymentStatus === "paid" ? (order.paymentMethod==="paymob_vodafone_cash"?"مدفوع Paymob — تأكيد تلقائي":"مدفوع إلكترونيًا") : (order.paymentStatus === "failed" ? "فشل الدفع" : (order.paymentMethod==="paymob_vodafone_cash"?"بانتظار تأكيد Paymob التلقائي":"بانتظار تأكيد فودافون كاش"))}</span></div>` : `<div style="margin-top:6px;color:#94a3b8;font-size:10px">الدفع عند الاستلام</div>`}
                 </td>
 
 
@@ -1377,21 +1377,21 @@ function renderOrders(){
                         <option
                             value="processing"
                             ${order.status==="processing"?"selected":""}
-                            ${order.paymentMethod === "vodafone_cash" && order.paymentStatus !== "paid" ? "disabled" : ""}>
+                            ${(order.paymentMethod === "vodafone_cash"||order.paymentMethod === "paymob_vodafone_cash") && order.paymentStatus !== "paid" ? "disabled" : ""}>
                             جاري التجهيز
                         </option>
 
                         <option
                             value="shipping"
                             ${order.status==="shipping"?"selected":""}
-                            ${order.paymentMethod === "vodafone_cash" && order.paymentStatus !== "paid" ? "disabled" : ""}>
+                            ${(order.paymentMethod === "vodafone_cash"||order.paymentMethod === "paymob_vodafone_cash") && order.paymentStatus !== "paid" ? "disabled" : ""}>
                             تم الشحن
                         </option>
 
                         <option
                             value="completed"
                             ${order.status==="completed"?"selected":""}
-                            ${order.paymentMethod === "vodafone_cash" && order.paymentStatus !== "paid" ? "disabled" : ""}>
+                            ${(order.paymentMethod === "vodafone_cash"||order.paymentMethod === "paymob_vodafone_cash") && order.paymentStatus !== "paid" ? "disabled" : ""}>
                             مكتمل
                         </option>
 
@@ -1420,7 +1420,7 @@ function renderOrders(){
                         <i class="fa-solid fa-comments"></i>
 
                     </button>
-                    ${order.paymentMethod === "vodafone_cash" && order.paymentStatus !== "paid" ? `<button class="btn btn-sm" style="margin-top:6px" onclick="noorConfirmTransfer('${order.id}')"><i class="fa-solid fa-check"></i> وصل التحويل</button>` : ""}
+                    ${(order.paymentMethod === "vodafone_cash"||order.paymentMethod === "paymob_vodafone_cash") && order.paymentStatus !== "paid" ? `<button class="btn btn-sm" style="margin-top:6px" onclick="noorConfirmTransfer('${order.id}')"><i class="fa-solid fa-check"></i> وصل التحويل</button>` : ""}
 
                 </td>
 
@@ -6890,11 +6890,12 @@ const extraPages=`
 <section class="page" id="page-loyalty"><div class="panel"><div class="panel-header"><div><div class="panel-title">نظام النقاط والمكافآت</div><div class="panel-subtitle">إضافة وخصم النقاط يدويًا، مع تسجيل السبب وسجل العمليات</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-grid"><div class="noor-admin-card"><h3>إعدادات المكافآت</h3><label>كل كام جنيه = نقطة واحدة</label><input id="noorPointsPerMoney" type="number" min="1" value="10"><label>عدد النقاط المطلوبة للخصم</label><input id="noorRedeemPoints" type="number" min="1" value="100"><label>قيمة الخصم بالجنيه</label><input id="noorRedeemValue" type="number" min="1" value="10"><button onclick="noorSaveLoyaltySettings()">حفظ الإعدادات</button></div><div class="noor-admin-card"><h3>تعديل رصيد عميل</h3><input id="noorLoyaltyCustomerSearch" placeholder="ابحث بالاسم أو الهاتف" oninput="noorRenderLoyaltyCustomers()"><div id="noorLoyaltyCustomers">افتح قسم العملاء أولًا لتحميل القائمة.</div><input id="noorLoyaltyAmount" type="number" min="1" placeholder="عدد النقاط"><select id="noorLoyaltyAction"><option value="add">إضافة نقاط</option><option value="subtract">خصم نقاط</option><option value="set">تحديد الرصيد</option></select><input id="noorLoyaltyReason" placeholder="سبب الإضافة أو الخصم"><button onclick="noorApplyLoyaltyChange()">تنفيذ العملية</button><hr><button type="button" onclick="noorRedeemCustomerPoints()" style="background:#0f766e">استبدال نقاط العميل بكود خصم</button><p class="noor-admin-muted">لا يمكن أن يصبح رصيد العميل أقل من صفر. كل حركة تُسجل في سجل مستقل.</p></div></div><div class="noor-admin-card"><h3>طلبات نقاط بانتظار الموافقة</h3><p class="noor-admin-muted">لن تُضاف أي نقاط لرصيد العميل قبل موافقتك هنا.</p><div id="noorPendingLoyaltyRequests">جاري تحميل الطلبات...</div></div><div class="noor-admin-card"><h3>سجل أحدث حركات النقاط</h3><div id="noorLoyaltyLog">اختر عميلًا لعرض سجله.</div></div></div></div></section>
 <section class="page" id="page-shippingzones"><div class="panel"><div class="panel-header"><div><div class="panel-title">مناطق الشحن</div><div class="panel-subtitle">أضف مناطق التوصيل وحدد سعر كل منطقة</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-card"><div class="noor-admin-grid"><div><label>اسم المنطقة</label><input id="noorZoneName" placeholder="مثال: المحلة الكبرى"></div><div><label>سعر الشحن</label><input id="noorZoneFee" type="number" min="0" placeholder="السعر بالجنيه"></div></div><button onclick="noorAddShippingZone()">إضافة المنطقة</button></div><div id="noorZonesList"></div></div></div></section>
 <section class="page" id="page-returns"><div class="panel"><div class="panel-header"><div><div class="panel-title">طلبات الإرجاع والاستبدال</div><div class="panel-subtitle">راجع الطلب والسبب ثم حدّث حالة الطلب</div></div></div><div class="panel-body noor-admin-extra"><div id="noorReturnRequests">جاري تحميل الطلبات...</div></div></div></section>
+<section class="page" id="page-paymob-money"><div class="panel"><div class="panel-header"><div><div class="panel-title">أموال Paymob</div><div class="panel-subtitle">معاملات فودافون كاش المؤكدة تلقائيًا من طلبات المتجر</div></div></div><div class="panel-body noor-admin-extra"><div id="noorPaymobMoney">جاري حساب الأموال…</div><div class="noor-admin-card"><h3>السحب</h3><p class="noor-admin-muted">السحب الفعلي يتم من لوحة Paymob إلى الحساب أو المحفظة المسجلة عندهم، وليس من كود المتجر. المتجر لا يخزن بيانات بنكية ولا مفاتيح سرية. الرصيد القابل للسحب والرسوم ومواعيد التسوية تظهر في Paymob وقد تختلف عن إجمالي الطلبات هنا.</p><label>مبلغ طلب السحب (جنيه)</label><input id="noorPaymobWithdrawAmount" type="number" min="1" step="0.01" placeholder="مثال: 500"><button type="button" onclick="noorCreatePaymobWithdrawal()">إنشاء طلب سحب وإتمام في Paymob</button> <button type="button" style="background:#0f766e" onclick="noorRenderPaymobMoney()">تحديث الأرقام</button><div id="noorPaymobWithdrawals" style="margin-top:14px">جاري تحميل طلبات السحب…</div></div></div></div></section>
 <section class="page" id="page-fulfillment"><div class="panel"><div class="panel-header"><div><div class="panel-title">لوحة تجهيز الطلبات</div><div class="panel-subtitle">تابع كل طلب من الجديد حتى التسليم</div></div></div><div class="panel-body noor-admin-extra"><div id="noorFulfillmentBoard" class="noor-kanban"></div></div></div></section>`;
 document.querySelector('main')?.insertAdjacentHTML('beforeend',extraPages);
-const noorExtraMenuItems=[['fulfillment','مراحل تجهيز الطلبات','fa-boxes-stacked'],['shippingzones','مناطق الشحن','fa-map-location-dot'],['returns','الإرجاع والاستبدال','fa-rotate-left']];
+const noorExtraMenuItems=[['paymob-money','أموال Paymob','fa-wallet'],['fulfillment','مراحل تجهيز الطلبات','fa-boxes-stacked'],['shippingzones','مناطق الشحن','fa-map-location-dot'],['returns','الإرجاع والاستبدال','fa-rotate-left']];
 const anchor=document.querySelector('.menu-item[data-page="orders"]');if(anchor){let after=anchor;for(const [page,label,ico] of noorExtraMenuItems){const b=anchor.cloneNode(true);b.dataset.page=page;b.innerHTML=`<i class="fa-solid ${ico}"></i><span>${label}</span>`;b.addEventListener('click',()=>{document.querySelectorAll('.menu-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');window.showPage(page);document.getElementById('sidebar')?.classList.remove('open');});after.parentElement.insertBefore(b,after.nextSibling);after=b;}}
-const oldShowPage=window.showPage;window.showPage=function(page){oldShowPage(page);if(page==='loyalty'){if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();}noorLoadLoyaltySettings();noorSubscribePendingLoyaltyRequests();}if(page==='shippingzones')noorSubscribeZones();if(page==='returns')noorSubscribeReturns();if(page==='fulfillment')noorRenderFulfillment();};
+const oldShowPage=window.showPage;window.showPage=function(page){oldShowPage(page);if(page==='loyalty'){if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();}noorLoadLoyaltySettings();noorSubscribePendingLoyaltyRequests();}if(page==='shippingzones')noorSubscribeZones();if(page==='returns')noorSubscribeReturns();if(page==='fulfillment')noorRenderFulfillment();if(page==='paymob-money'){noorRenderPaymobMoney();noorSubscribePaymobWithdrawals();}};
 const oldPageTitle=document.getElementById('pageTitle');
 let noorSelectedLoyaltyCustomer=null,noorZoneUnsub=null,noorReturnsUnsub=null,noorZoneRows=[];
 let noorPendingLoyaltyUnsub=null;
@@ -7008,7 +7009,53 @@ window.noorUpdateReturn=async function(id){
   toast('تم تحديث حالة الطلب وإبلاغ العميل');
  }catch(e){console.error(e);toast('تعذر تحديث الحالة','error');}
 };
-window.noorRenderFulfillment=function(){const el=document.getElementById('noorFulfillmentBoard');if(!el)return;const stages=[['new','طلبات جديدة'],['processing','قيد التجهيز'],['shipping','تم الشحن'],['completed','تم التسليم']];el.innerHTML=stages.map(([status,label])=>`<div class="noor-kanban-col"><h3>${label}</h3>${(orders||[]).filter(o=>(o.status||'new')===status&&!(o.paymentMethod==='vodafone_cash'&&o.paymentStatus!=='paid')).map(o=>`<div class="noor-kanban-item"><b>${escapeHTML(o.customerName||'عميل')}</b><div>طلب #${escapeHTML(o.id)}</div><div>${money(o.total||0)}</div><div class="noor-admin-muted">${(o.items||[]).map(i=>`${escapeHTML(i.name)} × ${Number(i.quantity||1)}`).join('، ')}</div><select onchange="noorSetOrderStage('${o.id}',this.value)"><option value="new" ${status==='new'?'selected':''}>جديد</option><option value="processing" ${status==='processing'?'selected':''}>قيد التجهيز</option><option value="shipping" ${status==='shipping'?'selected':''}>تم الشحن</option><option value="completed" ${status==='completed'?'selected':''}>تم التسليم</option></select><button onclick="noorPrintInvoice('${o.id}')">فاتورة PDF / طباعة</button></div>`).join('')||'<div class="noor-admin-muted">لا توجد طلبات</div>'}</div>`).join('');};
+window.noorRenderFulfillment=function(){const el=document.getElementById('noorFulfillmentBoard');if(!el)return;const stages=[['new','طلبات جديدة'],['processing','قيد التجهيز'],['shipping','تم الشحن'],['completed','تم التسليم']];el.innerHTML=stages.map(([status,label])=>`<div class="noor-kanban-col"><h3>${label}</h3>${(orders||[]).filter(o=>(o.status||'new')===status&&!((o.paymentMethod==='vodafone_cash'||o.paymentMethod==='paymob_vodafone_cash')&&o.paymentStatus!=='paid')).map(o=>`<div class="noor-kanban-item"><b>${escapeHTML(o.customerName||'عميل')}</b><div>طلب #${escapeHTML(o.id)}</div><div>${money(o.total||0)}</div><div class="noor-admin-muted">${(o.items||[]).map(i=>`${escapeHTML(i.name)} × ${Number(i.quantity||1)}`).join('، ')}</div><select onchange="noorSetOrderStage('${o.id}',this.value)"><option value="new" ${status==='new'?'selected':''}>جديد</option><option value="processing" ${status==='processing'?'selected':''}>قيد التجهيز</option><option value="shipping" ${status==='shipping'?'selected':''}>تم الشحن</option><option value="completed" ${status==='completed'?'selected':''}>تم التسليم</option></select><button onclick="noorPrintInvoice('${o.id}')">فاتورة PDF / طباعة</button></div>`).join('')||'<div class="noor-admin-muted">لا توجد طلبات</div>'}</div>`).join('');};
+window.noorRenderPaymobMoney=function(){
+ const el=document.getElementById('noorPaymobMoney');if(!el)return;
+ const rows=(orders||[]).filter(o=>o.paymentMethod==='paymob_vodafone_cash'||o.paymentProvider==='paymob');
+ const paid=rows.filter(o=>o.paymentStatus==='paid');
+ const pending=rows.filter(o=>o.paymentStatus==='pending'||o.paymentStatus==='awaiting_transfer');
+ const failed=rows.filter(o=>o.paymentStatus==='failed');
+ const sum=list=>list.reduce((a,o)=>a+(Number(o.total)||0),0);
+ const today=new Date();today.setHours(0,0,0,0);
+ const paidToday=paid.filter(o=>{const t=o.paymentConfirmedAt?.toDate?o.paymentConfirmedAt.toDate().getTime():(Date.parse(o.paymentConfirmedAt||o.createdAt||0)||0);return t>=today.getTime();});
+ const recent=rows.slice().sort((a,b)=>String(b.paymentUpdatedAt||b.createdAt||'').localeCompare(String(a.paymentUpdatedAt||a.createdAt||''))).slice(0,30);
+ el.innerHTML=`<div class="noor-admin-grid">
+  <div class="noor-admin-card"><h3>إجمالي مؤكد في المتجر</h3><strong style="font-size:24px">${money(sum(paid))}</strong><p class="noor-admin-muted">${paid.length} معاملة مدفوعة مؤكدة تلقائيًا. ده إجمالي طلبات، مش رصيد سحب نهائي.</p></div>
+  <div class="noor-admin-card"><h3>مؤكد اليوم</h3><strong style="font-size:24px">${money(sum(paidToday))}</strong><p class="noor-admin-muted">${paidToday.length} معاملة اليوم.</p></div>
+  <div class="noor-admin-card"><h3>قيد التأكيد</h3><strong style="font-size:24px">${money(sum(pending))}</strong><p class="noor-admin-muted">${pending.length} معاملة بانتظار webhook.</p></div>
+  <div class="noor-admin-card"><h3>فشل</h3><strong style="font-size:24px">${money(sum(failed))}</strong><p class="noor-admin-muted">${failed.length} محاولة فاشلة.</p></div></div>
+  <div class="noor-admin-card"><h3>أحدث معاملات Paymob</h3>${recent.length?recent.map(o=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #e5e7eb"><span>طلب #${escapeHTML(o.id)}<br><small class="noor-admin-muted">${escapeHTML(o.customerName||'عميل')} · ${escapeHTML(o.paymentTransactionId||'بدون رقم معاملة بعد')}</small></span><span><strong>${money(o.total||0)}</strong><br><small>${o.paymentStatus==='paid'?'مدفوع ✅':o.paymentStatus==='failed'?'فشل ❌':'بانتظار التأكيد ⏳'}</small></span></div>`).join(''):'<p class="noor-admin-muted">لا توجد معاملات Paymob بعد. فعّل رابط Worker في إعدادات المتجر أولًا.</p>'}</div>`;
+};
+window.noorOpenPaymobWithdraw=function(){window.open('https://accept.paymob.com/','_blank','noopener,noreferrer');toast('افتح قسم التسويات/السحب في Paymob لإتمام السحب لحسابك المسجل');};
+let noorPaymobWithdrawalsUnsub=null;
+window.noorSubscribePaymobWithdrawals=function(){
+ if(noorPaymobWithdrawalsUnsub)return;
+ noorPaymobWithdrawalsUnsub=onSnapshot(query(collection(db,'paymobWithdrawals'),orderBy('createdAt','desc'),limit(50)),snap=>{
+  const el=document.getElementById('noorPaymobWithdrawals');if(!el)return;
+  if(snap.empty){el.innerHTML='<p class="noor-admin-muted">لا توجد طلبات سحب مسجلة بعد.</p>';return;}
+  const labels={requested:'تم إنشاء الطلب',in_paymob:'قيد التنفيذ في Paymob',completed:'تم السحب',rejected:'مرفوض',cancelled:'ملغي'};
+  el.innerHTML='<h3>طلبات السحب</h3>'+snap.docs.map(d=>{const r=d.data();const date=r.createdAt?.toDate?r.createdAt.toDate().toLocaleString('ar-EG'):'';return `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #e5e7eb"><span><strong>${money(r.amount||0)}</strong><br><small class="noor-admin-muted">${escapeHTML(date)} · ${escapeHTML(labels[r.status]||r.status||'requested')}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" onclick="noorUpdatePaymobWithdrawal('${d.id}','in_paymob')">قيد التنفيذ</button><button type="button" style="background:#15803d" onclick="noorUpdatePaymobWithdrawal('${d.id}','completed')">تم السحب</button><button type="button" style="background:#b91c1c" onclick="noorUpdatePaymobWithdrawal('${d.id}','rejected')">مرفوض</button></span></div>`;}).join('');
+ },err=>{console.error('Paymob withdrawals',err);const el=document.getElementById('noorPaymobWithdrawals');if(el)el.innerHTML='<p class="noor-admin-muted">تعذر تحميل طلبات السحب. راجع صلاحيات Firestore لمجموعة paymobWithdrawals.</p>';});
+};
+window.noorCreatePaymobWithdrawal=async function(){
+ const input=document.getElementById('noorPaymobWithdrawAmount');
+ const amount=Math.round((Number(input?.value)||0)*100)/100;
+ if(amount<=0)return toast('اكتب مبلغ السحب أولًا','error');
+ const paidTotal=(orders||[]).filter(o=>(o.paymentMethod==='paymob_vodafone_cash'||o.paymentProvider==='paymob')&&o.paymentStatus==='paid').reduce((a,o)=>a+(Number(o.total)||0),0);
+ if(amount>paidTotal&&!confirm('المبلغ أكبر من إجمالي معاملات Paymob المؤكدة في المتجر. إنشاء الطلب على أي حال؟'))return;
+ try{
+  const ref=await addDoc(collection(db,'paymobWithdrawals'),{amount,currency:'EGP',provider:'paymob',status:'requested',createdAt:serverTimestamp(),updatedAt:serverTimestamp(),createdBy:'admin',note:'طلب سحب مسجل في المتجر؛ التنفيذ الفعلي من Paymob'});
+  if(input)input.value='';
+  toast('تم إنشاء طلب السحب رقم '+ref.id);
+  window.noorOpenPaymobWithdraw();
+ }catch(e){console.error(e);toast('تعذر إنشاء طلب السحب. راجع صلاحيات Firestore لمجموعة paymobWithdrawals','error');}
+};
+window.noorUpdatePaymobWithdrawal=async function(id,status){
+ if(!['in_paymob','completed','rejected','cancelled'].includes(status))return;
+ try{await updateDoc(doc(db,'paymobWithdrawals',id),{status,updatedAt:serverTimestamp(),updatedBy:'admin'});toast('تم تحديث حالة طلب السحب');}
+ catch(e){console.error(e);toast('تعذر تحديث حالة طلب السحب','error');}
+};
 window.noorSetOrderStage=async function(id,status){try{await updateDoc(doc(db,'orders',id),{status,fulfillmentUpdatedAt:serverTimestamp()});toast('تم تحديث مرحلة الطلب');}catch(e){toast('تعذر تحديث الطلب','error');}};
 window.noorPrintInvoice=function(id){const o=(orders||[]).find(x=>x.id===id);if(!o)return;const rows=(o.items||[]).map(i=>`<tr><td>${escapeHTML(i.name)}</td><td>${Number(i.quantity||1)}</td><td>${money(i.price||0)}</td><td>${money(Number(i.price||0)*Number(i.quantity||1))}</td></tr>`).join('');const w=window.open('','_blank','width=800,height=900');if(!w){toast('اسمح بالنوافذ المنبثقة لطباعة الفاتورة','error');return;}w.document.write(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>فاتورة متجر النور</title><h1>متجر النور</h1><h2>فاتورة طلب رقم ${escapeHTML(o.id)}</h2><p>العميل: ${escapeHTML(o.customerName||'')}</p><p>الهاتف: ${escapeHTML(o.customerPhone||'')}</p><p>العنوان: ${escapeHTML(o.customerAddress||'')}</p><table><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table><p>الإجمالي الفرعي: ${money(o.subtotal||0)}</p><p>الشحن: ${money(o.shippingFee||0)}</p><p>الخصم: ${money(o.discount||0)}</p><div class="total">الإجمالي النهائي: ${money(o.total||0)}</div><button onclick="window.print()">طباعة / حفظ PDF</button></html>`);w.document.close();};
 // Refresh kanban whenever live order data changes.

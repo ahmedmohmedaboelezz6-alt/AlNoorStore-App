@@ -2396,6 +2396,32 @@ function noorSearchNorm(value){
       .replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي")
       .replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim().toLowerCase();
 }
+const NOOR_SEARCH_SYNONYMS={
+  "كنكه":["كنكه","قهوه"],"قهوه":["قهوه","كنكه"],"براد":["براد","شاي"],"حله":["حله","قدر","طنجره"],"طاسه":["طاسه","مقلاه"],
+  "لمبه":["لمبه","اضاءه","نور"],"كشاف":["كشاف","اضاءه"],"خلاط":["خلاط","عصاره"],"عروسه":["عروسه","عرايس","جهاز"],
+  "مطبخ":["مطبخ","حلل","صواني"],"تنظيف":["تنظيف","منظفات"],"شبشب":["شبشب","سليبر"],"مج":["مج","كوب"]
+};
+function noorSearchEditDistance(a,b){
+  if(Math.abs(a.length-b.length)>1)return 2;
+  let i=0,j=0,edits=0;
+  while(i<a.length&&j<b.length){
+    if(a[i]===b[j]){i++;j++;continue}
+    if(++edits>1)return edits;
+    if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}
+  }
+  return edits+((a.length-i)+(b.length-j));
+}
+function noorSearchTokenMatch(token,text){
+  const variants=NOOR_SEARCH_SYNONYMS[token]||[token];
+  if(variants.some(v=>text.includes(v)))return true;
+  if(token.length<4)return false;
+  return text.split(" ").some(word=>word.length>=4&&noorSearchEditDistance(token,word)<=1);
+}
+function noorSearchRelevance(product,tokens){
+  if(!tokens.length)return 0;
+  const name=noorSearchNorm(product.name||""),cat=noorSearchNorm(product.category||"");
+  return tokens.reduce((score,t)=>score+(name===t?100:name.startsWith(t)?60:name.includes(t)?40:0)+(cat.includes(t)?15:0),0);
+}
 function noorNormalizedProducts(){
     if(noorNormalizedListCache.version===noorProductsVersion && noorNormalizedListCache.length===products.length && noorNormalizedListCache.list)
       return noorNormalizedListCache.list;
@@ -3191,7 +3217,7 @@ window.filterProducts = function(){
     filteredProducts = noorNormalizedProducts().filter(product=>{
         const categoryMatch = currentCategory === "all" || product.category === currentCategory;
         const text = product._searchText || noorSearchNorm(`${product.name} ${product.description} ${product.category}`);
-        const searchMatch = !searchTokens.length || searchTokens.every(token=>text.includes(token));
+        const searchMatch = !searchTokens.length || searchTokens.every(token=>noorSearchTokenMatch(token,text));
         const minMatch = minPrice === null || !Number.isFinite(minPrice) || product.price >= minPrice;
         const maxMatch = maxPrice === null || !Number.isFinite(maxPrice) || product.price <= maxPrice;
         return categoryMatch && searchMatch && minMatch && maxMatch;
@@ -3206,7 +3232,7 @@ window.filterProducts = function(){
         if(sort === "rating") return b.rating-a.rating;
         if(sort === "name") return a.name.localeCompare(b.name,"ar");
         if(sort === "newest") return timeOf(b.createdAt)-timeOf(a.createdAt);
-        return (b.soldCount-a.soldCount) || Number(b.featured)-Number(a.featured) || (b.rating-a.rating);
+        return (noorSearchRelevance(b,searchTokens)-noorSearchRelevance(a,searchTokens)) || (b.soldCount-a.soldCount) || Number(b.featured)-Number(a.featured) || (b.rating-a.rating);
     });
     productBatchIndex = 0;
     renderProducts();
@@ -3467,6 +3493,7 @@ function productCard(product){
                     loading="lazy"
                     fetchpriority="low"
                     width="480" height="480"
+                    srcset="${escapeHTML(noorProductThumbUrl(product.id) || product.imageThumb || product.image)} 480w, ${escapeHTML(noorProductFullUrl(product.id) || product.image)} 900w"
                     sizes="(max-width:700px) 43vw, (max-width:1100px) 24vw, 174px"
                     onload="this.classList.add('loaded')"
                 >
@@ -4940,7 +4967,11 @@ window.updateCartInstallmentUI = function(){
     summary.className = "cart-installment-summary";
     if(!months){
         const method = document.getElementById("cartPaymentMethod")?.value || "cash_on_delivery";
-        if(method === "vodafone_cash"){
+        if(method === "paymob_vodafone_cash"){
+            summary.textContent = `الدفع الإلكتروني عبر Paymob: ${money(total)}.`;
+            if(notice) notice.textContent = "هتتحول لصفحة Paymob الآمنة، والتأكيد بيتم تلقائيًا بعد الدفع.";
+            if(button) button.innerHTML = '<i class="fa-solid fa-mobile-screen"></i> ادفع فودافون كاش عبر Paymob';
+        }else if(method === "vodafone_cash"){
             summary.textContent = `الإجمالي المطلوب تحويله: ${money(total)}.`;
             if(notice) notice.textContent = "الطلب يفضل «بانتظار تأكيد التحويل» لحد ما الإدارة تراجع التحويل. مش بيتحسب مدفوع قبل كده.";
             if(button) button.innerHTML = '<i class="fa-solid fa-paper-plane"></i> تأكيد الطلب (تحويل)';
@@ -4985,6 +5016,7 @@ window.updateCartInstallmentUI = function(){
 const NOOR_PAYMENT = {
     cod:{ method:"cash_on_delivery", label:"الدفع عند الاستلام", enabled:true },
     transfer:{ method:"vodafone_cash", label:"تحويل بنكي أو محفظة", enabled:true },
+    paymob:{ method:"paymob_vodafone_cash", label:"فودافون كاش عبر Paymob", enabled:false, gatewayUrl:"" },
     card:{ method:"card", label:"بطاقة بنكية", enabled:false, gatewayUrl:"" }
 };
 window.NOOR_PAYMENT = NOOR_PAYMENT;
@@ -4992,16 +5024,46 @@ window.NOOR_PAYMENT = NOOR_PAYMENT;
 function paymentStatusFor(method){
     if(method === "cash_on_delivery") return "cash_on_delivery";
     if(method === "vodafone_cash") return "awaiting_transfer";
+    if(method === "paymob_vodafone_cash") return "pending";
     return "pending";
 }
 
 function paymentMethodEnabled(method){
     if(method === "cash_on_delivery") return NOOR_PAYMENT.cod.enabled;
     if(method === "vodafone_cash") return NOOR_PAYMENT.transfer.enabled;
+    if(method === "paymob_vodafone_cash") { noorRefreshPaymobOption(); return NOOR_PAYMENT.paymob.enabled; }
     if(method === "card") return NOOR_PAYMENT.card.enabled;
     return false;
 }
 
+function noorPaymobWorkerUrl(){
+    const raw=String((storeSettings&&storeSettings.paymobWorkerUrl)||window.NOOR_PAYMOB_WORKER_URL||"").trim().replace(/\/$/,"");
+    try{ const u=new URL(raw); return u.protocol==="https:"?u.origin+u.pathname.replace(/\/$/,""):""; }catch(_){ return ""; }
+}
+function noorRefreshPaymobOption(){
+    const url=noorPaymobWorkerUrl();
+    NOOR_PAYMENT.paymob.gatewayUrl=url;
+    NOOR_PAYMENT.paymob.enabled=!!url;
+    const option=document.getElementById("paymobPaymentOption");
+    if(option){ option.hidden=!url; option.disabled=!url; }
+    const select=document.getElementById("cartPaymentMethod");
+    if(select&&select.value==="paymob_vodafone_cash"&&!url) select.value="cash_on_delivery";
+    return !!url;
+}
+window.noorRefreshPaymobOption=noorRefreshPaymobOption;
+async function noorStartPaymobPayment(orderId, amount, checkoutName, checkoutPhone){
+    noorRefreshPaymobOption();
+    if(!NOOR_PAYMENT.paymob.enabled) throw new Error("PAYMOB_NOT_CONFIGURED");
+    const response=await fetch(NOOR_PAYMENT.paymob.gatewayUrl+"/api/create-payment",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({orderId,amount:Number(amount)||0,customerName:checkoutName||customer?.name||"عميل متجر النور",customerPhone:checkoutPhone||customer?.phone||""})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data?.redirectUrl) throw new Error(data?.error||"PAYMOB_CREATE_FAILED");
+    localStorage.setItem(storeLocalKey("noor_paymob_pending_order"),JSON.stringify({orderId,amount:Number(amount)||0,createdAt:Date.now()}));
+    window.location.assign(data.redirectUrl);
+}
+window.noorStartPaymobPayment=noorStartPaymobPayment;
 function transferTarget(){
     const settings=storeSettings||{};
     const explicit=String(settings.transferNumber || settings.walletNumber || "").trim();
@@ -5020,13 +5082,17 @@ window.noorUpdatePaymentMethod = function(){
     const plan=document.getElementById("cartPaymentPlan");
     const note=document.getElementById("cartPaymentNote");
     const panel=document.getElementById("cartTransferPanel");
+    noorRefreshPaymobOption();
     const isTransfer=method === "vodafone_cash";
+    const isPaymob=method === "paymob_vodafone_cash";
     if(plan){
-        if(isTransfer && plan.value !== "full") plan.value="full";
-        plan.disabled=isTransfer;
+        if((isTransfer||isPaymob) && plan.value !== "full") plan.value="full";
+        plan.disabled=isTransfer||isPaymob;
     }
     if(note){
-        note.textContent = isTransfer
+        note.textContent = isPaymob
+            ? "الدفع بفودافون كاش عبر Paymob، والتأكيد تلقائي بعد إتمام الدفع. مش هنطلب منك بيانات محفظة هنا."
+            : isTransfer
             ? "هتحوّل المبلغ على رقم المتجر، وبعدها الإدارة تأكد التحويل. الطلب مش بيتحسب مدفوع قبل التأكيد."
             : "الدفع نقدي عند الاستلام. وتقدر كمان تطلب تقسيط بعد موافقة الإدارة.";
     }
@@ -5111,38 +5177,34 @@ window.showTransferInstructions=function(orderId, amount){
    ومفيش أي بوابة متسمّاة هنا قبل ما تتحط فعلاً. */
 function noorWatchGatewayReturn(){
     const params=new URLSearchParams(window.location.search);
-    if(params.get("noor_payment")!=="return") return;
-    if(!NOOR_PAYMENT.card.enabled) return;
-    const orderId=params.get("orderId");
-    if(!orderId||!customer?.id) return;
-    const orderRef=doc(db,"orders",orderId);
-    let unsubscribe=null;
-    let finished=false;
-    const stop=()=>{ if(unsubscribe) unsubscribe(); unsubscribe=null; };
-    const cleanupUrl=()=>{
-        const clean=new URL(window.location.href);
-        clean.searchParams.delete("noor_payment");
-        clean.searchParams.delete("orderId");
-        window.history.replaceState({},"",clean.pathname+clean.search+clean.hash);
-    };
-    unsubscribe=onSnapshot(orderRef,snap=>{
-        if(!snap.exists()) return;
-        const order=snap.data();
-        if(order.customerId!==customer.id) return;
-        if(order.paymentStatus==="paid"&&!finished){
-            finished=true;
-            cart=[]; appliedCoupon=null;
-            saveCart(); renderCart();
-            toast("تم تأكيد الدفع");
-            stop(); cleanupUrl();
-        }else if(order.paymentStatus==="failed"&&!finished){
-            finished=true;
+    let pending=null;
+    try{ pending=JSON.parse(localStorage.getItem(storeLocalKey("noor_paymob_pending_order"))||"null"); }catch(_){}
+    const orderId=params.get("orderId")||pending?.orderId;
+    if(params.get("noor_payment")!=="return"&&!pending) return;
+    if(!orderId) return;
+    toast("بنتأكد من الدفع تلقائيًا… استنى لحظات ⏳");
+    let finished=false, unsubscribe=null;
+    const cleanupUrl=()=>{ const clean=new URL(window.location.href); clean.searchParams.delete("noor_payment"); clean.searchParams.delete("orderId"); clean.searchParams.delete("success"); clean.searchParams.delete("pending"); window.history.replaceState({},"",clean.pathname+clean.search+clean.hash); };
+    const finish=(status)=>{
+        if(finished) return; finished=true;
+        if(unsubscribe) unsubscribe();
+        localStorage.removeItem(storeLocalKey("noor_paymob_pending_order"));
+        cleanupUrl();
+        if(status==="paid"){
+            cart=[]; appliedCoupon=null; saveCart(); renderCart(); updateProductCardControls();
+            toast("تم تأكيد الدفع تلقائيًا ✅ طلبك مدفوع");
+        }else{
             toast("الدفع لم يكتمل. تقدر تجرب تاني أو تختار الدفع عند الاستلام.","error");
-            stop(); cleanupUrl();
         }
-    },error=>console.warn("Gateway return status listener:",error));
-    setTimeout(()=>{ if(!finished) stop(); },60000);
+    };
+    unsubscribe=onSnapshot(doc(db,"orderStatus",orderId),snap=>{
+        if(!snap.exists()) return;
+        const status=snap.data().paymentStatus;
+        if(status==="paid"||status==="failed") finish(status);
+    },error=>console.warn("Paymob return status listener:",error));
+    setTimeout(()=>{ if(!finished){ if(unsubscribe)unsubscribe(); toast("لسه بنستنى تأكيد Paymob التلقائي. حدّث الصفحة بعد لحظات أو تابع حالة الطلب.","error"); } },90000);
 }
+window.noorWatchGatewayReturn=noorWatchGatewayReturn;
 
 /* ================= CHECKOUT ================= */
 
@@ -5175,14 +5237,16 @@ window.checkout = async function(){
     const installmentMonths=installmentMonthsFromSelection(planValue);
     const signature=installmentMonths?makeInstallmentSignature(items,total,installmentMonths):"";
     if(!paymentMethodEnabled(paymentMethod)){
-        toast(paymentMethod === "card"
+        toast(paymentMethod === "paymob_vodafone_cash"
+            ? "الدفع الإلكتروني عبر Paymob لسه مش مفعّل. اختار الدفع عند الاستلام أو التحويل اليدوي."
+            : paymentMethod === "card"
             ? "الدفع بالبطاقة لسه مش مفعّل. اختار الدفع عند الاستلام أو التحويل."
             : "وسيلة الدفع دي غير متاحة حاليًا.","error");
         return;
     }
     try{ noorTrackCartEvent("begin_checkout", items, total); }catch(_){}
-    if(paymentMethod === "vodafone_cash"){
-        if(installmentMonths){toast("التحويل متاح للشراء الكامل فقط.","error");return;}
+    if(paymentMethod === "vodafone_cash"||paymentMethod === "paymob_vodafone_cash"){
+        if(installmentMonths){toast("الدفع الإلكتروني/التحويل متاح للشراء الكامل فقط.","error");return;}
         if(!window.__noorCheckoutZone?.id){toast("اختر منطقة التوصيل أولًا حتى يظهر إجمالي الطلب.","error");return;}
     }
     let approvedInstallmentRequest=null;
@@ -5315,7 +5379,7 @@ window.checkout = async function(){
                 shippingZoneName:window.__noorCheckoutZone?.name||null,
                 status:"new",
                 paymentMethod,
-                paymentProvider:paymentMethod === "vodafone_cash" ? "manual_transfer" : null,
+                paymentProvider:paymentMethod === "vodafone_cash" ? "manual_transfer" : (paymentMethod === "paymob_vodafone_cash" ? "paymob" : null),
                 paymentStatus:paymentStatusFor(paymentMethod),
                 paymentCurrency:"EGP",
                 paymentUpdatedAt:serverTimestamp(),
@@ -5367,6 +5431,17 @@ window.checkout = async function(){
         try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress};
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
+        if(paymentMethod === "paymob_vodafone_cash"){
+            toast("تم حفظ طلبك، بنحوّلك للدفع بفودافون كاش عبر Paymob…");
+            try{
+                await noorStartPaymobPayment(orderRef.id,total,checkoutName,checkoutPhone);
+                return;
+            }catch(paymobError){
+                console.error("Paymob start failed",paymobError);
+                toast("طلبك محفوظ لكن تعذر بدء الدفع الإلكتروني. جرّب من تتبع الطلب أو اختر الدفع عند الاستلام بعد التواصل مع المتجر.","error");
+                return;
+            }
+        }
         const noorNeedsTransferInstructions = paymentMethod === "vodafone_cash";
         const successMessage=installmentMonths
             ? `تم تأكيد طلبك بالتقسيط بعد موافقة الإدارة. القسط ${money(Math.round((total/installmentMonths)*100)/100)} لمدة ${installmentMonths===1?"شهر":"شهرين"}.`
@@ -5955,7 +6030,7 @@ function renderMergedChatMessages(){
         const time=ts ? new Date(ts).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : "";
         let contentHTML="";
         if(message.type==="image"){
-            contentHTML=`<div class="chat-media-wrap"><img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-img-msg" onerror="noorChatImgFail(this)" onclick="window.open(this.src, '_blank')"><a class="download-btn" href="${escapeHTML(message.mediaUrl)}" download="noor-chat-image"><i class="fa-solid fa-download"></i> تحميل الصورة</a></div>`;
+            contentHTML=`<div class="chat-media-wrap"><img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-img-msg" onerror="noorChatImgFail(this)" onclick="window.open(this.src, '_blank', 'noopener,noreferrer')"><a class="download-btn" href="${escapeHTML(message.mediaUrl)}" download="noor-chat-image"><i class="fa-solid fa-download"></i> تحميل الصورة</a></div>`;
         }else if(message.type==="sticker"){
             contentHTML=`<img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-sticker-msg" onerror="noorChatImgFail(this)">`;
         }else if(message.type==="voice"){
@@ -9695,3 +9770,72 @@ try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handle
   }catch(e){/* لمسات واجهة فقط؛ لا تعطل المتجر أبدًا */}
 })();
 
+
+
+/* ===== نظام 2026: بحث واكتشاف وPWA وقياس آمن =====
+   إضافات دفاعية فقط: لا تغيّر الأسعار أو الطلب أو الدفع أو بوابة الدخول أو الدردشة. */
+(function noorSystem2026(){
+  try{
+    const idle=fn=>{ if(window.scheduler&&scheduler.postTask)scheduler.postTask(fn,{priority:"background"}).catch(()=>fn());
+      else if(window.requestIdleCallback)requestIdleCallback(fn,{timeout:2500}); else setTimeout(fn,300); };
+    window.noorYieldToMain=async function(){
+      if(window.scheduler&&scheduler.yield)return scheduler.yield();
+      return new Promise(resolve=>setTimeout(resolve,0));
+    };
+    const search=document.getElementById("searchInput");
+    const list=document.getElementById("noorSearchSuggestions");
+    const recent=document.getElementById("noorRecentSearches");
+    const recentKey="noor-recent-searches-v1";
+    const readRecent=()=>{try{const v=JSON.parse(localStorage.getItem(recentKey)||"[]");return Array.isArray(v)?v.slice(0,5):[]}catch(_){return[]}};
+    const renderRecent=()=>{
+      if(!recent||!search)return;
+      const items=readRecent().filter(Boolean);
+      recent.hidden=!items.length;
+      recent.innerHTML="";
+      items.forEach(term=>{
+        const b=document.createElement("button");b.type="button";b.textContent=term;
+        b.setAttribute("aria-label","ابحث عن "+term);
+        b.addEventListener("click",()=>{search.value=term;search.dispatchEvent(new Event("input",{bubbles:true}));search.focus();});
+        recent.appendChild(b);
+      });
+    };
+    const remember=()=>{
+      if(!search)return;
+      const term=search.value.trim().replace(/\s+/g," ").slice(0,80);
+      if(term.length<2)return;
+      try{localStorage.setItem(recentKey,JSON.stringify([term,...readRecent().filter(x=>x!==term)].slice(0,5)));}catch(_){}
+      renderRecent();
+      try{noorTrack("search",{search_term_length:term.length,results_count:Array.isArray(filteredProducts)?filteredProducts.length:0});}catch(_){}
+    };
+    if(search){
+      search.addEventListener("change",remember);
+      search.addEventListener("keydown",e=>{if(e.key==="Enter")remember();});
+      renderRecent();
+      const shared=new URLSearchParams(location.search).get("q")||new URLSearchParams(location.search).get("text")||"";
+      if(shared&&!search.value){search.value=shared.slice(0,80);setTimeout(()=>search.dispatchEvent(new Event("input",{bubbles:true})),600);}
+    }
+    const fillSuggestions=()=>{
+      if(!list||typeof products==="undefined"||!Array.isArray(products)||!products.length)return;
+      const values=new Set();
+      products.slice(0,300).forEach(p=>{if(p&&p.name)values.add(String(p.name).slice(0,80));if(p&&p.category)values.add(String(p.category).slice(0,80));});
+      ["كنكة قهوة","حلل","صواني","لمبات","تجهيز عرايس","أدوات مطبخ"].forEach(v=>values.add(v));
+      list.innerHTML="";
+      [...values].slice(0,160).forEach(v=>{const o=document.createElement("option");o.value=v;list.appendChild(o);});
+    };
+    idle(fillSuggestions);
+    const count=document.getElementById("productsCount");
+    if(count)new MutationObserver(()=>idle(fillSuggestions)).observe(count,{childList:true,characterData:true,subtree:true});
+
+    const banner=document.createElement("div");
+    banner.className="noor-offline-banner";banner.setAttribute("role","status");banner.setAttribute("aria-live","polite");
+    banner.textContent="إنت أوفلاين دلوقتي — تقدر تتصفح آخر منتجات محفوظة، والطلب هيكمل لما النت يرجع.";
+    banner.hidden=navigator.onLine!==false;document.body.appendChild(banner);
+    window.addEventListener("offline",()=>{banner.hidden=false;try{noorTrack("offline_mode",{});}catch(_){}});
+    window.addEventListener("online",()=>{banner.hidden=true;try{noorTrack("online_restored",{});}catch(_){}});
+
+    document.addEventListener("click",e=>{
+      const cat=e.target.closest&&e.target.closest("#categories .category");
+      if(cat)try{noorTrack("select_category",{category_length:String(cat.textContent||"").trim().length});}catch(_){}
+    },{passive:true});
+  }catch(_){/* تحسينات 2026 لا تعطّل المتجر أبدًا */}
+})();
