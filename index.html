@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v299";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v300";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=299">
+<link rel="modulepreload" href="./app-main.js?v=300">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3442,9 +3442,9 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
             <span class="badge" id="cartCount">0</span>
         </button>
 
-        <button class="icon-btn account-btn" type="button" onclick="noorOpenAccount()" title="حسابي">
-            <i class="fa-regular fa-user"></i>
+        <button class="icon-btn account-btn" type="button" onclick="noorNavGo('account')" title="حسابي" aria-label="فتح حسابي">
             <span id="accountLabel">حسابي</span>
+            <i class="fa-regular fa-user" aria-hidden="true"></i>
         </button>
 
         <button class="install-app-btn" id="installAppBtn" type="button" onclick="installNoorApp()" title="إضافة متجر النور إلى الشاشة الرئيسية">
@@ -4383,7 +4383,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=299"></script>
+<script type="module" src="./app-main.js?v=300"></script>
 
 
 <style id="noor-preview-theme">
@@ -6067,7 +6067,10 @@ img{user-select:none}
 .icon-btn .badge{min-width:19px;height:19px;padding:0 5px;font-size:11px;font-weight:900;box-shadow:0 4px 10px rgba(140,28,28,.35)}
 .badge.noor-pop{animation:noorBadgePop .45s cubic-bezier(.2,1.6,.4,1)}
 @keyframes noorBadgePop{0%{transform:scale(.6)}55%{transform:scale(1.35)}100%{transform:scale(1)}}
-.account-btn{transition:transform .22s,box-shadow .22s}
+.account-btn{display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:92px;max-width:150px;padding:0 16px;gap:9px;border-radius:999px;background:#fff;border:1px solid rgba(23,19,16,.14);color:#171310;box-shadow:0 6px 18px rgba(23,19,16,.06);transition:transform .22s,box-shadow .22s,background .22s,color .22s}
+.account-btn span{display:inline !important;font-size:13px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.account-btn i{font-size:17px;flex:0 0 auto}
+@media (max-width:700px){.account-btn{min-width:82px;max-width:112px;height:40px;padding:0 12px;gap:7px}.account-btn span{font-size:12.5px}}
 .account-btn:hover{transform:translateY(-2px)}
 .account-btn:active{transform:scale(.96)}
 .install-app-btn{transition:transform .22s,box-shadow .22s}

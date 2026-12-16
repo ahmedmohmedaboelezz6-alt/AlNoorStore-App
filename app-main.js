@@ -2892,12 +2892,11 @@ function noorRenderDetailWhatsapp(product){
 })();
 
 
-/* ================= NOOR BOTTOM NAV (الرئيسية / الطلبات / السلة / حسابي + الأقسام وخدمة العملاء + بحث منفصل) ================= */
+/* ================= NOOR BOTTOM NAV (الرئيسية / الطلبات / السلة + الأقسام وخدمة العملاء + بحث منفصل؛ حسابي في الأعلى) ================= */
 const NOOR_NAV_TABS=[
   {id:"home",label:"الرئيسية",icon:"fa-house"},
   {id:"orders",label:"الطلبات",icon:"fa-bag-shopping"},
   {id:"cart",label:"السلة",icon:"fa-cart-shopping"},
-  {id:"account",label:"حسابي",icon:"fa-user"},
   {id:"cats",label:"الأقسام",icon:"fa-table-cells-large"},
   {id:"service",label:"خدمة العملاء",icon:"fa-headset"}
 ];
@@ -4081,7 +4080,7 @@ function noorAssistantBridge(){
     shipping:(subtotal)=>{ const d=shippingInfo(subtotal); return {fee:d.configured?d.fee:0,configured:d.configured}; },
     defaultName:()=>String((customer&&customer.name)||'').trim(),
     toast:toast,
-    afterOrder:async()=>{ try{ document.querySelector('[data-noor-tab="account"]')?.click(); }catch(_){} },
+    afterOrder:async()=>{ try{ window.noorNavGo&&window.noorNavGo('account'); }catch(_){} },
     lookupOrder:async(key)=>{
       try{
         const pub=await getDoc(doc(db,'orderStatus',String(key)));
