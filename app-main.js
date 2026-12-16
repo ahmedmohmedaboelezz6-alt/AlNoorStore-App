@@ -513,8 +513,14 @@ async function saveGoogleCustomer(user){
 }
 
 /* ===== نسخة الجلسة: صاحب المتجر يقدر يطلب من كل العملاء تسجيل الدخول من جديد ===== */
+const NOOR_SESSION_VERSION=2;   /* ارفع الرقم ده لما تحب كل العملاء يسجلوا دخول من جديد */
 function noorSessionStamp(){
-    try{ const v=(storeSettings&&storeSettings.sessionVersion); return (v===undefined||v===null||v==="")?"1":String(v); }catch(_){ return "1"; }
+    let v=NOOR_SESSION_VERSION;
+    try{
+        const s=Number(storeSettings&&storeSettings.sessionVersion);
+        if(isFinite(s)&&s>v) v=s;      /* إعدادات المتجر تقدر ترفعه، مش تنزّله */
+    }catch(_){}
+    return String(v);
 }
 function noorSessionMark(){ try{ localStorage.setItem("noor_session_v", noorSessionStamp()); }catch(_){} }
 function noorSessionStale(){ try{ return localStorage.getItem("noor_session_v")!==noorSessionStamp(); }catch(_){ return false; } }
