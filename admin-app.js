@@ -2673,7 +2673,49 @@ window.selectCustomer = function(customer){
 };
 
 
+
+/* ملصقات بصوت في لوحة التحكم v305: عرض أصغر وتشغيل صوت الملصق عند الضغط */
+let noorAdminStickerAudioEl=null;
+function noorAdminStickerPlay(sound,audioData){
+  try{
+    if(audioData && /^data:audio\//i.test(String(audioData))){
+      if(noorAdminStickerAudioEl){ try{noorAdminStickerAudioEl.pause();}catch(_){} }
+      noorAdminStickerAudioEl=new Audio(String(audioData));
+      noorAdminStickerAudioEl.play().catch(function(){});
+      return;
+    }
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    const ctx=noorAdminStickerPlay._ctx||(noorAdminStickerPlay._ctx=new AC());
+    if(ctx.state==="suspended") ctx.resume().catch(function(){});
+    const seq={pop:[880,1318],laugh:[660,880,660,990],heart:[523,659,784],fire:[196,294,392,523],party:[523,659,784,1046],clap:[1200,900,1200,900],wow:[784,988,1318],spark:[1568,2093,1568],rocket:[392,523,659,880,1175],bell:[1318,1318,1568]}[String(sound||"pop")]||[880,1318];
+    seq.forEach(function(f,i){
+      const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+0.01+i*0.09;
+      o.type="sine"; o.frequency.setValueAtTime(f,t);
+      g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.045,t+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t+0.11);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t+0.16);
+    });
+  }catch(e){}
+}
+window.noorAdminStickerPlayMessage=function(id){
+  const m=(window.__noorAdminChatMsgs||[]).find(function(x){ return String(x.id)===String(id); });
+  if(m) noorAdminStickerPlay(m.stickerSound||"pop",m.stickerAudio||"");
+};
+function noorAdminStickerMarkup(message){
+  const media=String(message.mediaUrl||message.stickerUrl||"");
+  const emoji=String(message.sticker||"");
+  const visual=media
+    ? `<img src="${escapeHTML(media)}" class="noor-sticker" alt="ملصق" style="width:72px;height:72px;max-width:72px;max-height:72px;object-fit:contain" onerror="noorChatImgFail(this)">`
+    : `<span style="font-size:48px;line-height:1.1;display:block">${escapeHTML(emoji||"✨")}</span>`;
+  const mid=encodeURIComponent(String(message.id||""));
+  return `<span style="display:inline-flex;flex-direction:column;align-items:center;gap:3px">`
+    +`<button type="button" title="شغّل صوت الملصق" aria-label="شغّل صوت الملصق" style="border:0;background:transparent;cursor:pointer;padding:2px" onclick="noorAdminStickerPlayMessage(decodeURIComponent('${mid}'))">${visual}</button>`
+    +((message.stickerSound||message.stickerAudio)?`<button type="button" style="border:1px solid rgba(59,130,246,.4);background:rgba(59,130,246,.12);color:#2563eb;border-radius:999px;padding:3px 9px;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer" onclick="noorAdminStickerPlayMessage(decodeURIComponent('${mid}'))">🔊 صوت</button>`:"")
+    +`</span>`;
+}
+window.noorAdminStickerMarkup=noorAdminStickerMarkup;
+
 function renderAdminMessages(messages){
+    window.__noorAdminChatMsgs = Array.isArray(messages) ? messages : [];
 
     const container =
         document.getElementById(
@@ -2701,8 +2743,8 @@ function renderAdminMessages(messages){
                 message.sender==="admin" || message.auto===true;
 
             let contentHTML = "";
-            if(message.type === "sticker" && (message.stickerUrl || message.mediaUrl)) {
-                contentHTML = `<img src="${escapeHTML(message.stickerUrl || message.mediaUrl)}" class="noor-sticker" alt="Sticker" onerror="noorChatImgFail(this)">`;
+            if(message.type === "sticker") {
+                contentHTML = noorAdminStickerMarkup(message);
             } else if(message.type === "voice" && (message.audioUrl || message.mediaUrl)) {
                 contentHTML = `<audio controls src="${escapeHTML(message.audioUrl || message.mediaUrl)}" style="max-width:100%;width:100%;height:36px;display:block;"></audio>`;
             } else if((message.type === "image" || message.mediaUrl) && (message.mediaUrl || message.imageUrl)) {

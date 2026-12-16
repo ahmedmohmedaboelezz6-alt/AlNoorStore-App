@@ -5844,10 +5844,11 @@ window.closeChat = function(){
 
 
 window.toggleStickerPicker = function(){
-
     const picker = document.getElementById("stickerPicker");
-    picker.classList.toggle("show");
-
+    if(!picker) return;
+    const show=!picker.classList.contains("show");
+    if(show) noorRenderStickerPicker();
+    picker.classList.toggle("show",show);
 };
 
 
@@ -6217,7 +6218,7 @@ function renderMergedChatMessages(){
         if(message.type==="image"){
             contentHTML=`<div class="chat-media-wrap"><img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-img-msg" onerror="noorChatImgFail(this)" onclick="window.open(this.src, '_blank', 'noopener,noreferrer')"><a class="download-btn" href="${escapeHTML(message.mediaUrl)}" download="noor-chat-image"><i class="fa-solid fa-download"></i> تحميل الصورة</a></div>`;
         }else if(message.type==="sticker"){
-            contentHTML=`<img decoding="async" src="${escapeHTML(message.mediaUrl)}" class="chat-sticker-msg" onerror="noorChatImgFail(this)">`;
+            contentHTML=noorStickerMarkup(message);
         }else if(message.type==="voice"){
             contentHTML=`<div>رسالة صوتية</div>`;
         }else if(message.type==="product"){
@@ -7331,21 +7332,344 @@ window.sendMessage = async function(){
 };
 
 
+
+/* ================= ملصقات GIF/CSS بصوت + حفظ + صنع ملصق v305 =================
+   ملصقات متحركة خفيفة (CSS بدل ملفات GIF ثقيلة) بصوت WebAudio قصير يحترم
+   كتم الصوت، وحفظ محلي عند العميل، وصنع ملصق بصورة/إيموشن وصوت قصير.
+   الصوت هنا صوت ملصق فقط، وليس عودة للرسائل الصوتية العامة. */
+const NOOR_GIF_STICKERS=[
+  {id:"laugh",emoji:"😂",label:"ضحك",sound:"laugh",anim:"bounce"},
+  {id:"heart",emoji:"❤️",label:"حب",sound:"heart",anim:"pulse"},
+  {id:"fire",emoji:"🔥",label:"نار",sound:"fire",anim:"wiggle"},
+  {id:"party",emoji:"🎉",label:"احتفال",sound:"party",anim:"spin"},
+  {id:"clap",emoji:"👏",label:"تصفيق",sound:"clap",anim:"bounce"},
+  {id:"thumb",emoji:"👍",label:"تمام",sound:"pop",anim:"pulse"},
+  {id:"wow",emoji:"😍",label:"واو",sound:"wow",anim:"pulse"},
+  {id:"spark",emoji:"✨",label:"لمعة",sound:"spark",anim:"spin"},
+  {id:"coffee",emoji:"☕",label:"قهوة",sound:"pop",anim:"wiggle"},
+  {id:"gift",emoji:"🎁",label:"هدية",sound:"party",anim:"bounce"},
+  {id:"rocket",emoji:"🚀",label:"انطلاق",sound:"rocket",anim:"bounce"},
+  {id:"bell",emoji:"🔔",label:"تنبيه",sound:"bell",anim:"wiggle"}
+];
+const NOOR_CLASSIC_STICKERS=[
+  "https://em-content.zobj.net/source/apple/391/grinning-face-with-smiling-eyes_1f604.png",
+  "https://em-content.zobj.net/source/apple/391/red-heart_2764-fe0f.png",
+  "https://em-content.zobj.net/source/apple/391/thumbs-up_1f44d.png",
+  "https://em-content.zobj.net/source/apple/391/fire_1f525.png",
+  "https://em-content.zobj.net/source/apple/391/clapping-hands_1f44f.png",
+  "https://em-content.zobj.net/source/apple/391/party-popper_1f389.png",
+  "https://em-content.zobj.net/source/apple/391/sparkles_2728.png",
+  "https://em-content.zobj.net/source/apple/391/smiling-face-with-heart-eyes_1f60d.png"
+];
+let noorStickerAudioEl=null;
+function noorStickerPlaySound(sound,audioData){
+  try{
+    if(!noorSoundsEnabled()) return false;
+    if(audioData && /^data:audio\//i.test(String(audioData))){
+      if(noorStickerAudioEl){ try{noorStickerAudioEl.pause();}catch(_){} }
+      noorStickerAudioEl=new Audio(String(audioData));
+      noorStickerAudioEl.play().catch(function(){});
+      return true;
+    }
+    noorAudioUnlocked=true;
+    const ctx=noorAudioEnsure(); if(!ctx) return false;
+    const t=ctx.currentTime+0.01;
+    const seq={
+      pop:[880,1318],laugh:[660,880,660,990],heart:[523,659,784],fire:[196,294,392,523],
+      party:[523,659,784,1046],clap:[1200,900,1200,900],wow:[784,988,1318],
+      spark:[1568,2093,1568],rocket:[392,523,659,880,1175],bell:[1318,1318,1568]
+    }[String(sound||"pop")]||[880,1318];
+    seq.forEach(function(f,i){ noorTone(ctx,f,t+i*0.09,0.11,0.045); });
+    return true;
+  }catch(e){ return false; }
+}
+window.noorStickerPlaySound=noorStickerPlaySound;
+function noorSavedStickersKey(){
+  let cid="guest"; try{ cid=(customer&&customer.id)||"guest"; }catch(_){}
+  return "noor_saved_stickers_v1:"+cid;
+}
+function noorStickerNormalize(x){
+  if(!x||typeof x!=="object") return null;
+  const mediaUrl=String(x.mediaUrl||x.stickerUrl||"").slice(0,700000);
+  const sticker=String(x.sticker||"").slice(0,16);
+  if(!mediaUrl&&!sticker) return null;
+  return {
+    id:String(x.id||("stk_"+Math.abs((mediaUrl+sticker+String(x.stickerSound||"")).split("").reduce(function(a,c){return ((a<<5)-a+c.charCodeAt(0))|0;},0)))),
+    mediaUrl:mediaUrl,sticker:sticker,
+    stickerKind:String(x.stickerKind||(mediaUrl?"classic":"animated")).slice(0,24),
+    stickerSound:String(x.stickerSound||"pop").slice(0,24),
+    stickerAudio:String(x.stickerAudio||"").slice(0,450000),
+    stickerAnim:["bounce","wiggle","pulse","spin"].includes(x.stickerAnim)?x.stickerAnim:"bounce",
+    label:String(x.label||x.stickerLabel||"ملصق").slice(0,40),
+    createdAt:Number(x.createdAt)||Date.now()
+  };
+}
+function noorSavedStickers(){
+  try{
+    const a=JSON.parse(localStorage.getItem(noorSavedStickersKey())||"[]");
+    return (Array.isArray(a)?a:[]).map(noorStickerNormalize).filter(Boolean).slice(0,40);
+  }catch(e){ return []; }
+}
+function noorSavedStickersWrite(list){
+  let items=(list||[]).map(noorStickerNormalize).filter(Boolean).slice(0,40);
+  while(items.length && JSON.stringify(items).length>1400000) items.pop();
+  try{ localStorage.setItem(noorSavedStickersKey(),JSON.stringify(items)); return items; }
+  catch(e){
+    while(items.length>1){
+      items.pop();
+      try{ localStorage.setItem(noorSavedStickersKey(),JSON.stringify(items)); return items; }catch(_){}
+    }
+    throw e;
+  }
+}
+function noorSaveStickerObject(obj,quiet){
+  const item=noorStickerNormalize(obj);
+  if(!item){ if(!quiet) toast("مش قادر أحفظ الملصق ده","error"); return null; }
+  const list=noorSavedStickers().filter(function(x){ return x.id!==item.id; });
+  list.unshift(item);
+  try{
+    noorSavedStickersWrite(list);
+    if(!quiet) toast("اتحفظ الملصق عندك 🔖");
+    try{ noorRenderStickerPicker(); }catch(_){}
+    return item;
+  }catch(e){
+    if(!quiet) toast("مساحة الحفظ على الجهاز مليانة، امسح ملصق محفوظ الأول","error");
+    return null;
+  }
+}
+window.noorSaveStickerObject=noorSaveStickerObject;
+window.noorRemoveSavedSticker=function(id){
+  try{
+    noorSavedStickersWrite(noorSavedStickers().filter(function(x){ return x.id!==String(id); }));
+    noorRenderStickerPicker();
+    toast("اتشال من ملصقاتك المحفوظة");
+  }catch(e){ toast("تعذر حذف الملصق المحفوظ","error"); }
+};
+function noorStickerFromMessage(m){
+  return noorStickerNormalize({
+    id:"msg_"+String((m&&m.id)||Date.now()),
+    mediaUrl:(m&&(m.mediaUrl||m.stickerUrl))||"",
+    sticker:(m&&m.sticker)||"",
+    stickerKind:m&&m.stickerKind,stickerSound:m&&m.stickerSound,
+    stickerAudio:m&&m.stickerAudio,stickerAnim:m&&m.stickerAnim,
+    label:(m&&(m.stickerLabel||m.label))||"ملصق"
+  });
+}
+function noorFindStickerMessage(id){
+  return (window.__noorStoreMsgs||[]).find(function(m){ return String(m.id)===String(id); })||null;
+}
+window.noorStickerPlayMessage=function(id){
+  const m=noorFindStickerMessage(id);
+  if(m) noorStickerPlaySound(m.stickerSound||"pop",m.stickerAudio||"");
+};
+window.noorSaveStickerMessage=function(id,btn){
+  const m=noorFindStickerMessage(id);
+  if(!m){ toast("الملصق مش موجود دلوقتي","error"); return; }
+  const saved=noorSaveStickerObject(noorStickerFromMessage(m));
+  if(saved&&btn) btn.textContent="اتحفظ ✓";
+};
+function noorStickerMarkup(message){
+  const m=message||{};
+  const media=String(m.mediaUrl||m.stickerUrl||"");
+  const emoji=String(m.sticker||"");
+  const anim=["bounce","wiggle","pulse","spin"].includes(m.stickerAnim)?m.stickerAnim:"bounce";
+  const visual=media
+    ? '<img decoding="async" loading="lazy" src="'+escapeHTML(media)+'" class="chat-sticker-msg noor-anim-'+anim+'" alt="ملصق" onerror="noorChatImgFail(this)">'
+    : '<span class="noor-sticker-emo noor-anim-'+anim+'">'+escapeHTML(emoji||"✨")+'</span>';
+  const mid=encodeURIComponent(String(m.id||""));
+  const hasSound=!!(m.stickerSound||m.stickerAudio);
+  return '<span class="noor-sticker-msg-wrap">'
+    +'<button type="button" class="noor-sticker-play" title="شغّل صوت الملصق" aria-label="شغّل صوت الملصق" onclick="noorStickerPlayMessage(decodeURIComponent(\''+mid+'\'))">'+visual+'</button>'
+    +'<span class="noor-sticker-actions">'
+    +(hasSound?'<button type="button" onclick="noorStickerPlayMessage(decodeURIComponent(\''+mid+'\'))">🔊 صوت</button>':"")
+    +'<button type="button" onclick="noorSaveStickerMessage(decodeURIComponent(\''+mid+'\'),this)">🔖 حفظ</button>'
+    +'</span></span>';
+}
+window.noorStickerMarkup=noorStickerMarkup;
+async function noorSendStickerObject(obj){
+  if(!ensureCustomer()) return false;
+  if(!await verifyCustomerAllowed()) return false;
+  const item=noorStickerNormalize(obj);
+  if(!item){ toast("اختر ملصق الأول","error"); return false; }
+  const picker=document.getElementById("stickerPicker");
+  if(picker) picker.classList.remove("show");
+  const payload={
+    type:"sticker",text:"[ملصق]",
+    mediaUrl:item.mediaUrl,sticker:item.sticker,
+    stickerKind:item.stickerKind,stickerSound:item.stickerSound,
+    stickerAudio:item.stickerAudio,stickerAnim:item.stickerAnim,
+    stickerLabel:item.label
+  };
+  try{
+    await saveMessageToFirestore(payload);
+  }catch(e){
+    /* حدود Firestore/القواعد: جرّب نسخة أخف من غير صوت مخصص/صورة كبيرة */
+    try{
+      await saveMessageToFirestore({
+        type:"sticker",text:"[ملصق]",
+        mediaUrl:/^data:/i.test(item.mediaUrl)?"":item.mediaUrl,
+        sticker:item.sticker||"✨",stickerKind:item.stickerKind,
+        stickerSound:item.stickerSound,stickerAnim:item.stickerAnim,stickerLabel:item.label
+      });
+      toast("اتبعت الملصق، بس الصوت/الصورة الكبيرة ما اتحفظوش في الرسالة","error");
+    }catch(_){ return false; }
+  }
+  noorStickerPlaySound(item.stickerSound,item.stickerAudio);
+  return true;
+}
+window.noorSendStickerObject=noorSendStickerObject;
+window.noorSendGifSticker=function(id){
+  const s=NOOR_GIF_STICKERS.find(function(x){ return x.id===String(id); });
+  if(!s) return;
+  noorSendStickerObject({sticker:s.emoji,stickerKind:"animated",stickerSound:s.sound,stickerAnim:s.anim,label:s.label});
+};
+window.noorSendSavedSticker=function(id){
+  const s=noorSavedStickers().find(function(x){ return x.id===String(id); });
+  if(s) noorSendStickerObject(s);
+};
+function noorStickerVisualHTML(item){
+  if(item.mediaUrl) return '<img decoding="async" loading="lazy" src="'+escapeHTML(item.mediaUrl)+'" alt="">';
+  return '<span class="emo noor-anim-'+escapeHTML(item.stickerAnim||"bounce")+'">'+escapeHTML(item.sticker||"✨")+'</span>';
+}
+function noorRenderStickerPicker(){
+  const picker=document.getElementById("stickerPicker");
+  if(!picker) return;
+  const saved=noorSavedStickers();
+  picker.innerHTML=
+    '<div class="noor-sticker-head"><span>الملصقات</span><small>اضغط الملصق يتبعت بصوته</small></div>'
+    +'<div class="noor-sticker-section">🎞️ متحركة بصوت</div><div class="noor-sticker-grid">'
+    +NOOR_GIF_STICKERS.map(function(s){
+        return '<button type="button" class="noor-gif-sticker" onclick="noorSendGifSticker(\''+s.id+'\')" aria-label="ملصق '+escapeHTML(s.label)+'"><span class="snd">🔊</span><span class="emo noor-anim-'+s.anim+'">'+s.emoji+'</span><small>'+escapeHTML(s.label)+'</small></button>';
+      }).join("")
+    +'</div><div class="noor-sticker-section">🔖 المحفوظة عندك</div><div class="noor-sticker-grid">'
+    +(saved.length?saved.map(function(s){
+        return '<div class="noor-gif-sticker" role="button" tabindex="0" onclick="noorSendSavedSticker(decodeURIComponent(\''+encodeURIComponent(s.id)+'\'))" aria-label="ملصق محفوظ '+escapeHTML(s.label)+'">'
+          +'<span class="snd">🔊</span>'+noorStickerVisualHTML(s)+'<small>'+escapeHTML(s.label)+'</small>'
+          +'<button type="button" class="noor-sticker-remove" title="شيل من المحفوظة" aria-label="شيل من المحفوظة" onclick="event.stopPropagation();noorRemoveSavedSticker(decodeURIComponent(\''+encodeURIComponent(s.id)+'\'))">×</button></div>';
+      }).join(""):'<div class="noor-sticker-empty">لسه مفيش ملصقات محفوظة. اضغط «حفظ» تحت أي ملصق يوصلك وهيتضاف هنا.</div>')
+    +'</div><div class="noor-sticker-section">الكلاسيكية</div><div class="noor-sticker-grid">'
+    +NOOR_CLASSIC_STICKERS.map(function(url){
+        return '<button type="button" class="noor-gif-sticker" onclick="sendSticker(\''+url+'\')" aria-label="ملصق كلاسيكي"><span class="snd">🔊</span><img decoding="async" loading="lazy" src="'+url+'" alt=""></button>';
+      }).join("")
+    +'</div>'
+    +'<button type="button" class="noor-sticker-create-btn" onclick="noorToggleStickerCreator()">➕ اعمل ملصق بصوت</button>'
+    +'<div class="noor-sticker-creator" id="noorStickerCreator" hidden>'
+    +'<strong>اعمل ملصقك</strong>'
+    +'<label for="noorStickerEmoji">إيموشن</label><input type="text" id="noorStickerEmoji" maxlength="8" value="😍" oninput="noorStickerCreatorPreview()">'
+    +'<label for="noorStickerImage">أو صورة / GIF من جهازك</label><input type="file" id="noorStickerImage" accept="image/*,.gif" onchange="noorStickerCreatorImage(this)">'
+    +'<label for="noorStickerSound">صوت جاهز</label><select id="noorStickerSound" onchange="noorStickerCreatorPreview()">'
+    +'<option value="pop">فرقعة</option><option value="laugh">ضحك</option><option value="heart">قلب</option><option value="party">احتفال</option><option value="clap">تصفيق</option><option value="spark">لمعة</option><option value="bell">جرس</option><option value="rocket">انطلاق</option></select>'
+    +'<label for="noorStickerAudio">أو صوت قصير من جهازك</label><input type="file" id="noorStickerAudio" accept="audio/*" onchange="noorStickerCreatorAudio(this)">'
+    +'<div class="noor-sticker-creator-row"><button type="button" id="noorStickerRecordBtn" onclick="noorStickerCreatorRecord()">🎙️ سجّل صوت ٣ ثواني</button><button type="button" onclick="noorStickerCreatorPlay()">🔊 جرّب الصوت</button></div>'
+    +'<div class="noor-sticker-preview" id="noorStickerPreview"></div>'
+    +'<div class="noor-sticker-creator-row"><button type="button" onclick="noorStickerCreatorSave(false)">🔖 احفظ عندي</button><button type="button" class="primary" onclick="noorStickerCreatorSave(true)">احفظ وابعت</button></div>'
+    +'<small style="display:block;margin-top:8px;color:#bcd7ff;line-height:1.7">الصورة والصوت لازم يكونوا صغيرين عشان يتبعتوا في الرسالة. الحفظ على جهازك/حسابك الحالي.</small>'
+    +'</div>';
+  noorStickerCreatorPreview();
+}
+window.noorRenderStickerPicker=noorRenderStickerPicker;
+window.__noorStickerCreator={image:"",audio:"",recorder:null,stream:null,timer:null};
+window.noorToggleStickerCreator=function(){
+  const box=document.getElementById("noorStickerCreator");
+  if(!box){ noorRenderStickerPicker(); return window.noorToggleStickerCreator(); }
+  box.hidden=!box.hidden;
+  if(!box.hidden) box.scrollIntoView({behavior:"smooth",block:"nearest"});
+};
+function noorStickerCreatorObject(){
+  const emoji=String(document.getElementById("noorStickerEmoji")?.value||"😍").trim().slice(0,8)||"😍";
+  const sound=String(document.getElementById("noorStickerSound")?.value||"pop");
+  const st=window.__noorStickerCreator||{};
+  return noorStickerNormalize({
+    id:"custom_"+Date.now(),
+    mediaUrl:st.image||"",sticker:st.image?"":emoji,
+    stickerKind:"custom",stickerSound:sound,stickerAudio:st.audio||"",
+    stickerAnim:"bounce",label:"ملصقي"
+  });
+}
+window.noorStickerCreatorPreview=function(){
+  const box=document.getElementById("noorStickerPreview");
+  if(!box) return;
+  const item=noorStickerCreatorObject();
+  box.innerHTML=(item?noorStickerVisualHTML(item):"")
+    +'<small>'+(window.__noorStickerCreator.audio?"صوتك القصير جاهز 🎙️":"الصوت الجاهز هيشتغل مع الملصق 🔊")
+    +'<br>هيتحفظ عندك في «المحفوظة».</small>';
+};
+window.noorStickerCreatorPlay=function(){
+  const item=noorStickerCreatorObject();
+  if(item) noorStickerPlaySound(item.stickerSound,item.stickerAudio);
+};
+window.noorStickerCreatorImage=async function(input){
+  const file=input&&input.files?input.files[0]:null;
+  if(!file) return;
+  try{
+    if(file.type==="image/gif" && file.size<=350000){
+      window.__noorStickerCreator.image=await new Promise(function(res,rej){
+        const r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(file);
+      });
+    }else{
+      const canvas=await noorShrinkImage(file,256);
+      let data=canvas.toDataURL("image/webp",0.72);
+      if(data.length>260000) data=canvas.toDataURL("image/jpeg",0.62);
+      if(data.length>360000) throw new Error("image-too-large");
+      window.__noorStickerCreator.image=data;
+    }
+    noorStickerCreatorPreview();
+    toast("الصورة جاهزة للملصق ✅");
+  }catch(e){ toast("الصورة كبيرة أو مش مدعومة، جرّب صورة أصغر","error"); }
+  input.value="";
+};
+window.noorStickerCreatorAudio=async function(input){
+  const file=input&&input.files?input.files[0]:null;
+  if(!file) return;
+  if(file.size>300000){ toast("الصوت لازم يكون قصير وصغير (أقل من ٣٠٠ كيلوبايت)","error"); input.value=""; return; }
+  try{
+    window.__noorStickerCreator.audio=await new Promise(function(res,rej){
+      const r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(file);
+    });
+    noorStickerCreatorPreview();
+    toast("الصوت جاهز للملصق 🔊");
+  }catch(e){ toast("تعذر قراءة الصوت","error"); }
+  input.value="";
+};
+window.noorStickerCreatorRecord=async function(){
+  const st=window.__noorStickerCreator;
+  const btn=document.getElementById("noorStickerRecordBtn");
+  if(st.recorder && st.recorder.state==="recording"){ st.recorder.stop(); return; }
+  if(!navigator.mediaDevices||!window.MediaRecorder){ toast("التسجيل مش مدعوم في المتصفح ده، اختر صوت جاهز أو ملف صوت","error"); return; }
+  try{
+    st.stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const chunks=[];
+    st.recorder=new MediaRecorder(st.stream);
+    st.recorder.ondataavailable=function(e){ if(e.data&&e.data.size) chunks.push(e.data); };
+    st.recorder.onstop=async function(){
+      clearTimeout(st.timer);
+      try{ st.stream.getTracks().forEach(function(t){t.stop();}); }catch(_){}
+      if(btn){ btn.textContent="🎙️ سجّل صوت ٣ ثواني"; btn.classList.remove("recording"); }
+      const blob=new Blob(chunks,{type:st.recorder.mimeType||"audio/webm"});
+      if(blob.size>300000){ toast("التسجيل كبير، جرّب أقصر","error"); return; }
+      st.audio=await new Promise(function(res,rej){
+        const r=new FileReader(); r.onload=function(){res(r.result);}; r.onerror=rej; r.readAsDataURL(blob);
+      });
+      noorStickerCreatorPreview();
+      toast("اتسجل صوت الملصق 🎙️");
+    };
+    st.recorder.start();
+    if(btn){ btn.textContent="⏹️ وقّف التسجيل"; btn.classList.add("recording"); }
+    st.timer=setTimeout(function(){ if(st.recorder&&st.recorder.state==="recording") st.recorder.stop(); },3000);
+  }catch(e){ toast("محتاج إذن الميكروفون عشان تسجل صوت الملصق","error"); }
+};
+window.noorStickerCreatorSave=async function(send){
+  const item=noorStickerCreatorObject();
+  if(!item){ toast("اختر إيموشن أو صورة الأول","error"); return; }
+  const saved=noorSaveStickerObject(item);
+  if(!saved) return;
+  if(send) await noorSendStickerObject(saved);
+  else noorRenderStickerPicker();
+};
+
 // إرسال ملصق
 window.sendSticker = async function(stickerUrl){
-
-    if(!ensureCustomer()) return;
-    if(!await verifyCustomerAllowed()) return;
-
-    document.getElementById("stickerPicker").classList.remove("show");
-
-    await saveMessageToFirestore({
-        mediaUrl: stickerUrl,
-        type: "sticker",
-        text: "[ملصق]"
-    });
-    try{ noorPlaySound("send"); }catch(e){}
-
+    await noorSendStickerObject({mediaUrl:stickerUrl,sticker:"",stickerKind:"classic",stickerSound:"pop",label:"ملصق"});
 };
 
 
@@ -8682,7 +9006,7 @@ function noorChatBubbles(list,messages){
     const mine=m.sender==="customer" && m.auto!==true;
     const text=String(m.text||"").trim();
     const img=m.type==="image"&&(m.imageUrl||m.mediaUrl||m.url)?'<img src="'+(m.imageUrl||m.mediaUrl||m.url)+'" alt="" loading="lazy">':"";
-    if(m.type==="sticker"){ return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-sticker">'+escapeHTML(m.sticker||m.text||"")+'</div></div>'; }
+    if(m.type==="sticker"){ return '<div class="noor-ic-row '+(mine?"mine":"store")+'"><div class="noor-ic-sticker">'+noorStickerMarkup(m)+'</div></div>'; }
     /* كارت المنتج جوه الشات: المنتج نفسه + عرض + إضافة للسلة */
     if(m.type==="product"){
       const pid=String(m.productId||"");
@@ -8958,7 +9282,8 @@ window.noorInlineChatSendSticker=async function(emoji){
   if(!cust||!cust.id){ toast("سجّل دخولك الأول","error"); return; }
   const p=document.getElementById("noorInlineChatStickers"); if(p) p.hidden=true;
   try{
-    await saveMessageToFirestore({type:"sticker",text:emoji,sticker:emoji});
+    await saveMessageToFirestore({type:"sticker",text:emoji,sticker:emoji,stickerKind:"animated",stickerSound:"pop",stickerAnim:"bounce"});
+    try{ noorStickerPlaySound("pop",""); }catch(_){}
     await window.noorInlineChatRefresh();
   }catch(e){ console.error("sticker send failed",e); toast("تعذر إرسال الملصق","error"); }
 };
@@ -9352,8 +9677,8 @@ function noorSearchIndex(){
 .noor-ic-input input{flex:1 1 auto;min-width:0;border:1px solid rgba(23,19,16,.16);background:#fbf8f4;border-radius:999px;padding:11px 14px;font-family:inherit;font-size:14px;outline:0}
 .noor-ic-signin{margin-top:10px;border:0;border-radius:999px;background:var(--accent);color:#fff;font-family:inherit;font-weight:900;font-size:12.5px;padding:10px 18px;cursor:pointer}
 .noor-ic-stickers{flex:0 0 auto;display:grid;grid-template-columns:repeat(9,1fr);gap:6px;padding:10px 12px;background:#fbf8f4;border-top:1px solid rgba(23,19,16,.10);max-height:150px;overflow-y:auto}
-.noor-ic-sticker-btn{font-size:24px;line-height:1;background:#fff;border:1px solid rgba(23,19,16,.10);border-radius:12px;padding:6px 0;cursor:pointer}
-.noor-ic-sticker{font-size:46px;line-height:1;padding:2px 4px}
+.noor-ic-sticker-btn{font-size:20px;line-height:1;background:#fff;border:1px solid rgba(23,19,16,.10);border-radius:12px;padding:6px 0;cursor:pointer}
+.noor-ic-sticker{font-size:38px;line-height:1;padding:2px 4px}
 .noor-ic-tool{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:1px solid rgba(23,19,16,.16);background:#fff;color:var(--accent-deep);font-size:14px;cursor:pointer}
 .noor-ic-pending{opacity:.75;font-size:12px}
 .noor-ic-bubble img{max-width:100%;max-height:280px;object-fit:contain;border-radius:10px;display:block}
