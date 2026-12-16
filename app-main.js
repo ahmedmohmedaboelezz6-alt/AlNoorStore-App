@@ -957,7 +957,7 @@ function showEntryGate(){
     if(out) out.hidden=true;
     modal.classList.add("show");
     /* ركّز على الاسم عند ظهوره في تسلسل أنيميشن الدخول، ومباشرة مع تقليل الحركة/توفير النت */
-    const focusDelay=(document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches)?250:3350;
+    const focusDelay=(document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches)?250:7300;
     setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },focusDelay);
 }
 
