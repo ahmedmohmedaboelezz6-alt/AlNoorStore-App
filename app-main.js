@@ -3019,23 +3019,43 @@ function noorNavSignOutMarkup(){
   if(!signedIn) return "";
   return `<div class="noor-nav-signout"><button type="button" class="noor-nav-signout-btn" data-noor-signout-ask="1"><i class="fa-solid fa-right-from-bracket"></i> تسجيل الخروج</button><div class="noor-nav-signout-confirm" id="noorNavSignOutConfirm" hidden><p>تسجيل الخروج من حسابك؟ السلة والمفضلة هتفضل زي ما هي على الجهاز.</p><div class="noor-nav-signout-actions"><button type="button" class="noor-nav-primary" data-noor-signout-yes="1">تأكيد الخروج</button><button type="button" class="noor-nav-signout-cancel" data-noor-signout-no="1">إلغاء</button></div></div></div>`;
 }
+function noorAccountCompletion(c){
+  const fields=[c&&c.name,c&&c.email,c&&c.phone,c&&c.address,c&&c.birthDate,c&&c.gender,c&&c.nationality];
+  return Math.round(fields.filter(v=>String(v||"").trim()).length/fields.length*100);
+}
+function noorAccountMenu(){
+  const items=[
+    ["orders","الطلبيات","fa-bag-shopping"],["returns","الإرجاع","fa-rotate-left"],
+    ["points","رصيد النقاط","fa-wallet"],["favorites","المفضلة","fa-heart"],
+    ["account","حسابك","fa-circle-user"],["addresses","العناوين","fa-location-dot"],
+    ["payments","عمليات الدفع","fa-credit-card"],["warranty","مطالبات الضمان","fa-shield-halved"],
+    ["gift","بطاقة الهدايا","fa-gift"],["notifications","التنبيهات","fa-bell"],
+    ["security","إعدادات الأمان","fa-lock"],["qr","كود QR","fa-qrcode"]
+  ];
+  return `<nav class="noor-account-menu" aria-label="أقسام حسابي">${items.map(it=>`<button type="button" data-noor-account-go="${it[0]}" class="${it[0]==="account"?"active":""}"><i class="fa-solid ${it[2]}"></i><span>${it[1]}</span></button>`).join("")}</nav>`;
+}
+function noorAccountExtraSections(){
+  return `<section class="noor-account-card" id="noorAccountPayments"><h3>عمليات الدفع</h3><p class="noor-nav-note">الدفع عند الاستلام وفودافون كاش وإنستاباي متاحين حسب اختيارك وقت الطلب. مفيش بطاقة محفوظة في حسابك.</p></section>
+  <section class="noor-account-card" id="noorAccountWarranty"><h3>مطالبات الضمان</h3><p class="noor-nav-note">لسه مفيش مطالبات ضمان إلكترونية في المتجر. لو منتج فيه مشكلة كلّم خدمة العملاء وهنساعدك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>
+  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">بطاقات الهدايا لسه مش متاحة للشراء. تقدر تشارك قائمة مفضلتك كقائمة هدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمتي</button></section>
+  <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، ومبنطلبش كلمة سرك في الدردشة أبدًا. تسجيل الخروج تحت في آخر الصفحة.</p></section>
+  <section class="noor-account-card" id="noorAccountQr"><h3>كود QR</h3><p class="noor-nav-note">شارك رابط المتجر مع اللي تحب، أو انسخه وابعهته.</p><button type="button" class="noor-nav-primary" data-noor-account-go="copyStore">نسخ رابط المتجر</button></section>`;
+}
 function noorNavRenderAccount(){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
   const signedIn=!!(customer && (customer.id || customer.uid));
   const name=(customer&&customer.name)||"زائر";
-  const phone=(customer&&customer.phone)||"";
-  const head=`<div class="noor-nav-account-head"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div><strong>${escapeHTML(name)}</strong>${phone?`<div class="noor-nav-note">${escapeHTML(phone)}</div>`:""}</div></div>`;
-  const pointsBox=(signedIn&&noorFeatureOn("loyalty"))?`<div class="noor-nav-points"><div><span>نقاط الولاء</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
+  const email=(customer&&customer.email)||"";
+  const pct=noorAccountCompletion(customer||{});
+  const head=`<div class="noor-account-welcome"><div class="noor-nav-avatar"><i class="fa-solid fa-user"></i></div><div class="noor-account-welcome-main"><strong>أهلاً ${escapeHTML(name)}</strong>${email?`<div class="noor-nav-note" dir="ltr">${escapeHTML(email)}</div>`:""}<div class="noor-account-progress-row"><span>تنظيم تجربتك الشخصية</span><b>${pct.toLocaleString("ar-EG")}%</b></div><div class="noor-account-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div></div></div>`;
+  const pointsBox=(signedIn&&noorFeatureOn("loyalty"))?`<div class="noor-nav-points" id="noorAccountPoints"><div><span>رصيد النقاط</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
   const profile=noorNavProfileForm();
   const signOutBox=noorNavSignOutMarkup();
   const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل باسمك أو بجوجل وهتاخد كل مزايا المتجر: طلباتك ومفضلتك ونقاطك ودردشتك. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
-  const tail=signOutBox+signedOutBox;
-  if(!noorNavOrders.length){
-    host.innerHTML=head+pointsBox+profile+`<div class="noor-nav-sub">طلباتي</div><div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`+tail;
-    return;
-  }
-  host.innerHTML=head+pointsBox+profile+`<div class="noor-nav-sub">طلباتي (${noorNavOrders.length})</div>`+noorNavOrders.map(noorNavOrderCard).join("")+tail;
+  const ordersTitle=`<div class="noor-nav-sub" id="noorAccountOrders">الطلبيات${noorNavOrders.length?` (${noorNavOrders.length})`:""}</div>`;
+  const ordersBody=noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`;
+  host.innerHTML=`<div class="noor-account-layout"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابك</h2><p class="noor-nav-note">استعرض وحدّث بيانات التواصل ومعلومات حسابك</p>${pointsBox}${profile}${ordersTitle}${ordersBody}${noorAccountExtraSections()}${signOutBox}${signedOutBox}</main></div>`;
 }
 /* تسجيل الخروج من صفحة حسابي: تأكيد داخلي ثم خروج نظيف والسلة تفضل زي ما هي */
 window.noorNavSignOut=async function(){
@@ -3059,6 +3079,25 @@ document.addEventListener("click", function(ev){
   if(no){ ev.preventDefault(); const box=document.getElementById("noorNavSignOutConfirm"); const back=document.querySelector("[data-noor-signout-ask]"); if(box) box.hidden=true; if(back) back.style.display="flex"; return; }
   if(yes){ ev.preventDefault(); window.noorNavSignOut(); return; }
   if(signin){ ev.preventDefault(); try{ window.noorOpenAccount(); }catch(_){} return; }
+  const go=t.closest("[data-noor-account-go]");
+  if(go){ ev.preventDefault(); const dest=go.getAttribute("data-noor-account-go");
+    const scrollToId=(id)=>{ const el=document.getElementById(id); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); };
+    if(dest==="orders") scrollToId("noorAccountOrders");
+    else if(dest==="returns"){ try{ window.noorOpenExtra("returns"); }catch(_){} }
+    else if(dest==="points"){ try{ window.noorOpenExtra("points"); }catch(_){ scrollToId("noorAccountPoints"); } }
+    else if(dest==="favorites"){ try{ noorNavClosePages(); noorNavSetActive("home"); window.openFavorites(); }catch(_){} }
+    else if(dest==="account") scrollToId("noorAccountProfile");
+    else if(dest==="addresses") scrollToId("noorProfileAddress");
+    else if(dest==="payments") scrollToId("noorAccountPayments");
+    else if(dest==="warranty") scrollToId("noorAccountWarranty");
+    else if(dest==="gift") scrollToId("noorAccountGift");
+    else if(dest==="notifications"){ try{ window.toggleNotifications(); }catch(_){} }
+    else if(dest==="security") scrollToId("noorAccountSecurity");
+    else if(dest==="qr") scrollToId("noorAccountQr");
+    else if(dest==="service"){ try{ window.noorNavGo("service"); }catch(_){} }
+    else if(dest==="share"){ try{ window.noorShareWishlist(); }catch(_){} }
+    else if(dest==="copyStore"){ const link=location.href.split("#")[0]; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(()=>toast("تم نسخ رابط المتجر")).catch(()=>toast(link)); else toast(link); }
+    return; }
   if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(); return; }
 }, false);
 /* استعلام واحد للطلبات: لو اتعمل مرة ولسه شغال، إعادة المحاولة بتستناه بدل ما تفتح واحد تاني */
@@ -8866,12 +8905,30 @@ window.noorCatsEnsureAll=noorCatsEnsureAll;
 var noorNavPoints=0, noorNavPendingPoints=0, noorNavPointsLoaded=false;
 function noorNavProfileForm(){
   const c=customer||{};
-  return `<div class="noor-nav-profile">
-    <div class="noor-nav-sub">بياناتي</div>
-    <label>الاسم<input id="noorProfileName" type="text" autocomplete="name" value="${noorAttr(c.name||"")}" placeholder="اكتب اسمك"></label>
-    <label>رقم التليفون<input id="noorProfilePhone" type="tel" inputmode="tel" autocomplete="tel" value="${noorAttr(c.phone||"")}" placeholder="01xxxxxxxxx"></label>
+  const parts=String(c.name||"").trim().split(/\s+/).filter(Boolean);
+  const first=c.firstName||parts[0]||"";
+  const last=c.lastName||parts.slice(1).join(" ")||"";
+  const gender=String(c.gender||"");
+  const nationalities=["مصري","سعودي","إماراتي","كويتي","قطري","أردني","فلسطيني","سوري","لبناني","عراقي","يمني","ليبي","سوداني","مغربي","جزائري","تونسي","أخرى"];
+  return `<div class="noor-nav-profile" id="noorAccountProfile">
+    <input id="noorProfileName" type="hidden" value="${noorAttr(c.name||"")}"><div class="noor-nav-sub">معلومات الاتصال</div>
+    <div class="noor-account-grid">
+      <label>البريد الإلكتروني<input id="noorProfileEmail" type="email" autocomplete="email" dir="ltr" value="${noorAttr(c.email||"")}" placeholder="name@email.com"></label>
+      <label>رقم الجوال<input id="noorProfilePhone" type="tel" inputmode="tel" autocomplete="tel" value="${noorAttr(c.phone||"")}" placeholder="01xxxxxxxxx"></label>
+    </div>
+    <div class="noor-nav-sub">معلوماتك الشخصية</div>
+    <div class="noor-account-grid">
+      <label>الاسم الأول<input id="noorProfileFirstName" type="text" autocomplete="given-name" value="${noorAttr(first)}" placeholder="الاسم الأول"></label>
+      <label>اسم العائلة<input id="noorProfileLastName" type="text" autocomplete="family-name" value="${noorAttr(last)}" placeholder="اسم العائلة"></label>
+      <label>يوم الميلاد<input id="noorProfileBirthDate" type="date" autocomplete="bday" value="${noorAttr(c.birthDate||"")}"></label>
+      <fieldset class="noor-account-gender"><legend>الجنس</legend>
+        <label><input type="radio" name="noorProfileGender" value="male" ${gender==="male"?"checked":""}> ذكر</label>
+        <label><input type="radio" name="noorProfileGender" value="female" ${gender==="female"?"checked":""}> أنثى</label>
+      </fieldset>
+      <label>الجنسية<select id="noorProfileNationality"><option value="">اختر الجنسية</option>${nationalities.map(n=>`<option value="${n}" ${c.nationality===n?"selected":""}>${n}</option>`).join("")}</select></label>
+    </div>
     <label>العنوان بالتفصيل<textarea id="noorProfileAddress" rows="3" placeholder="المحافظة، المدينة، الشارع، رقم العمارة، علامة مميزة">${escapeHTML(c.address||"")}</textarea></label>
-    <button type="button" class="noor-nav-primary" data-noor-save-profile="1">حفظ البيانات</button>
+    <button type="button" class="noor-nav-primary" data-noor-save-profile="1">تحديث حسابك</button>
     <div class="noor-nav-note" id="noorProfileStatus" aria-live="polite"></div>
   </div>`;
 }
@@ -8890,32 +8947,40 @@ async function noorNavLoadPoints(){
   if(document.getElementById("noorNavAccountPage")?.classList.contains("open")) noorNavRenderAccount();
 }
 window.noorNavSaveProfile=async function(){
-  const name=String(document.getElementById("noorProfileName")?.value||"").trim();
+  const firstName=String(document.getElementById("noorProfileFirstName")?.value||"").trim();
+  const lastName=String(document.getElementById("noorProfileLastName")?.value||"").trim();
+  const name=[firstName,lastName].filter(Boolean).join(" ");
+  const email=String(document.getElementById("noorProfileEmail")?.value||"").trim();
   const phone=String(document.getElementById("noorProfilePhone")?.value||"").trim();
   const address=String(document.getElementById("noorProfileAddress")?.value||"").trim();
+  const birthDate=String(document.getElementById("noorProfileBirthDate")?.value||"").trim();
+  const gender=String(document.querySelector('input[name="noorProfileGender"]:checked')?.value||"");
+  const nationality=String(document.getElementById("noorProfileNationality")?.value||"").trim();
   const status=document.getElementById("noorProfileStatus");
-  if(name.length<2){ toast("اكتب اسمك الأول","error"); return; }
+  if(firstName.length<2){ toast("اكتب اسمك الأول","error"); return; }
+  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("البريد الإلكتروني مش مظبوط","error"); return; }
   const digits=phone.replace(/\D/g,"");
   if(phone&&digits.length<8){ toast("رقم التليفون مش مظبوط","error"); return; }
-  if(!address){ toast("اكتب عنوانك بالتفصيل عشان التوصيل","error"); return; }
   const id=(customer&&customer.id)||createCustomerId();
-  customer={...(customer||{}),id,name,phone,address,createdAt:(customer&&customer.createdAt)||Date.now()};
+  customer={...(customer||{}),id,name,firstName,lastName,email,phone,address,birthDate,gender,nationality,createdAt:(customer&&customer.createdAt)||Date.now()};
   persistCustomer(customer);
   try{ applyCustomerToUI(); }catch(_){}
   try{ renderCart(); }catch(_){}
+  const remote={name,firstName,lastName,email:email||null,phone:phone||null,phoneNormalized:phone?normalizePhone(phone):null,address,birthDate:birthDate||null,gender:gender||null,nationality:nationality||null};
   let savedRemote=false;
   try{
     if(customer.authProvider==="anonymous" && typeof NOOR_GUEST_REST!=="undefined" && NOOR_GUEST_REST){
       await noorPrepareAnonymousCustomer(customer);
-      await noorRestPatchCustomer(id,{name,phone:phone||null,phoneNormalized:phone?normalizePhone(phone):null,address,lastSeen:new Date()});
+      await noorRestPatchCustomer(id,{...remote,lastSeen:new Date()});
     }else{
-      await setDoc(doc(db,"customers",id),{name,phone:phone||null,phoneNormalized:phone?normalizePhone(phone):null,address,lastSeen:serverTimestamp()},{merge:true});
+      await setDoc(doc(db,"customers",id),{...remote,lastSeen:serverTimestamp()},{merge:true});
     }
     savedRemote=true;
   }catch(error){ console.warn("Profile save:",error); }
-  if(status) status.textContent=savedRemote?"تم حفظ بياناتك ✅":"اتحفظت على جهازك. جرّب الحفظ تاني لو النت قطع.";
-  toast(savedRemote?"تم حفظ بياناتك ✅":"تم الحفظ على الجهاز");
+  toast(savedRemote?"تم تحديث حسابك ✅":"اتحفظ على جهازك. جرّب تاني لو النت قطع.");
   noorNavRenderAccount();
+  const fresh=document.getElementById("noorProfileStatus");
+  if(fresh) fresh.textContent=savedRemote?"تم تحديث حسابك ✅":"اتحفظت على جهازك. جرّب الحفظ تاني لو النت قطع.";
 };
 document.addEventListener("click",event=>{
   const btn=event.target&&event.target.closest&&event.target.closest("[data-noor-save-profile]");
@@ -9738,6 +9803,31 @@ function noorSearchIndex(){
 .noor-nav-signedout span{display:block;font-size:12px;color:var(--muted);line-height:1.8;margin-bottom:12px}
 .noor-nav-profile label{display:block;font-size:12px;font-weight:800;margin:8px 0 4px;color:var(--ink-soft)}
 .noor-nav-profile input,.noor-nav-profile textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
+.noor-account-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;align-items:start;direction:rtl}
+.noor-account-side{display:flex;flex-direction:column;gap:10px;position:sticky;top:0}
+.noor-account-main{min-width:0;display:flex;flex-direction:column;gap:10px}
+.noor-account-title{margin:0;font-size:22px;color:#0f172a}
+.noor-account-welcome{display:flex;gap:12px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:16px;padding:14px}
+.noor-account-welcome-main{flex:1;min-width:0}
+.noor-account-progress-row{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:800;color:#475569;margin-top:8px}
+.noor-account-progress-row b{background:#facc15;border-radius:999px;padding:1px 8px;color:#422006}
+.noor-account-progress{height:7px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin-top:5px}
+.noor-account-progress span{display:block;height:100%;background:#facc15;border-radius:999px;transition:width .4s}
+.noor-account-menu{display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:16px;padding:8px}
+.noor-account-menu button{display:flex;align-items:center;gap:10px;border:0;background:transparent;border-radius:10px;padding:10px;font-family:inherit;font-size:13px;font-weight:800;color:#334155;cursor:pointer;text-align:right}
+.noor-account-menu button i{width:18px;text-align:center;color:#b45309}
+.noor-account-menu button.active{background:#fef9c3;color:#0f172a}
+.noor-account-menu button:hover{background:#f8fafc}
+.noor-account-card{background:#fff;border:1px solid rgba(15,23,42,.08);border-radius:16px;padding:14px}
+.noor-account-card h3{margin:0 0 6px;font-size:15px;color:#0f172a}
+.noor-account-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.noor-nav-profile select{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
+.noor-account-gender{border:0;padding:0;margin:8px 0 4px;display:flex;gap:8px;align-items:center}
+.noor-account-gender legend{font-size:12px;font-weight:800;color:var(--ink-soft);margin-bottom:4px}
+.noor-account-gender label{display:flex!important;align-items:center;gap:6px;border:1px solid rgba(23,19,16,.18);border-radius:10px;padding:9px 14px;margin:0!important;cursor:pointer;background:#fff}
+.noor-account-gender input{width:auto!important}
+@media(max-width:760px){.noor-account-layout{grid-template-columns:1fr}.noor-account-side{position:static}.noor-account-menu{display:grid;grid-template-columns:1fr 1fr}.noor-account-grid{grid-template-columns:1fr}}
+
 .noor-nav-primary{width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:900;font-family:inherit;font-size:14px;cursor:pointer}
 #floatingCartWidget{display:none !important}
 .noor-top-search{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid rgba(23,19,16,.10);border-radius:999px;padding:11px 18px;position:relative;flex:1 1 620px;max-width:720px;margin:0 16px;box-shadow:0 2px 8px rgba(23,19,16,.05)}
