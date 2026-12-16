@@ -47,6 +47,76 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
+/* ===== أنيميشن مسح الرسالة المتطاير زي تليجرام ===== */
+window.noorDeleteFly = function(source){
+    let canvas = null;
+    try{
+        if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+        const bubble = (source && source.closest)
+            ? (source.closest(".message,.chat-msg,.public-chat-message,.public-chat-admin-message,.v13-admin-message,.v13-report-item") || source)
+            : source;
+        if(!bubble || !bubble.getBoundingClientRect || !document.body) return false;
+        const rect = bubble.getBoundingClientRect();
+        if(rect.width < 8 || rect.height < 8) return false;
+        const style = window.getComputedStyle ? getComputedStyle(bubble) : {};
+        const usable = c => c && !/transparent|rgba\(0,\s*0,\s*0,\s*0\)/.test(c);
+        const palette = [style.backgroundColor, style.color, style.borderTopColor, "#d4af37", "#ffffff", "#7f1d2d"].filter(usable);
+        const padX = 90, padTop = 120, padBottom = 45;
+        canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-hidden", "true");
+        canvas.style.cssText = "position:fixed;left:"+(rect.left-padX)+"px;top:"+(rect.top-padTop)+"px;width:"+(rect.width+padX*2)+"px;height:"+(rect.height+padTop+padBottom)+"px;pointer-events:none;z-index:999999";
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        canvas.width = Math.ceil((rect.width+padX*2)*dpr);
+        canvas.height = Math.ceil((rect.height+padTop+padBottom)*dpr);
+        document.body.appendChild(canvas);
+        const ctx = canvas.getContext("2d");
+        if(!ctx){ canvas.remove(); return false; }
+        ctx.scale(dpr, dpr);
+        const count = Math.min(170, Math.max(70, Math.round(rect.width*rect.height/450)));
+        const particles = Array.from({length:count}, () => ({
+            x: padX + Math.random()*rect.width,
+            y: padTop + Math.random()*rect.height,
+            vx: (Math.random()*1.9 - 0.35),
+            vy: -(0.45 + Math.random()*1.8),
+            size: 0.8 + Math.random()*2.4,
+            color: palette[Math.floor(Math.random()*palette.length)] || "#ffffff",
+            delay: Math.random()*0.22,
+            spin: Math.random()*Math.PI*2
+        }));
+        bubble.style.transition = "opacity .45s ease, transform .45s ease, filter .45s ease";
+        bubble.style.opacity = "0";
+        bubble.style.transform = "translateY(-6px) scale(.97)";
+        bubble.style.filter = "blur(2px)";
+        const started = performance.now(), duration = 780;
+        const frame = now => {
+            try{
+                const t = Math.min(1, (now-started)/duration);
+                ctx.clearRect(0, 0, rect.width+padX*2, rect.height+padTop+padBottom);
+                for(const p of particles){
+                    const local = Math.max(0, Math.min(1, (t-p.delay)/(1-p.delay)));
+                    if(local <= 0) continue;
+                    const ease = 1-Math.pow(1-local, 2);
+                    const x = p.x + p.vx*95*ease + Math.sin(p.spin+local*7)*5*local;
+                    const y = p.y + p.vy*72*ease + 18*local*local;
+                    ctx.globalAlpha = Math.max(0, 1-local);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(x, y, p.size*(1-local*0.45), 0, Math.PI*2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+                if(t < 1) requestAnimationFrame(frame);
+                else canvas.remove();
+            }catch(_){ try{ canvas.remove(); }catch(__){} }
+        };
+        requestAnimationFrame(frame);
+        return true;
+    }catch(_){
+        try{ if(canvas) canvas.remove(); }catch(__){}
+        return false;
+    }
+};
+
 /* ===== Google Analytics (قياس الزيارات والمبيعات فقط، بدون أي بيانات شخصية) ===== */
 let noorAnalytics=null, noorLogEvent=null;
 function noorTrack(name, params){
@@ -5858,7 +5928,7 @@ function renderPublicChatMessages(messages){
         const name=isAdmin?"إدارة متجر النور":(m.customerName||"عضو");
         const canEdit=publicChatCanEditMessage(m);
         const safeId=JSON.stringify(String(m.id||""));
-        const actions=canEdit?`<div class="public-chat-message-actions"><button class="edit" type="button" onclick='editOwnPublicChatMessage(${safeId})'><i class="fa-solid fa-pen"></i> تعديل</button><button class="delete" type="button" onclick='deleteOwnPublicChatMessage(${safeId})'><i class="fa-solid fa-trash"></i> حذف</button></div>`:"";
+        const actions=canEdit?`<div class="public-chat-message-actions"><button class="edit" type="button" onclick='editOwnPublicChatMessage(${safeId})'><i class="fa-solid fa-pen"></i> تعديل</button><button class="delete" type="button" onclick='deleteOwnPublicChatMessage(${safeId},this)'><i class="fa-solid fa-trash"></i> حذف</button></div>`:"";
         return `<div class="public-chat-line ${mine?"mine":""}" data-message-id="${escapeHTML(m.id||"")}"><div class="public-chat-name">${escapeHTML(name)}${publicChatVerifiedBadge(m)}</div><div class="public-chat-text">${escapeHTML(m.text||"")}${m.edited?'<span class="public-chat-edited">(تم التعديل)</span>':""}</div><time>${publicChatTime(m.createdAt)}</time>${actions}</div>`;
     }).join(""):'<div class="public-room-empty"><i class="fa-regular fa-comments"></i><strong>لسه مفيش رسائل</strong><span>ابدأ أول محادثة وحيّي أعضاء المتجر 💬</span></div>';
     if(legacy) legacy.innerHTML=html;
@@ -5889,7 +5959,7 @@ window.editOwnPublicChatMessage=async function(id){
         toast("تم تعديل رسالتك");
     }catch(error){console.error("Edit public message:",error);toast("تعذر تعديل الرسالة. حاول مرة أخرى بعد شوية.","error");}
 };
-window.deleteOwnPublicChatMessage=async function(id){
+window.deleteOwnPublicChatMessage=async function(id,source){
     if(!ensureCustomer()) return;
     if(!confirm("هل تريد حذف رسالتك من المحادثة العامة؟")) return;
     try{
@@ -5900,6 +5970,8 @@ window.deleteOwnPublicChatMessage=async function(id){
         const age=Date.now()-publicChatSortTime(data.createdAt);
         if(data.sender!=="customer"||data.customerId!==customer.id) return toast("يمكنك حذف رسائلك أنت فقط","error");
         if(age<0||age>PUBLIC_CHAT_EDIT_WINDOW_MS) return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
+        try{ window.noorDeleteFly(source); }catch(_){}
+        try{ window.noorDeleteFly(source); }catch(_){}
         await deleteDoc(ref);
         toast("تم حذف رسالتك");
     }catch(error){console.error("Delete public message:",error);toast("تعذر حذف الرسالة. حاول مرة أخرى بعد شوية.","error");}
@@ -6192,7 +6264,7 @@ function renderMergedChatMessages(){
             dayLabel=d.toDateString()===today.toDateString()?"اليوم":d.toDateString()===yest.toDateString()?"أمس":d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"});
         }
         const canDelete=isUser && !!message.id && ts>0 && (Date.now()-ts)<(window.__noorDeleteWin||PRIVATE_CHAT_DELETE_WINDOW_MS);
-        const delBtn=canDelete?`<button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="deleteOwnCustomerChatMessage('${escapeHTML(String(message.id))}')"><i class="fa-solid fa-trash"></i></button>`:"";
+        const delBtn=canDelete?`<button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="deleteOwnCustomerChatMessage('${escapeHTML(String(message.id))}',this)"><i class="fa-solid fa-trash"></i></button>`:"";
         const noorCfg=window.__noorChat||{};
         const readTick=isUser && noorCfg.readReceipts && message.readByAdmin===true;
         const receipt=isUser?`<span class="noor-wa-ticks${readTick?" read":""}" title="${readTick?"تمت القراءة":"تم الإرسال"}">${readTick?"✓✓":"✓"}</span>`:"";
@@ -7360,7 +7432,7 @@ window.handleImageUpload = async function(event){
 // حفظ الرسالة في فايبربيس
 const PRIVATE_CHAT_DELETE_WINDOW_MS = 2*60*1000;
 
-window.deleteOwnCustomerChatMessage = async function(messageId){
+window.deleteOwnCustomerChatMessage = async function(messageId,source){
     if(!ensureCustomer()) return;
     if(!confirm("حذف رسالتك من المحادثة؟")) return;
     try{
@@ -7371,6 +7443,8 @@ window.deleteOwnCustomerChatMessage = async function(messageId){
         if(data.sender!=="customer" || data.customerId!==customer.id) return toast("يمكنك حذف رسائلك أنت فقط","error");
         const sentAt = data.createdAt?.toDate ? data.createdAt.toDate().getTime() : 0;
         if(!sentAt || (Date.now()-sentAt) > (window.__noorDeleteWin || PRIVATE_CHAT_DELETE_WINDOW_MS)) return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
+        try{ window.noorDeleteFly(source); }catch(_){}
+        try{ window.noorDeleteFly(source); }catch(_){}
         await deleteDoc(ref);
         toast("تم حذف رسالتك");
     }catch(error){
@@ -7470,7 +7544,7 @@ function noorPublicChatMessageHTML(m){
     const mine=m.sender==="customer"&&m.customerId===customer?.id;const isAdmin=m.sender==="admin";const profile=m.customerId?publicChatProfiles.get(String(m.customerId)):null;const name=isAdmin?"إدارة متجر النور":(profile?.displayName||m.customerName||"عضو");
     const canEdit=publicChatCanEditMessage(m);const id=String(m.id||"");const safeId=JSON.stringify(id).replace(/</g,"\\u003c");
     const badge=publicChatVerifiedBadge(m);const featured=m.featured===true;
-    const actions=`<div class="public-chat-message-actions"><button class="reply" type="button" onclick='setPublicChatReply(${safeId})'><i class="fa-solid fa-reply"></i> رد</button>${canEdit?`<button class="edit" type="button" onclick='editOwnPublicChatMessage(${safeId})'><i class="fa-solid fa-pen"></i> تعديل</button><button class="delete" type="button" onclick='deleteOwnPublicChatMessage(${safeId})'><i class="fa-solid fa-trash"></i> حذف</button>`:""}${!mine&&!isAdmin?`<button class="report" type="button" onclick='reportPublicChatMessage(${safeId})'><i class="fa-regular fa-flag"></i> إبلاغ</button>`:""}</div>`;
+    const actions=`<div class="public-chat-message-actions"><button class="reply" type="button" onclick='setPublicChatReply(${safeId})'><i class="fa-solid fa-reply"></i> رد</button>${canEdit?`<button class="edit" type="button" onclick='editOwnPublicChatMessage(${safeId})'><i class="fa-solid fa-pen"></i> تعديل</button><button class="delete" type="button" onclick='deleteOwnPublicChatMessage(${safeId},this)'><i class="fa-solid fa-trash"></i> حذف</button>`:""}${!mine&&!isAdmin?`<button class="report" type="button" onclick='reportPublicChatMessage(${safeId})'><i class="fa-regular fa-flag"></i> إبلاغ</button>`:""}</div>`;
     const profileIdArg=encodeURIComponent(String(m.customerId||"")).replace(/'/g,"%27");const profileNameArg=encodeURIComponent(String(name||"")).replace(/'/g,"%27");
     return `<div class="public-chat-line ${mine?"mine":""} ${featured?"featured":""}" data-message-id="${escapeHTML(id)}"><div class="public-chat-name"><button type="button" onclick='openPublicChatMemberProfile(decodeURIComponent("${profileIdArg}"),decodeURIComponent("${profileNameArg}"))'>${escapeHTML(name)}</button>${badge}</div>${featured?'<span class="public-chat-featured-label"><i class="fa-solid fa-bullhorn"></i> رسالة مميزة من الإدارة</span>':""}${noorPublicChatReplyMarkup(m.replyTo)}<div class="public-chat-text">${escapeHTML(m.text||"")}${m.edited?'<span class="public-chat-edited">(تم التعديل)</span>':""}</div>${noorPublicChatAttachmentMarkup(m.attachment)}<time>${noorPublicChatMessageTime(m.createdAt)}</time>${noorPublicChatReactionMarkup(id)}${actions}</div>`;
 }

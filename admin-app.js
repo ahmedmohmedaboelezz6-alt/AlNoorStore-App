@@ -70,6 +70,76 @@ try {
 
 const noorAdminChatStorage = getStorage(app);
 
+/* ===== أنيميشن مسح الرسالة المتطاير زي تليجرام ===== */
+window.noorDeleteFly = function(source){
+    let canvas = null;
+    try{
+        if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+        const bubble = (source && source.closest)
+            ? (source.closest(".message,.chat-msg,.public-chat-message,.public-chat-admin-message,.v13-admin-message,.v13-report-item") || source)
+            : source;
+        if(!bubble || !bubble.getBoundingClientRect || !document.body) return false;
+        const rect = bubble.getBoundingClientRect();
+        if(rect.width < 8 || rect.height < 8) return false;
+        const style = window.getComputedStyle ? getComputedStyle(bubble) : {};
+        const usable = c => c && !/transparent|rgba\(0,\s*0,\s*0,\s*0\)/.test(c);
+        const palette = [style.backgroundColor, style.color, style.borderTopColor, "#d4af37", "#ffffff", "#7f1d2d"].filter(usable);
+        const padX = 90, padTop = 120, padBottom = 45;
+        canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-hidden", "true");
+        canvas.style.cssText = "position:fixed;left:"+(rect.left-padX)+"px;top:"+(rect.top-padTop)+"px;width:"+(rect.width+padX*2)+"px;height:"+(rect.height+padTop+padBottom)+"px;pointer-events:none;z-index:999999";
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        canvas.width = Math.ceil((rect.width+padX*2)*dpr);
+        canvas.height = Math.ceil((rect.height+padTop+padBottom)*dpr);
+        document.body.appendChild(canvas);
+        const ctx = canvas.getContext("2d");
+        if(!ctx){ canvas.remove(); return false; }
+        ctx.scale(dpr, dpr);
+        const count = Math.min(170, Math.max(70, Math.round(rect.width*rect.height/450)));
+        const particles = Array.from({length:count}, () => ({
+            x: padX + Math.random()*rect.width,
+            y: padTop + Math.random()*rect.height,
+            vx: (Math.random()*1.9 - 0.35),
+            vy: -(0.45 + Math.random()*1.8),
+            size: 0.8 + Math.random()*2.4,
+            color: palette[Math.floor(Math.random()*palette.length)] || "#ffffff",
+            delay: Math.random()*0.22,
+            spin: Math.random()*Math.PI*2
+        }));
+        bubble.style.transition = "opacity .45s ease, transform .45s ease, filter .45s ease";
+        bubble.style.opacity = "0";
+        bubble.style.transform = "translateY(-6px) scale(.97)";
+        bubble.style.filter = "blur(2px)";
+        const started = performance.now(), duration = 780;
+        const frame = now => {
+            try{
+                const t = Math.min(1, (now-started)/duration);
+                ctx.clearRect(0, 0, rect.width+padX*2, rect.height+padTop+padBottom);
+                for(const p of particles){
+                    const local = Math.max(0, Math.min(1, (t-p.delay)/(1-p.delay)));
+                    if(local <= 0) continue;
+                    const ease = 1-Math.pow(1-local, 2);
+                    const x = p.x + p.vx*95*ease + Math.sin(p.spin+local*7)*5*local;
+                    const y = p.y + p.vy*72*ease + 18*local*local;
+                    ctx.globalAlpha = Math.max(0, 1-local);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(x, y, p.size*(1-local*0.45), 0, Math.PI*2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+                if(t < 1) requestAnimationFrame(frame);
+                else canvas.remove();
+            }catch(_){ try{ canvas.remove(); }catch(__){} }
+        };
+        requestAnimationFrame(frame);
+        return true;
+    }catch(_){
+        try{ if(canvas) canvas.remove(); }catch(__){}
+        return false;
+    }
+};
+
 /* ================= MULTI-STORE ADMIN ISOLATION ================= */
 const adminUrlParams = new URLSearchParams(location.search);
 const isDedicatedStoreAdmin = adminUrlParams.get("storeAdmin") === "1";
@@ -2642,7 +2712,7 @@ function renderAdminMessages(messages){
                 contentHTML = escapeHTML(message.text || "");
             }
 
-            return `<div class="chat-msg ${admin?"admin":"customer"}">${message.auto?`<span style="display:inline-block;margin:0 0 6px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,.16);color:#38bdf8;font-size:10px;font-weight:800">رد تلقائي</span>`:""}<button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="noorDeleteChatMessage('${escapeHTML(String(message.id||""))}')"><i class="fa-solid fa-trash"></i></button>${contentHTML}<small>${message.createdAt?.toDate ? message.createdAt.toDate().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""}</small></div>`;
+            return `<div class="chat-msg ${admin?"admin":"customer"}">${message.auto?`<span style="display:inline-block;margin:0 0 6px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,.16);color:#38bdf8;font-size:10px;font-weight:800">رد تلقائي</span>`:""}<button type="button" class="chat-msg-del" title="حذف الرسالة" aria-label="حذف الرسالة" onclick="noorDeleteChatMessage('${escapeHTML(String(message.id||""))}',this)"><i class="fa-solid fa-trash"></i></button>${contentHTML}<small>${message.createdAt?.toDate ? message.createdAt.toDate().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""}</small></div>`;
 
         })
         .join("");
@@ -6614,7 +6684,7 @@ renderAdminPublicChat = function(messages){
         const age=Date.now()-getTime(m.createdAt);
         const canEdit=isAdmin&&age>=0&&age<=ADMIN_PUBLIC_CHAT_EDIT_WINDOW_MS;
         const safeId=JSON.stringify(String(m.id||"")).replace(/</g,"\\u003c");
-        return `<div class="public-chat-admin-message ${isAdmin?"admin":"customer"}"><strong>${escapeHTML(isAdmin?"إدارة متجر النور":profile?.displayName||m.customerName||"عميل")}${verified}</strong><p>${escapeHTML(m.text||"")}${m.edited?'<small>(تم التعديل)</small>':""}</p><small>${escapeHTML(publicChatAdminTime(m.createdAt))}</small><div style="display:flex;gap:6px;flex-wrap:wrap">${canEdit?`<button type="button" class="btn btn-warning btn-sm" onclick='editAdminPublicChatMessage(${safeId})'><i class="fa-solid fa-pen"></i> تعديل خلال دقيقتين</button>`:""}<button type="button" class="btn btn-danger btn-sm" onclick='deletePublicChatMessage(${safeId})'><i class="fa-solid fa-trash"></i> حذف</button></div></div>`;
+        return `<div class="public-chat-admin-message ${isAdmin?"admin":"customer"}"><strong>${escapeHTML(isAdmin?"إدارة متجر النور":profile?.displayName||m.customerName||"عميل")}${verified}</strong><p>${escapeHTML(m.text||"")}${m.edited?'<small>(تم التعديل)</small>':""}</p><small>${escapeHTML(publicChatAdminTime(m.createdAt))}</small><div style="display:flex;gap:6px;flex-wrap:wrap">${canEdit?`<button type="button" class="btn btn-warning btn-sm" onclick='editAdminPublicChatMessage(${safeId})'><i class="fa-solid fa-pen"></i> تعديل خلال دقيقتين</button>`:""}<button type="button" class="btn btn-danger btn-sm" onclick='deletePublicChatMessage(${safeId},this)'><i class="fa-solid fa-trash"></i> حذف</button></div></div>`;
     }).join("");
     el.scrollTop=el.scrollHeight;
 }
@@ -6661,7 +6731,7 @@ window.editAdminPublicChatMessage=async function(id){
         toast("تم تعديل رسالة الإدارة");
     }catch(error){console.error(error);toast("تعذر تعديل الرسالة. راجع صلاحيات Firestore.","error");}
 };
-window.deletePublicChatMessage=async function(id){if(!confirm("حذف هذه الرسالة من المحادثة العامة لكل العملاء؟"))return;try{await deleteDoc(doc(db,"publicChatMessages",String(id)));toast("تم حذف الرسالة العامة");}catch(error){console.error(error);toast("تعذر حذف الرسالة","error");}};
+window.deletePublicChatMessage=async function(id,source){if(!confirm("حذف هذه الرسالة من المحادثة العامة لكل العملاء؟"))return;try{try{window.noorDeleteFly(source);}catch(_){}await deleteDoc(doc(db,"publicChatMessages",String(id)));toast("تم حذف الرسالة العامة");}catch(error){console.error(error);toast("تعذر حذف الرسالة","error");}};
 
 /* ================= NOOR PUBLIC CHAT ADMIN V13 ================= */
 function v13AdminChatAttachmentMarkup(att){if(!att?.url)return "";let url="";try{const u=new URL(att.url);if(["https:","http:"].includes(u.protocol))url=u.href;}catch(e){}if(!url)return "";const name=escapeHTML(att.name||"ملف");return String(att.type||"").startsWith("image/")?`<a href="${escapeHTML(url)}" target="_blank" rel="noopener"><img src="${escapeHTML(url)}" style="display:block;max-width:180px;max-height:140px;border-radius:9px;margin-top:6px" loading="lazy" alt="${name}"></a>`:`<a href="${escapeHTML(url)}" target="_blank" rel="noopener">📎 ${name}</a>`;}
@@ -6673,7 +6743,7 @@ function renderAdminPublicChat(messages){
     if(!shown.length){el.innerHTML='<div class="empty">لا توجد رسائل مطابقة.</div>';return;}
     el.innerHTML=shown.map(m=>{const isAdmin=m.sender==="admin";const profile=m.customerId?publicChatAdminProfiles.get(String(m.customerId)):null;const memberBadge=publicChatVerifiedMembers.get(String(m.customerId||""));const verified=(isAdmin&&m.adminVerified===true)?noorChatBadgeMarkup(m.adminBadgeStyle||publicChatAdminBadgeStyle,"admin","إدارة موثّقة"):(memberBadge?.verified===true?noorChatBadgeMarkup(memberBadge.badgeStyle||"blue","member","موثّق"):"");const age=Date.now()-getTime(m.createdAt);const canEdit=isAdmin&&age>=0&&age<=ADMIN_PUBLIC_CHAT_EDIT_WINDOW_MS;const id=JSON.stringify(String(m.id||"")).replace(/</g,"\\u003c");const target=String(m.customerId||"");
         const replyMarkup=m.replyTo?`<div class="public-chat-reply-quote"><strong>${escapeHTML(m.replyTo.name||"عضو")}</strong>${escapeHTML(m.replyTo.text||"")}</div>`:"";
-        const actions=`<div class="v13-admin-message-actions"><button onclick='setAdminPublicChatReply(${id})'>رد</button><button onclick='pinAdminPublicChatMessage(${id})'>تثبيت</button>${canEdit?`<button onclick='editAdminPublicChatMessage(${id})'>تعديل</button>`:""}<button onclick='deletePublicChatMessage(${id})'>حذف</button>${!isAdmin&&target?`<button onclick='adminMutePublicChatMember(${JSON.stringify(target)},10)'>كتم 10 د</button><button onclick='adminBlockPublicChatMember(${JSON.stringify(target)})'>حظر</button>`:""}</div>`;
+        const actions=`<div class="v13-admin-message-actions"><button onclick='setAdminPublicChatReply(${id})'>رد</button><button onclick='pinAdminPublicChatMessage(${id})'>تثبيت</button>${canEdit?`<button onclick='editAdminPublicChatMessage(${id})'>تعديل</button>`:""}<button onclick='deletePublicChatMessage(${id},this)'>حذف</button>${!isAdmin&&target?`<button onclick='adminMutePublicChatMember(${JSON.stringify(target)},10)'>كتم 10 د</button><button onclick='adminBlockPublicChatMember(${JSON.stringify(target)})'>حظر</button>`:""}</div>`;
         return `<div class="public-chat-admin-message ${isAdmin?"admin":"customer"} ${m.featured?"featured":""}" data-message-id="${escapeHTML(m.id)}"><strong>${escapeHTML(isAdmin?"إدارة متجر النور":profile?.displayName||m.customerName||"عميل")}${verified}</strong>${m.featured?'<div class="public-chat-featured-label">✦ رسالة مميزة من الإدارة</div>':""}${replyMarkup}<p>${escapeHTML(m.text||"")}${m.edited?'<small>(تم التعديل)</small>':""}</p>${v13AdminChatAttachmentMarkup(m.attachment)}<small>${escapeHTML(publicChatAdminTime(m.createdAt))}</small>${v13AdminReactionMarkup(String(m.id||""))}${actions}</div>`;
     }).join("");el.scrollTop=el.scrollHeight;
 };
@@ -6690,11 +6760,11 @@ window.adminPublicChatTyping=function(){if(!window.__noorAdminIsTyping){window._
 window.adminPublicChatKey=function(event){if(event.key==="Enter"){event.preventDefault();window.sendAdminPublicChatMessage();}};
 window.sendAdminPublicChatMessage=async function(){const input=document.getElementById("adminPublicChatInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatAdminPendingFile;if(!text&&!file)return;try{let attachment=null;if(file)attachment=await v13UploadAdminChatFile(file);const reply=publicChatAdminReplyTo?{...publicChatAdminReplyTo}:null;const featured=document.getElementById("adminPublicChatFeatured")?.checked===true;const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,createdAt:serverTimestamp()});if(reply?.customerId&&reply.customerId!=="admin_store")await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"admin_reply",text:"ردّت إدارة متجر النور على رسالتك",messageId:ref.id,read:false,createdAt:serverTimestamp()});input.value="";if(document.getElementById("adminPublicChatFeatured"))document.getElementById("adminPublicChatFeatured").checked=false;publicChatAdminPendingFile=null;const fi=document.getElementById("adminPublicChatFile");if(fi)fi.value="";const pv=document.getElementById("adminPublicChatFilePreview");if(pv){pv.hidden=true;pv.textContent="";}clearAdminPublicChatReply();toast("تم إرسال الرسالة العامة");}catch(e){console.error(e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في Firebase Storage":"تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase","error");}};
 window.adminResolvePublicChatReport=async function(id){try{await updateDoc(doc(db,"publicChatReports",id),{status:"closed",closedAt:serverTimestamp()});toast("تم إغلاق البلاغ");}catch(e){toast("تعذر تحديث البلاغ","error");}};
-window.adminDeleteReportedPublicMessage=async function(id,messageId){if(!confirm("حذف الرسالة المُبلّغ عنها؟"))return;try{await deleteDoc(doc(db,"publicChatMessages",messageId));await updateDoc(doc(db,"publicChatReports",id),{status:"closed",action:"message_deleted",closedAt:serverTimestamp()});toast("تم حذف الرسالة وإغلاق البلاغ");}catch(e){console.error(e);toast("تعذر حذف الرسالة","error");}};
+window.adminDeleteReportedPublicMessage=async function(id,messageId,source){if(!confirm("حذف الرسالة المُبلّغ عنها؟"))return;try{try{window.noorDeleteFly(source);}catch(_){}await deleteDoc(doc(db,"publicChatMessages",messageId));await updateDoc(doc(db,"publicChatReports",id),{status:"closed",action:"message_deleted",closedAt:serverTimestamp()});toast("تم حذف الرسالة وإغلاق البلاغ");}catch(e){console.error(e);toast("تعذر حذف الرسالة","error");}};
 window.adminMutePublicChatMember=async function(customerId,minutes=10){const n=Math.max(1,Math.min(10080,Number(minutes)||10));try{const until=new Date(Date.now()+n*60000);await setDoc(doc(db,"publicChatModeration",customerId),{customerId,mutedUntil:until,updatedAt:serverTimestamp(),reason:`كتم لمدة ${n} دقيقة`},{merge:true});toast(`تم كتم العضو لمدة ${n} دقيقة`);loadAdminPublicChatModeration();}catch(e){console.error(e);toast("تعذر كتم العضو","error");}};
 window.adminBlockPublicChatMember=async function(customerId){if(!confirm("حظر هذا العضو من المحادثة العامة؟"))return;try{await setDoc(doc(db,"publicChatModeration",customerId),{customerId,blocked:true,updatedAt:serverTimestamp(),reason:"حظر من إدارة المحادثة"},{merge:true});toast("تم حظر العضو من المحادثة العامة");loadAdminPublicChatModeration();}catch(e){console.error(e);toast("تعذر حظر العضو","error");}};
 window.adminUnblockPublicChatMember=async function(customerId){try{await setDoc(doc(db,"publicChatModeration",customerId),{customerId,blocked:false,mutedUntil:null,updatedAt:serverTimestamp(),reason:"تم رفع الإجراء"},{merge:true});toast("تم رفع الحظر والكتم");loadAdminPublicChatModeration();}catch(e){toast("تعذر رفع الإجراء","error");}};
-function renderAdminPublicChatReports(){const el=document.getElementById("adminPublicChatReports");if(!el)return;const open=publicChatAdminReports.filter(r=>r.status!=="closed");if(!open.length){el.innerHTML='<small style="color:var(--muted)">لا توجد بلاغات مفتوحة.</small>';return;}el.innerHTML=open.slice(0,40).map(r=>`<div class="v13-report-item"><strong>${escapeHTML(r.reporterName||"عضو")} أبلغ عن ${escapeHTML(r.targetName||"رسالة")}</strong><div>${escapeHTML(r.reason||"")}</div><small>رقم الرسالة: ${escapeHTML(r.messageId||"-")}</small><div class="v13-report-actions"><button class="btn btn-secondary btn-sm" onclick='adminResolvePublicChatReport(${JSON.stringify(r.id)})'>إغلاق البلاغ</button><button class="btn btn-danger btn-sm" onclick='adminDeleteReportedPublicMessage(${JSON.stringify(r.id)},${JSON.stringify(r.messageId)})'>حذف الرسالة</button>${r.targetCustomerId?`<button class="btn btn-warning btn-sm" onclick='adminMutePublicChatMember(${JSON.stringify(r.targetCustomerId)},60)'>كتم ساعة</button><button class="btn btn-danger btn-sm" onclick='adminBlockPublicChatMember(${JSON.stringify(r.targetCustomerId)})'>حظر العضو</button>`:""}</div></div>`).join("");}
+function renderAdminPublicChatReports(){const el=document.getElementById("adminPublicChatReports");if(!el)return;const open=publicChatAdminReports.filter(r=>r.status!=="closed");if(!open.length){el.innerHTML='<small style="color:var(--muted)">لا توجد بلاغات مفتوحة.</small>';return;}el.innerHTML=open.slice(0,40).map(r=>`<div class="v13-report-item"><strong>${escapeHTML(r.reporterName||"عضو")} أبلغ عن ${escapeHTML(r.targetName||"رسالة")}</strong><div>${escapeHTML(r.reason||"")}</div><small>رقم الرسالة: ${escapeHTML(r.messageId||"-")}</small><div class="v13-report-actions"><button class="btn btn-secondary btn-sm" onclick='adminResolvePublicChatReport(${JSON.stringify(r.id)})'>إغلاق البلاغ</button><button class="btn btn-danger btn-sm" onclick='adminDeleteReportedPublicMessage(${JSON.stringify(r.id)},${JSON.stringify(r.messageId)},this)'>حذف الرسالة</button>${r.targetCustomerId?`<button class="btn btn-warning btn-sm" onclick='adminMutePublicChatMember(${JSON.stringify(r.targetCustomerId)},60)'>كتم ساعة</button><button class="btn btn-danger btn-sm" onclick='adminBlockPublicChatMember(${JSON.stringify(r.targetCustomerId)})'>حظر العضو</button>`:""}</div></div>`).join("");}
 function renderAdminPublicChatModeration(){const el=document.getElementById("adminPublicChatModerationList");if(!el)return;const q=String(document.getElementById("adminPublicChatMemberSearch")?.value||"").trim().toLowerCase();let list=customers.filter(c=>[c.name,c.phone,c.id].some(v=>String(v||"").toLowerCase().includes(q))).slice(0,40);if(!list.length){el.innerHTML='<small>لا يوجد أعضاء مطابقون.</small>';return;}el.innerHTML=list.map(c=>{const m=publicChatAdminModeration.get(String(c.id))||{};const mutedUntil=m.mutedUntil?.toDate?m.mutedUntil.toDate().getTime():Number(m.mutedUntil||0);const status=m.blocked?"محظور":mutedUntil>Date.now()?"مكتوم حتى "+new Date(mutedUntil).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}):"نشط";return `<div class="v13-member-item"><div><strong>${escapeHTML(c.name||"عضو")}</strong><div>${escapeHTML(c.phone||"")} · ${status}</div></div><div class="v13-member-actions"><button class="btn btn-warning btn-sm" onclick='adminMutePublicChatMember(${JSON.stringify(String(c.id))},10)'>كتم 10د</button><button class="btn btn-warning btn-sm" onclick='adminMutePublicChatMember(${JSON.stringify(String(c.id))},60)'>كتم ساعة</button>${m.blocked?`<button class="btn btn-success btn-sm" onclick='adminUnblockPublicChatMember(${JSON.stringify(String(c.id))})'>رفع الحظر</button>`:`<button class="btn btn-danger btn-sm" onclick='adminBlockPublicChatMember(${JSON.stringify(String(c.id))})'>حظر</button>`}<button class="btn btn-secondary btn-sm" onclick='adminUnblockPublicChatMember(${JSON.stringify(String(c.id))})'>رفع الكتم</button></div></div>`;}).join("");}
 async function loadAdminPublicChatModeration(){try{const snap=await getDocs(query(collection(db,"publicChatModeration"),limit(300)));publicChatAdminModeration=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]));renderAdminPublicChatModeration();}catch(e){console.warn("Moderation list",e);}}
 window.renderAdminPublicChatModeration=renderAdminPublicChatModeration;
@@ -9236,11 +9306,12 @@ window.noorSetStoreOwner=async function(storeId){
 
 
 /* ===== حذف رسالة (الإدارة فقط) ===== */
-window.noorDeleteChatMessage = async function(messageId){
+window.noorDeleteChatMessage = async function(messageId,source){
     if(!messageId) return;
     if(!selectedCustomer?.id){ toast("اختر عميلًا أولًا","error"); return; }
     if(!confirm("حذف الرسالة نهائيًا؟ لا يمكن الرجوع بعد الحذف.")) return;
     try{
+        try{ window.noorDeleteFly(source); }catch(_){}
         await deleteDoc(doc(db,"customers",selectedCustomer.id,"messages",messageId));
         toast("تم حذف الرسالة");
     }catch(error){
