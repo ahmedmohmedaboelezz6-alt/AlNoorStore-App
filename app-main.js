@@ -4269,7 +4269,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=28").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=29").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -5843,11 +5843,12 @@ window.closeChat = function(){
 };
 
 
-window.toggleStickerPicker = function(){
+window.toggleStickerPicker = function(tab){
     const picker = document.getElementById("stickerPicker");
     if(!picker) return;
-    const show=!picker.classList.contains("show");
-    if(show) noorRenderStickerPicker();
+    const wanted=["emoji","stickers","gifs"].includes(tab)?tab:"stickers";
+    const show=!(picker.classList.contains("show") && window.__noorPickerTab===wanted);
+    if(show){ window.__noorPickerTab=wanted; noorRenderStickerPicker(); }
     picker.classList.toggle("show",show);
 };
 
@@ -6919,16 +6920,16 @@ window.noorWaReact = async function(id){
 };
 const NOOR_WA_EMOJIS=["😀","😄","😂","😍","🥰","😎","🤔","😅","🙏","👍","👏","🔥","❤️","🎉","✨","💡","🛒","🏠","🍳","☕","📦","🚚","💰","✅","❌","⏰","📍","📞","👋","🌙","⭐","💯"];
 window.noorToggleEmojiPicker = function(){
-  let picker=document.getElementById("noorEmojiPicker");
-  if(!picker){
-    const area=document.querySelector(".chat-input-area"); if(!area) return;
-    picker=document.createElement("div"); picker.id="noorEmojiPicker"; picker.setAttribute("aria-label","منتقي الإيموجي");
-    picker.innerHTML=NOOR_WA_EMOJIS.map(e=>'<button type="button" onclick="noorWaInsertEmoji(\''+e+'\')">'+e+'</button>').join("");
-    area.parentNode.insertBefore(picker, area);
+  /* المنتقي الموحّد v307: الإيموجي والملصقات وGIF في مكان واحد */
+  if(!document.getElementById("noorEmojiPicker")){
+    const legacy=document.createElement("div"); legacy.id="noorEmojiPicker"; legacy.setAttribute("aria-label","منتقي الإيموجي"); legacy.hidden=true;
+    legacy.innerHTML=NOOR_WA_EMOJIS.map(e=>'<button type="button" onclick="noorWaInsertEmoji(\''+e+'\')">'+e+'</button>').join("");
+    const area=document.querySelector(".chat-input-area"); if(area&&area.parentNode) area.parentNode.insertBefore(legacy, area);
   }
-  picker.classList.toggle("show");
+  window.toggleStickerPicker("emoji");
 };
 window.noorWaInsertEmoji = function(emoji){
+  try{ const r=JSON.parse(localStorage.getItem("noor_recent_emojis")||"[]").filter(x=>x!==emoji); r.unshift(emoji); localStorage.setItem("noor_recent_emojis",JSON.stringify(r.slice(0,24))); }catch(_){}
   const inp=document.getElementById("chatInput"); if(!inp) return;
   const start=inp.selectionStart||inp.value.length, end=inp.selectionEnd||inp.value.length;
   inp.value=(inp.value.slice(0,start)+emoji+inp.value.slice(end)).slice(0,500);
@@ -7545,28 +7546,61 @@ function noorStickerVisualHTML(item){
   if(item.mediaUrl) return '<img decoding="async" loading="lazy" src="'+escapeHTML(item.mediaUrl)+'" alt="">';
   return '<span class="emo noor-anim-'+escapeHTML(item.stickerAnim||"bounce")+'">'+escapeHTML(item.sticker||"✨")+'</span>';
 }
-function noorRenderStickerPicker(){
-  const picker=document.getElementById("stickerPicker");
-  if(!picker) return;
-  const saved=noorSavedStickers();
-  picker.innerHTML=
-    '<div class="noor-sticker-head"><span>الملصقات</span><small>اضغط الملصق يتبعت بصوته</small></div>'
-    +'<div class="noor-sticker-section">🎞️ متحركة بصوت</div><div class="noor-sticker-grid">'
-    +NOOR_GIF_STICKERS.map(function(s){
-        return '<button type="button" class="noor-gif-sticker" onclick="noorSendGifSticker(\''+s.id+'\')" aria-label="ملصق '+escapeHTML(s.label)+'"><span class="snd">🔊</span><span class="emo noor-anim-'+s.anim+'">'+s.emoji+'</span><small>'+escapeHTML(s.label)+'</small></button>';
-      }).join("")
-    +'</div><div class="noor-sticker-section">🔖 المحفوظة عندك</div><div class="noor-sticker-grid">'
-    +(saved.length?saved.map(function(s){
+const NOOR_EMOJI_CATS=[
+  {id:"recent",icon:"🕘",label:"الأخيرة",items:[]},
+  {id:"faces",icon:"😀",label:"Emoji & People",items:[["😂","ضحك laugh"],["😘","قبلة kiss"],["❤️","قلب heart love"],["😍","حب love"],["😄","ابتسامة smile"],["😁","فرحة grin"],["👍","تمام like thumb"],["😌","راحة relief"],["😀","سعيد happy"],["😭","بكاء cry"],["💋","قبلة lips"],["😒","ملل"],["😳","دهشة wow"],["😜","مزاح wink"],["🙈","خجل monkey"],["😊","ابتسامة smile"],["😢","حزن sad"],["😆","ضحك laugh"],["😱","خوف scream"],["😡","غضب angry"],["😏","ابتسامة smirk"],["😞","حزن"],["😅","عرق sweat"],["😚","قبلة"],["😴","نوم sleep"],["😎","نظارة cool"],["🤔","تفكير think"],["🙏","دعاء please"],["🥰","حب love"],["😇","ملاك angel"],["🤣","ضحك laugh"],["🥹","تأثر"],["😋","لذيذ yummy"]]},
+  {id:"gestures",icon:"👋",label:"إيماءات",items:[["👋","سلام hello"],["👏","تصفيق clap"],["👍","تمام"],["👎","لا dislike"],["🙌","احتفال"],["🤝","اتفاق handshake"],["✌️","نصر peace"],["👌","ممتاز ok"],["💪","قوة strong"],["🫶","حب heart"]]},
+  {id:"things",icon:"🎁",label:"حاجات",items:[["🔥","نار fire"],["🎉","احتفال party"],["✨","لمعة sparkles"],["💡","فكرة idea"],["🛒","سلة cart"],["🏠","بيت home"],["🍳","مطبخ kitchen"],["☕","قهوة coffee"],["📦","طلب package"],["🚚","توصيل delivery"],["💰","فلوس money"],["✅","صح done"],["❌","غلط no"],["⏰","وقت time"],["📍","مكان location"],["📞","تليفون phone"],["🌙","ليل moon"],["⭐","نجمة star"],["💯","ممتاز 100"],["🎁","هدية gift"],["🚀","انطلاق rocket"],["🔔","تنبيه bell"]]}
+];
+window.__noorPickerTab=window.__noorPickerTab||"stickers";
+window.__noorPickerQuery=window.__noorPickerQuery||"";
+window.__noorPickerCat=window.__noorPickerCat||"faces";
+window.noorPickerSetTab=function(tab){ window.__noorPickerTab=["emoji","stickers","gifs"].includes(tab)?tab:"emoji"; noorRenderStickerPicker(); };
+window.noorPickerSetCat=function(cat){ window.__noorPickerCat=cat; if(cat==="saved"||cat==="classic") window.__noorPickerTab="stickers"; else if(cat==="animated"||cat==="create") window.__noorPickerTab="gifs"; else window.__noorPickerTab="emoji"; noorRenderStickerPicker(); };
+window.noorPickerSearch=function(input){ window.__noorPickerQuery=String(input&&input.value||""); const pos=input?input.selectionStart:0; noorRenderStickerPicker(); const el=document.getElementById("noorPickerSearch"); if(el){ el.focus(); try{ el.setSelectionRange(pos,pos); }catch(_){}} };
+function noorPickerMatch(text){ const q=String(window.__noorPickerQuery||"").trim().toLowerCase(); return !q||String(text||"").toLowerCase().includes(q); }
+function noorRecentEmojis(){ try{ const a=JSON.parse(localStorage.getItem("noor_recent_emojis")||"[]"); return Array.isArray(a)?a.filter(Boolean).slice(0,24):[]; }catch(_){ return []; } }
+function noorPickerEmojiHTML(){
+  const q=String(window.__noorPickerQuery||"").trim();
+  let html="";
+  const cats=q?NOOR_EMOJI_CATS.filter(c=>c.id!=="recent"):(window.__noorPickerCat==="recent"?NOOR_EMOJI_CATS.filter(c=>c.id==="recent"):NOOR_EMOJI_CATS.filter(c=>c.id!=="recent"));
+  cats.forEach(function(cat){
+    let items=cat.id==="recent"?noorRecentEmojis().map(e=>[e,"recent أخيرة"]):cat.items;
+    items=items.filter(function(it){ return noorPickerMatch(it[0]+" "+it[1]+" "+cat.label); });
+    if(!items.length) return;
+    html+='<div class="noor-picker-section"><span>'+escapeHTML(cat.label)+'</span><small>'+items.length+'</small></div><div class="noor-emoji-grid">'
+      +items.map(function(it){ return '<button type="button" title="'+escapeHTML(it[1])+'" aria-label="'+escapeHTML(it[1])+'" onclick="noorWaInsertEmoji(\''+it[0]+'\')">'+it[0]+'</button>'; }).join("")+'</div>';
+  });
+  return html||'<div class="noor-picker-empty">مفيش إيموجي بالاسم ده. جرّب «قلب» أو «ضحك» أو امسح البحث.</div>';
+}
+function noorPickerSavedHTML(saved){
+  const list=(saved||[]).filter(function(s){ return noorPickerMatch(s.label+" "+s.sticker+" محفوظة saved"); });
+  return '<div class="noor-picker-section"><span>🔖 المحفوظة عندك</span><small>'+list.length+'</small></div><div class="noor-sticker-grid">'
+    +(list.length?list.map(function(s){
         return '<div class="noor-gif-sticker" role="button" tabindex="0" onclick="noorSendSavedSticker(decodeURIComponent(\''+encodeURIComponent(s.id)+'\'))" aria-label="ملصق محفوظ '+escapeHTML(s.label)+'">'
           +'<span class="snd">🔊</span>'+noorStickerVisualHTML(s)+'<small>'+escapeHTML(s.label)+'</small>'
           +'<button type="button" class="noor-sticker-remove" title="شيل من المحفوظة" aria-label="شيل من المحفوظة" onclick="event.stopPropagation();noorRemoveSavedSticker(decodeURIComponent(\''+encodeURIComponent(s.id)+'\'))">×</button></div>';
       }).join(""):'<div class="noor-sticker-empty">لسه مفيش ملصقات محفوظة. اضغط «حفظ» تحت أي ملصق يوصلك وهيتضاف هنا.</div>')
-    +'</div><div class="noor-sticker-section">الكلاسيكية</div><div class="noor-sticker-grid">'
-    +NOOR_CLASSIC_STICKERS.map(function(url){
+    +'</div>';
+}
+function noorPickerClassicHTML(){
+  const list=NOOR_CLASSIC_STICKERS.filter(function(url){ return noorPickerMatch(url+" كلاسيكية classic sticker"); });
+  return '<div class="noor-picker-section"><span>الكلاسيكية</span><small>'+list.length+'</small></div><div class="noor-sticker-grid">'
+    +(list.length?list.map(function(url){
         return '<button type="button" class="noor-gif-sticker" onclick="sendSticker(\''+url+'\')" aria-label="ملصق كلاسيكي"><span class="snd">🔊</span><img decoding="async" loading="lazy" src="'+url+'" alt=""></button>';
-      }).join("")
-    +'</div>'
-    +'<button type="button" class="noor-sticker-create-btn" onclick="noorToggleStickerCreator()">➕ اعمل ملصق بصوت</button>'
+      }).join(""):'<div class="noor-sticker-empty">مفيش ملصق كلاسيكي بالبحث ده.</div>')
+    +'</div>';
+}
+function noorPickerGifHTML(){
+  const list=NOOR_GIF_STICKERS.filter(function(s){ return noorPickerMatch(s.emoji+" "+s.label+" "+s.id+" gif متحركة بصوت"); });
+  return '<div class="noor-picker-section"><span>🎞️ GIF متحركة بصوت</span><small>اضغط يتبعت بصوته</small></div><div class="noor-sticker-grid">'
+    +(list.length?list.map(function(s){
+        return '<button type="button" class="noor-gif-sticker" onclick="noorSendGifSticker(\''+s.id+'\')" aria-label="ملصق '+escapeHTML(s.label)+'"><span class="snd">🔊</span><span class="emo noor-anim-'+s.anim+'">'+s.emoji+'</span><small>'+escapeHTML(s.label)+'</small></button>';
+      }).join(""):'<div class="noor-sticker-empty">مفيش GIF بالبحث ده. جرّب «حب» أو «ضحك».</div>')
+    +'</div>';
+}
+function noorPickerCreatorHTML(){
+  return '<button type="button" class="noor-sticker-create-btn" onclick="noorToggleStickerCreator()">➕ اعمل ملصق بصوت</button>'
     +'<div class="noor-sticker-creator" id="noorStickerCreator" hidden>'
     +'<strong>اعمل ملصقك</strong>'
     +'<label for="noorStickerEmoji">إيموشن</label><input type="text" id="noorStickerEmoji" maxlength="8" value="😍" oninput="noorStickerCreatorPreview()">'
@@ -7579,6 +7613,39 @@ function noorRenderStickerPicker(){
     +'<div class="noor-sticker-creator-row"><button type="button" onclick="noorStickerCreatorSave(false)">🔖 احفظ عندي</button><button type="button" class="primary" onclick="noorStickerCreatorSave(true)">احفظ وابعت</button></div>'
     +'<small style="display:block;margin-top:8px;color:#bcd7ff;line-height:1.7">الصورة والصوت لازم يكونوا صغيرين عشان يتبعتوا في الرسالة. الحفظ على جهازك/حسابك الحالي.</small>'
     +'</div>';
+}
+function noorRenderStickerPicker(){
+  const picker=document.getElementById("stickerPicker");
+  if(!picker) return;
+  const saved=noorSavedStickers();
+  const tab=["emoji","stickers","gifs"].includes(window.__noorPickerTab)?window.__noorPickerTab:"stickers";
+  const cat=window.__noorPickerCat||"faces";
+  const body=tab==="emoji"?noorPickerEmojiHTML()
+    :tab==="gifs"?noorPickerGifHTML()+noorPickerSavedHTML(saved)+noorPickerCreatorHTML()
+    :noorPickerSavedHTML(saved)+noorPickerClassicHTML()+noorPickerCreatorHTML();
+  picker.innerHTML=
+    '<div class="noor-picker-tabs" role="tablist" aria-label="الإيموجي والملصقات وGIF">'
+    +'<button type="button" role="tab" aria-selected="'+(tab==="emoji")+'" class="'+(tab==="emoji"?"active":"")+'" onclick="noorPickerSetTab(\'emoji\')">Emoji</button>'
+    +'<button type="button" role="tab" aria-selected="'+(tab==="stickers")+'" class="'+(tab==="stickers"?"active":"")+'" onclick="noorPickerSetTab(\'stickers\')">Stickers</button>'
+    +'<button type="button" role="tab" aria-selected="'+(tab==="gifs")+'" class="'+(tab==="gifs"?"active":"")+'" onclick="noorPickerSetTab(\'gifs\')">GIFs</button></div>'
+    +'<div class="noor-picker-searchrow"><label class="noor-picker-search"><span aria-hidden="true">⌕</span><input id="noorPickerSearch" type="search" placeholder="Search" aria-label="ابحث في الإيموجي والملصقات" value="'+escapeHTML(window.__noorPickerQuery||"")+'" oninput="noorPickerSearch(this)"></label>'
+    +'<div class="noor-picker-cats" aria-label="فئات سريعة">'
+    +'<button type="button" title="المحفوظة" aria-label="المحفوظة" class="'+(cat==="saved"?"active":"")+'" onclick="noorPickerSetCat(\'saved\')">♡</button>'
+    +'<button type="button" title="تمام" aria-label="تمام" onclick="noorWaInsertEmoji(\'👍\')">👍</button>'
+    +'<button type="button" title="احتفال" aria-label="احتفال" onclick="noorPickerSetCat(\'animated\')">🎉</button>'
+    +'<button type="button" title="وجوه" aria-label="وجوه" class="'+(cat==="faces"?"active":"")+'" onclick="noorPickerSetCat(\'faces\')">😀</button>'
+    +'<button type="button" title="حزين" aria-label="حزين" onclick="noorWaInsertEmoji(\'😢\')">😢</button></div></div>'
+    +'<div class="noor-picker-body">'+body+'</div>'
+    +'<div class="noor-picker-foot" aria-label="أقسام المنتقي">'
+    +'<button type="button" title="الأخيرة" aria-label="الأخيرة" class="'+(cat==="recent"?"active":"")+'" onclick="noorPickerSetCat(\'recent\')">🕘<small>أخيرة</small></button>'
+    +'<button type="button" title="وجوه وناس" aria-label="وجوه وناس" class="'+(cat==="faces"?"active":"")+'" onclick="noorPickerSetCat(\'faces\')">😀<small>وجوه</small></button>'
+    +'<button type="button" title="إيماءات" aria-label="إيماءات" class="'+(cat==="gestures"?"active":"")+'" onclick="noorPickerSetCat(\'gestures\')">👋<small>إيماءات</small></button>'
+    +'<button type="button" title="حاجات" aria-label="حاجات" class="'+(cat==="things"?"active":"")+'" onclick="noorPickerSetCat(\'things\')">🎁<small>حاجات</small></button>'
+    +'<button type="button" title="ملصقات محفوظة" aria-label="ملصقات محفوظة" class="'+(cat==="saved"?"active":"")+'" onclick="noorPickerSetCat(\'saved\')">🔖<small>محفوظة</small></button>'
+    +'<button type="button" title="GIF بصوت" aria-label="GIF بصوت" class="'+(cat==="animated"?"active":"")+'" onclick="noorPickerSetCat(\'animated\')">🎞️<small>GIF</small></button>'
+    +'<span class="spacer"></span>'
+    +'<button type="button" title="اعمل ملصق بصوت" aria-label="اعمل ملصق بصوت" onclick="noorPickerSetCat(\'create\');setTimeout(noorToggleStickerCreator,30)">➕<small>اعمل</small></button>'
+    +'<button type="button" title="إغلاق" aria-label="إغلاق المنتقي" onclick="toggleStickerPicker(window.__noorPickerTab)">×</button></div>';
   noorStickerCreatorPreview();
 }
 window.noorRenderStickerPicker=noorRenderStickerPicker;

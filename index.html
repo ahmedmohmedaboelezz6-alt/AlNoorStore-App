@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v306";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v307";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=306">
+<link rel="modulepreload" href="./app-main.js?v=307">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3403,6 +3403,38 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 #chatWindow .noor-chat-plus-menu .chat-tool-btn:hover,#chatWindow .noor-chat-plus-menu .chat-tool-btn:focus-visible{background:#1677ff}
 @media(max-width:600px){#chatWindow .noor-chat-plus-menu .chat-tool-btn{width:58px;height:58px;min-width:58px;flex-basis:58px}}
 </style>
+
+<style id="noor-emoji-picker-v307">
+/* منتقي داكن موحّد: Emoji / Stickers / GIFs + بحث وفئات وشريط سفلي */
+#chatWindow #stickerPicker{position:absolute;bottom:76px;left:10px;right:10px;z-index:35;background:#1b2432;border:1px solid rgba(148,163,184,.22);border-radius:16px;padding:0;display:none;max-height:min(62vh,560px);overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.5);color:#e5edf7;font-family:inherit}
+#chatWindow #stickerPicker.show{display:flex;flex-direction:column}
+.noor-picker-tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid rgba(148,163,184,.16)}
+.noor-picker-tabs button{flex:1;border:0;background:transparent;color:#9fb0c3;font:inherit;font-size:15px;font-weight:800;padding:9px 4px 11px;cursor:pointer;border-bottom:3px solid transparent}
+.noor-picker-tabs button.active{color:#38bdf8;border-bottom-color:#38bdf8}
+.noor-picker-searchrow{display:flex;align-items:center;gap:8px;padding:10px 12px 4px}
+.noor-picker-search{flex:1;display:flex;align-items:center;gap:8px;background:#2a3547;border-radius:999px;padding:0 14px;min-height:42px}
+.noor-picker-search span{color:#94a3b8;font-size:16px}
+.noor-picker-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:14px;padding:10px 0}
+.noor-picker-search input::placeholder{color:#8ea0b5}
+.noor-picker-cats{display:flex;gap:2px}
+.noor-picker-cats button{border:0;background:transparent;color:#9fb0c3;font-size:17px;width:34px;height:38px;border-radius:10px;cursor:pointer}
+.noor-picker-cats button.active{background:rgba(56,189,248,.18);color:#fff}
+.noor-picker-body{overflow-y:auto;padding:6px 12px 12px;min-height:180px}
+.noor-picker-section{color:#aebdd0;font-size:13px;font-weight:800;margin:12px 2px 7px;display:flex;justify-content:space-between;align-items:center}
+.noor-picker-section small{color:#7d90a8;font-weight:700}
+.noor-emoji-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+.noor-emoji-grid button{border:0;background:transparent;font-size:27px;line-height:1.25;padding:7px 0;border-radius:10px;cursor:pointer}
+.noor-emoji-grid button:hover{background:rgba(255,255,255,.09);transform:scale(1.12)}
+.noor-picker-empty{color:#aebdd0;text-align:center;padding:28px 12px;line-height:1.9;font-size:13px}
+.noor-picker-foot{display:flex;align-items:center;gap:2px;padding:7px 10px;border-top:1px solid rgba(148,163,184,.16);background:#171f2c;overflow-x:auto;scrollbar-width:none}
+.noor-picker-foot::-webkit-scrollbar{display:none}
+.noor-picker-foot button{flex:none;border:0;background:transparent;color:#cbd5e1;font:inherit;font-size:18px;min-width:40px;height:38px;border-radius:10px;cursor:pointer;padding:0 7px}
+.noor-picker-foot button.active{background:rgba(56,189,248,.2);color:#fff}
+.noor-picker-foot button small{display:block;font-size:9px;font-weight:800;color:#9fb0c3}
+.noor-picker-foot .spacer{flex:1}
+@media(max-width:600px){#chatWindow #stickerPicker{left:6px;right:6px;bottom:70px;max-height:64vh}.noor-picker-cats{display:none}.noor-emoji-grid{grid-template-columns:repeat(7,1fr)}.noor-emoji-grid button{font-size:25px}.noor-picker-tabs button{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.noor-emoji-grid button:hover{transform:none}}
+</style>
 </head>
 
 
@@ -4438,7 +4470,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=306"></script>
+<script type="module" src="./app-main.js?v=307"></script>
 
 
 <style id="noor-preview-theme">

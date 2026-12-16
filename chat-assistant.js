@@ -663,13 +663,21 @@
     return null;
   }
   function fallbackAnswer(t) {
-    const near = classifyIntent(fixTypos(norm(t)));
+    const n = fixTypos(norm(t));
+    const near = classifyIntent(n);
+    let ask = 'قولي قصدك في أنهي حاجة بالظبط: منتج معين، ولا العنوان، ولا التوصيل، ولا الدفع؟ اكتب اختيارك وأنا أكمل معاك على طول.';
+    if (/(سعر|بكام|تمن|ثمن)/.test(n)) ask = 'تقصد سعر أنهي منتج؟ اكتب اسمه أو ابعت صورته، وأقولك سعره ومتوفر ولا لأ من غير تخمين.';
+    else if (/(موجود|متوفر|عندكم|في منه)/.test(n)) ask = 'تقصد توفر أنهي منتج؟ اكتب اسمه بالظبط أو ابعت صورته، وأأكدلك من الكتالوج.';
+    else if (/(طلب|اوردر|شحنه|وصل)/.test(n)) ask = 'ده سؤال عن طلب موجود ولا عايز تعمل طلب جديد؟ لو موجود ابعت رقم الطلب أو رقم التليفون، ولو جديد قولي اسم المنتج.';
+    else if (/(ازاي|كيف|طريقه|اعمل)/.test(n)) ask = 'عايز تعرف الطريقة لإيه بالظبط: تطلب منتج، تدفع، ولا تتابع طلبك؟ اختار واحدة وأشرحها خطوة خطوة.';
+    else if (near && near.id) ask = 'أقرب حاجة فهمتها إن سؤالك عن «' + ({address:'العنوان',hours:'المواعيد',delivery:'التوصيل',payment:'الدفع',price:'السعر',availability:'التوفر',order:'الطلب',photo_price:'تسعير بصورة',complaint:'شكوى',human:'موظف'}[near.id] || 'طلبك') + '». ده قصدك فعلًا؟ اكتب «أيوه» أكمل، أو وضّحلي بكلمة زيادة.';
     const variants = [
-      'مش متأكد إني فهمت قصدك. تقصد منتج معين، ولا سؤال عن العنوان أو التوصيل أو الدفع؟',
-      'عشان أجاوبك صح، اكتبها بجملة قصيرة زي: «بكام الكنكة؟» أو «انتوا منين؟».',
-      'لسه مش واصلني قصدك. جرّب صياغة تانية، أو اسأل صاحب المتجر على واتساب ' + waNumber() + '.'
+      ask,
+      'خلينا نوصل للإجابة: ' + ask,
+      ask + ' ولو حابب، اسأل صاحب المتجر على واتساب ' + waNumber() + '.'
     ];
-    return { text: pickVariant(variants), link: { href: waHref('عندي سؤال: ' + t), label: 'اسأل على واتساب' } };
+    return { text: pickVariant(variants), link: { href: waHref('عندي سؤال: ' + t), label: 'اسأل على واتساب' },
+      chips: [{ label: 'سعر منتج', send: 'عايز اعرف سعر منتج' }, { label: 'العنوان والمواعيد', send: 'أين موقعكم؟' }, { label: 'التوصيل والدفع', send: 'ما سعر الشحن؟' }, { label: 'أطلب منتج', send: 'أريد طلب منتج' }] };
   }
 
   /* ================= مرحلة 1: فرانكو/إنجليزي + ذاكرة + مقارنة + سلة + شكاوى ================= */
@@ -2935,7 +2943,7 @@
           return addMessage('bot', priceLine(state.lastProduct) + '. تحب أضيفه للسلة؟');
         if (m.near && m.near.length)
           return addMessage('bot', 'مش لاقي الاسم ده بالظبط، بس دي أقرب حاجة عندنا:\n' + m.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nواحد من دول؟ اكتب رقمه.');
-        return addMessage('bot', 'تقصد سعر أنهي منتج؟ اكتب اسمه، أو ابعت صورته على واتساب ' + waNumber() + ' وهنسعّرهولك.');
+        return addMessage('bot', 'تقصد سعر أنهي منتج؟ اكتب اسمه أو استخداماته، أو ابعت صورته على واتساب ' + waNumber() + ' وهنسعّرهولك من غير تخمين.');
       }
 
       /* طلب أو إضافة أو اسم منتج */
@@ -2954,11 +2962,11 @@
         return addMessage('bot', 'مش لاقي «' + t + '» بالاسم ده، بس دي أقرب حاجة عندنا:\n' + m.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n') + '\nاكتب رقم اللي تقصده، أو ابعت صورته على واتساب ' + waNumber() + ' وهنسعّرهولك.', { products: cardsOf(m.near), chips: optionChips(m.near) });
       }
       if (wantsAdd)
-        return addMessage('bot', 'مش لاقي المنتج ده بالاسم ده 🤔 جرّب اسم أقصر، أو ابعت صورته على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ.');
+        return addMessage('bot', 'خلينا نلاقيه: تقصد منتج لاستخدام إيه، وميزانيتك في حدود كام؟ أو ابعت صورته على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ من غير تخمين.');
       const fb = fallbackAnswer(t);
       trainingLog('unknown', t);
       state.unknownCount = (state.unknownCount || 0) + 1;
-      addMessage('bot', fb.text, { link: fb.link });
+      addMessage('bot', fb.text, { link: fb.link, chips: fb.chips });
       if (state.unknownCount >= 2) { state.unknownCount = 0; return handoff(); }
       return;
     } catch (e) {
