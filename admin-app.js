@@ -12470,7 +12470,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   else initStoreChat();
 })();
 
-/* ===== استرجاع الحساب بواتساب ببلاش: تأكيد الإدارة من لوحة التحكم =====
+/* ===== استرجاع الحساب بواتساب: تأكيد الإدارة من لوحة التحكم =====
    العميل بيبعت كود الاسترجاع من واتسابه لرقم المتجر، وهنا الطلبات بتظهر.
    قبل التأكيد لازم رقم مرسل رسالة الواتساب يكون نفس رقم الطلب والكود مطابق؛
    التأكيد بيربط جهاز العميل الجديد بحسابه القديم برصيده وطلباته في المتجر الحالي بس. */
@@ -12586,7 +12586,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     card.className = "panel";
     card.style.margin = "0 0 14px";
     card.innerHTML = '<div class="panel-header"><div><div class="panel-title">استرجاع الحساب بواتساب <span id="noorWaRecoveryBadge" class="menu-badge" style="display:none"></span></div>'
-      + '<div class="panel-subtitle">العميل بيطلع كود من المتجر ويبعته من واتسابه لرقم المتجر ببلاش. اتأكد إن الرسالة جاية من نفس رقم الطلب والكود مطابق، وبعدين أكّد هنا فيرجع حسابه برصيده وطلباته على جهازه الجديد. الطلبات دي خاصة بالمتجر الحالي بس.</div></div></div>'
+      + '<div class="panel-subtitle">العميل بيطلع كود من المتجر ويبعته من واتسابه لرقم المتجر. اتأكد إن الرسالة جاية من نفس رقم الطلب والكود مطابق، وبعدين أكّد هنا فيرجع حسابه برصيده وطلباته على جهازه الجديد. الطلبات دي خاصة بالمتجر الحالي بس.</div></div></div>'
       + '<div class="panel-body"><div id="noorWaRecoveryList">جاري تحميل طلبات الاسترجاع…</div></div>';
     page.insertBefore(card, page.firstChild);
     subscribe();
@@ -12674,7 +12674,6 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     }
   };
   window.__noorWhatsappRecoveryAdminTest = {normalizePhoneAdmin, candidatesFor};
-  const timer = setInterval(mount, 900);
-  setTimeout(() => clearInterval(timer), 180000);
+  setInterval(mount, 1500);
   mount();
 })();

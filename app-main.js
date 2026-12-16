@@ -393,7 +393,7 @@ function persistCustomer(next){
 }
 
 function normalizePhone(value){
-    let digits = String(value||"").replace(/\D/g,"");
+    let digits = noorPhoneDigits(value);
     if(digits.startsWith("0020")) digits = digits.slice(4);
     else if(digits.startsWith("20") && digits.length > 10) digits = digits.slice(2);
     if(digits.startsWith("0")) digits = digits.slice(1);
@@ -424,7 +424,7 @@ function noorPhoneLocal(value){
 function noorAuthProviderIds(user){
     return (user&&Array.isArray(user.providerData)?user.providerData:[]).map(p=>String(p&&p.providerId||""));
 }
-/* ===== استرجاع الحساب بواتساب ببلاش (بدون SMS وبدون Firebase Phone Auth) =====
+/* ===== استرجاع الحساب بواتساب =====
    الطريقة: المتجر يطلّع كودًا قصير العمر، العميل يبعته بضغطة واحدة من واتسابه
    لرقم المتجر، والإدارة تتأكد إن رقم المرسل هو نفس الرقم وتؤكد من لوحة التحكم،
    فيرجع الحساب برصيده وطلباته على الجهاز الجديد. وفيه كمان كود استرجاع محفوظ
@@ -509,11 +509,11 @@ function noorWaPendingSave(pending){
 function noorWaRecoveryHtml(prefix, context){
     const account = context === "account";
     return `<div class="noor-phone-recovery" id="${prefix}Box">
-      <button type="button" class="noor-phone-toggle" onclick="noorTogglePhoneRecovery('${prefix}')" aria-expanded="false" aria-controls="${prefix}Panel"><i class="fa-brands fa-whatsapp"></i> ${account ? "اربط واتسابك بحسابك ببلاش" : "استرجع حسابي بواتساب ببلاش"}</button>
+      <button type="button" class="noor-phone-toggle" onclick="noorTogglePhoneRecovery('${prefix}')" aria-expanded="false" aria-controls="${prefix}Panel"><i class="fa-brands fa-whatsapp"></i> ${account ? "اربط واتسابك بحسابك" : "استرجع حسابي بواتساب"}</button>
       <div class="noor-phone-panel" id="${prefix}Panel" hidden>
         <p>${account
             ? "اكتب رقم واتسابك وهيطلع لك كود. ابعته بضغطة واحدة من واتسابك لرقم المتجر، والإدارة هتأكد من لوحة التحكم فيتربط رقمك بحسابك، وبعدها لو غيّرت جهازك ترجع حسابك بنفس الطريقة."
-            : "اكتب رقم تليفونك وهيطلع لك كود استرجاع. ابعته بضغطة واحدة من واتسابك لرقم المتجر، والإدارة هتتأكد إن الرسالة جاية من نفس الرقم وتأكد من لوحة التحكم، فيرجع حسابك برصيده وطلباته. مفيش رسائل SMS ومفيش فلوس."}</p>
+            : "اكتب رقم تليفونك وهيطلع لك كود استرجاع. ابعته بضغطة واحدة من واتسابك لرقم المتجر، والإدارة هتتأكد إن الرسالة جاية من نفس الرقم وتأكد من لوحة التحكم، فيرجع حسابك برصيده وطلباته."}</p>
         <label for="${prefix}Number">رقم التليفون (واتساب)</label>
         <input id="${prefix}Number" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${escapeHTML((customer && customer.phone) || "")}">
         <button type="button" class="noor-phone-send" data-noor-wa-create="${prefix}" onclick="noorCreateWhatsappRecovery('${prefix}','${account ? "account_link" : "login"}')">${account ? "طلّع كود ربط الواتساب" : "طلّع كود الاسترجاع"}</button>
@@ -545,9 +545,25 @@ function noorWaRenderPending(prefix){
     const pending = noorWaPendingRead();
     const result = document.getElementById(prefix + "Result");
     if(!result) return;
-    if(!pending || !pending.requestId || Number(pending.expiresAtMs) <= Date.now()){
+    if(!pending || !pending.requestId){
         result.hidden = true;
-        if(pending && Number(pending.expiresAtMs) <= Date.now()) noorWaPendingSave(null);
+        return;
+    }
+    if(Number(pending.expiresAtMs) <= Date.now()){
+        result.hidden = true;
+        /* لو الإدارة أكدت قبل الانتهاء والعميل رجع بعده، نطبق الاسترجاع بدل ما نضيّعه */
+        (async () => {
+            try{
+                await noorAnonSignIn();
+                const snap = await getDoc(doc(db, "accountRecoveryRequests", pending.requestId));
+                const data = snap.exists() ? (snap.data() || {}) : {};
+                if(data.status === "approved" && data.targetCustomerId){
+                    await noorApplyRecoveredCustomer(String(data.targetCustomerId), data.phone || pending.phone, prefix, pending.requestId);
+                    return;
+                }
+            }catch(_){}
+            if((noorWaPendingRead() || {}).requestId === pending.requestId) noorWaPendingSave(null);
+        })();
         return;
     }
     const state = noorWaState(prefix);
@@ -669,7 +685,8 @@ window.noorCreateWhatsappRecovery = async function(prefix, source){
         }
         const code = noorRecoveryRandomCode(2, 4);
         const localPhone = noorPhoneLocal(e164);
-        const expiresAtMs = Date.now() + NOOR_WA_RECOVERY_TTL_MS;
+        const createdAtMs = Date.now();
+        const expiresAtMs = createdAtMs + NOOR_WA_RECOVERY_TTL_MS;
         const requestRef = doc(collection(db, "accountRecoveryRequests"));
         await setDoc(requestRef, {
             type: "whatsapp", status: "pending", source: source === "account_link" ? "account_link" : "login",
@@ -678,7 +695,7 @@ window.noorCreateWhatsappRecovery = async function(prefix, source){
             requesterCustomerId: (customer && customer.id) || user.uid,
             requesterName: String((customer && customer.name) || "").slice(0, 80),
             targetCustomerId: null, storeId: activeStoreId,
-            createdAt: serverTimestamp(), createdAtMs: Date.now(),
+            createdAt: serverTimestamp(), createdAtMs,
             expiresAtMs, updatedAt: serverTimestamp()
         });
         noorWaRecordAttempt("noor_wa_recovery_sends");
@@ -766,7 +783,8 @@ window.noorGenerateSavedRecoveryCode = async function(){
     }catch(error){
         console.error("Saved recovery code generate failed", error);
         const denied = /permission-denied|PERMISSION_DENIED|insufficient permissions/i.test(String(error && (error.code || error.message) || ""));
-        setStatus(denied
+        if(String(error && error.message || "") === "identity-changed") setStatus("جلسة الدخول اتغيرت على الجهاز ده. سجّل دخولك بحسابك الأول وبعدين اعمل الكود المحفوظ.", true);
+        else setStatus(denied
             ? "قواعد المتجر رفضت حفظ الكود حاليًا، فالكود لسه ما اتعملش. كلّم الإدارة عشان تفعّل قواعد أكواد الاسترجاع."
             : "تعذر عمل الكود المحفوظ دلوقتي. اتأكد من النت وجرّب تاني.", true);
     }
@@ -809,6 +827,7 @@ window.noorClaimSavedRecoveryCode = async function(prefix){
             const customerData = customerSnap.data() || {};
             if(customerData.recoveryCodeHash && String(customerData.recoveryCodeHash) !== hash) throw new Error("saved-code-replaced");
             const auditRef = doc(collection(db, "accountRecoveryRequests"));
+            const auditNowMs = Date.now();
             tx.update(codeRef, {active:false, usedAt:serverTimestamp(), usedAtMs:Date.now(), usedByUid:user.uid, updatedAt:serverTimestamp()});
             tx.update(customerRef, {
                 uid: user.uid, whatsappVerified: true, phoneVerified: true,
@@ -820,7 +839,7 @@ window.noorClaimSavedRecoveryCode = async function(prefix){
                 codeHash: hash, phone: noorPhoneLocal(phoneRaw), phoneE164: noorPhoneE164(phoneRaw), phoneNormalized: normalized,
                 requesterUid: user.uid, requesterCustomerId: (customer && customer.id) || user.uid,
                 targetCustomerId, storeId: activeStoreId,
-                createdAt: serverTimestamp(), createdAtMs: Date.now(), expiresAtMs: Date.now(), updatedAt: serverTimestamp()
+                createdAt: serverTimestamp(), createdAtMs: auditNowMs, expiresAtMs: auditNowMs, updatedAt: serverTimestamp()
             });
         });
         await noorApplyRecoveredCustomer(targetCustomerId, phoneRaw, prefix, "");
@@ -3779,7 +3798,7 @@ function noorAccountExtraSections(){
   <section class="noor-account-card" id="noorAccountPayments"><h3>عمليات الدفع</h3><p class="noor-nav-note">رصيد حسابك الحالي ${money(balance)}. الدفع عند الاستلام وفودافون كاش وإنستاباي متاحين حسب اختيارك وقت الطلب، وتقدر تخصم الرصيد من السلة. مفيش بطاقة بنكية محفوظة في حسابك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="orders">افتح طلباتي ومدفوعاتها</button></section>
   <section class="noor-account-card" id="noorAccountWarranty"><h3>مطالبات الضمان</h3><p class="noor-nav-note">لو منتج فيه مشكلة كلّم خدمة العملاء برقم الطلب وهنساعدك في الضمان أو الإرجاع حسب حالة المنتج.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>
   <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اختار بطاقة هدايا واطلبها من هنا، وطلبك هيوصل للإدارة في المتجر بحالة انتظار الدفع. بعد ما تدفع والإدارة تأكد الدفع، هتتفعّل على حسب اختيارك: قيمتها تتضاف لرصيد حسابك أو يتصدر لك كود بطاقة، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${noorGiftOffers().map((o,i)=>`<button type="button" data-noor-gift-offer="${i}" onclick="noorSelectGiftCard(${i})">${escapeHTML(o.title||("بطاقة "+money(o.value)))}<br><small>قيمتها ${money(o.value)} · سعرها ${money(o.price||o.value)}</small></button>`).join("")}</div><div class="noor-gift-order"><div class="noor-nav-note" id="noorGiftOrderSummary">اختر بطاقة الأول عشان تطلبها.</div><label class="noor-gift-redeem">طريقة الدفع<select id="noorGiftPaymentMethod" aria-label="طريقة الدفع"><option value="vodafone_cash" selected>فودافون كاش</option><option value="instapay">إنستاباي</option><option value="cash_at_store">كاش في المحل</option><option value="bank_transfer">تحويل بنكي / محفظة</option></select></label><label class="noor-gift-redeem">بعد تأكيد الدفع<select id="noorGiftFulfillment" aria-label="بعد تأكيد الدفع"><option value="wallet" selected>ضيف قيمتها لرصيد حسابي</option><option value="code">اصدر لي كود بطاقة هدايا</option></select></label><label class="noor-gift-redeem">رقم موبايلك<input id="noorGiftOrderPhone" type="tel" dir="ltr" autocomplete="tel" value="${escapeHTML((customer&&customer.phone)||"")}" placeholder="01xxxxxxxxx"></label><label class="noor-gift-redeem">ملحوظة للإدارة (اختياري)<input id="noorGiftOrderNote" type="text" maxlength="180" placeholder="مثال: حوّلت من رقم كذا"></label><button type="button" class="noor-nav-primary" id="noorGiftOrderSubmit" onclick="noorSubmitGiftOrder()">اطلب بطاقة الهدايا</button><button type="button" class="noor-nav-primary" onclick="noorBuyGiftCardSelected()">أو اطلب على واتساب</button></div><h4>طلبات بطاقات الهدايا بتاعتي</h4><div id="noorMyGiftOrders"><div class="noor-nav-note">جاري تحميل طلباتك…</div></div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
-  <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، واسترجاع حسابك بواتساب ببلاش من غير رسائل SMS. مبنطلبش كلمة سرك في الدردشة أبدًا، وأكواد بطاقات الهدايا وكود الاسترجاع المحفوظ سرية ومتشاركهاش مع حد. تسجيل الخروج تحت في آخر الصفحة.</p>${customer&&(customer.whatsappVerified||customer.phoneVerified)?`<div class="noor-nav-note">رقم واتسابك مربوط بحسابك: <strong dir="ltr">${escapeHTML(customer.phone||customer.phoneE164||"")}</strong> ✅ لو خرجت أو غيّرت جهازك هترجع حسابك بكود واتساب وتأكيد الإدارة، أو بالكود المحفوظ لو عملته.</div>`:noorPhoneRecoveryHtml("accountPhone","account")}<div class="noor-saved-recovery"><h4>كود استرجاع محفوظ</h4><p class="noor-nav-note">اعمل كود واحفظه عندك في مكان أمان. لو غيّرت جهازك اكتب رقمك والكود ده في «استرجع حسابي بواتساب» وهيرجع حسابك لوحده من غير ما تستنى تأكيد الإدارة. الكود بيتلغي بعد أول استعمال، وعمل كود جديد بيلغي القديم.</p><button type="button" class="noor-nav-primary" onclick="noorGenerateSavedRecoveryCode()">اعمل كود استرجاع محفوظ</button><div id="noorSavedRecoveryCodeOut" hidden></div><div class="noor-phone-status" id="noorSavedRecoveryStatus" aria-live="polite"></div></div><button type="button" class="noor-nav-primary" data-noor-account-go="account">افتح حسابك وعدّل اسمك</button></section>
+  <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، واسترجاع حسابك بواتساب. مبنطلبش كلمة سرك في الدردشة أبدًا، وأكواد بطاقات الهدايا وكود الاسترجاع المحفوظ سرية ومتشاركهاش مع حد. تسجيل الخروج تحت في آخر الصفحة.</p>${customer&&(customer.whatsappVerified||customer.phoneVerified)?`<div class="noor-nav-note">رقم واتسابك مربوط بحسابك: <strong dir="ltr">${escapeHTML(customer.phone||customer.phoneE164||"")}</strong> ✅ لو خرجت أو غيّرت جهازك هترجع حسابك بكود واتساب وتأكيد الإدارة، أو بالكود المحفوظ لو عملته.</div>`:noorPhoneRecoveryHtml("accountPhone","account")}<div class="noor-saved-recovery"><h4>كود استرجاع محفوظ</h4><p class="noor-nav-note">اعمل كود واحفظه عندك في مكان أمان. لو غيّرت جهازك اكتب رقمك والكود ده في «استرجع حسابي بواتساب» وهيرجع حسابك لوحده من غير ما تستنى تأكيد الإدارة. الكود بيتلغي بعد أول استعمال، وعمل كود جديد بيلغي القديم.</p><button type="button" class="noor-nav-primary" onclick="noorGenerateSavedRecoveryCode()">اعمل كود استرجاع محفوظ</button><div id="noorSavedRecoveryCodeOut" hidden></div><div class="noor-phone-status" id="noorSavedRecoveryStatus" aria-live="polite"></div></div><button type="button" class="noor-nav-primary" data-noor-account-go="account">افتح حسابك وعدّل اسمك</button></section>
   <section class="noor-account-card" id="noorAccountQr"><h3>كود QR</h3><p class="noor-nav-note">شارك رابط المتجر مع اللي تحب، أو انسخه وابعهته.</p><button type="button" class="noor-nav-primary" data-noor-account-go="copyStore">نسخ رابط المتجر</button></section>`;
 }
 window.noorToggleUseWallet=function(checked){
