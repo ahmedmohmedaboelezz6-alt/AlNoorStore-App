@@ -9074,6 +9074,10 @@ function noorSearchIndex(){
 .noor-top-search i{color:var(--accent);font-size:15px}
 .noor-top-search input{border:0;outline:0;background:transparent;color:var(--ink);font-family:inherit;font-size:14px;width:100%}
 .noor-top-search input::placeholder{color:#8a7f74}
+.noor-char-count{display:block;font-size:11px;line-height:1.2;margin-top:4px;color:#8a7f74;text-align:end}
+.noor-top-search .noor-char-count{position:absolute;inset-inline-start:16px;bottom:5px;margin:0;font-size:10px;line-height:1;color:#a89c90;pointer-events:none;opacity:0;transition:opacity .15s}
+.noor-top-search:focus-within .noor-char-count{opacity:1}
+
 .noor-cats-strip{position:sticky;top:78px;z-index:14000;background:var(--paper);border-bottom:1px solid rgba(23,19,16,.08);padding:8px 4%;display:flex;justify-content:center;overflow-x:auto;scrollbar-width:none}
 .noor-cats-strip::-webkit-scrollbar{display:none}
 .noor-cats-strip #categories{display:flex;gap:8px;flex-wrap:nowrap;margin:0 auto;padding:0}
