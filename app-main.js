@@ -3582,6 +3582,7 @@ const NOOR_NAV_TABS=[
 ];
 let noorNavActive="home";
 let noorNavOrders=[];
+let noorOrdersLoadNotice="";
 function noorNavMoney(v){
   /* صفر مش سعر: الصفوف الجاية من الكاش مالهاش سعر حقيقي، فبتتعرض بشرطة بدل رقم غلط */
   if(v===null||v===undefined||v==="") return "—";
@@ -3912,7 +3913,8 @@ function noorNavRenderAccount(){
   const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل باسمك أو بجوجل وهتاخد كل مزايا المتجر: طلباتك ومفضلتك ونقاطك ودردشتك. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
   const ordersTitle=`<div class="noor-nav-sub" id="noorAccountOrders">الطلبيات${noorNavOrders.length?` (${noorNavOrders.length})`:""}</div>`;
   const guestLine=`<div class="noor-nav-note">بتظهر بعد تسجيل الدخول بحساب جوجل.</div>`;
-  const ordersBody=!signedIn?guestLine:(noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`);
+  const ordersNotice=noorOrdersLoadNotice?`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(noorOrdersLoadNotice)}</div><button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button> <button type="button" class="noor-nav-primary" data-noor-account-go="tracking">تتبع طلب برقمه</button></div>`:"";
+  const ordersBody=!signedIn?guestLine:(ordersNotice+(noorNavOrders.length?noorNavOrders.map(noorNavOrderCard).join(""):(ordersNotice?"":`<div class="noor-nav-note">لسه ما عملتش طلبات في المتجر ده.</div>`)));
   const extra=noorAccountExtraSections();
   const sectionMap={orders:ordersTitle+ordersBody,returns:`<section class="noor-account-card"><h3>الإرجاع</h3><p class="noor-nav-note">لطلب إرجاع أو استبدال كلّم خدمة العملاء برقم الطلب.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>`,points:pointsBox||(signedIn?`<section class="noor-account-card"><h3>رصيد النقاط</h3><p class="noor-nav-note">نقاطك الحالية ${Number(noorNavPoints||0).toLocaleString("ar-EG")} نقطة.</p></section>`:`<section class="noor-account-card"><h3>رصيد النقاط</h3>${guestLine}</section>`),wallet:walletBox,account:profile,addresses:noorAddressBookSection(),payments:"",warranty:"",gift:"",security:"",qr:"",favorites:`<section class="noor-account-card"><h3>المفضلة</h3><p class="noor-nav-note">منتجاتك المفضلة محفوظة على حسابك وجهازك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openFavorites">فتح المفضلة</button></section>`,notifications:`<section class="noor-account-card"><h3>التنبيهات</h3><p class="noor-nav-note">تنبيهات الطلبات والعروض وبطاقات الهدايا.</p><button type="button" class="noor-nav-primary" data-noor-account-go="openNotifications">فتح التنبيهات</button></section>`};
   // extract extra sections by id for their own pages
@@ -3966,17 +3968,44 @@ document.addEventListener("click", function(ev){
     Array.prototype.forEach.call(document.querySelectorAll(".noor-account-main,.noor-nav-page-body"),function(el){ el.scrollTop=0; });
     try{ window.scrollTo(0,0); }catch(_){}
     return; }
-  if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(); return; }
+  if(t.closest("[data-noor-orders-retry]")){ ev.preventDefault(); noorNavLoadOrders(true); return; }
 }, false);
 /* استعلام واحد للطلبات: لو اتعمل مرة ولسه شغال، إعادة المحاولة بتستناه بدل ما تفتح واحد تاني */
 /* سجل طلبات محلي: عميل الاسم يشوف طلباته ويتتبعها زي عميل جوجل بالظبط،
    حتى لو قراءة مجموعة الطلبات نفسها مقيدة بقواعد Firestore */
 function noorLocalOrdersKey(){ return storeLocalKey("noor_my_orders"); }
+/* كل معرّفات نفس العميل عبر طرق الدخول: الاسم (uid)، جوجل (google_uid)،
+   واتساب/استرجاع، والملفات القديمة المربوطة. الطلبات القديمة ممكن تكون
+   متسجلة بأي واحد فيهم، فالقراءة بمعرّف واحد بس كانت بتخفيها أو
+   القواعد ترفض الاستعلام كله فتظهر «تعذر تحميل الطلبات». */
+function noorOrderIdentityIds(authUser){
+    const ids=[];
+    const add=v=>{ const s=String(v||"").trim(); if(s&&!ids.includes(s)) ids.push(s); };
+    add(customer&&customer.id);
+    if(authUser&&authUser.uid){ add(authUser.uid); add("google_"+authUser.uid); }
+    if(customer&&customer.uid){ add(customer.uid); add("google_"+customer.uid); }
+    ((customer&&customer.linkedCustomerIds)||[]).forEach(add);
+    return ids.slice(0,8);
+}
 function noorReadLocalOrders(){
     try{
         const rows=JSON.parse(localStorage.getItem(noorLocalOrdersKey())||"[]");
-        return (Array.isArray(rows)?rows:[]).filter(o=>o&&o.id&&(!customer?.id||o.customerId===customer.id));
+        const mine=new Set(noorOrderIdentityIds(null));
+        return (Array.isArray(rows)?rows:[]).filter(o=>o&&o.id&&(!customer?.id||!o.customerId||mine.has(String(o.customerId))));
     }catch(_){ return []; }
+}
+function noorCacheRemoteOrders(rows){
+    /* نسخة محلية من طلبات الخادم: لو الشبكة وقعت بعد كده تفضل ظاهرة */
+    try{
+        const clean=(rows||[]).slice(0,50).map(o=>{
+            const copy={...o};
+            copy.createdAt=o.createdAt&&o.createdAt.toMillis?o.createdAt.toMillis():(Number(o.createdAt)||Date.now());
+            delete copy.updatedAt; delete copy.paymentUpdatedAt;
+            return copy;
+        });
+        const merged=noorMergeOrders(clean).map(o=>({...o,createdAt:o.createdAt&&o.createdAt.toMillis?o.createdAt.toMillis():(Number(o.createdAt)||0)}));
+        localStorage.setItem(noorLocalOrdersKey(),JSON.stringify(merged.slice(0,50)));
+    }catch(_){}
 }
 function noorSaveLocalOrder(order){
     try{
@@ -3997,14 +4026,36 @@ function noorMergeOrders(remote){
 }
 let noorOrdersInFlight=null;
 let noorOrdersPrefetched=null;
-function noorOrdersQuery(){
-  if(!customer||!customer.id) return Promise.resolve(null);
-  if(noorOrdersInFlight) return noorOrdersInFlight;
-  noorOrdersInFlight=getDocs(query(collection(db,"orders"),where("customerId","==",customer.id)))
-    .then(snap=>{
+function noorOrdersFromSnap(snap){
+  return (snap?snap.docs:[]).map(d=>({id:d.id,...d.data()}));
+}
+async function noorFetchRemoteOrders(authUser){
+  /* استعلام منفصل لكل معرّف وبحد ٥٠: رفض القواعد لمعرّف قديم/مربوط
+     لا يبوّظ الباقي، ونجاح أي استعلام يكفي لعرض الطلبات. */
+  const ids=noorOrderIdentityIds(authUser);
+  const settled=await Promise.allSettled(ids.map(id=>
+    getDocs(query(collection(db,"orders"),where("customerId","==",id),limit(50)))
+  ));
+  const rows=[]; const errors=[];
+  settled.forEach(r=>{
+    if(r.status==="fulfilled") rows.push(...noorOrdersFromSnap(r.value));
+    else errors.push(r.reason);
+  });
+  const byId=new Map(); rows.forEach(o=>byId.set(String(o.id),o));
+  const unique=[...byId.values()];
+  if(!unique.length&&errors.length&&errors.length>=ids.length) throw errors[0];
+  return {rows:unique, partialErrors:errors};
+}
+function noorOrdersQuery(authUser,force){
+  if(!customer||!customer.id) return Promise.resolve({rows:[],partialErrors:[]});
+  if(noorOrdersInFlight&&!force) return noorOrdersInFlight;
+  const key=activeStoreId+"|"+noorOrderIdentityIds(authUser).join(",");
+  noorOrdersInFlight=noorFetchRemoteOrders(authUser)
+    .then(result=>{
       noorOrdersInFlight=null;
-      noorOrdersPrefetched={snap:snap, at:Date.now()};
-      return snap;
+      noorOrdersPrefetched={rows:result.rows, partialErrors:result.partialErrors, at:Date.now(), key:key};
+      if(result.rows.length) noorCacheRemoteOrders(result.rows);
+      return result;
     })
     .catch(error=>{
       noorOrdersInFlight=null;
@@ -4012,12 +4063,17 @@ function noorOrdersQuery(){
     });
   return noorOrdersInFlight;
 }
-function noorOrdersFromSnap(snap){
-  return (snap?snap.docs:[]).map(d=>({id:d.id,...d.data()})).sort((a,b)=>{
-    const ta=a.createdAt&&a.createdAt.toMillis?a.createdAt.toMillis():0;
-    const tb=b.createdAt&&b.createdAt.toMillis?b.createdAt.toMillis():0;
-    return tb-ta;
-  });
+function noorOrdersErrorText(error){
+  const code=String((error&&error.code)||"");
+  if(code.includes("permission-denied")||code.includes("unauthenticated"))
+    return "جلسة حسابك محتاجة تتجدد عشان نشوف طلباتك من الخادم. سجّل خروج ودخول تاني، أو تتبع طلبك برقمه دلوقتي.";
+  if(code.includes("unavailable")||code.includes("network")||code==="orders-timeout"||(typeof navigator!=="undefined"&&navigator.onLine===false))
+    return "النت مش واصل للمتجر دلوقتي، فمش قادرين نجيب طلباتك من الخادم. جرّب تاني لما النت يرجع، أو تتبع طلبك برقمه.";
+  if(code.includes("failed-precondition"))
+    return "في إعداد ناقص في قاعدة بيانات المتجر لعرض الطلبات. كلّم خدمة العملاء برقم طلبك وهنساعدك، أو تتبعه برقمه.";
+  if(code.includes("resource-exhausted"))
+    return "المتجر مضغوط دلوقتي وطلباتك لسه ما وصلتش. استنى لحظة وجرّب تاني، أو تتبع طلبك برقمه.";
+  return "تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة، أو تتبع طلبك برقمه من قسم تتبع الطلب.";
 }
 function noorNavOrdersSlowNotice(){
   const host=document.getElementById("noorNavAccountBody");
@@ -4037,61 +4093,60 @@ async function noorRefreshLocalOrderStatuses(){
     }
     if(changed){ try{ localStorage.setItem(noorLocalOrdersKey(),JSON.stringify(rows.slice(0,50))); }catch(_){} }
 }
-async function noorNavLoadOrders(){
+async function noorNavLoadOrders(force){
   const host=document.getElementById("noorNavAccountBody");
   if(!host) return;
-  if(!customer||!customer.id){ noorNavPoints=0; noorNavPendingPoints=0; noorNavRenderAccount(); return; }
-  /* عميل الاسم زي عميل جوجل: بنستعيد جلسته المجهولة ونقرأ طلباته،
-     ومفيش أي رسالة تطلب تسجيل جوجل */
+  if(!customer||!customer.id){ noorNavPoints=0; noorNavPendingPoints=0; noorOrdersLoadNotice=""; noorNavRenderAccount(); return; }
   let authUser=null;
   try{ await auth.authStateReady(); authUser=auth&&auth.currentUser; }catch(_){ authUser=null; }
   if(!authUser && customer.authProvider==="anonymous"){
     try{ authUser=await noorAnonSignIn(); }catch(_){ authUser=null; }
   }
-  if(!authUser){
-    noorNavOrders=noorMergeOrders([]);
-    noorNavLoadPoints();
-    noorNavRenderAccount();
-    return;
-  }
-  /* نتيجة جاهزة من نفس الجلسة بتتعرض فورًا من غير انتظار */
-  if(noorOrdersPrefetched&&Date.now()-noorOrdersPrefetched.at<120000){
-    noorNavOrders=noorMergeOrders(noorOrdersFromSnap(noorOrdersPrefetched.snap));
-    noorNavLoadPoints();
-    noorNavRenderAccount();
-    return;
-  }
-  host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`+noorNavSignOutMarkup();
   noorRefreshLocalOrderStatuses().catch(function(){});
   noorNavLoadPoints();
+  if(!authUser){
+    /* جلسة منتهية: نعرض المحلي ونقول الحقيقة بدل «لسه ما عملتش طلبات» */
+    noorNavOrders=noorMergeOrders([]);
+    noorOrdersLoadNotice="جلسة حسابك انتهت على الجهاز ده، فدي الطلبات المحفوظة عندك بس. سجّل دخول تاني عشان تشوف كل طلباتك، أو تتبع طلبك برقمه.";
+    noorNavRenderAccount();
+    return;
+  }
+  const key=activeStoreId+"|"+noorOrderIdentityIds(authUser).join(",");
+  if(!force&&noorOrdersPrefetched&&noorOrdersPrefetched.key===key&&Date.now()-noorOrdersPrefetched.at<120000){
+    noorNavOrders=noorMergeOrders(noorOrdersPrefetched.rows||[]);
+    noorOrdersLoadNotice=(noorOrdersPrefetched.partialErrors&&noorOrdersPrefetched.partialErrors.length&&!noorNavOrders.length)?noorOrdersErrorText(noorOrdersPrefetched.partialErrors[0]):"";
+    noorNavRenderAccount();
+    return;
+  }
+  if(force) noorOrdersPrefetched=null;
+  const localFirst=noorMergeOrders([]);
+  if(localFirst.length){ noorNavOrders=localFirst; noorOrdersLoadNotice=""; noorNavRenderAccount(); }
+  else host.innerHTML=`<div class="noor-nav-note">جاري تحميل طلباتك...</div>`+noorNavSignOutMarkup();
   let settled=false;
-  /* بعد 6 ثواني بنقول الحقيقة: لسه بتيجي. الاستعلام نفسه بيكمل لحد ما يوصل،
-     فالشبكة البطيئة بتنتهي بطلبات ظاهرة، مش برسالة خطأ */
-  const slowTimer=setTimeout(()=>{ if(!settled) noorNavOrdersSlowNotice(); },6000);
+  const slowTimer=setTimeout(()=>{ if(!settled&&!localFirst.length) noorNavOrdersSlowNotice(); },6000);
   try{
-    const snap=await noorOrdersQuery();
-    settled=true;
-    clearTimeout(slowTimer);
-    noorNavOrders=noorMergeOrders(noorOrdersFromSnap(snap));
+    const queryPromise=noorOrdersQuery(authUser,force);
+    const result=await Promise.race([queryPromise,new Promise((_,reject)=>setTimeout(()=>{ const e=new Error("orders-timeout"); e.code="orders-timeout"; reject(e); },15000))]);
+    settled=true; clearTimeout(slowTimer);
+    noorNavOrders=noorMergeOrders(result.rows||[]);
+    /* بعض المعرّفات اترفضت ومفيش طلبات ظهرت: نقول السبب بدل صفحة فاضية */
+    noorOrdersLoadNotice=(result.partialErrors&&result.partialErrors.length&&!noorNavOrders.length)?noorOrdersErrorText(result.partialErrors[0]):"";
     noorNavRenderAccount();
     return;
   }catch(error){
-    settled=true;
-    clearTimeout(slowTimer);
+    settled=true; clearTimeout(slowTimer);
     console.warn("Account orders:",error);
-    noorNavOrders=[];
-    /* قراءة الطلبات من الخادم ممكن تبقى مقيدة بالقواعد لأي عميل،
-       فبنعرض سجل طلباته المحلي وحالتها من التتبع بدل ما نطلب منه جوجل */
     noorNavOrders=noorMergeOrders([]);
+    noorOrdersLoadNotice=noorOrdersErrorText(error);
     if(noorNavOrders.length){ noorNavRenderAccount(); return; }
-    host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">تعذر تحميل الطلبات الآن. جرّب تاني بعد لحظة، أو تتبع طلبك برقمه من قسم تتبع الطلب.</div><button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button></div>`+noorNavSignOutMarkup();
+    host.innerHTML=`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(noorOrdersLoadNotice)}</div><button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button> <button type="button" class="noor-nav-primary" data-noor-account-go="tracking">تتبع طلب برقمه</button></div>`+noorNavSignOutMarkup();
   }
 }
 /* تسخين الاستعلام بدري: أول ما الجلسة تبقى جاهزة، بنجيب الطلبات في الخلفية
    عشان لما يفتح «حسابي» تكون النتيجة موجودة */
 setTimeout(()=>{
   try{
-    if(customer&&customer.id&&auth&&auth.currentUser){ noorOrdersQuery().catch(()=>{}); }
+    if(customer&&customer.id&&auth&&auth.currentUser){ noorOrdersQuery(auth.currentUser).catch(()=>{}); }
   }catch(_){}
 },2500);
 let noorCatsSelected="";
@@ -5261,8 +5316,7 @@ window.submitProductReview=async function(){
         // لا يُنشر تقييم موثّق إلا بعد العثور على طلب فعلي للعميل يتضمن المنتج نفسه.
         let remoteOrders=[];
         try{
-            const ordersSnap=await getDocs(query(collection(db,"orders"),where("customerId","==",customer.id)));
-            remoteOrders=ordersSnap.docs.map(d=>({id:d.id,...d.data()}));
+            remoteOrders=(await noorFetchRemoteOrders(auth&&auth.currentUser)).rows;
         }catch(_){ /* سجل الطلبات المحلي يكفي عميل الاسم وعميل جوجل على حد سواء */ }
         const purchase=noorMergeOrders(remoteOrders).find(order=>{
             const status=String(order.status||"").toLowerCase();
