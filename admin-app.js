@@ -4156,6 +4156,7 @@ function noorRhMount(){
       +'</div><div style="font-size:11px;color:#94a3b8;margin-top:4px">صورة مربعة أفضل. بتتصغّر لـ256 بكسل وتتحفظ مع إعدادات المتجر.</div></div>'
       +'<div><label>نوع المتجر</label><select id="noorRhVertical" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(148,163,184,.4);background:#0f172a;color:#e2e8f0"><option value="">متجر عادي</option><option value="restaurant">مطعم</option></select></div>'
       +'<div><label>أقل قيمة للطلب (ج.م)</label><input id="noorRhMin" type="number" min="0" step="1" placeholder="مثال: 50"></div>'
+      +'<div><label>رابط Worker للدفع الإلكتروني (Paymob)</label><input id="noorRhPaymobWorker" type="url" dir="ltr" placeholder="https://alnoor-paymob.xxxx.workers.dev"><div style="font-size:11px;color:#94a3b8;margin-top:4px">لازم يبدأ بـ https. لو المربع فاضي، الدفع الإلكتروني بيختفي من المتجر.</div></div>'
       +'<div><label>وقت التوصيل المتوقع (دقيقة)</label><input id="noorRhDelivery" type="number" min="0" step="1" placeholder="مثال: 45"></div>'
       +'</div>'
       +'<button type="button" class="btn btn-primary" id="noorRhSave" style="margin-top:12px">حفظ إعدادات المطعم</button>'
@@ -4183,6 +4184,7 @@ async function noorRhLoad(){
       });
     }
     const minEl=document.getElementById("noorRhMin"), delEl=document.getElementById("noorRhDelivery");
+    const pwEl=document.getElementById("noorRhPaymobWorker"); if(pwEl) pwEl.value=String(d.paymobWorkerUrl||"");
     const logoEl2=document.getElementById("noorRhLogo");
     if(logoEl2) logoEl2.value=String(d.logoUrl||d.logo||"");
     noorRhPaintLogo();
@@ -4215,6 +4217,14 @@ async function noorRhSave(){
     const t=document.querySelector('[data-rh-to="'+k+'"]');
     hours[k]={open:cb?!!cb.checked:true, from:f?f.value:"10:00", to:t?t.value:"23:00"};
   });
+  const paymobWorkerRaw=String((document.getElementById("noorRhPaymobWorker")||{}).value||"").trim().replace(/\/$/,"");
+  let paymobWorkerUrl="";
+  if(paymobWorkerRaw){
+    try{ const u=new URL(paymobWorkerRaw); if(u.protocol==="https:") paymobWorkerUrl=u.origin+u.pathname.replace(/\/$/,""); }catch(_){ paymobWorkerUrl=""; }
+    if(!paymobWorkerUrl){
+      if(st){ st.style.color="#fca5a5"; st.textContent="رابط الـ Worker لازم يبدأ بـ https ويكون رابط كامل. اتحفظ فاضي."; }
+    }
+  }
   const minOrder=Math.max(0,Number((document.getElementById("noorRhMin")||{}).value)||0);
   const deliveryMinutes=Math.max(0,Number((document.getElementById("noorRhDelivery")||{}).value)||0);
   if(btn){ btn.disabled=true; btn.textContent="جاري الحفظ..."; }
@@ -4223,9 +4233,9 @@ async function noorRhSave(){
     const logoUrl=String((document.getElementById("noorRhLogo")||{}).value||"").trim();
     let primaryOk=true, primaryErr=null;
     try{
-      await setDoc(doc(db,"settings","store"),{hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl, updatedAt:serverTimestamp()},{merge:true});
+      await setDoc(doc(db,"settings","store"),{hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl, paymobWorkerUrl, updatedAt:serverTimestamp()},{merge:true});
     }catch(e){ primaryOk=false; primaryErr=e; }
-    const mirrorOk=await noorMirrorStoreSettings({hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl});
+    const mirrorOk=await noorMirrorStoreSettings({hours, hoursCustom:true, minOrder, deliveryMinutes, vertical, logoUrl, paymobWorkerUrl});
     if(primaryOk||mirrorOk){
       if(st){ st.style.color="#34d399"; st.textContent=primaryOk?"تم حفظ إعدادات المطعم.":"تم الحفظ على مستند المتجر (مسار الإعدادات مرفوض من القواعد)."; }
       try{ if(typeof toast==="function") toast("تم حفظ إعدادات المطعم"); }catch(_){}
