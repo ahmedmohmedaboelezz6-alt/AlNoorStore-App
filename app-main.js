@@ -3054,7 +3054,7 @@ function noorWalletHistoryHtml(){
 function noorGiftOffers(){
   const rows=Array.isArray(storeSettings&&storeSettings.giftCardOffers)?storeSettings.giftCardOffers:[];
   const now=Date.now();
-  const clean=rows.filter(o=>o&&o.active!==false&&Number(o.value)>0&&(!o.expiresAt||new Date(o.expiresAt).getTime()>now)&&(!o.quantity||Number(o.sold||0)<Number(o.quantity))).map(o=>({title:String(o.title||"بطاقة هدايا"),value:Number(o.value),price:Number(o.price||o.value),quantity:Number(o.quantity||0),expiresAt:o.expiresAt||""}));
+  const clean=rows.filter(o=>o&&o.active!==false&&Number(o.value)>0&&(!o.expiresAt||new Date(o.expiresAt).getTime()>now)&&(!o.quantity||Number(o.sold||0)<Number(o.quantity))).map(o=>({id:String(o.id||""),title:String(o.title||"بطاقة هدايا"),value:Number(o.value),price:Number(o.price||o.value),quantity:Number(o.quantity||0),expiresAt:o.expiresAt||""}));
   return clean.length?clean:[100,250,500,1000].map(v=>({title:"بطاقة هدايا",value:v,price:v}));
 }
 function noorAccountExtraSections(){
@@ -3062,7 +3062,7 @@ function noorAccountExtraSections(){
   return `<section class="noor-account-card" id="noorAccountWallet"><h3>رصيد حسابي</h3><div class="noor-wallet-balance"><span>الرصيد المتاح للشراء</span><strong>${money(balance)}</strong></div><p class="noor-nav-note">تقدر تستخدم الرصيد كله أو جزء منه من السلة قبل إتمام الطلب، وبيتخصم من الإجمالي تلقائيًا.</p><h4>عمليات الرصيد</h4><div id="noorWalletHistory">${noorWalletHistoryHtml()}</div></section>
   <section class="noor-account-card" id="noorAccountPayments"><h3>عمليات الدفع</h3><p class="noor-nav-note">رصيد حسابك الحالي ${money(balance)}. الدفع عند الاستلام وفودافون كاش وإنستاباي متاحين حسب اختيارك وقت الطلب، وتقدر تخصم الرصيد من السلة. مفيش بطاقة بنكية محفوظة في حسابك.</p></section>
   <section class="noor-account-card" id="noorAccountWarranty"><h3>مطالبات الضمان</h3><p class="noor-nav-note">لو منتج فيه مشكلة كلّم خدمة العملاء برقم الطلب وهنساعدك في الضمان أو الإرجاع حسب حالة المنتج.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>
-  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اشتري بطاقة هدايا بقيمة تختارها، وبعد تأكيد الدفع الإدارة تبعتلك كود البطاقة. اكتب الكود هنا وقيمته هتتضاف فورًا لرصيد حسابك، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${noorGiftOffers().map(o=>`<button type="button" onclick="noorBuyGiftCard(${Number(o.value)||0},${Number(o.price)||0},'${escapeHTML(o.title||"")}')">${escapeHTML(o.title||("بطاقة "+money(o.value)))}<br><small>قيمتها ${money(o.value)} · سعرها ${money(o.price||o.value)}</small></button>`).join("")}</div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
+  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اختار بطاقة هدايا واطلبها من هنا، وطلبك هيوصل للإدارة في المتجر بحالة انتظار الدفع. بعد ما تدفع والإدارة تأكد الدفع، هتتفعّل على حسب اختيارك: قيمتها تتضاف لرصيد حسابك أو يتصدر لك كود بطاقة، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${noorGiftOffers().map((o,i)=>`<button type="button" data-noor-gift-offer="${i}" onclick="noorSelectGiftCard(${i})">${escapeHTML(o.title||("بطاقة "+money(o.value)))}<br><small>قيمتها ${money(o.value)} · سعرها ${money(o.price||o.value)}</small></button>`).join("")}</div><div class="noor-gift-order"><div class="noor-nav-note" id="noorGiftOrderSummary">اختر بطاقة الأول عشان تطلبها.</div><label class="noor-gift-redeem">طريقة الدفع<select id="noorGiftPaymentMethod"><option value="vodafone_cash">فودافون كاش</option><option value="instapay">إنستاباي</option><option value="cash_at_store">كاش في المحل</option><option value="bank_transfer">تحويل بنكي / محفظة</option></select></label><label class="noor-gift-redeem">بعد تأكيد الدفع<select id="noorGiftFulfillment"><option value="wallet">ضيف قيمتها لرصيد حسابي</option><option value="code">اصدر لي كود بطاقة هدايا</option></select></label><label class="noor-gift-redeem">رقم موبايلك<input id="noorGiftOrderPhone" type="tel" dir="ltr" autocomplete="tel" value="${escapeHTML((customer&&customer.phone)||"")}" placeholder="01xxxxxxxxx"></label><label class="noor-gift-redeem">ملحوظة للإدارة (اختياري)<input id="noorGiftOrderNote" type="text" maxlength="180" placeholder="مثال: حوّلت من رقم كذا"></label><button type="button" class="noor-nav-primary" id="noorGiftOrderSubmit" onclick="noorSubmitGiftOrder()">اطلب بطاقة الهدايا</button><button type="button" class="noor-nav-primary" onclick="noorBuyGiftCardSelected()">أو اطلب على واتساب</button></div><h4>طلبات بطاقات الهدايا بتاعتي</h4><div id="noorMyGiftOrders"><div class="noor-nav-note">جاري تحميل طلباتك…</div></div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
   <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، ومبنطلبش كلمة سرك في الدردشة أبدًا. أكواد بطاقات الهدايا سرية ومتشاركهاش مع حد. تسجيل الخروج تحت في آخر الصفحة.</p></section>
   <section class="noor-account-card" id="noorAccountQr"><h3>كود QR</h3><p class="noor-nav-note">شارك رابط المتجر مع اللي تحب، أو انسخه وابعهته.</p><button type="button" class="noor-nav-primary" data-noor-account-go="copyStore">نسخ رابط المتجر</button></section>`;
 }
@@ -3078,6 +3078,61 @@ window.noorBuyGiftCard=function(amount,price,title){
   const phone=raw.startsWith("0")?"20"+raw.slice(1):raw;
   const text=`أهلاً ${noorStoreDisplayName()}، عايز أشتري ${title||"بطاقة هدايا"} قيمتها ${value} جنيه وسعرها ${pay} جنيه. ابعتولي طريقة الدفع، وبعد التأكيد ابعتولي كود البطاقة.`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`,"_blank","noopener");
+};
+
+let noorSelectedGiftOffer=null;
+window.noorSelectGiftCard=function(index){
+  const offers=noorGiftOffers(); const offer=offers[Number(index)]; if(!offer) return;
+  noorSelectedGiftOffer=offer;
+  document.querySelectorAll("[data-noor-gift-offer]").forEach(btn=>btn.classList.toggle("selected",Number(btn.getAttribute("data-noor-gift-offer"))===Number(index)));
+  const summary=document.getElementById("noorGiftOrderSummary");
+  if(summary) summary.textContent=`اخترت ${offer.title||"بطاقة هدايا"}: قيمتها ${money(offer.value)} وسعرها ${money(offer.price||offer.value)}. اختر طريقة الدفع وبعد التفعيل عايزها رصيد ولا كود، وبعدين اطلب.`;
+};
+window.noorBuyGiftCardSelected=function(){
+  const offer=noorSelectedGiftOffer||noorGiftOffers()[0]; if(!offer) return;
+  window.noorBuyGiftCard(offer.value,offer.price,offer.title);
+};
+function noorGiftOrderStatusText(status){
+  return {pending_payment:"بانتظار الدفع",paid:"تم تأكيد الدفع وبانتظار التفعيل",activated:"تم التفعيل ✅",rejected:"مرفوض",cancelled:"ملغي"}[String(status||"")]||"قيد المراجعة";
+}
+function noorGiftPaymentText(method){
+  return {vodafone_cash:"فودافون كاش",instapay:"إنستاباي",cash_at_store:"كاش في المحل",bank_transfer:"تحويل بنكي / محفظة"}[String(method||"")]||String(method||"");
+}
+window.noorLoadMyGiftOrders=async function(){
+  const host=document.getElementById("noorMyGiftOrders"); if(!host) return;
+  if(!customer||!customer.id){ host.innerHTML='<div class="noor-nav-note">سجّل دخولك عشان تشوف طلبات بطاقات الهدايا بتاعتك.</div>'; return; }
+  try{
+    const snap=await getDocs(query(collection(db,"giftCardOrders"),where("customerId","==",customer.id),limit(50)));
+    const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>((b.createdAt&&b.createdAt.toMillis)?b.createdAt.toMillis():0)-((a.createdAt&&a.createdAt.toMillis)?a.createdAt.toMillis():0));
+    host.innerHTML=rows.length?rows.map(o=>`<div class="noor-wallet-op"><div><strong>${escapeHTML(o.offerTitle||"بطاقة هدايا")}</strong><div>قيمتها ${money(o.value||0)} · سعرها ${money(o.price||0)} · ${escapeHTML(noorGiftPaymentText(o.paymentMethod))}</div><small>${escapeHTML(noorGiftOrderStatusText(o.status))}${o.fulfillment==="code"?" · كود بطاقة":" · رصيد حساب"}${o.giftCardCode?` · الكود: <span dir="ltr">${escapeHTML(o.giftCardCode)}</span>`:""}</small></div></div>`).join(""):'<div class="noor-nav-note">لسه ما طلبتش بطاقات هدايا في المتجر ده.</div>';
+  }catch(error){ console.warn("My gift orders:",error); host.innerHTML='<div class="noor-nav-note">تعذر تحميل طلبات بطاقات الهدايا دلوقتي.</div>'; }
+};
+window.noorSubmitGiftOrder=async function(){
+  if(!customer||!customer.id){ toast("سجّل دخولك الأول عشان طلب البطاقة يوصل للإدارة باسمك","error"); return; }
+  const offer=noorSelectedGiftOffer;
+  if(!offer){ toast("اختر بطاقة الهدايا الأول","error"); return; }
+  const phone=String(document.getElementById("noorGiftOrderPhone")?.value||customer.phone||"").replace(/\D/g,"");
+  if(phone.length<10){ toast("اكتب رقم موبايلك صح عشان الإدارة توصلك","error"); document.getElementById("noorGiftOrderPhone")?.focus(); return; }
+  const paymentMethod=String(document.getElementById("noorGiftPaymentMethod")?.value||"vodafone_cash");
+  const fulfillment=String(document.getElementById("noorGiftFulfillment")?.value||"wallet")==="code"?"code":"wallet";
+  const note=String(document.getElementById("noorGiftOrderNote")?.value||"").trim().slice(0,180);
+  const btn=document.getElementById("noorGiftOrderSubmit");
+  if(btn){ btn.disabled=true; btn.textContent="جاري إرسال الطلب…"; }
+  try{
+    await addDoc(collection(db,"giftCardOrders"),{
+      customerId:customer.id,customerName:customer.name||"",customerPhone:phone,customerEmail:customer.email||"",
+      offerId:offer.id||"",offerTitle:offer.title||"بطاقة هدايا",value:Math.round(Number(offer.value)*100)/100,price:Math.round(Number(offer.price||offer.value)*100)/100,
+      paymentMethod,fulfillment,status:"pending_payment",paymentStatus:"unpaid",storeId:activeStoreId,note,
+      createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+    });
+    toast("وصل طلب بطاقة الهدايا للإدارة 🎁 ادفع، وبعد تأكيد الدفع هتتفعّل على حسب اختيارك");
+    const summary=document.getElementById("noorGiftOrderSummary");
+    if(summary) summary.textContent="تم إرسال طلبك للإدارة بحالة انتظار الدفع. بعد الدفع وتأكيده هيتم التفعيل.";
+    await window.noorLoadMyGiftOrders();
+  }catch(error){
+    console.error("Gift card order:",error);
+    toast("تعذر إرسال طلب بطاقة الهدايا دلوقتي. جرّب تاني أو اطلب على واتساب","error");
+  }finally{ if(btn){ btn.disabled=false; btn.textContent="اطلب بطاقة الهدايا"; } }
 };
 window.noorRedeemGiftCard=async function(){
   const input=document.getElementById("noorGiftCardCode");
@@ -3152,6 +3207,7 @@ function noorNavRenderAccount(){
   }else{
     host.innerHTML=`<div class="noor-account-layout noor-account-section"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><button type="button" class="noor-account-back" data-noor-account-go="home">← رجوع لحسابي</button><h2 class="noor-account-title">${titles[noorAccountView]||"حسابي"}</h2>${sectionMap[noorAccountView]}${signedOutBox}</main></div>`;
   }
+  if(noorAccountView==="gift"){ try{ window.noorLoadMyGiftOrders(); }catch(_){} }
 }
 /* تسجيل الخروج من صفحة حسابي: تأكيد داخلي ثم خروج نظيف والسلة تفضل زي ما هي */
 window.noorNavSignOut=async function(){
@@ -9988,6 +10044,9 @@ function noorSearchIndex(){
 .noor-gift-amounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
 .noor-gift-amounts button{border:1px solid rgba(180,83,9,.35);background:#fff7ed;color:#92400e;border-radius:12px;padding:11px 6px;font-family:inherit;font-weight:900;cursor:pointer}
 .noor-gift-redeem{display:block;font-size:12px;font-weight:800;margin-top:10px}
+.noor-gift-amounts button.selected{outline:3px solid rgba(180,83,9,.45);background:#ffedd5}
+.noor-gift-order{border:1px solid rgba(180,83,9,.25);background:#fff7ed;border-radius:14px;padding:12px;margin:10px 0}
+.noor-gift-redeem select{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:11px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;background:#fff}
 .noor-gift-redeem input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:11px 12px;border:1px solid rgba(23,19,16,.18);border-radius:10px;font-family:inherit;font-size:14px;text-transform:uppercase}
 @media(max-width:900px){.noor-account-layout{grid-template-columns:220px minmax(0,1fr)}}
 @media(max-width:560px){.noor-gift-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}}

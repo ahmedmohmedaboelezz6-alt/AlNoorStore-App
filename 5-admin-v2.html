@@ -1513,6 +1513,11 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
           </form>
           <div id="giftOffersList" style="margin-top:14px"></div>
           <hr style="margin:20px 0">
+          <h3>طلبات بطاقات الهدايا من العملاء</h3>
+          <p class="noor-admin-muted">طلب العميل بيوصلك هنا بحالة انتظار الدفع. لو دفع، أكّد الدفع الأول وبعدين فعّلها على حسب اختياره: رصيد في حسابه أو كود بطاقة. ولو ما دفعش ارفض الطلب.</p>
+          <button class="btn btn-secondary btn-sm" type="button" onclick="noorLoadGiftOrders()"><i class="fa-solid fa-rotate"></i> تحديث الطلبات</button>
+          <div id="giftOrdersList" style="margin-top:14px"></div>
+          <hr style="margin:20px 0">
           <h3>منح قسيمة / رصيد لمن اشترى كثيرًا</h3>
           <form id="frequentRewardForm" class="form-grid">
             <div class="form-group"><label>أقل عدد طلبات</label><input class="form-control" id="frequentMinOrders" type="number" min="1" step="1" value="5" required></div>
@@ -2431,7 +2436,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=225"></script>
+<script type="module" src="admin-app.js?v=226"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->

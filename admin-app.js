@@ -4074,6 +4074,125 @@ document.getElementById("frequentRewardForm")?.addEventListener("submit",async e
   }catch(e){console.error(e); if(status)status.textContent="تعذر المنح. راجع صلاحيات الطلبات والعملاء والرصيد."; toast("تعذر منح القسيمة","error");}
 });
 setTimeout(()=>{try{noorLoadGiftOffers();}catch(_){}},1200);
+/* ===== طلبات بطاقات الهدايا: انتظار دفع ثم تأكيد ثم تفعيل (لكل متجر لوحده) ===== */
+function noorGiftOrderStatusLabel(status){
+  return {pending_payment:"بانتظار الدفع",paid:"تم تأكيد الدفع وبانتظار التفعيل",activated:"تم التفعيل",rejected:"مرفوض",cancelled:"ملغي"}[String(status||"")]||"قيد المراجعة";
+}
+function noorGiftPaymentLabel(method){
+  return {vodafone_cash:"فودافون كاش",instapay:"إنستاباي",cash_at_store:"كاش في المحل",bank_transfer:"تحويل بنكي / محفظة"}[String(method||"")]||String(method||"");
+}
+async function noorNotifyGiftOrder(order,title,message){
+  try{ await addDoc(collection(db,"notifications"),{target:"customer",targetId:order.customerId,title,message,type:"gift_card_order",giftOrderId:order.id||"",storeId:activeAdminStoreId,createdAt:serverTimestamp()}); }catch(e){ console.warn("Gift order notification failed:",e); }
+}
+window.noorLoadGiftOrders=async function(){
+  const host=document.getElementById("giftOrdersList"); if(!host) return;
+  host.innerHTML='<div class="empty">جاري تحميل طلبات بطاقات الهدايا…</div>';
+  try{
+    const snap=await getDocs(collection(db,"giftCardOrders"));
+    const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>((b.createdAt&&b.createdAt.toMillis)?b.createdAt.toMillis():0)-((a.createdAt&&a.createdAt.toMillis)?a.createdAt.toMillis():0));
+    host.innerHTML=rows.length?rows.map(o=>{
+      const status=String(o.status||"pending_payment");
+      const actions=status==="pending_payment"
+        ? `<button class="btn btn-success btn-sm" type="button" onclick="noorConfirmGiftOrderPayment('${o.id}')">تأكيد الدفع</button><button class="btn btn-danger btn-sm" type="button" onclick="noorRejectGiftOrder('${o.id}')">رفض / إلغاء</button>`
+        : status==="paid"
+        ? `<button class="btn btn-success btn-sm" type="button" onclick="noorActivateGiftOrder('${o.id}')">تفعيل ${o.fulfillment==="code"?"وإصدار الكود":"وإضافة الرصيد"}</button><button class="btn btn-danger btn-sm" type="button" onclick="noorRejectGiftOrder('${o.id}')">رفض / إلغاء</button>`
+        : "";
+      return `<article class="installment-account" style="margin:9px 0"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><strong>${escapeHTML(o.offerTitle||"بطاقة هدايا")}</strong><div class="noor-admin-muted">العميل: ${escapeHTML(o.customerName||"")} · <span dir="ltr">${escapeHTML(o.customerPhone||"")}</span>${o.customerEmail?` · <span dir="ltr">${escapeHTML(o.customerEmail)}</span>`:""}</div><div class="noor-admin-muted">قيمتها ${money(o.value||0)} · سعرها ${money(o.price||0)} · الدفع: ${escapeHTML(noorGiftPaymentLabel(o.paymentMethod))} · بعد التفعيل: ${o.fulfillment==="code"?"كود بطاقة":"رصيد في حساب العميل"}${o.giftCardCode?` · الكود: <span dir="ltr">${escapeHTML(o.giftCardCode)}</span>`:""}${o.note?` · ملحوظة: ${escapeHTML(o.note)}`:""}${o.rejectReason?` · سبب الرفض: ${escapeHTML(o.rejectReason)}`:""}</div></div><span class="status ${status==="activated"?"green":(status==="rejected"||status==="cancelled"?"red":"")}">${escapeHTML(noorGiftOrderStatusLabel(status))}</span>${actions}</div></article>`;
+    }).join(""):'<div class="empty">لا توجد طلبات بطاقات هدايا في هذا المتجر بعد.</div>';
+  }catch(e){ console.error(e); host.innerHTML='<div class="empty">تعذر تحميل طلبات بطاقات الهدايا. راجع صلاحيات مجموعة giftCardOrders في هذا المتجر.</div>'; }
+};
+window.noorConfirmGiftOrderPayment=async function(orderId){
+  if(!confirm("تأكيد إن العميل دفع سعر بطاقة الهدايا؟")) return;
+  try{
+    const ref=doc(db,"giftCardOrders",orderId); let order=null;
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(ref); if(!snap.exists()) throw new Error("GIFT_ORDER_NOT_FOUND");
+      order={id:orderId,...snap.data()};
+      if(order.status==="activated") throw new Error("GIFT_ORDER_ACTIVATED");
+      if(order.status==="rejected"||order.status==="cancelled") throw new Error("GIFT_ORDER_CLOSED");
+      if(order.status==="paid") return;
+      tx.update(ref,{status:"paid",paymentStatus:"paid",paidAt:serverTimestamp(),paymentConfirmedBy:(auth.currentUser&&auth.currentUser.uid)||null,updatedAt:serverTimestamp()});
+    });
+    if(order) await noorNotifyGiftOrder(order,"تم تأكيد دفع بطاقة الهدايا 🎁",`تم تأكيد دفع ${order.offerTitle||"بطاقة الهدايا"}، وهيتم تفعيلها قريبًا على حسب اختيارك.`);
+    toast("تم تأكيد الدفع. فعّل البطاقة دلوقتي");
+    await window.noorLoadGiftOrders();
+  }catch(e){ console.error(e); toast(e.message==="GIFT_ORDER_ACTIVATED"?"الطلب ده اتفعّل قبل كده":e.message==="GIFT_ORDER_CLOSED"?"الطلب ده مرفوض أو ملغي":"تعذر تأكيد الدفع","error"); }
+};
+window.noorActivateGiftOrder=async function(orderId){
+  if(!confirm("تفعيل بطاقة الهدايا للعميل على حسب اختياره؟")) return;
+  try{
+    const orderRef=doc(db,"giftCardOrders",orderId);
+    const preSnap=await getDoc(orderRef); if(!preSnap.exists()) throw new Error("GIFT_ORDER_NOT_FOUND");
+    const pre={id:orderId,...preSnap.data()};
+    if(pre.status==="activated") throw new Error("GIFT_ORDER_ACTIVATED");
+    if(pre.status!=="paid") throw new Error("GIFT_ORDER_NOT_PAID");
+    let code="";
+    if(pre.fulfillment==="code"){
+      let exists=true;
+      for(let i=0;i<6&&exists;i++){
+        code=`NOOR-GIFT-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2,7).toUpperCase()}`;
+        const check=await getDoc(doc(db,"couponCodes",code)); exists=check.exists();
+      }
+      if(exists) throw new Error("GIFT_CODE_GENERATION_FAILED");
+    }
+    let activatedOrder=null;
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(orderRef); if(!snap.exists()) throw new Error("GIFT_ORDER_NOT_FOUND");
+      const order={id:orderId,...snap.data()}; activatedOrder=order;
+      if(order.status==="activated") throw new Error("GIFT_ORDER_ACTIVATED");
+      if(order.status!=="paid") throw new Error("GIFT_ORDER_NOT_PAID");
+      const value=Math.round((Number(order.value)||0)*100)/100;
+      if(!(value>0)||!order.customerId) throw new Error("GIFT_ORDER_INVALID");
+      if(order.fulfillment==="code"){
+        const giftData={code,type:"gift_card",storeId:activeAdminStoreId,value,minOrder:0,maxDiscount:null,active:true,customerId:order.customerId,customerName:order.customerName||"",source:"gift_card_order",giftOrderId:orderId,note:order.note||"",usageLimit:1,usedCount:0,createdAt:serverTimestamp()};
+        tx.set(doc(collection(db,"coupons")),giftData);
+        const mirror=noorCouponMirrorPayload(giftData); if(!mirror) throw new Error("GIFT_CODE_GENERATION_FAILED");
+        tx.set(doc(db,"couponCodes",code),mirror);
+        tx.update(orderRef,{status:"activated",paymentStatus:"paid",giftCardCode:code,activatedAt:serverTimestamp(),activatedBy:(auth.currentUser&&auth.currentUser.uid)||null,updatedAt:serverTimestamp()});
+      }else{
+        const customerRef=doc(db,"customers",order.customerId);
+        const customerSnap=await tx.get(customerRef);
+        const oldBalance=Math.max(0,Number(customerSnap.exists()?customerSnap.data().walletBalance:0)||0);
+        const newBalance=Math.round((oldBalance+value)*100)/100;
+        const historyRef=doc(collection(db,"customers",order.customerId,"walletHistory"));
+        tx.set(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp()},{merge:true});
+        tx.set(historyRef,{amount:value,oldBalance,newBalance,reason:"تفعيل طلب بطاقة هدايا "+(order.offerTitle||""),source:"gift_card_order",giftOrderId:orderId,storeId:activeAdminStoreId,createdAt:serverTimestamp()});
+        tx.update(orderRef,{status:"activated",paymentStatus:"paid",creditedValue:value,activatedAt:serverTimestamp(),activatedBy:(auth.currentUser&&auth.currentUser.uid)||null,updatedAt:serverTimestamp()});
+      }
+    });
+    if(activatedOrder){
+      const msg=activatedOrder.fulfillment==="code"
+        ? `تم تفعيل بطاقة الهدايا بقيمة ${money(activatedOrder.value||0)}. الكود: ${code}. استرده من حسابي > بطاقة الهدايا وقيمته هتتضاف لرصيدك.`
+        : `تم تفعيل بطاقة الهدايا واتضاف ${money(activatedOrder.value||0)} لرصيد حسابك.`;
+      await noorNotifyGiftOrder(activatedOrder,"تم تفعيل بطاقة الهدايا 🎁",msg);
+    }
+    toast(code?`تم التفعيل وإصدار الكود ${code}`:"تم التفعيل وإضافة الرصيد لحساب العميل");
+    await window.noorLoadGiftOrders();
+  }catch(e){
+    console.error(e);
+    const messages={GIFT_ORDER_ACTIVATED:"الطلب ده اتفعّل قبل كده، ومش هيتفعّل مرتين",GIFT_ORDER_NOT_PAID:"أكّد الدفع الأول قبل التفعيل",GIFT_ORDER_NOT_FOUND:"طلب بطاقة الهدايا غير موجود",GIFT_ORDER_INVALID:"بيانات طلب البطاقة غير صحيحة"};
+    toast(messages[e.message]||"تعذر تفعيل بطاقة الهدايا. راجع صلاحيات الطلبات والرصيد والأكواد","error");
+  }
+};
+window.noorRejectGiftOrder=async function(orderId){
+  const reason=prompt("سبب رفض / إلغاء طلب بطاقة الهدايا؟\nمثال: العميل ما دفعش");
+  if(reason===null) return;
+  const clean=String(reason).trim().slice(0,240)||"لم يتم تأكيد الدفع";
+  try{
+    const ref=doc(db,"giftCardOrders",orderId); let order=null;
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(ref); if(!snap.exists()) throw new Error("GIFT_ORDER_NOT_FOUND");
+      order={id:orderId,...snap.data()};
+      if(order.status==="activated") throw new Error("GIFT_ORDER_ACTIVATED");
+      tx.update(ref,{status:"rejected",paymentStatus:order.paymentStatus==="paid"?"paid":"unpaid",rejectReason:clean,rejectedAt:serverTimestamp(),rejectedBy:(auth.currentUser&&auth.currentUser.uid)||null,updatedAt:serverTimestamp()});
+    });
+    if(order) await noorNotifyGiftOrder(order,"طلب بطاقة الهدايا",`تم رفض طلب بطاقة الهدايا. السبب: ${clean}. كلّم خدمة العملاء لو محتاج مساعدة.`);
+    toast("تم رفض طلب بطاقة الهدايا");
+    await window.noorLoadGiftOrders();
+  }catch(e){ console.error(e); toast(e.message==="GIFT_ORDER_ACTIVATED"?"الطلب ده اتفعّل قبل كده ومينفعش يترفض":"تعذر رفض الطلب","error"); }
+};
+setTimeout(()=>{try{window.noorLoadGiftOrders();}catch(_){}},1600);
+
 
 /* ================= NOTIFICATIONS ================= */
 
