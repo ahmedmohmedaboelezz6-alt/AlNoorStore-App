@@ -956,8 +956,9 @@ function showEntryGate(){
     const out=document.getElementById("nameModalSignOut");
     if(out) out.hidden=true;
     modal.classList.add("show");
+    try{ noorScheduleLoginSounds(); }catch(_){}
     /* ركّز على الاسم عند ظهوره في تسلسل أنيميشن الدخول، ومباشرة مع تقليل الحركة/توفير النت */
-    const focusDelay=(document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches)?250:7300;
+    const focusDelay=(document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches)?250:7400;
     setTimeout(()=>{ try{ document.getElementById("gateGuestName")?.focus(); }catch(_){} },focusDelay);
 }
 
@@ -1040,7 +1041,7 @@ function noorAudioEnsure(){
     }catch(e){ return null; }
 }
 (function noorAudioUnlockBoot(){
-    const unlock=function(){ noorAudioUnlocked=true; noorAudioEnsure(); };
+    const unlock=function(){ noorAudioUnlocked=true; noorAudioEnsure(); try{ noorLoginSoundOnUnlock(); }catch(_){} };
     document.addEventListener("pointerdown",unlock,{passive:true});
     document.addEventListener("keydown",unlock);
     document.addEventListener("touchstart",unlock,{passive:true});
@@ -1054,14 +1055,16 @@ function noorTone(ctx,freq,start,dur,vol){
     osc.connect(gain); gain.connect(ctx.destination);
     osc.start(start); osc.stop(start+dur+0.05);
 }
-/* kind: send | receive | reminder ; dedupeKey يمنع تكرار صوت نفس الإشعار */
+/* kind: send | receive | reminder | lamp | glow ; dedupeKey يمنع تكرار صوت نفس الإشعار */
 function noorPlaySound(kind,dedupeKey){
     try{
         if(!noorSoundsEnabled()) return false;
         if(dedupeKey && noorSoundPlayedSet().has(String(dedupeKey))) return false;
         const ctx=noorAudioEnsure(); if(!ctx) return false;
         const t=ctx.currentTime+0.01;
-        if(kind==="send"){ noorTone(ctx,880,t,0.09,0.05); noorTone(ctx,1318,t+0.07,0.12,0.045); }
+        if(kind==="lamp"){ noorTone(ctx,1568,t,0.06,0.035); noorTone(ctx,2093,t+0.05,0.10,0.03); noorTone(ctx,392,t+0.02,0.38,0.016); }
+        else if(kind==="glow"){ noorTone(ctx,784,t,0.16,0.032); noorTone(ctx,1175,t+0.11,0.18,0.03); noorTone(ctx,1568,t+0.22,0.26,0.026); }
+        else if(kind==="send"){ noorTone(ctx,880,t,0.09,0.05); noorTone(ctx,1318,t+0.07,0.12,0.045); }
         else if(kind==="reminder"){ noorTone(ctx,523,t,0.14,0.06); noorTone(ctx,659,t+0.13,0.14,0.06); noorTone(ctx,784,t+0.26,0.2,0.06); }
         else { noorTone(ctx,659,t,0.13,0.06); noorTone(ctx,988,t+0.12,0.18,0.055); }
         if(dedupeKey) noorSoundMarkPlayed(dedupeKey);
@@ -1085,7 +1088,34 @@ window.noorToggleSounds=function(){
     if(next){ noorAudioUnlocked=true; noorPlaySound("receive"); }
     toast(next?"أصوات التنبيه شغالة 🔊":"أصوات التنبيه مكتومة 🔇");
 };
-window.__noorSoundTest={enabled:noorSoundsEnabled,played:noorSoundPlayedSet,play:noorPlaySound};
+/* صوت شاشة الدخول: نقرة اشتعال المصباح عند 2.8ث وهمهمة لمعة عند اكتمال زر
+   المتابعة 9.8ث، مرة واحدة لكل فتح، بلا ملفات خارجية. يحترم كتم الصوت وإعداد
+   صوت المتجر وتوفير النت وتقليل الحركة. المتصفح يمنع الصوت قبل أول تفاعل،
+   فلو فات الموعد بلا تفاعل يُشغَّل الصوت المستحق عند أول لمس/ضغط والبوابة مفتوحة. */
+let noorLoginSoundState=null;
+function noorLoginGateOpen(){ try{ return document.getElementById("nameModal")?.classList.contains("show")===true; }catch(_){ return false; } }
+function noorScheduleLoginSounds(){
+    if(noorLoginSoundState?.timers) noorLoginSoundState.timers.forEach(clearTimeout);
+    const st={startedAt:Date.now(),lampPlayed:false,glowPlayed:false,timers:[]};
+    noorLoginSoundState=st;
+    try{
+        if(document.documentElement.classList.contains("noor-low-net")) return;
+        if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    }catch(_){}
+    st.timers.push(setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("lamp")) st.lampPlayed=true; },2800));
+    st.timers.push(setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("glow")) st.glowPlayed=true; },9800));
+}
+function noorLoginSoundOnUnlock(){
+    const st=noorLoginSoundState; if(!st || !noorLoginGateOpen()) return;
+    try{
+        if(document.documentElement.classList.contains("noor-low-net")) return;
+        if(matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    }catch(_){}
+    const elapsed=Date.now()-st.startedAt;
+    if(elapsed>=2800 && elapsed<13000 && !st.lampPlayed && noorPlaySound("lamp")) st.lampPlayed=true;
+    if(elapsed>=9800 && elapsed<13000 && !st.glowPlayed){ setTimeout(function(){ if(noorLoginSoundState===st && noorLoginGateOpen() && noorPlaySound("glow")) st.glowPlayed=true; },350); }
+}
+window.__noorSoundTest={enabled:noorSoundsEnabled,played:noorSoundPlayedSet,play:noorPlaySound,loginState:function(){ return noorLoginSoundState; },scheduleLogin:noorScheduleLoginSounds};
 
 /* ================= مرحلة 2: حضور الموظف + Push =================
    الحضور: الإدارة تكتب chatPresence في settings/store وadminTypingAt على مستند العميل.
