@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v258";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v259";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -52,7 +52,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=282">
+<link rel="modulepreload" href="./app-main.js?v=283">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1721,6 +1721,54 @@ html.noor-low-net .google-login-btn.noor-google-luxury .noor-google-spark{animat
 }
 html.noor-low-net .name-modal .modal-box,html.noor-low-net .noor-login-form>*,html.noor-low-net .noor-lamp-shade,html.noor-low-net .name-modal .avatar.noor-lamp-bulb,html.noor-low-net .noor-lamp-cone,html.noor-low-net .noor-lamp-spark{animation:none}
 @media(prefers-reduced-motion:reduce){.name-modal .modal-box,.noor-login-form>*,.noor-lamp-shade,.name-modal .avatar.noor-lamp-bulb,.noor-lamp-cone,.noor-lamp-spark,.google-login-btn.noor-google-luxury .noor-google-shine{animation:none!important;transition:none!important}}
+</style>
+<style id="noorLoginVideoStyles">
+/* نفس تكوين فيديو الدخول: زجاج بقطرات، مصباح فيروزي، وجه بسماعات، لوحتان */
+.name-modal{background:radial-gradient(circle at 18% 22%,rgba(45,212,191,.16),transparent 26%),radial-gradient(circle at 82% 78%,rgba(20,184,166,.12),transparent 30%),linear-gradient(160deg,#20262b,#05090a 72%)}
+.name-modal::before,.name-modal::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle at 12% 18%,rgba(255,255,255,.55) 0 2px,rgba(255,255,255,.10) 3px 7px,transparent 8px),radial-gradient(circle at 78% 12%,rgba(255,255,255,.48) 0 3px,rgba(255,255,255,.08) 4px 10px,transparent 11px),radial-gradient(circle at 30% 82%,rgba(255,255,255,.42) 0 2px,rgba(255,255,255,.07) 3px 8px,transparent 9px),radial-gradient(circle at 90% 64%,rgba(255,255,255,.5) 0 2px,rgba(255,255,255,.09) 3px 9px,transparent 10px),radial-gradient(circle at 58% 34%,rgba(255,255,255,.36) 0 1px,transparent 5px),radial-gradient(circle at 6% 58%,rgba(255,255,255,.4) 0 2px,transparent 7px)}
+.name-modal::after{opacity:.55;transform:translateY(10px)}
+.name-modal .modal-box{position:relative;z-index:1;width:min(860px,100%);border-color:rgba(45,212,191,.55);background:#030b0c;box-shadow:0 36px 96px rgba(0,0,0,.72),0 0 0 1px rgba(153,246,228,.08),0 0 72px rgba(20,184,166,.24);animation:noorVideoCardExpand .75s cubic-bezier(.22,.9,.28,1) both}
+.name-modal .noor-login-layout{grid-template-columns:1fr 1.08fr;direction:ltr}
+.noor-login-visual{background:radial-gradient(circle at 50% 36%,rgba(45,212,191,.34),transparent 36%),linear-gradient(180deg,#07332f,#021716 76%)}
+.noor-login-visual::before{content:"";position:absolute;inset:0;opacity:.34;background-image:linear-gradient(30deg,rgba(94,234,212,.16) 12%,transparent 12.5%,transparent 87%,rgba(94,234,212,.16) 87.5%),linear-gradient(150deg,rgba(94,234,212,.16) 12%,transparent 12.5%,transparent 87%,rgba(94,234,212,.16) 87.5%),linear-gradient(60deg,rgba(94,234,212,.12) 25%,transparent 25.5%,transparent 75%,rgba(94,234,212,.12) 75.5%);background-size:54px 94px;background-position:0 0,0 0,27px 47px}
+.noor-lamp-cord{background:linear-gradient(180deg,rgba(153,246,228,.12),#5eead4)}
+.noor-lamp-shade{background:linear-gradient(180deg,#134e4a,#042f2e 68%,#14b8a6);animation:noorVideoLampOn .8s ease-out both,noorLampSway 5s ease-in-out .8s infinite}
+.name-modal .avatar.noor-lamp-bulb{background:radial-gradient(circle at 38% 30%,#ecfeff,#99f6e4 42%,#2dd4bf 78%,#0f766e);box-shadow:0 0 0 3px rgba(45,212,191,.85),0 0 38px rgba(45,212,191,.9),0 0 104px rgba(20,184,166,.48),inset 0 -12px 24px rgba(4,47,46,.34);animation:noorVideoFaceIn .7s .25s cubic-bezier(.22,.9,.28,1) both,noorVideoGlow 2.4s 1s ease-in-out infinite}
+.name-modal .avatar.noor-lamp-bulb::before,.name-modal .avatar.noor-lamp-bulb::after{content:"";position:absolute;top:34px;width:18px;height:42px;border-radius:12px;background:#042f2e;border:3px solid #2dd4bf;box-shadow:0 0 18px rgba(45,212,191,.75)}
+.name-modal .avatar.noor-lamp-bulb::before{left:-17px}.name-modal .avatar.noor-lamp-bulb::after{right:-17px}
+.noor-lamp-eye{width:12px;height:17px;background:#042f2e}.noor-lamp-smile{border-bottom-color:#042f2e}
+.noor-lamp-cone{background:linear-gradient(180deg,rgba(153,246,228,.42),rgba(45,212,191,.08) 78%,transparent);animation:noorVideoConeIn .8s .15s ease-out both,noorLampCone 2.4s 1s ease-in-out infinite}
+.noor-lamp-spark{color:#99f6e4;text-shadow:0 0 16px rgba(45,212,191,.95)}
+.noor-login-brand{color:#ecfeff}.noor-login-tagline{color:#5eead4}
+.noor-login-form{direction:rtl;position:relative;overflow:hidden;background:linear-gradient(115deg,rgba(255,255,255,.10),transparent 38%),linear-gradient(180deg,#10191b,#050b0c)}
+.noor-login-form::before{content:"";position:absolute;inset:-30% -60%;background:linear-gradient(105deg,transparent 42%,rgba(153,246,228,.13) 50%,transparent 58%);transform:translateX(-35%);pointer-events:none}
+.name-modal .noor-login-form h2{color:#f0fdfa}.name-modal .noor-login-form p{color:#a7c4c0}
+.name-modal .login-divider{color:#5eead4}.name-modal .login-divider:before,.name-modal .login-divider:after{background:rgba(45,212,191,.34)}
+.noor-login-name-label{color:#99f6e4}
+.noor-login-name-input{border-color:rgba(45,212,191,.5);background:rgba(4,47,46,.42);color:#ecfeff}
+.noor-login-name-input::placeholder{color:#7ba8a2}
+.noor-login-name-input:focus{border-color:#2dd4bf;box-shadow:0 0 0 3px rgba(45,212,191,.24),0 0 28px rgba(20,184,166,.28)}
+.noor-login-name-btn{color:#042f2e;background:linear-gradient(120deg,#5eead4,#2dd4bf 58%,#14b8a6);box-shadow:0 14px 38px rgba(20,184,166,.38);animation:noorVideoBtnExpand .65s .45s cubic-bezier(.22,.9,.28,1) both}
+.google-login-btn.noor-google-luxury{border-color:rgba(94,234,212,.9);color:#ecfeff;background:linear-gradient(120deg,#042f2e,#0f766e 48%,#14b8a6 82%,#2dd4bf 130%);box-shadow:0 16px 42px rgba(4,47,46,.5),0 0 34px rgba(20,184,166,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+.google-login-btn.noor-google-luxury .noor-google-icon{background:#ecfeff;box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 0 0 1px rgba(45,212,191,.55)}
+.google-login-btn.noor-google-luxury .noor-google-icon i{color:#0f766e}
+.google-login-btn.noor-google-luxury .noor-google-spark{color:#99f6e4}
+.google-login-btn.noor-google-luxury:focus-visible{outline-color:#2dd4bf}
+@keyframes noorVideoCardExpand{from{transform:scaleX(.72) translateY(18px)}to{transform:scaleX(1) translateY(0)}}
+@keyframes noorVideoLampOn{from{filter:brightness(.35) drop-shadow(0 0 0 rgba(45,212,191,0))}to{filter:brightness(1.12) drop-shadow(0 0 24px rgba(45,212,191,.65))}}
+@keyframes noorVideoFaceIn{from{transform:translateX(-50%) scale(.72)}to{transform:translateX(-50%) scale(1)}}
+@keyframes noorVideoConeIn{from{opacity:0;transform:translateX(-50%) scaleY(.55);transform-origin:top}to{opacity:1;transform:translateX(-50%) scaleY(1)}}
+@keyframes noorVideoBtnExpand{from{transform:scaleX(.55)}to{transform:scaleX(1)}}
+@keyframes noorVideoGlow{0%,100%{box-shadow:0 0 0 3px rgba(45,212,191,.82),0 0 34px rgba(45,212,191,.82),0 0 92px rgba(20,184,166,.42),inset 0 -12px 24px rgba(4,47,46,.34)}50%{box-shadow:0 0 0 3px rgba(153,246,228,.95),0 0 50px rgba(45,212,191,1),0 0 122px rgba(20,184,166,.58),inset 0 -12px 24px rgba(4,47,46,.3)}}
+@media(max-width:640px){
+  .name-modal .noor-login-layout{grid-template-columns:1fr}
+  .noor-login-visual{min-height:238px}
+  .name-modal .avatar.noor-lamp-bulb::before,.name-modal .avatar.noor-lamp-bulb::after{top:25px;width:14px;height:34px}
+  .name-modal .avatar.noor-lamp-bulb::before{left:-13px}.name-modal .avatar.noor-lamp-bulb::after{right:-13px}
+  .noor-lamp-eye{width:10px;height:14px}
+}
+html.noor-low-net .name-modal .modal-box,html.noor-low-net .noor-login-name-btn{animation:none}
+@media(prefers-reduced-motion:reduce){.name-modal .modal-box,.noor-lamp-shade,.name-modal .avatar.noor-lamp-bulb,.noor-lamp-cone,.noor-login-name-btn{animation:none!important;transition:none!important}}
 </style>
 <link rel="manifest" href="./manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
@@ -4096,7 +4144,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=282"></script>
+<script type="module" src="./app-main.js?v=283"></script>
 
 
 <style id="noor-preview-theme">
