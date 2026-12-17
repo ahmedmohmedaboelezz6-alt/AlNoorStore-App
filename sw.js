@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v349";
+const VERSION = "noor-v350";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -87,10 +87,10 @@ self.addEventListener("push", event => {
             { action: "open", title: "فتح المتجر" },
             { action: "close", title: "إغلاق" }
         ].slice(0, Math.max(0, maxActions)),
-        /* نفس الوسم يستبدل الإشعار السابق بدل تكراره، ورسائل الدردشة
-           تتجمع في إشعار واحد بأحدث رسالة بدل سيل إشعارات. */
+        /* الوسم فريد لكل رسالة/إعلان، فكل جديد يظهر وينبّه من جديد،
+           ونفس الرسالة لو وصلت مرتين تستبدل نفسها بدل ما تتكرر. */
         tag: d.tag || d.notificationId || undefined,
-        renotify: false,
+        renotify: true,
         data: { url: d.url || "./index.html" }
     };
     event.waitUntil(self.registration.showNotification(title, options));
