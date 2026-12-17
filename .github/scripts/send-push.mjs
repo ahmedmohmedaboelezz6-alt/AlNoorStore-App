@@ -15,6 +15,16 @@ const LOOKBACK_MS = Math.max(1, Number(process.env.PUSH_LOOKBACK_HOURS || 48)) *
    رسائل قديمة كتير، وتكفي تأخير جدولة GitHub المعتاد. */
 const CHAT_LOOKBACK_MS = Math.max(5, Number(process.env.PUSH_CHAT_LOOKBACK_MINUTES || 60)) * 60000;
 const STORE_URL = process.env.STORE_URL || 'https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App';
+/* v351 تسريع مجاني: جدولة GitHub أقلها ٥ دقائق، فالتشغيلة الواحدة
+   تراقب وتبعت كل PUSH_POLL_SECONDS لحد PUSH_WATCH_SECONDS، والتشغيلة
+   المجدولة اللي بعدها بتتزنق وراها (concurrency) فالتغطية شبه متصلة. */
+const WATCH_MS = Math.max(0, Number(process.env.PUSH_WATCH_SECONDS || 0)) * 1000;
+const POLL_MS = Math.max(10, Number(process.env.PUSH_POLL_SECONDS || 30)) * 1000;
+export function watchPlan(watchSeconds, pollSeconds) {
+  const watch = Math.max(0, Number(watchSeconds || 0));
+  const poll = Math.max(10, Number(pollSeconds || 30));
+  return { watchSeconds: watch, pollSeconds: poll, polls: watch ? Math.floor(watch / poll) : 0 };
+}
 
 export function decodeValue(v) {
   if (!v || typeof v !== 'object') return null;
@@ -161,6 +171,32 @@ async function fsRecent(base, token, collectionPath, limit) {
   }
   return docs;
 }
+/* استعلام خفيف للمراقبة: الجديد بس من وقت معين، بدل قراءة المجموعة كلها
+   كل مرة، عشان ما نخلصش حصة قراءات Firestore المجانية. */
+async function fsSince(base, token, collectionPath, field, sinceMs, limit = 100) {
+  const parts = collectionPath.split('/');
+  const collectionId = parts.pop();
+  const parent = parts.length ? base + '/' + parts.map(encodeURIComponent).join('/') : base;
+  const res = await fetch(parent + ':runQuery', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: {
+      from: [{ collectionId }],
+      where: { fieldFilter: { field: { fieldPath: field }, op: 'GREATER_THAN_OR_EQUAL',
+        value: { timestampValue: new Date(sinceMs).toISOString() } } },
+      orderBy: [{ field: { fieldPath: field }, direction: 'ASCENDING' }],
+      limit
+    } })
+  });
+  const data = await res.json().catch(() => []);
+  if (!res.ok) throw new Error('Firestore since-query ' + collectionPath + ' failed: HTTP ' + res.status);
+  const docs = [];
+  for (const row of (Array.isArray(data) ? data : [])) {
+    const d = row && row.document;
+    if (d) docs.push(Object.assign({ id: d.name.split('/').pop(), _name: d.name }, decodeFields(d.fields)));
+  }
+  return docs;
+}
 async function fsPatch(base, token, docName, fields) {
   if (DRY_RUN) return;
   const mask = Object.keys(fields).map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
@@ -187,7 +223,10 @@ async function sendFcm(projectId, token, deviceToken, title, body, data) {
   return { ok: res.ok, status: res.status, body: text.slice(0, 500) };
 }
 
-export async function main() {
+/* حالة المراقبة جوه نفس التشغيلة: توكنات ومتاجر متكاشة، واللي اتبعت
+   ما يتبعتش تاني حتى لو الاستعلام الخفيف رجّعه في التداخل. */
+const watchState = { customers: null, stores: null, sentKeys: new Set(), pending: [], lastPollAt: 0, pollCount: 0 };
+export async function main(light = false) {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
   if (!raw.trim()) {
     console.log('::warning::FIREBASE_SERVICE_ACCOUNT_JSON secret is not set; skipping Push send. See PHASE3-NOTES.md.');
@@ -198,46 +237,86 @@ export async function main() {
   if (!sa.project_id || !sa.client_email || !sa.private_key) throw new Error('Service account JSON is missing project_id/client_email/private_key');
   const token = await accessToken(sa);
   const base = 'https://firestore.googleapis.com/v1/projects/' + sa.project_id + '/databases/(default)/documents';
-  const [rootNotifications, rootCustomers, stores, rootChat] = await Promise.all([
-    fsList(base, token, 'notifications', 200),
-    fsList(base, token, 'customers', 500),
-    fsList(base, token, 'stores', 200).catch(err => { console.log('Stores list skipped: ' + err.message); return []; }),
-    fsRecent(base, token, 'publicChatMessages', 100)
-      .catch(err => { console.log('Public chat push scan skipped: ' + err.message); return []; })
-  ]);
-  const notifications = rootNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
-  /* رسائل الدردشة العامة ما كانتش بتتقرأ أصلًا، فما كانش بيظهر إشعار بره المتجر. */
-  for (const m of rootChat) {
-    const n = chatNotification(m, 'main');
-    if (n) notifications.push(n);
-  }
-  const customers = rootCustomers.map(c => ({ ...c, storeId: c.storeId || 'main' }));
-  /* نفس الميزة في كل المتاجر: إشعارات وتوكنات كل متجر مستقل من مساره. */
-  for (const store of stores) {
-    if (!store.id || store.id === 'main') continue;
-    try {
-      const [storeNotifications, storeCustomers, storeChat] = await Promise.all([
-        fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/notifications', 200),
-        fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/customers', 500),
-        fsRecent(base, token, 'stores/' + encodeURIComponent(store.id) + '/publicChatMessages', 100)
-          .catch(err => { console.log('Store public chat push scan skipped ' + store.id + ': ' + err.message); return []; })
-      ]);
-      notifications.push(...storeNotifications.map(n => ({ ...n, storeId: n.storeId || store.id })));
-      for (const m of storeChat) {
-        const n = chatNotification(m, store.id);
-        if (n) notifications.push(n);
-      }
-      customers.push(...storeCustomers.map(c => ({ ...c, storeId: c.storeId || store.id })));
-    } catch (err) {
-      console.log('Store push scan skipped ' + store.id + ': ' + err.message);
+  const since = watchState.lastPollAt ? watchState.lastPollAt - 60000 : Date.now() - 60000;
+  watchState.pollCount++;
+  /* المتاجر المستقلة والتوكنات الجديدة كل دقيقة، والدردشة/الإعلانات
+     الرئيسية كل مرة: توازن بين السرعة وحصة القراءات المجانية. */
+  const deepPoll = !light || watchState.pollCount % 2 === 0;
+  let notifications = [], customers, stores;
+  if (!light) {
+    const [rootNotifications, rootCustomers, rootStores, rootChat] = await Promise.all([
+      fsList(base, token, 'notifications', 200),
+      fsList(base, token, 'customers', 500),
+      fsList(base, token, 'stores', 200).catch(err => { console.log('Stores list skipped: ' + err.message); return []; }),
+      fsRecent(base, token, 'publicChatMessages', 100)
+        .catch(err => { console.log('Public chat push scan skipped: ' + err.message); return []; })
+    ]);
+    stores = rootStores;
+    notifications = rootNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
+    for (const m of rootChat) { const n = chatNotification(m, 'main'); if (n) notifications.push(n); }
+    customers = rootCustomers.map(c => ({ ...c, storeId: c.storeId || 'main' }));
+    for (const store of stores) {
+      if (!store.id || store.id === 'main') continue;
+      try {
+        const [storeNotifications, storeCustomers, storeChat] = await Promise.all([
+          fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/notifications', 200),
+          fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/customers', 500),
+          fsRecent(base, token, 'stores/' + encodeURIComponent(store.id) + '/publicChatMessages', 100)
+            .catch(err => { console.log('Store public chat push scan skipped ' + store.id + ': ' + err.message); return []; })
+        ]);
+        notifications.push(...storeNotifications.map(n => ({ ...n, storeId: n.storeId || store.id })));
+        for (const m of storeChat) { const n = chatNotification(m, store.id); if (n) notifications.push(n); }
+        customers.push(...storeCustomers.map(c => ({ ...c, storeId: c.storeId || store.id })));
+      } catch (err) { console.log('Store push scan skipped ' + store.id + ': ' + err.message); }
     }
+    watchState.customers = customers; watchState.stores = stores;
+  } else {
+    stores = watchState.stores || [];
+    customers = watchState.customers || [];
+    const jobs = [
+      fsSince(base, token, 'notifications', 'createdAt', since).catch(() => []),
+      fsSince(base, token, 'publicChatMessages', 'createdAt', since).catch(() => [])
+    ];
+    if (deepPoll) jobs.push(fsSince(base, token, 'customers', 'pushEnabledAt', since).catch(() => []));
+    const [newNotifications, newChat, newCustomers] = await Promise.all(jobs);
+    notifications = newNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
+    for (const m of newChat) { const n = chatNotification(m, 'main'); if (n) notifications.push(n); }
+    for (const c of (newCustomers || [])) {
+      const mapped = { ...c, storeId: c.storeId || 'main' };
+      const i = customers.findIndex(x => x._name === mapped._name);
+      if (i >= 0) customers[i] = mapped; else customers.push(mapped);
+    }
+    if (deepPoll) for (const store of stores) {
+      if (!store.id || store.id === 'main') continue;
+      const prefix = 'stores/' + encodeURIComponent(store.id) + '/';
+      try {
+        const [sn, sc, schat] = await Promise.all([
+          fsSince(base, token, prefix + 'notifications', 'createdAt', since).catch(() => []),
+          fsSince(base, token, prefix + 'customers', 'pushEnabledAt', since).catch(() => []),
+          fsSince(base, token, prefix + 'publicChatMessages', 'createdAt', since).catch(() => [])
+        ]);
+        notifications.push(...sn.map(n => ({ ...n, storeId: n.storeId || store.id })));
+        for (const m of schat) { const n = chatNotification(m, store.id); if (n) notifications.push(n); }
+        for (const c of sc) {
+          const mapped = { ...c, storeId: c.storeId || store.id };
+          const i = customers.findIndex(x => x._name === mapped._name);
+          if (i >= 0) customers[i] = mapped; else customers.push(mapped);
+        }
+      } catch (_) {}
+    }
+    /* اللي كان مستني توكن يتعاد مع كل مرة لحد ما يتبعت. */
+    notifications.push(...watchState.pending);
+    watchState.pending = [];
   }
+  watchState.lastPollAt = Date.now();
   notifications.sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
   const now = Date.now();
   let sent = 0, failed = 0, processed = 0;
   const invalidByCustomer = new Map();
   for (const n of notifications) {
     for (const kind of dueKinds(n, now)) {
+      const sentKey = n._name + ':' + kind;
+      if (watchState.sentKeys.has(sentKey)) continue;
       const targets = tokensFor(n, customers);
       processed++;
       const claimField = kind === 'reminder' ? 'pushReminderClaimedAt' : 'pushClaimedAt';
@@ -247,6 +326,7 @@ export async function main() {
         /* ما نعلّمهوش اتبعت: العميل ممكن يفعّل الإشعارات بعد الإعلان،
            فيوصله في التشغيل اللي بعده طول ما الإعلان لسه في مهلة الإرسال. */
         await fsPatch(base, token, n._name, { pushLastResult: kind + ':no-tokens-yet' });
+        if (!watchState.pending.some(x => x._name === n._name)) watchState.pending.push(n);
         continue;
       }
       /* Claim first so a later run cannot resend even if this run dies mid-send. */
@@ -254,22 +334,26 @@ export async function main() {
       let okCount = 0, failCount = 0;
       const title = (kind === 'reminder' ? 'تذكير: ' : '') + (n.title || 'متجر النور');
       const body = n.message || n.body || 'عندك إشعار جديد من متجر النور';
-      for (const target of targets) {
-        if (DRY_RUN) { okCount++; continue; }
-        const res = await sendFcm(sa.project_id, token, target.token, title, body,
-          { notificationId: n.id, kind, type: n.type || 'general', tag: kind + '-' + String(n.id || ''), url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg' });
-        if (res.ok) okCount++;
-        else {
-          failCount++;
-          console.log('FCM failed HTTP ' + res.status + ' for customer ' + target.customerId + ': ' + res.body);
-          if (/UNREGISTERED|registration-token-not-registered|invalid-registration-token/i.test(res.body)) {
-            if (!invalidByCustomer.has(target.customerId)) invalidByCustomer.set(target.customerId, new Set());
-            invalidByCustomer.get(target.customerId).add(target.token);
+      /* إرسال متوازي على دفعات بدل واحد واحد، فالإعلان يوصل الكل بسرعة. */
+      for (let i = 0; i < targets.length; i += 20) {
+        await Promise.all(targets.slice(i, i + 20).map(async target => {
+          if (DRY_RUN) { okCount++; return; }
+          const res = await sendFcm(sa.project_id, token, target.token, title, body,
+            { notificationId: n.id, kind, type: n.type || 'general', tag: n.tag || (kind + '-' + String(n.id || '')), url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg' });
+          if (res.ok) okCount++;
+          else {
+            failCount++;
+            console.log('FCM failed HTTP ' + res.status + ' for customer ' + target.customerId + ': ' + res.body);
+            if (/UNREGISTERED|registration-token-not-registered|invalid-registration-token/i.test(res.body)) {
+              if (!invalidByCustomer.has(target.customerId)) invalidByCustomer.set(target.customerId, new Set());
+              invalidByCustomer.get(target.customerId).add(target.token);
+            }
           }
-        }
+        }));
       }
       sent += okCount; failed += failCount;
       if (okCount > 0) {
+        watchState.sentKeys.add(sentKey);
         await fsPatch(base, token, n._name, {
           [sentField]: new Date(),
           pushSentCount: okCount, pushFailedCount: failCount,
@@ -296,6 +380,16 @@ export async function main() {
   return { processed, sent, failed };
 }
 
+export async function runWatch() {
+  const started = Date.now();
+  let result = await main(false);
+  while (WATCH_MS && Date.now() - started + POLL_MS <= WATCH_MS) {
+    await new Promise(r => setTimeout(r, POLL_MS));
+    try { result = await main(true); }
+    catch (err) { console.log('Push poll skipped: ' + (err && err.message ? err.message : err)); }
+  }
+  return result;
+}
 if (import.meta.url === 'file://' + process.argv[1]) {
-  main().catch(err => { console.error(err && err.message ? err.message : err); process.exit(1); });
+  runWatch().catch(err => { console.error(err && err.message ? err.message : err); process.exit(1); });
 }
