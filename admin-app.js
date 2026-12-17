@@ -166,11 +166,23 @@ function doc(databaseOrCollection, ...segments){
    برقم المستند بس (من غير مفاتيح) فيبعت Push في ثواني، وجدولة GitHub
    احتياطي لو الـWorker مش منشور أو وقع. ===== */
 const NOOR_INSTANT_PUSH_URL="https://alnoor-push.ahmedmohmedaboelezz6.workers.dev/notify";
-function noorInstantNotify(kind,id,storeId){
+function noorInstantNotify(kind,id,storeId,attempt){
+    /* v359: ما نسيبش الإرسال يفشل بصمت. لو الـWorker رد إن المستند
+       لسه مش باين أو مفيش توكنات لسه، نعيد المحاولة كذا مرة بفواصل
+       متزايدة، وجدولة GitHub تفضل احتياطي أخير. */
     try{
         if(!id||activeAdminStoreId==="invalid")return;
+        const tries=Number(attempt||0);
         fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
-            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")})}).catch(()=>{});
+            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")})})
+        .then(r=>r.json().catch(()=>({}))).then(res=>{
+            const sent=Number(res&&res.sent||0)>0;
+            const done=sent||(res&&res.skipped==="already sent");
+            if(!done&&tries<4)
+                setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
+        }).catch(()=>{
+            if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
+        });
     }catch(_){}
 }
 /* إشعار Push فوري موحّد: أي إعلان/رسالة لعميل معين يتحفظ مستند إشعار
@@ -179,7 +191,8 @@ function noorInstantNotify(kind,id,storeId){
 async function noorPushDoc(payload){
     const ref=await addDoc(collection(db,"notifications"),Object.assign(
         {read:false,readByCustomer:false,createdBy:"admin",
-         storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp()},
+         storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp(),
+         createdAtMs:Date.now(),sound:"notification-sound.wav"},
         payload||{}));
     noorInstantNotify("notification",ref.id);
     return ref;
@@ -3172,7 +3185,8 @@ async function(){
         );
 
         /* رسالة لعميل معين توصل إشعار بره التليفون لجهازه هو بس على طول */
-        await noorPushToCustomer(targetCustomerId,"رسالة من إدارة المتجر",text,"admin_message",{targetUid});
+        const __msgPush=await noorPushToCustomer(targetCustomerId,"رسالة من إدارة المتجر",text,"admin_message",{targetUid});
+        if(!__msgPush)toast("الرسالة اتبعتت بس إشعارها ما وصلش للعميل","error");
 
     }catch(error){
 
@@ -3438,7 +3452,8 @@ document
 
                 /* إعادة تشغيل إعلان كان مخفي = نشر من جديد: إشعار بره للكل */
                 if(data.active && previousAd && previousAd.active===false){
-                    await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:id});
+                    const __adPush=await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:id});
+                    if(!__adPush)toast("الإعلان اتعدل بس إشعاره ما اتبعتش، جرّب إعادة إرسال","error");
                 }
                 toast(
                     "تم تعديل الإعلان"
@@ -3456,7 +3471,8 @@ document
 
                 /* نشر إعلان جديد يوصل إشعار بره التليفون لكل مفعّل على طول */
                 if(data.active){
-                    await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:adRef.id});
+                    const __adPush=await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:adRef.id});
+                    if(!__adPush)toast("الإعلان اتنشر بس إشعاره ما اتبعتش، جرّب إعادة إرسال","error");
                 }
                 toast(
                     "تم نشر الإعلان بنجاح 📢"

@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v358";
+const VERSION = "noor-v359";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -22,7 +22,8 @@ const SHELL = [
     "./icon-512.png",
     "./icon-maskable-512.png",
     "./notification-icon-192.png",
-    "./notification-badge.png"
+    "./notification-badge.png",
+    "./notification-sound.wav"
 ];
 
 /* أي تحميل بياخد وقت أكتر من كده بنسيبه ونكمل، عشان التثبيت ما يعلّقش أبدًا */
@@ -79,7 +80,8 @@ self.addEventListener("push", event => {
         image: d.image || "./og-logo.jpg",
         dir: "rtl",
         lang: "ar",
-        vibrate: [200, 100, 200],
+        vibrate: [300, 100, 300, 100, 300],
+        sound: d.sound || "./notification-sound.wav",
         timestamp: Date.now(),
         silent: false,
         requireInteraction: false,

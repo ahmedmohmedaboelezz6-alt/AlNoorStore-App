@@ -300,11 +300,17 @@ function doc(databaseOrCollection, ...segments){
    برقم المستند بس (من غير مفاتيح) فيبعت Push في ثواني. لو الـWorker
    مش منشور أو وقع، جدولة GitHub تبعت في لحد ٣٠ ثانية — مفيش إشعار بيضيع. ===== */
 const NOOR_INSTANT_PUSH_URL="https://alnoor-push.ahmedmohmedaboelezz6.workers.dev/notify";
-function noorInstantNotify(kind,id,storeId){
+function noorInstantNotify(kind,id,storeId,attempt){
+    /* v359: إعادة محاولة لو الـWorker لسه مش شايف المستند/التوكنات */
     try{
         if(!id||activeStoreId==="invalid")return;
+        const tries=Number(attempt||0);
         fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
-            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeStoreId||"main")})}).catch(()=>{});
+            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeStoreId||"main")})})
+        .then(r=>r.json().catch(()=>({}))).then(res=>{
+            const done=Number(res&&res.sent||0)>0||(res&&res.skipped==="already sent");
+            if(!done&&tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
+        }).catch(()=>{ if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]); });
     }catch(_){}
 }
 function storeLocalKey(key){return activeStoreId === "main" ? key : `${key}__${activeStoreId}`;}
