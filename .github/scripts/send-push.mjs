@@ -53,7 +53,7 @@ export function encodeValue(v) {
 }
 export function dueKinds(n, now) {
   const kinds = [];
-  const created = Number(n.createdAt || 0);
+  const created = Number(n.createdAt || n.createdAtMs || 0);
   if (!created || created > now + 5 * 60000) return kinds;
   /* Claim قديم من تشغيل مات في النص ما يقفلش الإشعار للأبد. */
   const claimFresh = at => Number(at || 0) > 0 && now - Number(at) < 30 * 60000;
@@ -359,7 +359,7 @@ export async function main(light = false) {
         await Promise.all(targets.slice(i, i + 20).map(async target => {
           if (DRY_RUN) { okCount++; return; }
           const res = await sendFcm(sa.project_id, token, target.token, title, body,
-            { notificationId: n.id, kind, type: n.type || 'general', tag: n.tag || (kind + '-' + String(n.id || '')), url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg' });
+            { notificationId: n.id, kind, type: n.type || 'general', tag: n.tag || (kind + '-' + String(n.id || '')), url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg', sound: STORE_URL + '/notification-sound.wav' });
           if (res.ok) okCount++;
           else {
             failCount++;
