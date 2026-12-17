@@ -1500,21 +1500,24 @@ function noorAdminTypingCheck(data){
         }
     }catch(e){}
 }
-const NOOR_PUSH_PROMPT_STATE_KEY="noor_push_prompt_state_v1";
-const NOOR_PUSH_PROMPT_DISMISSED_KEY="noor_push_prompt_dismissed";
+/* v343: حالة جديدة تمامًا. النسخة القديمة كانت تعلّم البطاقة «مقفولة للأبد»
+   حتى لو العميل ضغط تفعيل وفشل قبل ما المفتاح يتحفظ، فكانت البطاقة ما
+   تظهرش تاني أبدًا. عشان كده بنتجاهل وبنمسح مفاتيح الحالة القديمة، واللي
+   لسه ما فعّلش يشوف البطاقة من جديد أول ما يدخل المتجر. */
+const NOOR_PUSH_PROMPT_STATE_KEY="noor_push_prompt_state_v2";
+const NOOR_PUSH_PROMPT_LEGACY_KEYS=["noor_push_prompt_state_v1","noor_push_prompt_dismissed"];
 function noorPushPromptState(){
     try{
+        NOOR_PUSH_PROMPT_LEGACY_KEYS.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
         const state=String(localStorage.getItem(NOOR_PUSH_PROMPT_STATE_KEY)||"");
         if(state==="granted"||state==="denied"||state==="dismissed")return state;
-        if(localStorage.getItem(NOOR_PUSH_PROMPT_DISMISSED_KEY)==="1")return "dismissed";
     }catch(e){}
     return "";
 }
 function noorMarkPushPromptState(state){
     try{
+        NOOR_PUSH_PROMPT_LEGACY_KEYS.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
         localStorage.setItem(NOOR_PUSH_PROMPT_STATE_KEY,state);
-        if(state==="dismissed"||state==="denied")localStorage.setItem(NOOR_PUSH_PROMPT_DISMISSED_KEY,"1");
-        else localStorage.removeItem(NOOR_PUSH_PROMPT_DISMISSED_KEY);
     }catch(e){}
 }
 function noorPushVapidKey(){
@@ -1533,10 +1536,15 @@ function noorPushVapidKey(){
 function noorPushPromptDecision(input){
     const d=input||{};
     if(!d.supported)return "unsupported";
-    if(d.permission==="granted"||d.state==="granted")return "granted";
-    if(d.permission==="denied"||d.state==="denied"||d.state==="dismissed")return "closed";
-    if(d.permission!=="default")return "closed";
-    if(!d.entered||!d.vapid||d.blocked)return "wait";
+    /* الإذن الفعلي من المتصفح هو الحكم: اللي وافق ما يشوفهاش، واللي سحب
+       الموافقة من إعدادات المتصفح ترجع تظهرله، ولو الإذن مرفوض من المتصفح
+       تظهر مرة واحدة بتعليمات فتحه بدل ما تختفي بصمت. */
+    if(d.permission==="granted")return "granted";
+    if(d.state==="denied"||d.state==="dismissed")return "closed";
+    if(d.permission!=="default"&&d.permission!=="denied")return "closed";
+    /* ظهور البطاقة مش مربوط بوصول مفتاح VAPID: لو الإعدادات اتأخرت على نت
+       ضعيف البطاقة تظهر برضه، وزر التفعيل بيجيب الإعدادات وقت الضغط. */
+    if(!d.entered||d.blocked)return "wait";
     return "show";
 }
 window.noorEnablePush=async function(btn,opts){
@@ -1546,7 +1554,11 @@ window.noorEnablePush=async function(btn,opts){
         if(btn) btn.disabled=true;
         if(!("Notification" in window)||!("serviceWorker" in navigator))
             return done("متصفحك لا يدعم إشعارات Push",false,{reason:"unsupported"});
-        const vapid=noorPushVapidKey();
+        let vapid=noorPushVapidKey();
+        if(!vapid&&typeof noorRestStoreSettings==="function"){
+            try{ await noorRestStoreSettings(); }catch(e){}
+            vapid=noorPushVapidKey();
+        }
         if(!vapid)
             return done("إشعارات Push لسه ما اتفعلتش من إدارة المتجر. الإشعارات داخل المتجر شغالة زي ما هي.",false,{reason:"no-vapid"});
         if(silent&&Notification.permission!=="granted")
@@ -1586,8 +1598,9 @@ window.noorEnablePush=async function(btn,opts){
 };
 window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck,promptDecision:noorPushPromptDecision,promptState:noorPushPromptState};
 /* أول ما العميل يدخل المتجر فعلًا (بعد المقدمة وبوابة الدخول) تظهر بطاقة
-   واضحة لطلب إذن الإشعارات. اللي وافق أو رفض أو قفل البطاقة ما تظهرلوش
-   تاني على نفس الجهاز؛ وإذن المتصفح نفسه ما يتطلبش غير بضغطة «تفعيل». */
+   واضحة لطلب إذن الإشعارات للي لسه ما فعّلش، حتى لو قفلها أو فشل تفعيلها
+   في نسخة قديمة. اللي يقفل بطاقة v343 دي ما تظهرلوش تاني على نفس الجهاز؛
+   وإذن المتصفح نفسه ما يتطلبش غير بضغطة «تفعيل». */
 let noorPushPromptTimer=0;
 let noorPushPromptTries=0;
 function noorPushPromptEntered(){
@@ -1619,7 +1632,6 @@ function noorMaybeShowPushPrompt(){
             permission:permission,
             state:state,
             entered:noorPushPromptEntered(),
-            vapid:!!noorPushVapidKey(),
             blocked:!!document.getElementById("noorPushPrompt")
         });
         if(decision==="granted"){
@@ -1640,7 +1652,7 @@ function noorMaybeShowPushPrompt(){
             noorPushPromptTries++;
             /* النت الضعيف ممكن يأخر الإعدادات/الدخول؛ نفضل مستنيين بهدوء،
                ووصول الإعدادات أو إنهاء البوابة بينادي الجدولة فورًا كمان. */
-            if(noorPushPromptTries<=180)noorSchedulePushPrompt(700);
+            noorSchedulePushPrompt(noorPushPromptTries<=180?700:5000);
             return;
         }
         noorPushPromptTries=0;
@@ -1650,7 +1662,8 @@ function noorMaybeShowPushPrompt(){
         card.setAttribute("aria-live","polite");
         card.setAttribute("aria-label","تفعيل إشعارات متجر النور");
         card.style.cssText="position:fixed;inset-inline:14px;bottom:86px;z-index:12050;max-width:430px;margin:auto;background:#101722;color:#f8fafc;border:1px solid rgba(249,115,22,.55);border-radius:18px;padding:16px;box-shadow:0 22px 60px rgba(0,0,0,.55);font-family:inherit";
-        card.innerHTML='<button type="button" id="noorPushPromptClose" aria-label="إغلاق" style="position:absolute;top:8px;inset-inline-end:8px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(148,163,184,.16);color:#e2e8f0;font:inherit;font-size:18px;cursor:pointer">×</button><strong style="display:block;font-size:17px;margin:0 0 6px;padding-inline-end:34px">🔔 فعّل إشعارات متجر النور</strong><span style="display:block;font-size:13.5px;line-height:1.8;color:#cbd5e1">اسمح بالإشعارات عشان توصلك العروض والإعلانات الجديدة على تليفونك حتى والمتجر مقفول.</span><div style="display:flex;gap:8px;margin-top:13px"><button type="button" id="noorPushPromptYes" style="flex:1;border:0;border-radius:12px;padding:12px;font:inherit;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">تفعيل الإشعارات</button><button type="button" id="noorPushPromptNo" style="border:1px solid rgba(148,163,184,.45);border-radius:12px;padding:12px 16px;font:inherit;background:transparent;color:#e2e8f0;cursor:pointer">لا، شكرًا</button></div>';
+        const browserDenied=permission==="denied";
+        card.innerHTML='<button type="button" id="noorPushPromptClose" aria-label="إغلاق" style="position:absolute;top:8px;inset-inline-end:8px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(148,163,184,.16);color:#e2e8f0;font:inherit;font-size:18px;cursor:pointer">×</button><strong style="display:block;font-size:17px;margin:0 0 6px;padding-inline-end:34px">🔔 فعّل إشعارات متجر النور</strong><span style="display:block;font-size:13.5px;line-height:1.8;color:#cbd5e1">'+(browserDenied?"الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع من علامة القفل جنب العنوان واسمح بالإشعارات، وبعدين حدّث الصفحة.":"اسمح بالإشعارات عشان توصلك العروض والإعلانات الجديدة على تليفونك حتى والمتجر مقفول.")+'</span><div style="display:flex;gap:8px;margin-top:13px"><button type="button" id="noorPushPromptYes" style="flex:1;border:0;border-radius:12px;padding:12px;font:inherit;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">'+(browserDenied?"فهمت":"تفعيل الإشعارات")+'</button><button type="button" id="noorPushPromptNo" style="border:1px solid rgba(148,163,184,.45);border-radius:12px;padding:12px 16px;font:inherit;background:transparent;color:#e2e8f0;cursor:pointer">لا، شكرًا</button></div>';
         document.body.appendChild(card);
         const dismiss=function(){
             noorMarkPushPromptState("dismissed");
@@ -1659,6 +1672,7 @@ function noorMaybeShowPushPrompt(){
         document.getElementById("noorPushPromptNo").onclick=dismiss;
         document.getElementById("noorPushPromptClose").onclick=dismiss;
         document.getElementById("noorPushPromptYes").onclick=async function(){
+            if(browserDenied){dismiss();return;}
             const btn=this;btn.disabled=true;btn.textContent="جاري التفعيل…";
             const r=await window.noorEnablePush(btn);
             if(r&&r.ok){noorMarkPushPromptState("granted");card.remove();return;}
@@ -2689,6 +2703,7 @@ window.noorCloseStoresPromo=function(markSeen=true){
     document.body.style.overflow="";
     /* لو الأدمن أعاد الإرسال والإعلان القديم كان مفتوح، النسخة الجديدة تظهر بعد قفله */
     if(markSeen)setTimeout(()=>{try{noorMaybeShowStoresPromo();}catch(_){}},350);
+    try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(500,true); }catch(_){}
 };
 window.noorOpenStoresPromo=function(manual=false){
     if(activeStoreId!=="main"||isStoreChoiceLanding)return false;
