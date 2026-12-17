@@ -47,7 +47,11 @@ check('طابور الأوفلاين مش بيحذف رسالة فشلت', app.i
 
 /* صوت حي اختياري، بلا رسائل صوتية محفوظة */
 check('تعرف صوت عربي', app.includes('SpeechRecognition') && app.includes('rec.lang="ar-EG"'));
-check('رد صوتي عربي اختياري', app.includes('speechSynthesis') && app.includes('u.lang="ar-EG"') && app.includes('noorVoiceCameraToggleSpeak'));
+check('رد صوتي عربي اختياري', app.includes('speechSynthesis') && app.includes('u.lang=(voice&&voice.lang)||"ar-EG"') && app.includes('noorVoiceCameraToggleSpeak'));
+check('أفضل صوت عربي طبيعي متاح', app.includes('noorVcVoiceScore') && app.includes('natural|neural') && app.includes('ar-eg') && app.includes('voiceschanged'));
+check('نطق على جمل بمعدل طبيعي', app.includes('noorVcSpeechChunks') && app.includes('u.rate=0.98'));
+check('رد فوري بلا تأخير مصطنع', app.includes('setTimeout(r, 40)') && !app.includes('Math.min(900, 300+'));
+check('كاش بحث النت وتوازي اللغات', chat.includes('wikiCache') && chat.includes('Promise.any'));
 check('لا تسجيل صوتي في كود المكالمة', !/MediaRecorder/.test(app.slice(app.indexOf('محادثة صوتية حية + كاميرا'), app.indexOf('window.noorInlineChatSend'))));
 check('لا صوت محفوظ في المساعد', !/MediaRecorder|speechSynthesis/.test(chat));
 check('الكاميرا بإذن العميل فقط', app.includes('getUserMedia({video:') && index.includes('لا تعمل إلا بإذنك'));
