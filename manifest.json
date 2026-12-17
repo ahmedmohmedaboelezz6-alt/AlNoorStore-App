@@ -21,6 +21,12 @@
   "prefer_related_applications": false,
   "icons": [
     {
+      "src": "./icon-144.png",
+      "sizes": "144x144",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
@@ -58,15 +64,36 @@
   "shortcuts": [
     {
       "name": "المنتجات",
-      "url": "./index.html?store=main#productsSection"
+      "url": "./index.html?store=main#productsSection",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "تتبع الطلب",
-      "url": "./index.html?store=main#orderTrackingSection"
+      "url": "./index.html?store=main#orderTrackingSection",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "خدمة العملاء",
-      "url": "./index.html?store=main&view=chat"
+      "url": "./index.html?store=main&view=chat",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ],
   "launch_handler": {
@@ -80,5 +107,11 @@
       "text": "text",
       "url": "url"
     }
-  }
+  },
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/manifest.json"
+    }
+  ]
 }

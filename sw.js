@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v363";
+const VERSION = "noor-v365";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -17,6 +17,7 @@ const NAV_TIMEOUT_MS = 8000;
    تحميل صفحات كاملة وقت التثبيت كان بيعلّق التثبيت أحيانًا، فالعامل ما كانش بيكمل. */
 const SHELL = [
     "./manifest.json",
+    "./icon-144.png",
     "./icon-180.png",
     "./icon-192.png",
     "./icon-512.png",

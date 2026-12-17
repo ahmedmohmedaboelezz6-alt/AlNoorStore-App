@@ -1955,8 +1955,14 @@ function noorMaybeShowPushPrompt(){
         const body=unsupported
             ?"نزّل تطبيق متجر النور عشان توصلك الإشعارات، أو افتح المتجر في Chrome. ولو آيفون، ضيف المتجر للشاشة الرئيسية من زر المشاركة وافتحه من الأيقونة."
             :(browserDenied
-                ?"الإشعارات مقفولة. تقدر تنزّل التطبيق، أو تقفل الكارت وتكمل في المتجر عادي."
+                ?"الإشعارات مقفولة عندك. دوس علامة إعدادات الموقع جنب العنوان فوق، واختار الإشعارات ثم سماح، وارجع دوس «تشغيل الإشعارات». أو نزّل التطبيق، أو اقفل الكارت وكمل عادي."
                 :"شغّل الإشعارات أو نزّل التطبيق عشان توصلك العروض والرسائل على تليفونك حتى والمتجر مقفول. ولو مش عايز، اقفل الكارت وكمل عادي.");
+        /* v364: الإذن مرفوض نهائيًا بس: سهم يشاور لفوق على علامة إعدادات
+           الموقع جنب العنوان، وإرشاد قصير جوه الكارت. من غير شاشة طويلة. */
+        const deniedGuide=(browserDenied&&!unsupported)
+            ?'<style>@keyframes noorDeniedArrow{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-12px)}}</style>'
+            +'<div id="noorPushDeniedArrow" aria-hidden="true" style="position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:31001;text-align:center;color:#fbbf24;pointer-events:none;animation:noorDeniedArrow 1s ease-in-out infinite"><div style="font-size:44px;line-height:1;text-shadow:0 4px 18px rgba(0,0,0,.7)">⬆</div><div style="font-size:13px;font-weight:900;background:rgba(5,8,14,.85);border:1px solid rgba(251,191,36,.7);border-radius:999px;padding:4px 12px;margin-top:2px">علامة إعدادات الموقع جنب العنوان</div></div>'
+            :"";
         const btnText=unsupported?"تحقق تاني":"تشغيل الإشعارات";
         if(!gate){
             gate=document.createElement("div");
@@ -1967,7 +1973,7 @@ function noorMaybeShowPushPrompt(){
         gate.setAttribute("aria-modal","false");
         gate.setAttribute("aria-label","تشغيل إشعارات متجر النور أو تنزيل التطبيق");
         gate.style.cssText="position:fixed;inset:0;z-index:31000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,14,.72);color:#f8fafc;font-family:inherit";
-        gate.innerHTML='<div style="position:relative;width:100%;max-width:430px;background:#101722;border:1px solid rgba(249,115,22,.6);border-radius:22px;padding:26px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center">'
+        gate.innerHTML=deniedGuide+'<div style="position:relative;width:100%;max-width:430px;background:#101722;border:1px solid rgba(249,115,22,.6);border-radius:22px;padding:26px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center">'
             +'<button type="button" id="noorPushGateClose" aria-label="إغلاق ودخول المتجر" style="position:absolute;top:10px;inset-inline-end:10px;width:38px;height:38px;border:1px solid rgba(248,250,252,.25);border-radius:50%;background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size:18px;font-weight:900;line-height:1;cursor:pointer">✕</button>'
             +'<div style="font-size:46px;line-height:1;margin-bottom:14px">🔔</div><strong style="display:block;font-size:22px;margin:0 0 10px">'+title+'</strong><span style="display:block;font-size:15px;line-height:1.9;color:#cbd5e1">'+body+'</span>'
             +'<div id="noorPushGateError" role="alert" style="display:none;margin-top:14px;padding:11px 13px;border-radius:12px;background:rgba(220,38,38,.16);border:1px solid rgba(248,113,113,.5);color:#fecaca;font-size:13.5px;line-height:1.8"></div>'
@@ -2000,6 +2006,8 @@ function noorMaybeShowPushPrompt(){
             if(r&&r.ok){noorMarkPushPromptState("granted");gate.remove();document.body.classList.remove("noor-push-gate-open");return;}
             /* الفشل يسيب الكارت الاختياري مكانه مع سبب واضح، والـX شغال. */
             btn.disabled=false;btn.textContent="حاول تشغيل الإشعارات تاني";
+            /* لو الرفض بقى نهائي بعد ضغطة الزر، الكارت يتحدّث بالسهم والإرشاد */
+            if(("Notification" in window)&&Notification.permission==="denied"){ noorMaybeShowPushPrompt(); return; }
             if(errBox){errBox.style.display="block";errBox.textContent=(r&&r.message)||"ما اتفعّلتش الإشعارات لسه. حاول تاني، أو نزّل التطبيق، أو اقفل الكارت وكمل عادي.";}
         };
     }catch(e){}
@@ -9890,7 +9898,11 @@ async function noorMaybeShowInstallCard(){
                     closeCard("dismissed");
                     return;
                 }catch(e){
+                    /* v365: فشل نافذة التثبيت ما يبقاش صامت؛ الإرشاد اليدوي يظهر */
                     yesBtn.disabled=false; yesBtn.textContent="📲 تثبيت على الشاشة الرئيسية";
+                    toast(ios
+                        ?'دوس زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».'
+                        :'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، أو نزّل التطبيق.',"notification");
                     return;
                 }
             }

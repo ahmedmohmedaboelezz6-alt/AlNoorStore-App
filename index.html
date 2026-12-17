@@ -2,10 +2,17 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v363";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v365";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
+<link rel="manifest" href="./manifest.json">
+<script>
+/* v365: تسجيل عامل الخدمة بدري عشان مكوّنات التثبيت تكتمل من أول الفتح */
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){
+  try{navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(function(){});}catch(e){}
+}
+</script>
 <meta name="description" content="متجر النور في المحلة الكبرى: أدوات منزلية وكهربائية وأدوات مطبخ بأسعار واضحة، توصيل داخل المحلة والغربية والدفع عند الاستلام. ابعت صورة أي منتج وهنقولك سعره ومتوفر ولا لأ.">
 <meta name="keywords" content="متجر النور, المحلة الكبرى, أدوات منزلية, أدوات كهربائية, أدوات مطبخ, حلل, صواني, تجهيز عرايس, الغربية">
 <meta name="author" content="متجر النور">
@@ -59,7 +66,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=363">
+<link rel="modulepreload" href="./app-main.js?v=365">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1943,13 +1950,6 @@ html.noor-low-net .name-modal::before,html.noor-low-net .name-modal::after,html.
 .name-modal:not(.noor-login-anim-run),.name-modal:not(.noor-login-anim-run)::before,.name-modal:not(.noor-login-anim-run)::after,.name-modal:not(.noor-login-anim-run) *,.name-modal:not(.noor-login-anim-run) *::before,.name-modal:not(.noor-login-anim-run) *::after{animation-play-state:paused!important}
 .name-modal.noor-login-anim-reset,.name-modal.noor-login-anim-reset::before,.name-modal.noor-login-anim-reset::after,.name-modal.noor-login-anim-reset *,.name-modal.noor-login-anim-reset *::before,.name-modal.noor-login-anim-reset *::after{animation:none!important}
 </style>
-<link rel="manifest" href="./manifest.json">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="متجر النور">
-<link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="icon" type="image/png" href="./icon-192.png">
 
 <style>
 /* ================= 2026 UPDATE: PAYMENT / ACCOUNT / IMAGES ================= */
@@ -4751,7 +4751,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=363"></script>
+<script type="module" src="./app-main.js?v=365"></script>
 
 
 <style id="noor-preview-theme">
