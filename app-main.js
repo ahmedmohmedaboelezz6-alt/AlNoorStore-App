@@ -1680,6 +1680,7 @@ window.noorEnablePush=async function(btn,opts){
         }
         window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{fcmTokens:tokens});
         noorMarkPushPromptState("granted");
+        try{noorSyncPushHome();}catch(e){}
         if(mod.onMessage&&!window.__noorPushMessageBound){
             window.__noorPushMessageBound=true;
             mod.onMessage(messaging,function(payload){
@@ -1784,6 +1785,31 @@ function noorMaybeShowPushPrompt(){
     }catch(e){}
 }
 window.noorMaybeShowPushPrompt=noorMaybeShowPushPrompt;
+/* v347: زر تفعيل الإشعارات ظاهر بره في الشاشة الرئيسية للي لسه ما فعّلش،
+   حتى لو قفل البطاقة المنبثقة، وبيختفي بس لما الإذن يتوافق عليه فعلًا.
+   الزر اللي جوه صفحة الإشعارات زي ما هو. */
+function noorSyncPushHome(){
+    try{
+        const box=document.getElementById("noorPushHome");
+        if(!box)return;
+        const supported=("Notification" in window)&&("serviceWorker" in navigator);
+        box.hidden=!supported||Notification.permission==="granted";
+        const btn=document.getElementById("noorPushHomeBtn");
+        if(btn&&supported&&Notification.permission==="denied")btn.innerHTML='<i class="fa-solid fa-bell"></i> الإشعارات مقفولة من المتصفح';
+    }catch(e){}
+}
+window.noorSyncPushHome=noorSyncPushHome;
+window.noorPushHomeEnable=async function(btn){
+    if(("Notification" in window)&&Notification.permission==="denied"){
+        toast("الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع من علامة القفل واسمح بالإشعارات","error");
+        return;
+    }
+    const r=await window.noorEnablePush(btn);
+    if(r&&r.ok){const card=document.getElementById("noorPushPrompt");if(card)card.remove();}
+    noorSyncPushHome();
+};
+noorSyncPushHome();
+document.addEventListener("visibilitychange",function(){ if(!document.hidden)noorSyncPushHome(); });
 noorSchedulePushPrompt(350);
 document.addEventListener("visibilitychange",function(){
     if(!document.hidden)noorSchedulePushPrompt(250,true);

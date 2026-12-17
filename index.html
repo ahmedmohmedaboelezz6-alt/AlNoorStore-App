@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v346";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v347";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -59,7 +59,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=346">
+<link rel="modulepreload" href="./app-main.js?v=347">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3756,6 +3756,10 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
         اتكلم معانا
       </button>
     </div>
+    <div id="noorPushHome" hidden style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding:14px 16px;border:1px solid rgba(249,115,22,.55);border-radius:16px;background:rgba(249,115,22,.10)">
+      <span style="flex:1;min-width:190px;font-weight:800;line-height:1.8">🔔 فعّل إشعارات متجر النور عشان توصلك العروض والرسائل على تليفونك حتى والمتجر مقفول</span>
+      <button type="button" id="noorPushHomeBtn" class="primary-btn" onclick="noorPushHomeEnable(this)"><i class="fa-solid fa-bell"></i> تفعيل الإشعارات</button>
+    </div>
     <div class="hero-stats">
       <div class="hero-stat"><strong>دفع عند الاستلام</strong><span>أو فودافون كاش</span></div>
       <div class="hero-stat"><strong>تتبع بالرقم</strong><span>اعرف طلبك فين</span></div>
@@ -4710,7 +4714,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=346"></script>
+<script type="module" src="./app-main.js?v=347"></script>
 
 
 <style id="noor-preview-theme">
