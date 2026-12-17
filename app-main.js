@@ -2259,7 +2259,7 @@ function subscribeStoreSettings(){
             applySeasonTheme(data.seasonTheme||"normal");
             updatePublicChatAvailability();
             renderStoreInformation();
-            const logo=data.logo||data.logoUrl||data.storeLogo||"";
+            const logo=data.logo||data.logoUrl||data.storeLogo||(activeStoreId==="main"?"./logos/main-logo.webp":"");
 
             const logoEl=document.getElementById("storeLogo");
             const brandEl=document.getElementById("storeBrand");
