@@ -1896,6 +1896,8 @@ function noorSchedulePushPrompt(delay,resetTries){
 window.noorSchedulePushPrompt=noorSchedulePushPrompt;
 function noorMaybeShowPushPrompt(){
     try{
+        /* v362: كارت التثبيت بيظهر الأول؛ كارت الإشعارات يستنى لحد ما يتقفل */
+        if(document.getElementById("noorInstallCard")){ noorSchedulePushPrompt(900); return; }
         const supported=("Notification" in window)&&("serviceWorker" in navigator)&&("PushManager" in window)&&window.isSecureContext;
         const permission=("Notification" in window)?Notification.permission:"";
         const decision=noorPushPromptDecision({
@@ -9767,6 +9769,148 @@ window.addEventListener("noor:installed", ()=>{
 });
 try{ window.matchMedia("(display-mode: standalone)").addEventListener("change", updateInstallButton); }catch(error){}
 updateInstallButton();
+/* v362: شاشة تثبيت المتجر على الشاشة الرئيسية أول ما العميل يدخل.
+   زر التثبيت بينادي نافذة المتصفح الحقيقية (beforeinstallprompt) لما
+   تتوفر؛ ولو ما اتوفرتش (آيفون/متصفح مش داعم) بيظهر إرشاد الإضافة
+   للشاشة الرئيسية + زرار تنزيل التطبيق. X بيقفل ويدخّل المتجر، وبعد
+   القفل أو التثبيت ما تظهرش تاني، ولو مفتوح من الشاشة الرئيسية أصلًا
+   (standalone) ما تظهرش خالص. */
+const NOOR_INSTALL_CARD_KEY="noor_install_card_state_v1";
+function noorInstallCardState(){
+    try{ return String(localStorage.getItem(NOOR_INSTALL_CARD_KEY)||""); }catch(e){ return ""; }
+}
+function noorMarkInstallCard(state){
+    try{ localStorage.setItem(NOOR_INSTALL_CARD_KEY,String(state||"")); }catch(e){}
+}
+function noorInstallCardDecision(d){
+    d=d||{};
+    if(d.standalone||d.installed||d.state==="installed")return "installed";
+    if(d.state==="dismissed"||d.state==="app-download")return "closed";
+    if(!d.mobile)return "closed";
+    if(!d.entered||d.blocked)return "wait";
+    return "show";
+}
+window.__noorInstallTest={decision:noorInstallCardDecision,state:noorInstallCardState};
+let noorInstallCardTimer=0, noorInstallCardTries=0, noorInstallRelatedChecked=false;
+function noorScheduleInstallCard(delay){
+    if(noorInstallCardTimer)return;
+    noorInstallCardTimer=setTimeout(function(){
+        noorInstallCardTimer=0;
+        noorMaybeShowInstallCard();
+    },Math.max(0,Number(delay)||0));
+}
+window.noorScheduleInstallCard=noorScheduleInstallCard;
+async function noorMaybeShowInstallCard(){
+    try{
+        if(document.getElementById("noorInstallCard"))return;
+        /* لو المتجر مثبّت أصلًا على الجهاز، المتصفح يقدر يقولنا حتى لو
+           العميل فاتح من اللينك مش من الأيقونة. */
+        if(!noorInstallRelatedChecked&&navigator.getInstalledRelatedApps){
+            noorInstallRelatedChecked=true;
+            try{
+                const apps=await navigator.getInstalledRelatedApps();
+                if(apps&&apps.length){ noorMarkInstallCard("installed"); window.__noorInstalled=true; updateInstallButton(); return; }
+            }catch(e){}
+        }
+        const mobile=(navigator.maxTouchPoints>0&&window.innerWidth<=900)||isIOSDevice();
+        const entered=(typeof noorPushPromptEntered==="function")?noorPushPromptEntered():true;
+        const blocked=!!document.getElementById("noorPushGate");
+        const decision=noorInstallCardDecision({
+            standalone:isStandaloneApp(),
+            installed:!!window.__noorInstalled,
+            state:noorInstallCardState(),
+            mobile:mobile, entered:entered, blocked:blocked
+        });
+        if(decision==="installed"){ noorMarkInstallCard("installed"); return; }
+        if(decision==="closed")return;
+        if(decision==="wait"){
+            noorInstallCardTries++;
+            if(noorInstallCardTries<=240)noorScheduleInstallCard(700);
+            return;
+        }
+        noorInstallCardTries=0;
+        const storeName=String((storeSettings&&storeSettings.name)||"متجر النور").trim()||"متجر النور";
+        const hasPrompt=!!window.__noorInstallPrompt;
+        const ios=isIOSDevice();
+        const guide=hasPrompt
+            ?"دوس «تثبيت» وهيظهر لك طلب المتصفح نفسه، وبعدها أيقونة المتجر تبقى على شاشة تليفونك وتفتحه بضغطة واحدة."
+            :(ios
+                ?"على آيفون: دوس زر المشاركة في Safari تحت، واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة»."
+                :"من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». أو نزّل تطبيق المتجر من الزرار اللي تحت.");
+        const card=document.createElement("div");
+        card.id="noorInstallCard";
+        card.setAttribute("role","dialog");
+        card.setAttribute("aria-modal","false");
+        card.setAttribute("aria-label","تثبيت "+storeName+" على الشاشة الرئيسية");
+        card.style.cssText="position:fixed;inset:0;z-index:32000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,14,.72);color:#f8fafc;font-family:inherit";
+        card.innerHTML='<div style="position:relative;width:100%;max-width:430px;background:#101722;border:1px solid rgba(249,115,22,.6);border-radius:22px;padding:26px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center">'
+            +'<button type="button" id="noorInstallCardClose" aria-label="إغلاق ودخول المتجر" style="position:absolute;top:10px;inset-inline-end:10px;width:38px;height:38px;border:1px solid rgba(248,250,252,.25);border-radius:50%;background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size:18px;font-weight:900;line-height:1;cursor:pointer">✕</button>'
+            +'<img src="./icon-192.png" alt="" width="84" height="84" style="border-radius:22px;margin-bottom:14px;box-shadow:0 12px 34px rgba(0,0,0,.5)">'
+            +'<strong style="display:block;font-size:22px;margin:0 0 10px">ثبّت '+escapeHTML(storeName)+' على شاشتك الرئيسية</strong>'
+            +'<span style="display:block;font-size:15px;line-height:1.9;color:#cbd5e1">'+guide+'</span>'
+            +'<button type="button" id="noorInstallCardYes" style="width:100%;margin-top:20px;border:0;border-radius:14px;padding:15px;font:inherit;font-size:17px;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">📲 تثبيت على الشاشة الرئيسية</button>'
+            +'<a id="noorInstallCardApp" href="'+NOOR_APP_DOWNLOAD_URL+'" style="display:block;width:100%;box-sizing:border-box;margin-top:12px;border:1px solid rgba(249,115,22,.7);border-radius:14px;padding:14px;font-size:16px;font-weight:900;color:#fdba74;text-decoration:none;background:rgba(249,115,22,.10)">📱 تنزيل التطبيق</a>'
+            +'<button type="button" id="noorInstallCardSkip" style="width:100%;margin-top:10px;border:0;background:transparent;color:#94a3b8;font:inherit;font-size:14px;font-weight:800;padding:8px;cursor:pointer">مش دلوقتي، دخّلني المتجر</button></div>';
+        document.body.appendChild(card);
+        const closeCard=function(state){
+            noorMarkInstallCard(state||"dismissed");
+            card.remove();
+            try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(500,true); }catch(e){}
+        };
+        document.getElementById("noorInstallCardClose").onclick=function(){ closeCard("dismissed"); };
+        document.getElementById("noorInstallCardSkip").onclick=function(){ closeCard("dismissed"); };
+        document.getElementById("noorInstallCardApp").addEventListener("click",function(){ closeCard("app-download"); });
+        card.onclick=function(ev){ if(ev.target===card)closeCard("dismissed"); };
+        const yesBtn=document.getElementById("noorInstallCardYes");
+        try{yesBtn.focus();}catch(e){}
+        yesBtn.onclick=async function(){
+            const prompt=window.__noorInstallPrompt;
+            if(prompt){
+                /* نافذة التثبيت الحقيقية من المتصفح نفسه */
+                window.__noorInstallPrompt=null;
+                yesBtn.disabled=true; yesBtn.textContent="جاري التثبيت…";
+                try{
+                    prompt.prompt();
+                    const choice=await prompt.userChoice;
+                    if(choice&&choice.outcome==="accepted"){
+                        noorMarkInstallCard("installed");
+                        card.remove();
+                        toast("تم بدء تثبيت "+storeName+" على جهازك");
+                        try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(600,true); }catch(e){}
+                        return;
+                    }
+                    closeCard("dismissed");
+                    return;
+                }catch(e){
+                    yesBtn.disabled=false; yesBtn.textContent="📲 تثبيت على الشاشة الرئيسية";
+                    return;
+                }
+            }
+            /* مفيش نافذة متصفح متاحة: الإرشاد اللي في الكارت هو الطريق،
+               وزر تنزيل التطبيق بديل جاهز. الكارت يفضل لحد ما العميل يقفله. */
+            toast(ios
+                ?'دوس زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».'
+                :'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، أو نزّل التطبيق.',"notification");
+        };
+    }catch(e){}
+}
+window.noorMaybeShowInstallCard=noorMaybeShowInstallCard;
+window.addEventListener("noor:install-ready",function(){
+    /* الحدث وصل والكارت مفتوح بالإرشاد: حدّثه عشان الزرار يبقى تثبيت حقيقي */
+    const card=document.getElementById("noorInstallCard");
+    if(card){ card.remove(); noorScheduleInstallCard(60); }
+    else noorScheduleInstallCard(200);
+});
+window.addEventListener("noor:installed",function(){
+    noorMarkInstallCard("installed");
+    const card=document.getElementById("noorInstallCard");
+    if(card)card.remove();
+});
+document.addEventListener("visibilitychange",function(){
+    if(!document.hidden)noorScheduleInstallCard(250);
+});
+noorScheduleInstallCard(250);
+
 
 
 // تسجيل Service Worker للكاش في الزيارات القادمة، على HTTPS أو localhost فقط.
