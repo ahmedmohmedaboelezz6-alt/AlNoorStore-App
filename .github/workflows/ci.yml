@@ -90,3 +90,6 @@ jobs:
 
       - name: اختبارات تراجع محادثة المساعد والردود المعتمدة
         run: node .github/scripts/chat-regression-tests.mjs
+
+      - name: اختبارات مكالمة الفيديو والكاميرا في الشات
+        run: node .github/scripts/voice-camera-tests.mjs
