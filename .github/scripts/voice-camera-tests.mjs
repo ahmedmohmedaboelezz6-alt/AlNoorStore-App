@@ -29,6 +29,21 @@ check('حالات حضور: سمع/تفكير/كلام', ['listening', 'thinking
 check('كاميرا العميل صورة داخل صورة', index.includes('noor-vc-media') && index.includes('إنت 📷'));
 check('زر مكالمة فيديو في قائمة الشات', index.includes('مكالمة فيديو') && index.includes("noorVoiceCameraOpen('voice')"));
 check('زر كاميرا في قائمة الشات', index.includes("noorVoiceCameraOpen('camera')"));
+/* v331: الزر الأحمر ظاهر بره في شريط الشات، مش داخل قائمة الزائد فقط */
+const rowStart = index.indexOf('<div class="chat-input-row">');
+const plusMenuStart = index.indexOf('id="noorChatPlusMenu"', rowStart);
+const visibleBtn = index.indexOf('id="noorVideoCallBtn"', rowStart);
+check('زر فيديو ظاهر بره قبل قائمة الزائد', rowStart >= 0 && visibleBtn > rowStart && visibleBtn < plusMenuStart);
+check('زر فيديو الأحمر يفتح المكالمة مباشرة', index.includes('class="noor-video-call-btn" id="noorVideoCallBtn"') && index.includes("noorVoiceCameraOpen('voice')\"><svg"));
+check('زر فيديو مش بيختفي بقواعد أدوات الموبايل', index.includes('#chatWindow .noor-video-call-btn{') && index.includes('display:flex!important'));
+const headStart = index.indexOf('<div class="chat-header">');
+const headBtn = index.indexOf('id="noorVideoCallHeadBtn"', headStart);
+const messagesStart = index.indexOf('id="chatMessages"', headStart);
+check('زر فيديو ظاهر في الشريط الأحمر أعلى الشات', headStart >= 0 && headBtn > headStart && headBtn < messagesStart && index.includes('class="noor-video-call-head-btn"'));
+check('رفض الصلاحيات مش انقطاع نت', app.includes('noorChatSendErrorKind') && app.includes('if(noorChatSendErrorKind(error)==="network") noorChatQueueOffline(text)') && app.includes('رفض الصلاحيات أو تغيّر الجلسة مش انقطاع نت'));
+check('لا خطأ إنجليزي تقني للعميل عند الإرسال', !app.includes('Missing or insufficient') && !app.includes('تعذر إرسال الرسالة: "+escapeHTML(detail)') && app.includes('الرسالة ما اتبعتتش لأن المتجر رفض حفظها'));
+check('تجهيز مستند العميل وربط uid قبل الرسالة', app.includes('مستند العميل مش موجود أو uid مش مربوط') && app.includes('ownsDoc'));
+check('طابور الأوفلاين مش بيحذف رسالة فشلت', app.includes('const sent=await window.sendMessage()') && app.includes('if(!sent) break;'));
 
 /* صوت حي اختياري، بلا رسائل صوتية محفوظة */
 check('تعرف صوت عربي', app.includes('SpeechRecognition') && app.includes('rec.lang="ar-EG"'));

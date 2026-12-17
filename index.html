@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v330";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v331";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=330">
+<link rel="modulepreload" href="./app-main.js?v=331">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3458,6 +3458,25 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 #chatWindow .noor-vc-note{font-size:11.5px;line-height:1.7;color:#cbd5e1;margin-top:8px;text-align:center}
 @media(max-width:600px){#chatWindow .noor-vc-panel{inset:auto 6px 78px 6px;padding:10px}#chatWindow .noor-vc-stage{min-height:272px}#chatWindow .noor-vc-media{width:88px;height:118px}#chatWindow .noor-vc-actions button{flex-basis:30%}}
 @media (prefers-reduced-motion:reduce){#chatWindow .noor-vc-avatar,#chatWindow .noor-vc-eye,#chatWindow .noor-vc-arm,#chatWindow .noor-vc-rings,#chatWindow .noor-vc-actions button.listening{animation:none!important}}
+/* v331: زر مكالمة الفيديو ظاهر بره في شريط الشات عند الحتة الحمراء، مش مستخبي في الزائد */
+#chatWindow .noor-video-call-btn{height:42px;min-height:42px;min-width:68px;flex:0 0 auto;border-radius:999px;border:1px solid #fca5a5;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff!important;display:flex!important;align-items:center;justify-content:center;gap:5px;padding:0 11px;font:inherit;font-size:12px;font-weight:900;line-height:1;cursor:pointer;box-shadow:0 0 16px rgba(220,38,38,.65);animation:noorVideoCallGlow 2.6s ease-in-out infinite}
+#chatWindow .noor-video-call-btn svg{width:23px;height:23px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+#chatWindow .noor-video-call-btn:hover{transform:scale(1.05)}
+#chatWindow .noor-video-call-btn:active{transform:scale(.95)}
+#chatWindow .noor-video-call-btn:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+@keyframes noorVideoCallGlow{0%,100%{box-shadow:0 0 10px rgba(220,38,38,.5)}50%{box-shadow:0 0 22px rgba(220,38,38,.95)}}
+@media(max-width:600px){#chatWindow .noor-video-call-btn{height:40px;min-height:40px;min-width:60px;padding:0 8px;font-size:11px;gap:4px}#chatWindow .noor-video-call-btn svg{width:21px;height:21px}}
+@media(max-width:380px){#chatWindow .noor-video-call-btn{min-width:54px;padding:0 6px}}
+@media (prefers-reduced-motion:reduce){#chatWindow .noor-video-call-btn{animation:none}}
+/* v331: نفس مكالمة الفيديو ظاهرة بره في الشريط الأحمر أعلى الشات */
+#chatWindow .chat-header{gap:7px}
+#chatWindow .chat-header-info{min-width:0}
+#chatWindow .noor-video-call-head-btn{height:40px;min-height:40px;flex:0 0 auto;border-radius:999px;border:2px solid #fff;background:#fff;color:#b91c1c!important;display:flex!important;align-items:center;justify-content:center;gap:5px;padding:0 12px;font:inherit;font-size:13px;font-weight:900;line-height:1;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.28)}
+#chatWindow .noor-video-call-head-btn svg{width:23px;height:23px;fill:none;stroke:#b91c1c;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#chatWindow .noor-video-call-head-btn:hover{transform:scale(1.05)}
+#chatWindow .noor-video-call-head-btn:active{transform:scale(.95)}
+#chatWindow .noor-video-call-head-btn:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+@media(max-width:600px){#chatWindow .noor-video-call-head-btn{height:38px;min-height:38px;padding:0 9px;font-size:12px}#chatWindow .noor-video-call-head-btn svg{width:21px;height:21px}}
 </style>
 <style id="noor-emoji-picker-v307">
 /* منتقي داكن موحّد: Emoji / Stickers / GIFs + بحث وفئات وشريط سفلي */
@@ -4459,6 +4478,7 @@ function noorApplyBanner(value, size){
 
         </div>
 
+        <button type="button" class="noor-video-call-head-btn" id="noorVideoCallHeadBtn" aria-label="مكالمة فيديو مع مساعد المتجر" title="مكالمة فيديو مع مساعد المتجر" onclick="noorVoiceCameraOpen('voice')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></svg><span>فيديو</span></button>
         <button type="button" class="close-btn" aria-label="ابحث في المحادثة" title="ابحث في المحادثة" onclick="noorToggleChatSearch()"><i class="fa-solid fa-magnifying-glass"></i></button>
         <button type="button" class="close-btn noor-sound-toggle" aria-label="كتم أصوات التنبيه" aria-pressed="true" title="كتم أصوات التنبيه" onclick="noorToggleSounds()"><i class="fa-solid fa-volume-high"></i></button>
         <button type="button" class="close-btn" id="noorChatThemeBtn" aria-label="تبديل الوضع النهاري والليلي للدردشة" aria-pressed="false" title="الوضع النهاري للدردشة" onclick="noorToggleChatTheme()"><i class="fa-solid fa-sun"></i></button>
@@ -4556,6 +4576,7 @@ function noorApplyBanner(value, size){
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
             </button>
             <textarea id="chatInput" rows="1" maxlength="500" placeholder="اكتب رسالتك..." aria-label="اكتب رسالتك" onkeydown="handleChatKey(event)"></textarea>
+            <button class="noor-video-call-btn" id="noorVideoCallBtn" type="button" title="مكالمة فيديو مع مساعد المتجر" aria-label="مكالمة فيديو مع مساعد المتجر" onclick="noorToggleChatPlus(false);noorVoiceCameraOpen('voice')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="m15 10.5 6-3.5v10l-6-3.5"/></svg><span>فيديو</span></button>
             <button class="chat-plus-btn" id="noorChatPlusBtn" type="button" title="المزيد: صورة وإيموجي وملصق" aria-label="المزيد: صورة وإيموجي وملصق" aria-expanded="false" onclick="noorToggleChatPlus()">+</button>
             <div class="noor-chat-plus-menu" id="noorChatPlusMenu">
                 <button class="chat-tool-btn" type="button" title="إرسال صورة" aria-label="إرسال صورة" onclick="noorToggleChatPlus(false);document.getElementById('chatImageInput').click()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 15-5-5L5 21"/></svg><span>صورة</span></button>
@@ -4644,7 +4665,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=330"></script>
+<script type="module" src="./app-main.js?v=331"></script>
 
 
 <style id="noor-preview-theme">
