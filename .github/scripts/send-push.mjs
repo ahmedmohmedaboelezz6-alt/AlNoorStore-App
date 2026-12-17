@@ -41,9 +41,11 @@ export function dueKinds(n, now) {
   const kinds = [];
   const created = Number(n.createdAt || 0);
   if (!created || created > now + 5 * 60000) return kinds;
-  if (!n.pushSentAt && !n.pushClaimedAt && now - created <= LOOKBACK_MS) kinds.push('new');
+  /* Claim قديم من تشغيل مات في النص ما يقفلش الإشعار للأبد. */
+  const claimFresh = at => Number(at || 0) > 0 && now - Number(at) < 30 * 60000;
+  if (!n.pushSentAt && !claimFresh(n.pushClaimedAt) && now - created <= LOOKBACK_MS) kinds.push('new');
   const mins = Number(n.remindAfterMinutes || 0);
-  if (mins > 0 && !n.pushReminderSentAt && !n.pushReminderClaimedAt && now - created >= mins * 60000 && now - created <= LOOKBACK_MS + mins * 60000)
+  if (mins > 0 && !n.pushReminderSentAt && !claimFresh(n.pushReminderClaimedAt) && now - created >= mins * 60000 && now - created <= LOOKBACK_MS + mins * 60000)
     kinds.push('reminder');
   return kinds;
 }
@@ -53,6 +55,7 @@ export function tokensFor(n, customers) {
   const pool = isCustomer ? customers.filter(c => String(c.id) === String(targetId)) : customers;
   const tokens = [];
   for (const c of pool) {
+    if (n.storeId && Array.isArray(c.pushStoreIds) && c.pushStoreIds.length && !c.pushStoreIds.map(String).includes(String(n.storeId))) continue;
     if (n.storeId && c.storeId && String(c.storeId) !== String(n.storeId)) continue;
     for (const token of (Array.isArray(c.fcmTokens) ? c.fcmTokens : [])) {
       if (typeof token === 'string' && token.length > 20 && !tokens.some(x => x.token === token))
@@ -134,10 +137,27 @@ export async function main() {
   if (!sa.project_id || !sa.client_email || !sa.private_key) throw new Error('Service account JSON is missing project_id/client_email/private_key');
   const token = await accessToken(sa);
   const base = 'https://firestore.googleapis.com/v1/projects/' + sa.project_id + '/databases/(default)/documents';
-  const [notifications, customers] = await Promise.all([
+  const [rootNotifications, rootCustomers, stores] = await Promise.all([
     fsList(base, token, 'notifications', 200),
-    fsList(base, token, 'customers', 500)
+    fsList(base, token, 'customers', 500),
+    fsList(base, token, 'stores', 200).catch(err => { console.log('Stores list skipped: ' + err.message); return []; })
   ]);
+  const notifications = rootNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
+  const customers = rootCustomers.map(c => ({ ...c, storeId: c.storeId || 'main' }));
+  /* نفس الميزة في كل المتاجر: إشعارات وتوكنات كل متجر مستقل من مساره. */
+  for (const store of stores) {
+    if (!store.id || store.id === 'main') continue;
+    try {
+      const [storeNotifications, storeCustomers] = await Promise.all([
+        fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/notifications', 200),
+        fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/customers', 500)
+      ]);
+      notifications.push(...storeNotifications.map(n => ({ ...n, storeId: n.storeId || store.id })));
+      customers.push(...storeCustomers.map(c => ({ ...c, storeId: c.storeId || store.id })));
+    } catch (err) {
+      console.log('Store push scan skipped ' + store.id + ': ' + err.message);
+    }
+  }
   const now = Date.now();
   let sent = 0, failed = 0, processed = 0;
   const invalidByCustomer = new Map();
@@ -149,7 +169,9 @@ export async function main() {
       const sentField = kind === 'reminder' ? 'pushReminderSentAt' : 'pushSentAt';
       console.log((DRY_RUN ? '[dry-run] ' : '') + kind + ' notification ' + n.id + ' -> ' + targets.length + ' token(s)');
       if (!targets.length) {
-        await fsPatch(base, token, n._name, { [sentField]: new Date(), pushLastResult: kind + ':no-tokens' });
+        /* ما نعلّمهوش اتبعت: العميل ممكن يفعّل الإشعارات بعد الإعلان،
+           فيوصله في التشغيل اللي بعده طول ما الإعلان لسه في مهلة الإرسال. */
+        await fsPatch(base, token, n._name, { pushLastResult: kind + ':no-tokens-yet' });
         continue;
       }
       /* Claim first so a later run cannot resend even if this run dies mid-send. */
@@ -172,11 +194,20 @@ export async function main() {
         }
       }
       sent += okCount; failed += failCount;
-      await fsPatch(base, token, n._name, {
-        [sentField]: new Date(),
-        pushSentCount: okCount, pushFailedCount: failCount,
-        pushLastResult: kind + ':sent=' + okCount + ',failed=' + failCount
-      });
+      if (okCount > 0) {
+        await fsPatch(base, token, n._name, {
+          [sentField]: new Date(),
+          pushSentCount: okCount, pushFailedCount: failCount,
+          pushLastResult: kind + ':sent=' + okCount + ',failed=' + failCount
+        });
+      } else {
+        /* فشل كامل ممكن يكون مؤقتًا: فك الحجز وسيبه للمحاولة اللي بعدها. */
+        await fsPatch(base, token, n._name, {
+          [claimField]: null,
+          pushSentCount: 0, pushFailedCount: failCount,
+          pushLastResult: kind + ':all-failed-retry'
+        });
+      }
     }
   }
   for (const [customerId, invalid] of invalidByCustomer) {
