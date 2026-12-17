@@ -1,0 +1,25 @@
+قواعد Firestore اللازمة لفيديو مقدمة المتجر (تتضاف جوه match /databases/{database}/documents):
+
+    // فيديو مقدمة المتجر الرئيسي: قراءة عامة، وكتابة للأدمن بس
+    match /storeIntroVideo/{videoId} {
+      allow read: if true;
+      allow write: if isAdmin();
+      match /chunks/{chunkId} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
+    }
+
+    // نفس الحاجة جوه كل متجر مستقل (لو القواعد فيها match /stores/{storeId}):
+    //   match /storeIntroVideo/{videoId} {
+    //     allow read: if true;
+    //     allow write: if isAdmin();
+    //     match /chunks/{chunkId} {
+    //       allow read: if true;
+    //       allow write: if isAdmin();
+    //     }
+    //   }
+
+ملحوظة: isAdmin() هي نفس دالة الأدمن الموجودة أصلًا في قواعد المشروع.
+إعدادات المقدمة نفسها (introVideoSource/introVideoId/introVideoEnabled)
+بتتكتب في settings/store زي باقي إعدادات المتجر، فمش محتاجة قاعدة جديدة.
