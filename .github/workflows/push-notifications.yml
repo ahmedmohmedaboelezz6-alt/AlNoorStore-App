@@ -5,7 +5,7 @@ name: إرسال إشعارات Push
 # من غير السر، التشغيل يعدّي بهدوء من غير إرسال.
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
