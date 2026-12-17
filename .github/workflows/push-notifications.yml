@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: جلب الكود
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Node جاهز على ubuntu-latest، فمفيش خطوة تجهيز بتأخر أول إرسال.
       - name: إرسال الإشعارات والتذكيرات المستحقة

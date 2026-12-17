@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: جلب الكود
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: تشغيل Lighthouse على الموقع المنشور
         uses: treosh/lighthouse-ci-action@v12

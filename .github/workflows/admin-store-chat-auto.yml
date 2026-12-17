@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: جلب الكود
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: تجهيز Node.js
         uses: actions/setup-node@v4
         with:
