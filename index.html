@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v360";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v361";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -59,7 +59,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=360">
+<link rel="modulepreload" href="./app-main.js?v=361">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3021,6 +3021,42 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
        بنفحص كل النسخ المحلية قبل أول رسم، ونرحّل أي تسجيل جوجل قديم
        للعلامة الدائمة فورًا، فالبوابة ما تتقفلش عليه من الأساس. */
     const readJson=function(key){ try{ return JSON.parse(localStorage.getItem(key)||'null'); }catch(_){ return null; } };
+    /* v361: خروج صريح سابق: أي نسخة هوية باقية في أي متجر تتمسح والبوابة
+       تظهر من جديد بجوجل/الاسم، بدل ما نسخة قديمة ترجّع العميل من غير جلسة. */
+    if(localStorage.getItem('noor_signed_out_v1')){
+      const dead=[];
+      for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&(k==='noor_customer'||k.indexOf('noor_customer__')===0||k==='noor_gate_identity'||k==='noor_google_once_v1')) dead.push(k); }
+      dead.forEach(function(k){ localStorage.removeItem(k); });
+      root.setAttribute('data-noor-gate','loading');
+      window.noorGateStartStatus=function(){
+        const fallback=document.getElementById('noorGateStatusText');
+        let ticks=0;
+        const check=function(){
+          if(!window.__noorGateLocked){ clearInterval(timer); return; }
+          ticks++;
+          const modal=document.getElementById('nameModal');
+          if(modal&&typeof window.noorGateContinueWithName==='function'&&typeof window.signInWithGoogle==='function'){
+            root.setAttribute('data-noor-gate','ready');
+            modal.classList.add('show');
+            const card=modal.querySelector('.modal-box');
+            const rect=card&&card.getBoundingClientRect();
+            const style=card&&getComputedStyle(card);
+            if(rect&&rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<innerHeight&&style.visibility!=='hidden'&&style.display!=='none'){
+              if(!window.__noorIntroRunning&&window.noorStartLoginAnimation) window.noorStartLoginAnimation(false);
+              clearInterval(timer);
+              return;
+            }
+            if(ticks<75) return;
+            root.setAttribute('data-noor-gate','loading');
+          }
+          if(ticks===25&&fallback) fallback.textContent='لسه بنجهّز شاشة الدخول… النت بطيء شوية.';
+          if(ticks===75&&fallback) fallback.textContent='تعذّر فتح شاشة الدخول. جرّب تاني.';
+        };
+        const timer=setInterval(check,200);
+        check();
+      };
+      return;
+    }
     const candidates=[];
     const keys=[];
     for(let i=0;i<localStorage.length;i++){ const key=localStorage.key(i); if(key) keys.push(key); }
@@ -4715,7 +4751,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=360"></script>
+<script type="module" src="./app-main.js?v=361"></script>
 
 
 <style id="noor-preview-theme">

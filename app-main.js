@@ -383,6 +383,17 @@ let customer = JSON.parse(
     localStorage.getItem(storeLocalKey("noor_customer")) || "null"
 );
 
+/* v361: خروج صريح سابق يلغي أي نسخة هوية باقية في أي متجر: من غير ده
+   نسخة متجر تاني كانت بترجّع العميل شكليًا من غير جلسة Firebase، فالبوابة
+   ما تظهرش والدردشة تقول «لم يتم تسجيل دخولك». */
+try{
+    if(localStorage.getItem("noor_signed_out_v1")){
+        customer=null;
+        const dead=[];
+        for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&(k==="noor_customer"||k.indexOf("noor_customer__")===0||k==="noor_gate_identity"||k==="noor_google_once_v1")) dead.push(k); }
+        dead.forEach(k=>localStorage.removeItem(k));
+    }
+}catch(_){}
 /* البوابة تسأل مرة واحدة على الجهاز: لو دخل من أي رابط متجر، منسألوش تاني */
 if(!customer){
     try{
@@ -436,6 +447,7 @@ function persistCustomer(next){
     customer = next || null;
     try{
         if(next){
+            localStorage.removeItem("noor_signed_out_v1");
             localStorage.setItem(identityKey(), JSON.stringify(next));
             localStorage.setItem("noor_gate_identity", JSON.stringify(next));
             /* علامة «سجّل بجوجل مرة» الدائمة: بتتشال بس عند تسجيل خروج صريح */
@@ -443,9 +455,13 @@ function persistCustomer(next){
                 localStorage.setItem("noor_google_once_v1", JSON.stringify({id:next.id||("google_"+next.uid),uid:next.uid,name:next.name||"",email:next.email||"",photoURL:next.photoURL||"",at:Date.now()}));
             }
         }else{
-            localStorage.removeItem(identityKey());
-            localStorage.removeItem("noor_gate_identity");
-            localStorage.removeItem("noor_google_once_v1");
+            /* v361: الخروج الصريح يمسح نسخ الهوية في كل المتاجر، مش الحالي
+               بس، ويحط علامة خروج تمنع أي نسخة قديمة ترجّعه. علامة «جوجل
+               مرة واحدة» بتتشال هنا بس، عند الخروج الصريح. */
+            const dead=[];
+            for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&(k==="noor_customer"||k.indexOf("noor_customer__")===0||k==="noor_gate_identity"||k==="noor_google_once_v1")) dead.push(k); }
+            dead.forEach(k=>localStorage.removeItem(k));
+            localStorage.setItem("noor_signed_out_v1", String(Date.now()));
         }
     }catch(_){}
 }
@@ -1186,7 +1202,7 @@ window.saveCustomerName = async function(){
         createdAt:Date.now()
     };
 
-    localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
+    persistCustomer(customer);
     document.getElementById("checkoutName").value=name;
     document.getElementById("applicationName").value=name;
 
@@ -1327,8 +1343,26 @@ function showEntryGate(){
     }
 }
 
+/* v361: إصلاح ذاتي لجهاز اتكسر قبل الإصلاح: هوية جوجل محلية من غير جلسة
+   Firebase حقيقية (خرج صريحًا ونسخة قديمة رجّعته) ما ينفعش تفضل مقفولة
+   البوابة والدردشة رافضة. authStateReady بيقرأ الجلسة المحلية، فغيابها
+   يعني مفيش تسجيل دخول فعلي: نمسح الهوية اليتيمة ونعرض الدخول من جديد.
+   عميل جوجل جلسته موجودة ما يتلمسش أبدًا — قاعدة مرة واحدة زي ما هي. */
+async function noorHealOrphanGoogleIdentity(){
+    try{
+        if(!customer || !(customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))) return false;
+        await auth.authStateReady();
+        const u=auth.currentUser;
+        if(u && !u.isAnonymous) return false;
+        persistCustomer(null);
+        showEntryGate();
+        return true;
+    }catch(_){ return false; }
+}
+window.noorHealOrphanGoogleIdentity=noorHealOrphanGoogleIdentity;
+
 /* افتح البوابة لو داخل جديد */
-setTimeout(function(){ try{ if(!customer) showEntryGate(); }catch(_){} }, window.__noorGateLocked ? 0 : 700);
+setTimeout(function(){ try{ if(!customer) showEntryGate(); else noorHealOrphanGoogleIdentity(); }catch(_){} }, window.__noorGateLocked ? 0 : 700);
 
 window.noorGateStoreName=noorGateStoreName;
 
@@ -1369,7 +1403,7 @@ window.noorGateContinueWithName=async function(){
       const u=await noorAnonSignIn();
       if(!u){ toast("تعذّر الاتصال. جرّب مرة تانية.","error"); return; }
       if(!u.isAnonymous){ if((!customer?.id||customer.uid!==u.uid) && customer?.authProvider!=="whatsapp") await saveGoogleCustomer(u); window.noorGateFinish(); return; }
-      if(!customer?.id) persistCustomer({id:u.uid,uid:u.uid,name:name||"زائر",phone:"",authProvider:"anonymous",createdAt:Date.now()});
+      if(!customer?.id || (customer.authProvider==="anonymous" && customer.id!==u.uid)) persistCustomer({id:u.uid,uid:u.uid,name:name||customer?.name||"زائر",phone:customer?.phone||"",authProvider:"anonymous",createdAt:customer?.createdAt||Date.now()});
       else if(name) persistCustomer({...customer,name});
       window.noorGateFinish();
       if(noorChatPageMode) window.openChat();
@@ -8644,6 +8678,13 @@ window.sendMessage = async function(){
         window.__noorSendLog.push({text:text, at:nowMs});
     }catch(e){}
 
+    /* v361: هوية جوجل من غير جلسة جوجل حقيقية (بعد خروج صريح) ما تبعتش
+       وتترد بـ«لم يتم تسجيل دخولك»: نعرض تسجيل الدخول والرسالة تفضل مكتوبة. */
+    if(customer && (customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))){
+        try{ await auth.authStateReady(); }catch(_){}
+        const u=auth.currentUser;
+        if(!u || u.isAnonymous){ await noorHealOrphanGoogleIdentity(); toast("سجّل دخولك بجوجل أو باسمك عشان تبعت الرسالة","error"); return false; }
+    }
     if(typeof navigator!=="undefined"&&navigator.onLine===false){
         noorChatQueueOffline(text);
         input.value="";
