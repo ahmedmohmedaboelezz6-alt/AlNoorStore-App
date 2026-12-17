@@ -1322,6 +1322,7 @@ window.noorGateFinish=function(){
     try{ if(typeof noorChoiceScheduleMotion==="function") noorChoiceScheduleMotion(); }catch(_){}
     try{ if(typeof applyCustomerToUI==="function") applyCustomerToUI(); }catch(_){}
     try{ renderCart(); updateProductCardControls(); }catch(_){}
+    try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(350,true); }catch(_){}
     /* الأنيميشن اتعرض خلاص في بداية الزيارة قبل خطوة الاسم/التسجيل،
        فبنعلّم الجلسة إنه خلص وبنكمل لاختيار المتاجر/المنتجات على طول
        من غير إعادة تشغيله ولا إعادة تحميل الصفحة. */
@@ -1499,25 +1500,70 @@ function noorAdminTypingCheck(data){
         }
     }catch(e){}
 }
+const NOOR_PUSH_PROMPT_STATE_KEY="noor_push_prompt_state_v1";
+const NOOR_PUSH_PROMPT_DISMISSED_KEY="noor_push_prompt_dismissed";
+function noorPushPromptState(){
+    try{
+        const state=String(localStorage.getItem(NOOR_PUSH_PROMPT_STATE_KEY)||"");
+        if(state==="granted"||state==="denied"||state==="dismissed")return state;
+        if(localStorage.getItem(NOOR_PUSH_PROMPT_DISMISSED_KEY)==="1")return "dismissed";
+    }catch(e){}
+    return "";
+}
+function noorMarkPushPromptState(state){
+    try{
+        localStorage.setItem(NOOR_PUSH_PROMPT_STATE_KEY,state);
+        if(state==="dismissed"||state==="denied")localStorage.setItem(NOOR_PUSH_PROMPT_DISMISSED_KEY,"1");
+        else localStorage.removeItem(NOOR_PUSH_PROMPT_DISMISSED_KEY);
+    }catch(e){}
+}
+function noorPushVapidKey(){
+    try{
+        const settings=window.__noorStoreSettingsCache;
+        if(settings&&Object.prototype.hasOwnProperty.call(settings,"fcmVapidKey")){
+            const fresh=String(settings.fcmVapidKey||"").trim();
+            try{ if(fresh)localStorage.setItem("noor_fcm_vapid_key",fresh); else localStorage.removeItem("noor_fcm_vapid_key"); }catch(e){}
+            return fresh;
+        }
+        const fresh=String(window.NOOR_FCM_VAPID_KEY||"").trim();
+        if(fresh){ try{localStorage.setItem("noor_fcm_vapid_key",fresh);}catch(e){} return fresh; }
+        return String(localStorage.getItem("noor_fcm_vapid_key")||"").trim();
+    }catch(e){ return ""; }
+}
+function noorPushPromptDecision(input){
+    const d=input||{};
+    if(!d.supported)return "unsupported";
+    if(d.permission==="granted"||d.state==="granted")return "granted";
+    if(d.permission==="denied"||d.state==="denied"||d.state==="dismissed")return "closed";
+    if(d.permission!=="default")return "closed";
+    if(!d.entered||!d.vapid||d.blocked)return "wait";
+    return "show";
+}
 window.noorEnablePush=async function(btn,opts){
     const silent=!!(opts&&opts.silent);
-    const done=function(msg,ok){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent)toast(msg,ok?"success":"error"); return {ok:!!ok}; };
+    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent)toast(msg,ok?"success":"error"); return Object.assign({ok:!!ok},extra||{}); };
     try{
         if(btn) btn.disabled=true;
         if(!("Notification" in window)||!("serviceWorker" in navigator))
-            return done("متصفحك لا يدعم إشعارات Push",false);
-        const vapid=String((window.__noorStoreSettingsCache&&window.__noorStoreSettingsCache.fcmVapidKey)||window.NOOR_FCM_VAPID_KEY||"").trim();
+            return done("متصفحك لا يدعم إشعارات Push",false,{reason:"unsupported"});
+        const vapid=noorPushVapidKey();
         if(!vapid)
-            return done("إشعارات Push لسه ما اتفعلتش من إدارة المتجر. الإشعارات داخل المتجر شغالة زي ما هي.",false);
+            return done("إشعارات Push لسه ما اتفعلتش من إدارة المتجر. الإشعارات داخل المتجر شغالة زي ما هي.",false,{reason:"no-vapid"});
+        if(silent&&Notification.permission!=="granted")
+            return done("",false,{reason:Notification.permission,permission:Notification.permission});
         const perm=await Notification.requestPermission();
-        if(perm!=="granted") return done("لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false);
+        if(perm==="granted")noorMarkPushPromptState("granted");
+        if(perm!=="granted"){
+            if(perm==="denied")noorMarkPushPromptState("denied");
+            return done("لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false,{reason:perm,permission:perm});
+        }
         const mod=await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js");
         if(mod.isSupported && !(await mod.isSupported()))
             return done("متصفحك لا يدعم إشعارات Push",false);
         const messaging=mod.getMessaging(app);
         const reg=await navigator.serviceWorker.getRegistration("./sw.js")||await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
         const token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
-        if(!token) return done("تعذر تسجيل جهازك للإشعارات، جرّب تاني",false);
+        if(!token) return done("تعذر تسجيل جهازك للإشعارات، جرّب تاني",false,{reason:"no-token",permission:"granted"});
         try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
         if(customer&&customer.id){
             const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens:[];
@@ -1535,52 +1581,100 @@ window.noorEnablePush=async function(btn,opts){
                 noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
             }catch(e){}
         });
-        return done("اتفعّلت إشعارات Push على جهازك 🔔",true);
-    }catch(e){ console.warn("push enable",e); return done("تعذر تفعيل إشعارات Push دلوقتي، جرّب تاني بعد شوية",false); }
+        return done("اتفعّلت إشعارات Push على جهازك 🔔",true,{permission:"granted"});
+    }catch(e){ console.warn("push enable",e); return done("تعذر تفعيل إشعارات Push دلوقتي، جرّب تاني بعد شوية",false,{reason:"error",permission:("Notification" in window?Notification.permission:"")}); }
 };
-window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck};
-/* اللي وافق قبل كده: جدّد توكن جهازه بصمت من غير ما نطلب الإذن تاني.
-   واللي لسه ما وافقش: بطاقة اختيار واحدة خفيفة يقدر يقفلها، والإذن
-   ما يتطلبش غير بضغطته هو. */
-(function noorPushBootstrap(){
-    let tries=0;
-    const tick=function(){
-        tries++;
-        try{
-            if(!("Notification" in window)||!("serviceWorker" in navigator))return;
-            const vapid=String((window.__noorStoreSettingsCache&&window.__noorStoreSettingsCache.fcmVapidKey)||window.NOOR_FCM_VAPID_KEY||"").trim();
-            if(!vapid){ if(tries<12)setTimeout(tick,5000); return; }
-            if(Notification.permission==="granted"){
-                if((!customer||!customer.id)&&tries<12){setTimeout(tick,5000);return;}
-                if(customer&&customer.id&&!window.__noorPushRefreshed){
-                    window.__noorPushRefreshed=true;
-                    window.noorEnablePush(null,{silent:true}).catch(function(){});
-                }
-                return;
+window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck,promptDecision:noorPushPromptDecision,promptState:noorPushPromptState};
+/* أول ما العميل يدخل المتجر فعلًا (بعد المقدمة وبوابة الدخول) تظهر بطاقة
+   واضحة لطلب إذن الإشعارات. اللي وافق أو رفض أو قفل البطاقة ما تظهرلوش
+   تاني على نفس الجهاز؛ وإذن المتصفح نفسه ما يتطلبش غير بضغطة «تفعيل». */
+let noorPushPromptTimer=0;
+let noorPushPromptTries=0;
+function noorPushPromptEntered(){
+    try{
+        if(isStoreChoiceLanding||window.__noorGateLocked||window.__noorIntroRunning)return false;
+        if(document.documentElement.hasAttribute("data-noor-gate"))return false;
+        if(!customer||!customer.id||!customer.name)return false;
+        const promo=document.getElementById("noorStoresPromo");
+        if(promo&&!promo.hidden)return false;
+        return true;
+    }catch(e){ return false; }
+}
+function noorSchedulePushPrompt(delay,resetTries){
+    if(resetTries)noorPushPromptTries=0;
+    if(noorPushPromptTimer)return;
+    noorPushPromptTimer=setTimeout(function(){
+        noorPushPromptTimer=0;
+        noorMaybeShowPushPrompt();
+    },Math.max(0,Number(delay)||0));
+}
+window.noorSchedulePushPrompt=noorSchedulePushPrompt;
+function noorMaybeShowPushPrompt(){
+    try{
+        const supported=("Notification" in window)&&("serviceWorker" in navigator);
+        const permission=supported?Notification.permission:"";
+        const state=noorPushPromptState();
+        const decision=noorPushPromptDecision({
+            supported:supported,
+            permission:permission,
+            state:state,
+            entered:noorPushPromptEntered(),
+            vapid:!!noorPushVapidKey(),
+            blocked:!!document.getElementById("noorPushPrompt")
+        });
+        if(decision==="granted"){
+            noorMarkPushPromptState("granted");
+            const old=document.getElementById("noorPushPrompt"); if(old)old.remove();
+            if(permission==="granted"&&customer&&customer.id&&!window.__noorPushRefreshed){
+                window.__noorPushRefreshed=true;
+                window.noorEnablePush(null,{silent:true}).catch(function(){});
             }
-            if(Notification.permission!=="default")return;
-            if(localStorage.getItem("noor_push_prompt_dismissed")==="1")return;
-            if(!customer||!customer.id||document.getElementById("noorPushPrompt")){ if(tries<12)setTimeout(tick,5000); return; }
-            const card=document.createElement("div");
-            card.id="noorPushPrompt";
-            card.setAttribute("role","dialog");
-            card.style.cssText="position:fixed;inset-inline:14px;bottom:86px;z-index:12050;max-width:430px;margin:auto;background:#101722;color:#f8fafc;border:1px solid rgba(249,115,22,.45);border-radius:18px;padding:14px;box-shadow:0 22px 60px rgba(0,0,0,.5);font-family:inherit";
-            card.innerHTML='<strong style="display:block;font-size:15px;margin-bottom:6px">🔔 توصلك عروضنا على تليفونك؟</strong><span style="display:block;font-size:13px;line-height:1.8;color:#cbd5e1">فعّل إشعارات الجهاز وهنبعتلك إشعار برة لما ننشر إعلان أو عرض جديد.</span><div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="noorPushPromptYes" style="flex:1;border:0;border-radius:12px;padding:11px;font:inherit;font-weight:800;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">فعّل الإشعارات</button><button type="button" id="noorPushPromptNo" style="border:1px solid rgba(148,163,184,.4);border-radius:12px;padding:11px 16px;font:inherit;background:transparent;color:#e2e8f0;cursor:pointer">مش دلوقتي</button></div>';
-            document.body.appendChild(card);
-            document.getElementById("noorPushPromptNo").onclick=function(){
-                try{localStorage.setItem("noor_push_prompt_dismissed","1");}catch(e){}
-                card.remove();
-            };
-            document.getElementById("noorPushPromptYes").onclick=async function(){
-                const btn=this;btn.disabled=true;
-                const r=await window.noorEnablePush(btn);
-                if(r&&r.ok)card.remove();
-                else{btn.disabled=false;try{localStorage.setItem("noor_push_prompt_dismissed","1");}catch(e){}card.remove();}
-            };
-        }catch(e){}
-    };
-    setTimeout(tick,6000);
-})();
+            return;
+        }
+        if(decision==="closed"||decision==="unsupported"){
+            const old=document.getElementById("noorPushPrompt"); if(old)old.remove();
+            return;
+        }
+        if(decision==="wait"){
+            if(document.getElementById("noorPushPrompt"))return;
+            noorPushPromptTries++;
+            /* النت الضعيف ممكن يأخر الإعدادات/الدخول؛ نفضل مستنيين بهدوء،
+               ووصول الإعدادات أو إنهاء البوابة بينادي الجدولة فورًا كمان. */
+            if(noorPushPromptTries<=180)noorSchedulePushPrompt(700);
+            return;
+        }
+        noorPushPromptTries=0;
+        const card=document.createElement("div");
+        card.id="noorPushPrompt";
+        card.setAttribute("role","dialog");
+        card.setAttribute("aria-live","polite");
+        card.setAttribute("aria-label","تفعيل إشعارات متجر النور");
+        card.style.cssText="position:fixed;inset-inline:14px;bottom:86px;z-index:12050;max-width:430px;margin:auto;background:#101722;color:#f8fafc;border:1px solid rgba(249,115,22,.55);border-radius:18px;padding:16px;box-shadow:0 22px 60px rgba(0,0,0,.55);font-family:inherit";
+        card.innerHTML='<button type="button" id="noorPushPromptClose" aria-label="إغلاق" style="position:absolute;top:8px;inset-inline-end:8px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(148,163,184,.16);color:#e2e8f0;font:inherit;font-size:18px;cursor:pointer">×</button><strong style="display:block;font-size:17px;margin:0 0 6px;padding-inline-end:34px">🔔 فعّل إشعارات متجر النور</strong><span style="display:block;font-size:13.5px;line-height:1.8;color:#cbd5e1">اسمح بالإشعارات عشان توصلك العروض والإعلانات الجديدة على تليفونك حتى والمتجر مقفول.</span><div style="display:flex;gap:8px;margin-top:13px"><button type="button" id="noorPushPromptYes" style="flex:1;border:0;border-radius:12px;padding:12px;font:inherit;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">تفعيل الإشعارات</button><button type="button" id="noorPushPromptNo" style="border:1px solid rgba(148,163,184,.45);border-radius:12px;padding:12px 16px;font:inherit;background:transparent;color:#e2e8f0;cursor:pointer">لا، شكرًا</button></div>';
+        document.body.appendChild(card);
+        const dismiss=function(){
+            noorMarkPushPromptState("dismissed");
+            card.remove();
+        };
+        document.getElementById("noorPushPromptNo").onclick=dismiss;
+        document.getElementById("noorPushPromptClose").onclick=dismiss;
+        document.getElementById("noorPushPromptYes").onclick=async function(){
+            const btn=this;btn.disabled=true;btn.textContent="جاري التفعيل…";
+            const r=await window.noorEnablePush(btn);
+            if(r&&r.ok){noorMarkPushPromptState("granted");card.remove();return;}
+            if(r&&(r.permission==="denied"||r.reason==="denied")){noorMarkPushPromptState("denied");card.remove();return;}
+            if(r&&r.permission==="granted"){noorMarkPushPromptState("granted");card.remove();return;}
+            /* فشل شبكة/تسجيل مؤقت مش رفض من العميل: البطاقة تفضل للمحاولة،
+               وما نعلّمهاش مرفوضة فتختفي للأبد من غير ما يوافق أو يرفض. */
+            btn.disabled=false;btn.textContent="حاول تفعيل الإشعارات تاني";
+        };
+    }catch(e){}
+}
+window.noorMaybeShowPushPrompt=noorMaybeShowPushPrompt;
+noorSchedulePushPrompt(350);
+document.addEventListener("visibilitychange",function(){
+    if(!document.hidden)noorSchedulePushPrompt(250,true);
+});
 
 
 /* تذكير إشعار غير مقروء: مرة واحدة بعد مهلة يحددها صاحب المتجر عند الإرسال */
@@ -2338,6 +2432,7 @@ function subscribeStoreSettings(){
             const data=snap.data();
             try{ window.__noorStoreSettingsCache=data; if(data.chatPresence) window.__noorAdminPresence=data.chatPresence; noorRenderChatChrome(); }catch(e){}
             try{ window.__noorStoresPromoSettings=data; if(typeof noorMaybeShowStoresPromo==="function") noorMaybeShowStoresPromo(); }catch(_){}
+            try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(250,true); }catch(_){}
             try{ noorSyncIntroVideo(data); }catch(_){}
             storeSettings={...storeSettings,...data};
             try{ noorApplyStoreAccent(); }catch(_){}
@@ -2885,7 +2980,9 @@ async function noorRestStoreSettings(){
         const json = await noorRestGet('settings/store');
         if(!json || !json.fields) return false;
         const data = noorRestDocToObj(json).data || {};
+        window.__noorStoreSettingsCache={...(window.__noorStoreSettingsCache||{}),...data};
         storeSettings = {...storeSettings, ...data};
+        try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(250,true); }catch(_){}
         try{ noorApplyFeatureSwitches(); }catch(_){}
         try{ noorApplyStoreNameBranding(); }catch(_){}
         try{ if(activeStoreId==="main"){ noorApplyBanner(data.bannerImage, data.bannerSize); noorApplyAdsSize(data.adsStripSize); } }catch(_){}
