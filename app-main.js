@@ -1,7 +1,7 @@
 
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInAnonymously, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 import {
     getFirestore,
@@ -47,6 +47,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 try{ auth.languageCode = "ar"; }catch(_){}
+/* تسجيل جوجل مرة واحدة بس: الجلسة تتحفظ محليًا على الجهاز دائمًا (مش جلسة
+   تبويب)، فاللي سجّل بجوجل ما يتطلبش منه تاني كل ما يفتح. الزر نفسه يفضل
+   موجود زي ما هو للي لسه ما سجّلش، ومفيش تخطي ولا حذف لتسجيل جوجل. */
+const noorAuthPersistenceReady = setPersistence(auth, browserLocalPersistence).then(()=>true).catch(()=>false);
+window.__noorGooglePersistenceReady = noorAuthPersistenceReady;
 
 /* ===== أنيميشن مسح الرسالة المتطاير زي تليجرام ===== */
 window.noorDeleteFly = function(source){
@@ -369,6 +374,19 @@ if(!customer){
         }
     }catch(_){}
 }
+/* اللي سجّل بجوجل مرة: علامة محلية دائمة ترجّع هويته فورًا عند الفتح حتى لو
+   نسخة المتجر الحالي اتمسحت، من غير ما البوابة تسأله عن جوجل تاني. جلسة
+   Firebase نفسها بتسترجع في الخلفية وتتأكد من المراقب. */
+if(!customer){
+    try{
+        const once=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null");
+        if(once && once.uid && once.id){
+            customer={id:once.id,uid:once.uid,name:once.name||"عميل متجر النور",email:once.email||"",photoURL:once.photoURL||"",phone:"",address:"",authProvider:"google",linkedCustomerIds:[],createdAt:once.at||Date.now()};
+            localStorage.setItem(storeLocalKey("noor_customer"), JSON.stringify(customer));
+            localStorage.setItem("noor_gate_identity", JSON.stringify(customer));
+        }
+    }catch(_){}
+}
 
 /* ================= IDENTITY (Google + guest profile linking) =================
    الهدف: العميل يتسوق من غير تسجيل، ولما يسجّل بجوجل يفضل معاه نفس الملف:
@@ -387,9 +405,14 @@ function persistCustomer(next){
         if(next){
             localStorage.setItem(identityKey(), JSON.stringify(next));
             localStorage.setItem("noor_gate_identity", JSON.stringify(next));
+            /* علامة «سجّل بجوجل مرة» الدائمة: بتتشال بس عند تسجيل خروج صريح */
+            if(next.authProvider==="google" && next.uid){
+                localStorage.setItem("noor_google_once_v1", JSON.stringify({id:next.id||("google_"+next.uid),uid:next.uid,name:next.name||"",email:next.email||"",photoURL:next.photoURL||"",at:Date.now()}));
+            }
         }else{
             localStorage.removeItem(identityKey());
             localStorage.removeItem("noor_gate_identity");
+            localStorage.removeItem("noor_google_once_v1");
         }
     }catch(_){}
 }
@@ -560,22 +583,30 @@ async function readProfileFavorites(id){
 async function saveGoogleCustomer(user){
     const id=googleCustomerId(user);
     const previous=readStoredCustomer();
-    const linked=await findProfilesToLink(user, previous);
-    const remoteFavorites=await readProfileFavorites(id);
-    favorites=mergeFavoriteIds(favorites, remoteFavorites);
-    saveFavoritesLocal();
-    const next={
+    /* احفظ هوية جوجل محليًا فورًا قبل أي خطوة شبكية: كده التسجيل بيتحسب
+       مرة واحدة على الجهاز حتى لو ربط الملفات أو المفضلة فشل أو النت قطع،
+       والبوابة ما تسألش عن جوجل تاني عند الفتح الجاي. */
+    const basic={
         id,
         uid:user.uid,
         name:user.displayName || previous?.name || "عميل متجر النور",
-        email:user.email || "",
-        photoURL:user.photoURL || "",
+        email:user.email || previous?.email || "",
+        photoURL:user.photoURL || previous?.photoURL || "",
         phone:previous?.phone || customer?.phone || "",
         address:previous?.address || customer?.address || "",
         authProvider:"google",
-        linkedCustomerIds:linked,
+        linkedCustomerIds:Array.isArray(previous?.linkedCustomerIds)?previous.linkedCustomerIds:[],
         createdAt:previous?.createdAt || Date.now()
     };
+    persistCustomer(basic);
+    try{ window.noorGateFinish(); }catch(_){}
+    let linked=basic.linkedCustomerIds;
+    try{ linked=await findProfilesToLink(user, previous); }catch(error){ console.warn("Link profiles skipped:",error); }
+    let remoteFavorites=[];
+    try{ remoteFavorites=await readProfileFavorites(id); }catch(error){ console.warn("Remote favorites skipped:",error); }
+    favorites=mergeFavoriteIds(favorites, remoteFavorites);
+    saveFavoritesLocal();
+    const next={...basic, linkedCustomerIds:linked};
     persistCustomer(next);
     try{ window.noorGateFinish(); }catch(_){}
     try{
@@ -645,7 +676,10 @@ async function noorSessionGuard(){
 }
 window.noorSessionGuard=noorSessionGuard;
 window.noorSessionMark=noorSessionMark;
+let noorIdentityWatcherStarted=false;
 function startIdentityWatcher(){
+    if(noorIdentityWatcherStarted) return;
+    noorIdentityWatcherStarted=true;
     try{
         onAuthStateChanged(auth, async user=>{
             if(!user) return;
@@ -664,8 +698,11 @@ function startIdentityWatcher(){
                 toast("تم تسجيل الدخول، وطلباتك ومفضلتك معاك على أي جهاز");
             }catch(error){ console.warn("Restore signed-in profile failed:",error); }
         });
-    }catch(error){ console.warn("Auth watcher unavailable:",error); }
+    }catch(error){ noorIdentityWatcherStarted=false; console.warn("Auth watcher unavailable:",error); }
 }
+/* ابدأ مراقبة الجلسة بدري: لو العميل سجّل بجوجل قبل كده، جلسته المحفوظة
+   تسترجع وتقفل البوابة على طول من غير ما يتطلب منه يسجّل تاني. */
+startIdentityWatcher();
 
 window.noorOpenAccount=function(){
     const modal=document.getElementById("nameModal");
@@ -1041,6 +1078,16 @@ window.signInWithGoogle=async function(){
     if(btn){ btn.disabled=true; btn.classList.add("is-loading"); btn.setAttribute("aria-busy","true"); }
     if(label) label.textContent="جاري الدخول بجوجل…";
     try{
+        /* لو جلسة جوجل المحفوظة لسه شغالة، كمّل بيها على طول من غير ما
+           نفتح نافذة جوجل تاني — التسجيل مرة واحدة بس. */
+        try{ await auth.authStateReady(); }catch(_){}
+        if(auth.currentUser && !auth.currentUser.isAnonymous){
+            const savedExisting=await saveGoogleCustomer(auth.currentUser);
+            document.getElementById("nameModal")?.classList.remove("show");
+            toast("أنت مسجّل بجوجل أصلاً. أهلاً " + (savedExisting?.name||""));
+            return;
+        }
+        await noorAuthPersistenceReady;
         const result=await signInWithPopup(auth,googleProvider);
         noorSessionMark();
         const saved=await saveGoogleCustomer(result.user);
