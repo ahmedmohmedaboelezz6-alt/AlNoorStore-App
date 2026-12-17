@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: جلب الكود
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: تثبيت Pillow
         run: pip install --quiet Pillow
