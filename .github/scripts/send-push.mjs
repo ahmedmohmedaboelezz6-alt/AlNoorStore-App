@@ -66,8 +66,19 @@ export function dueKinds(n, now) {
 }
 export function tokensFor(n, customers) {
   const targetId = n.targetId || n.customerId || null;
+  const targetUid = n.targetUid || null;
   const isCustomer = n.target === 'customer' || !!targetId;
-  const pool = isCustomer ? customers.filter(c => String(c.id) === String(targetId)) : customers;
+  /* العميل المعين ممكن توكنه محفوظ في مستند بديل (uid أو google_uid)
+     لو مستنده القديم اترفض تحديثه: نطابق كل هوياته، وهو بس. */
+  const isTarget = c => {
+    if (!isCustomer) return true;
+    const ids = [c.id, c.customerId, c.uid, c.uid ? 'google_' + c.uid : null,
+      ...(Array.isArray(c.linkedCustomerIds) ? c.linkedCustomerIds : [])]
+      .filter(Boolean).map(String);
+    return ids.includes(String(targetId)) ||
+      (!!targetUid && (ids.includes(String(targetUid)) || ids.includes('google_' + String(targetUid))));
+  };
+  const pool = isCustomer ? customers.filter(isTarget) : customers;
   const tokens = [];
   for (const c of pool) {
     /* صاحب رسالة الدردشة ما يوصلهوش إشعار برسالة نفسه. */
