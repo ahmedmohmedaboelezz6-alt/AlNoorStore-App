@@ -56,7 +56,9 @@ export function dueKinds(n, now) {
   const created = Number(n.createdAt || n.createdAtMs || 0);
   if (!created || created > now + 5 * 60000) return kinds;
   /* Claim قديم من تشغيل مات في النص ما يقفلش الإشعار للأبد. */
-  const claimFresh = at => Number(at || 0) > 0 && now - Number(at) < 30 * 60000;
+  /* v360: الحجز ٩٠ ثانية بس؛ الإرسال بياخد ثواني، وحجز نص ساعة كان
+     بيقفل إشعار الدردشة لحد ما يعدي عمره فما يوصلش أبدًا. */
+  const claimFresh = at => Number(at || 0) > 0 && now - Number(at) < 90000;
   const lookback = Number(n.pushLookbackMs || 0) > 0 ? Number(n.pushLookbackMs) : LOOKBACK_MS;
   if (!n.pushSentAt && !claimFresh(n.pushClaimedAt) && now - created <= lookback) kinds.push('new');
   const mins = Number(n.remindAfterMinutes || 0);
@@ -93,8 +95,10 @@ export function tokensFor(n, customers) {
     if (n.storeId && docStore && String(docStore) !== String(n.storeId)) continue;
     for (const token of (Array.isArray(c.fcmTokens) ? c.fcmTokens : [])) {
       if (typeof token !== 'string' || token.length <= 20) continue;
-      if (n.excludeDeviceHash &&
-          crypto.createHash('sha256').update(token).digest('hex') === String(n.excludeDeviceHash)) continue;
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      if (n.excludeDeviceHash && tokenHash === String(n.excludeDeviceHash)) continue;
+      /* v360: جهاز وصله الإشعار في محاولة جزئية ما يتعادش له تاني */
+      if (Array.isArray(n.pushDeliveredTokenHashes) && n.pushDeliveredTokenHashes.includes(tokenHash)) continue;
       if (!tokens.some(x => x.token === token))
         tokens.push({ token, customerId: c.id });
     }
@@ -342,6 +346,11 @@ export async function main(light = false) {
       const claimField = kind === 'reminder' ? 'pushReminderClaimedAt' : 'pushClaimedAt';
       const sentField = kind === 'reminder' ? 'pushReminderSentAt' : 'pushSentAt';
       console.log((DRY_RUN ? '[dry-run] ' : '') + kind + ' notification ' + n.id + ' -> ' + targets.length + ' token(s)');
+      if (!targets.length && Array.isArray(n.pushDeliveredTokenHashes) && n.pushDeliveredTokenHashes.length) {
+        watchState.sentKeys.add(sentKey);
+        await fsPatch(base, token, n._name, { [sentField]: new Date(), pushLastResult: kind + ':all-delivered' });
+        continue;
+      }
       if (!targets.length) {
         /* ما نعلّمهوش اتبعت: العميل ممكن يفعّل الإشعارات بعد الإعلان،
            فيوصله في التشغيل اللي بعده طول ما الإعلان لسه في مهلة الإرسال. */
@@ -352,6 +361,7 @@ export async function main(light = false) {
       /* Claim first so a later run cannot resend even if this run dies mid-send. */
       await fsPatch(base, token, n._name, { [claimField]: new Date() });
       let okCount = 0, failCount = 0;
+      const deliveredHashes = [...(Array.isArray(n.pushDeliveredTokenHashes) ? n.pushDeliveredTokenHashes : [])];
       const title = (kind === 'reminder' ? 'تذكير: ' : '') + (n.title || 'متجر النور');
       const body = n.message || n.body || 'عندك إشعار جديد من متجر النور';
       /* إرسال متوازي على دفعات بدل واحد واحد، فالإعلان يوصل الكل بسرعة. */
@@ -360,7 +370,7 @@ export async function main(light = false) {
           if (DRY_RUN) { okCount++; return; }
           const res = await sendFcm(sa.project_id, token, target.token, title, body,
             { notificationId: n.id, kind, type: n.type || 'general', tag: n.tag || (kind + '-' + String(n.id || '')), url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg', sound: STORE_URL + '/notification-sound.wav' });
-          if (res.ok) okCount++;
+          if (res.ok) { okCount++; deliveredHashes.push(crypto.createHash('sha256').update(target.token).digest('hex')); }
           else {
             failCount++;
             console.log('FCM failed HTTP ' + res.status + ' for customer ' + target.customerId + ': ' + res.body);
@@ -372,13 +382,24 @@ export async function main(light = false) {
         }));
       }
       sent += okCount; failed += failCount;
-      if (okCount > 0) {
+      if (okCount > 0 && failCount === 0) {
         watchState.sentKeys.add(sentKey);
         await fsPatch(base, token, n._name, {
           [sentField]: new Date(),
-          pushSentCount: okCount, pushFailedCount: failCount,
-          pushLastResult: kind + ':sent=' + okCount + ',failed=' + failCount
+          pushSentCount: okCount, pushFailedCount: 0,
+          pushDeliveredTokenHashes: deliveredHashes,
+          pushLastResult: kind + ':sent=' + okCount + ',failed=0'
         });
+      } else if (okCount > 0) {
+        /* v360: نجاح جزئي ما يتعلّمش «اتبعت»؛ الفاشل يتعاد له لوحده
+           والمحاولة الجاية تستبعد اللي وصلهم بالبصمة. */
+        await fsPatch(base, token, n._name, {
+          [claimField]: null,
+          pushSentCount: okCount, pushFailedCount: failCount,
+          pushDeliveredTokenHashes: deliveredHashes,
+          pushLastResult: kind + ':partial-retry sent=' + okCount + ',failed=' + failCount
+        });
+        if (!watchState.pending.some(x => x._name === n._name)) watchState.pending.push({ ...n, pushDeliveredTokenHashes: deliveredHashes, pushClaimedAt: null });
       } else {
         /* فشل كامل ممكن يكون مؤقتًا: فك الحجز وسيبه للمحاولة اللي بعدها. */
         await fsPatch(base, token, n._name, {
