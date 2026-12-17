@@ -1581,8 +1581,7 @@ function noorPushPromptDecision(input){
     const d=input||{};
     if(!d.supported)return "unsupported";
     /* الإذن الفعلي من المتصفح هو الحكم: اللي وافق ما يشوفهاش، واللي سحب
-       الموافقة من إعدادات المتصفح ترجع تظهرله، ولو الإذن مرفوض من المتصفح
-       تظهر مرة واحدة بتعليمات فتحه بدل ما تختفي بصمت. */
+       الموافقة من إعدادات المتصفح ترجع تظهرله. */
     if(d.permission==="granted"&&d.verified)return "granted";
     /* v348: التفعيل إجباري قبل دخول المتجر؛ قفل بطاقة قديمة أو رفض سابق
        ما يعدّيش العميل، والموافقة من غير حفظ الجهاز فعلًا ما تعدّيش. */
@@ -1613,7 +1612,7 @@ function noorPushErrorText(error,stage){
     if(/invalid-vapid|vapid.*invalid|applicationserverkey|application server key/.test(both))
         return "مفتاح إشعارات الجهاز المحفوظ في الإدارة مش سليم. انسخه من جديد من Firebase Cloud Messaging ← Web Push certificates"+suffix;
     if(/permission-blocked|permission.*denied|notallowederror/.test(both))
-        return "المتصفح قافل إذن الإشعارات للموقع. افتح إعدادات الموقع من علامة القفل واسمح بالإشعارات"+suffix;
+        return "الإشعارات مقفولة.";
     if(/unsupported-browser|unsupported|pushmanager|service worker.*not supported/.test(both))
         return "المتصفح ده لا يدعم إشعارات الجهاز. افتح المتجر في Chrome، ولو آيفون ضيف المتجر للشاشة الرئيسية وافتحه منها"+suffix;
     if(/token-subscribe-failed|subscribe.*failed|aborterror|push service|registration failed/.test(both))
@@ -1668,23 +1667,25 @@ window.noorEnablePush=async function(btn,opts){
             return done(noorPushErrorText({code:"messaging/unsupported-browser"},"support"),false,{reason:"unsupported"});
         if(!customer||!customer.id)
             return done("ادخل المتجر باسمك الأول عشان نربط الإشعارات بجهازك",false,{reason:"no-customer"});
-        let vapid=noorPushVapidKey();
-        if((!vapid||!noorPushVapidValid(vapid))&&typeof noorRestStoreSettings==="function"){
-            try{ await noorRestStoreSettings(); }catch(e){}
-            vapid=noorPushVapidKey();
-        }
-        if(!vapid)
-            return done("إشعارات الجهاز لسه ما اتفعلتش من إدارة المتجر: مفتاح Web Push مش محفوظ",false,{reason:"no-vapid"});
-        if(!noorPushVapidValid(vapid))
-            return done(noorPushErrorText({code:"messaging/invalid-vapid-key"},"vapid"),false,{reason:"invalid-vapid"});
         if(silent&&Notification.permission!=="granted")
             return done("",false,{reason:Notification.permission,permission:Notification.permission});
+        /* v358: طلب إذن المتصفح الأصلي أول حاجة بعد ضغطة العميل مباشرة،
+           قبل أي جلب إعدادات، عشان نافذة المتصفح نفسها هي اللي تظهر. */
         stage="permission";
         const perm=await Notification.requestPermission();
         if(perm!=="granted"){
             if(perm==="denied")noorMarkPushPromptState("denied");
             return done(perm==="denied"?noorPushErrorText({code:"messaging/permission-blocked"},"permission"):"لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false,{reason:perm,permission:perm});
         }
+        let vapid=noorPushVapidKey();
+        if((!vapid||!noorPushVapidValid(vapid))&&typeof noorRestStoreSettings==="function"){
+            try{ await noorRestStoreSettings(); }catch(e){}
+            vapid=noorPushVapidKey();
+        }
+        if(!vapid)
+            return done("إشعارات الجهاز لسه ما اتفعلتش من إدارة المتجر: مفتاح Web Push مش محفوظ",false,{reason:"no-vapid",permission:"granted"});
+        if(!noorPushVapidValid(vapid))
+            return done(noorPushErrorText({code:"messaging/invalid-vapid-key"},"vapid"),false,{reason:"invalid-vapid",permission:"granted"});
         stage="token";
         const mod=await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js");
         if(mod.isSupported && !(await mod.isSupported()))
@@ -1844,13 +1845,13 @@ function noorMaybeShowPushPrompt(){
         let gate=document.getElementById("noorPushGate");
         const browserDenied=permission==="denied";
         const unsupported=decision==="unsupported"||!supported;
-        const title=unsupported?"الجهاز ده لا يدعم إشعارات المتجر":(browserDenied?"الإشعارات مقفولة من المتصفح":"🔔 فعّل إشعارات متجر النور");
+        const title=unsupported?"الجهاز ده لا يدعم إشعارات المتجر":"🔔 فعّل إشعارات متجر النور";
         const body=unsupported
             ?"افتح المتجر في Chrome على أندرويد. ولو آيفون، ضيف المتجر للشاشة الرئيسية من زر المشاركة وافتحه من الأيقونة، وبعدين اضغط تحقق تاني."
             :(browserDenied
-                ?"الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع من علامة القفل جنب العنوان، واسمح بالإشعارات، وبعدين ارجع واضغط تحقق تاني."
+                ?"الإشعارات مقفولة."
                 :"لازم تشغّل الإشعارات قبل ما تدخل المتجر، عشان توصلك العروض والرسائل على تليفونك حتى والمتجر مقفول.");
-        const btnText=unsupported||browserDenied?"تحقق تاني":"تشغيل الإشعارات";
+        const btnText=unsupported?"تحقق تاني":"تشغيل الإشعارات";
         if(!gate){
             gate=document.createElement("div");
             gate.id="noorPushGate";
@@ -1866,13 +1867,13 @@ function noorMaybeShowPushPrompt(){
         try{btn.focus();}catch(e){}
         btn.onclick=async function(){
             const errBox=document.getElementById("noorPushGateError");
-            if(unsupported||browserDenied){
-                /* العميل ممكن يكون فتح الإذن من الإعدادات ورجع: نعيد الفحص،
-                   ولو لسه مقفول الشاشة تفضل مكانها. */
+            if(unsupported){
                 noorSchedulePushPrompt(50,true);
-                if(errBox){errBox.style.display="block";errBox.textContent=unsupported?"لسه الجهاز/المتصفح مش داعم الإشعارات. جرّب Chrome، أو ضيف المتجر للشاشة الرئيسية على آيفون وافتحه منها.":"لسه الإشعارات مقفولة من إعدادات المتصفح. اسمح بيها من إعدادات الموقع وبعدين تحقق تاني.";}
+                if(errBox){errBox.style.display="block";errBox.textContent="لسه الجهاز/المتصفح مش داعم الإشعارات. جرّب Chrome، أو ضيف المتجر للشاشة الرئيسية على آيفون وافتحه منها.";}
                 return;
             }
+            /* v358: حتى لو الإذن مرفوض قبل كده، الزر ينادي طلب المتصفح
+               الأصلي مباشرة من غير شاشة تعليمات إعدادات. */
             btn.disabled=true;btn.textContent="جاري تشغيل الإشعارات…";
             const r=await window.noorEnablePush(btn);
             if(r&&r.ok){noorMarkPushPromptState("granted");gate.remove();document.body.classList.remove("noor-push-gate-open");return;}
@@ -1894,15 +1895,11 @@ function noorSyncPushHome(){
         const supported=("Notification" in window)&&("serviceWorker" in navigator);
         box.hidden=!supported||(Notification.permission==="granted"&&noorPushVerified());
         const btn=document.getElementById("noorPushHomeBtn");
-        if(btn&&supported&&Notification.permission==="denied")btn.innerHTML='<i class="fa-solid fa-bell"></i> الإشعارات مقفولة من المتصفح';
+        if(btn&&supported&&Notification.permission==="denied")btn.innerHTML='<i class="fa-solid fa-bell"></i> تفعيل الإشعارات';
     }catch(e){}
 }
 window.noorSyncPushHome=noorSyncPushHome;
 window.noorPushHomeEnable=async function(btn){
-    if(("Notification" in window)&&Notification.permission==="denied"){
-        toast("الإشعارات مقفولة من إعدادات المتصفح. افتح إعدادات الموقع من علامة القفل واسمح بالإشعارات","error");
-        return;
-    }
     const r=await window.noorEnablePush(btn);
     if(r&&r.ok){const card=document.getElementById("noorPushGate");if(card)card.remove();document.body.classList.remove("noor-push-gate-open");}
     noorSyncPushHome();
