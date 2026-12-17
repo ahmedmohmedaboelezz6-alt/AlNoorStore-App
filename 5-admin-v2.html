@@ -1649,6 +1649,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
         <div class="form-group"><label for="storesPromoTitle">عنوان الإعلان</label><input class="form-control" id="storesPromoTitle" maxlength="80" value="سيب الحيرة علينا"></div>
         <div class="form-group" style="grid-column:1/-1"><label for="storesPromoSubtitle">نص الإعلان</label><input class="form-control" id="storesPromoSubtitle" maxlength="180" value="رشحنا لك أماكن هتظبط مزاجك، وطلبك لحد باب بيتك."></div>
         <div class="form-group" style="grid-column:1/-1"><label>المتاجر اللي تظهر في الإعلان</label><div id="storesPromoChoices" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><div class="empty">جاري تحميل المتاجر...</div></div><small style="color:var(--muted);display:block;margin-top:8px">لو ما اخترتش ولا متجر، هيظهر كل المتاجر النشطة.</small></div>
+        <div class="form-group" style="grid-column:1/-1"><label for="fcmVapidKey">مفتاح إشعارات الجهاز العام (Web Push / VAPID)</label><div style="display:flex;gap:9px;flex-wrap:wrap"><input class="form-control" id="fcmVapidKey" dir="ltr" autocomplete="off" placeholder="الصق المفتاح العام من Firebase ← Cloud Messaging ← Web Push certificates" style="flex:1;min-width:220px"><button class="btn btn-secondary" type="button" onclick="saveFcmVapidKey(event)"><i class="fa-solid fa-bell"></i> حفظ المفتاح</button></div><small style="color:var(--muted);display:block;margin-top:8px;line-height:1.9">لما تنشر الإعلان أو تعيد إرساله، يوصل إشعار برة على تليفون العميل اللي فعّل «إشعارات الجهاز» من المتجر. التفعيل محتاج المفتاح العام ده هنا مرة واحدة، وسر الإرسال FIREBASE_SERVICE_ACCOUNT_JSON في GitHub Secrets مرة واحدة.</small></div>
         <div class="form-group" style="grid-column:1/-1;display:flex;gap:9px;flex-wrap:wrap"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-bullhorn"></i> حفظ الإعلان</button><button class="btn btn-secondary" type="button" onclick="resendStoresPromo(event)"><i class="fa-solid fa-paper-plane"></i> إعادة إرسال الإعلان</button></div>
       </form>
 <p style="font-size:11px;color:var(--muted);line-height:1.9;margin-top:14px">كل متجر جديد يفتح من نفس واجهة المتجر index.html مع معرّفه الخاص وبكل المميزات، وتُحفظ بياناته في مسار مستقل داخل Firebase. حذف المتجر من هنا يحذف سجل تعريفه فقط ولا يمسح بياناته الفرعية تلقائيًا.</p>
@@ -2541,7 +2542,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=239"></script>
+<script type="module" src="admin-app.js?v=240"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->

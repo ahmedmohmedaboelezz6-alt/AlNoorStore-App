@@ -583,6 +583,8 @@ async function loadStoresPromoSettings(){
       const enabled=document.getElementById("storesPromoEnabled");if(enabled)enabled.checked=d.storesPromoEnabled===true;
       const title=document.getElementById("storesPromoTitle");if(title&&d.storesPromoTitle)title.value=String(d.storesPromoTitle).slice(0,80);
       const subtitle=document.getElementById("storesPromoSubtitle");if(subtitle&&d.storesPromoSubtitle)subtitle.value=String(d.storesPromoSubtitle).slice(0,180);
+      window.__storesPromoWasEnabled=d.storesPromoEnabled===true;
+      const vapid=document.getElementById("fcmVapidKey");if(vapid&&d.fcmVapidKey)vapid.value=String(d.fcmVapidKey).trim();
       renderStoresPromoChoices(window.__managedStoreRows||[]);
     }catch(err){console.warn("Load stores promo",err);storesPromoSettingsLoaded=false;}
 }
@@ -612,11 +614,43 @@ window.saveStoresPromo=async function(event,resend=false){
       },{merge:true});
       window.__storesPromoSelectedIds=ids;
       window.__storesPromoVersion=version;
+      /* نشر الإعلان أو إعادة إرساله يولّد إشعارًا عامًا، ومرسِل Push يوصّله
+         لأجهزة العملاء المشتركين. معرّف ثابت لكل نسخة يمنع التكرار عند الحفظ العادي. */
+      const publishing=resend||(enabled&&window.__storesPromoWasEnabled!==true);
+      window.__storesPromoWasEnabled=enabled;
+      if(publishing){
+        try{
+          const notifRef=firestoreDoc(db,"notifications","stores-promo-"+String(version));
+          const existing=await getDoc(notifRef);
+          if(!existing.exists()){
+            await setDoc(notifRef,{
+              target:"all",targetId:null,customerId:null,
+              title:title,message:subtitle||"شوف أحدث عروض ومتاجر متجر النور",
+              type:"stores_promo",targetType:"all",scope:"store",storeId:"main",
+              promoVersion:String(version),remindAfterMinutes:0,
+              read:false,readByCustomer:false,createdBy:"admin",
+              createdAt:serverTimestamp()
+            });
+          }
+        }catch(pushErr){console.warn("Stores promo push notification",pushErr);toast("اتحفظ الإعلان، بس تعذر تجهيز إشعار الجهاز. راجع صلاحيات Firebase","error");}
+      }
       const enabledBox=document.getElementById("storesPromoEnabled");if(enabledBox)enabledBox.checked=enabled;
-      toast(resend?"تمت إعادة إرسال إعلان المتاجر، هيظهر مرة واحدة لكل عميل 📢":(enabled?"تم حفظ إعلان المتاجر من غير ما يظهر تاني للي شافه":"تم إخفاء إعلان المتاجر"));
+      toast(resend?"تمت إعادة إرسال إعلان المتاجر، هيظهر مرة واحدة لكل عميل ويوصل إشعار لجهاز المشتركين 📢":(enabled?"تم حفظ إعلان المتاجر من غير ما يظهر تاني للي شافه":"تم إخفاء إعلان المتاجر"));
     }catch(err){console.error("Save stores promo",err);toast("تعذر حفظ إعلان المتاجر. راجع صلاحيات الكتابة في Firebase","error");}
 };
 window.resendStoresPromo=function(event){return window.saveStoresPromo(event,true);};
+/* مفتاح Web Push العام (VAPID) يتحط من الإدارة بدل وحدة تحكم Firebase؛
+   ده مفتاح عام مش سر، والسر الوحيد للإرسال في GitHub Secrets. */
+window.saveFcmVapidKey=async function(event){
+    event?.preventDefault();
+    if(activeAdminStoreId!=="main")return toast("إعداد إشعارات الجهاز متاح من لوحة المتجر الرئيسي فقط","error");
+    const key=String(document.getElementById("fcmVapidKey")?.value||"").trim();
+    if(key&&!/^[A-Za-z0-9_-]{80,200}$/.test(key))return toast("شكل المفتاح مش سليم، انسخه كامل من Firebase Cloud Messaging","error");
+    try{
+      await setDoc(firestoreDoc(db,"settings","store"),{fcmVapidKey:key,updatedAt:serverTimestamp()},{merge:true});
+      toast(key?"اتحفظ مفتاح إشعارات الجهاز، العملاء يقدروا يفعّلوها من المتجر 🔔":"اتشال مفتاح إشعارات الجهاز");
+    }catch(err){console.error("Save VAPID",err);toast("تعذر حفظ المفتاح. راجع صلاحيات الكتابة في Firebase","error");}
+};
 
 window.saveManagedStore=async function(event){
     event?.preventDefault();

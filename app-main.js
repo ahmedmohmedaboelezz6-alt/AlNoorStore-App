@@ -1499,8 +1499,9 @@ function noorAdminTypingCheck(data){
         }
     }catch(e){}
 }
-window.noorEnablePush=async function(btn){
-    const done=function(msg,ok){ try{ if(btn){btn.disabled=false;} }catch(e){} toast(msg,ok?"success":"error"); return {ok:!!ok}; };
+window.noorEnablePush=async function(btn,opts){
+    const silent=!!(opts&&opts.silent);
+    const done=function(msg,ok){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent)toast(msg,ok?"success":"error"); return {ok:!!ok}; };
     try{
         if(btn) btn.disabled=true;
         if(!("Notification" in window)||!("serviceWorker" in navigator))
@@ -1529,7 +1530,7 @@ window.noorEnablePush=async function(btn){
         }
         if(mod.onMessage) mod.onMessage(messaging,function(payload){
             try{
-                const n=(payload&&payload.notification)||{};
+                const n=(payload&&payload.notification)||(payload&&payload.data)||{};
                 toast((n.title||"متجر النور")+(n.body?" — "+n.body:""));
                 noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
             }catch(e){}
@@ -1538,6 +1539,48 @@ window.noorEnablePush=async function(btn){
     }catch(e){ console.warn("push enable",e); return done("تعذر تفعيل إشعارات Push دلوقتي، جرّب تاني بعد شوية",false); }
 };
 window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck};
+/* اللي وافق قبل كده: جدّد توكن جهازه بصمت من غير ما نطلب الإذن تاني.
+   واللي لسه ما وافقش: بطاقة اختيار واحدة خفيفة يقدر يقفلها، والإذن
+   ما يتطلبش غير بضغطته هو. */
+(function noorPushBootstrap(){
+    let tries=0;
+    const tick=function(){
+        tries++;
+        try{
+            if(!("Notification" in window)||!("serviceWorker" in navigator))return;
+            const vapid=String((window.__noorStoreSettingsCache&&window.__noorStoreSettingsCache.fcmVapidKey)||window.NOOR_FCM_VAPID_KEY||"").trim();
+            if(!vapid){ if(tries<12)setTimeout(tick,5000); return; }
+            if(Notification.permission==="granted"){
+                if((!customer||!customer.id)&&tries<12){setTimeout(tick,5000);return;}
+                if(customer&&customer.id&&!window.__noorPushRefreshed){
+                    window.__noorPushRefreshed=true;
+                    window.noorEnablePush(null,{silent:true}).catch(function(){});
+                }
+                return;
+            }
+            if(Notification.permission!=="default")return;
+            if(localStorage.getItem("noor_push_prompt_dismissed")==="1")return;
+            if(!customer||!customer.id||document.getElementById("noorPushPrompt")){ if(tries<12)setTimeout(tick,5000); return; }
+            const card=document.createElement("div");
+            card.id="noorPushPrompt";
+            card.setAttribute("role","dialog");
+            card.style.cssText="position:fixed;inset-inline:14px;bottom:86px;z-index:12050;max-width:430px;margin:auto;background:#101722;color:#f8fafc;border:1px solid rgba(249,115,22,.45);border-radius:18px;padding:14px;box-shadow:0 22px 60px rgba(0,0,0,.5);font-family:inherit";
+            card.innerHTML='<strong style="display:block;font-size:15px;margin-bottom:6px">🔔 توصلك عروضنا على تليفونك؟</strong><span style="display:block;font-size:13px;line-height:1.8;color:#cbd5e1">فعّل إشعارات الجهاز وهنبعتلك إشعار برة لما ننشر إعلان أو عرض جديد.</span><div style="display:flex;gap:8px;margin-top:12px"><button type="button" id="noorPushPromptYes" style="flex:1;border:0;border-radius:12px;padding:11px;font:inherit;font-weight:800;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">فعّل الإشعارات</button><button type="button" id="noorPushPromptNo" style="border:1px solid rgba(148,163,184,.4);border-radius:12px;padding:11px 16px;font:inherit;background:transparent;color:#e2e8f0;cursor:pointer">مش دلوقتي</button></div>';
+            document.body.appendChild(card);
+            document.getElementById("noorPushPromptNo").onclick=function(){
+                try{localStorage.setItem("noor_push_prompt_dismissed","1");}catch(e){}
+                card.remove();
+            };
+            document.getElementById("noorPushPromptYes").onclick=async function(){
+                const btn=this;btn.disabled=true;
+                const r=await window.noorEnablePush(btn);
+                if(r&&r.ok)card.remove();
+                else{btn.disabled=false;try{localStorage.setItem("noor_push_prompt_dismissed","1");}catch(e){}card.remove();}
+            };
+        }catch(e){}
+    };
+    setTimeout(tick,6000);
+})();
 
 
 /* تذكير إشعار غير مقروء: مرة واحدة بعد مهلة يحددها صاحب المتجر عند الإرسال */
