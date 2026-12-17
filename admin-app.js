@@ -6466,6 +6466,7 @@ window.loadStoreSettings = async function loadStoreSettings(){
             renderWheelGiftImagePreview(storeSettings.wheelGiftImage||"");
             renderWheelAdminCount();
             renderStoreLogoPreview(storeSettings.logo || storeSettings.logoUrl || "");
+            renderStoreIntroAdmin();
             updateStoreStatusBadge();
         }
     }catch(e){ console.error(e); }
@@ -6515,6 +6516,85 @@ function updateStoreStatusBadge(){
     b.textContent=open ? "المتجر مفتوح" : "المتجر مغلق";
 }
 
+/* ===== فيديو مقدمة المتجر: رفع/تبديل/حذف/افتراضي من الإدارة =====
+   الفيديو بيتخزن مجزأ base64 في storeIntroVideo (نفس أسلوب تطبيق
+   الامتحانات) لأن Firebase Storage مش مفعّل، والإعدادات في settings/store. */
+const NOOR_INTRO_CHUNK_BYTES=450*1024;
+const NOOR_INTRO_MAX_BYTES=12*1024*1024;
+function renderStoreIntroAdmin(extra){
+    const el=document.getElementById("introVideoStatus");if(!el)return;
+    const box=document.getElementById("introVideoEnabled");if(box)box.checked=storeSettings.introVideoEnabled!==false;
+    const src=String(storeSettings.introVideoSource||"default");
+    el.textContent=extra||(storeSettings.introVideoEnabled===false?"فيديو المقدمة مخفي من العملاء دلوقتي":src==="none"?"مفيش فيديو مقدمة حاليًا (اتشال)":src==="custom"?("الفيديو الحالي: اللي رفعته انت"+(storeSettings.introVideoName?" ("+storeSettings.introVideoName+")":"")):"الفيديو الحالي: الافتراضي");
+}
+async function noorDeleteIntroVideo(videoId){
+    if(!videoId)return;
+    const ref=doc(db,"storeIntroVideo",String(videoId));
+    const chunks=await getDocs(collection(db,"storeIntroVideo",String(videoId),"chunks"));
+    for(const c of chunks.docs)await deleteDoc(c.ref);
+    await deleteDoc(ref);
+}
+async function noorApplyIntroSettings(source,videoId,extra={}){
+    const data={introVideoSource:source,introVideoId:videoId||"",introVideoUrl:"",introVideoUpdatedAt:Date.now(),updatedAt:serverTimestamp(),...extra};
+    if(source!=="none")data.introVideoEnabled=document.getElementById("introVideoEnabled")?.checked!==false;
+    await setDoc(doc(db,"settings","store"),data,{merge:true});
+    storeSettings={...storeSettings,...data};
+    renderStoreIntroAdmin();
+}
+window.uploadStoreIntroVideo=async function(){
+    const input=document.getElementById("introVideoFile");
+    const file=input?.files?.[0];
+    if(!file)return toast("اختر فيديو الأول","error");
+    if(!String(file.type||"").startsWith("video/")&&!/\.(mp4|webm|mov|m4v)$/i.test(file.name||""))return toast("الملف ده مش فيديو","error");
+    if(file.size>NOOR_INTRO_MAX_BYTES)return toast("الفيديو أكبر من 12 ميجا، اختر فيديو أقصر أو أخف عشان يفتح بسرعة عند العملاء","error");
+    const oldId=String(storeSettings.introVideoSource)==="custom"?String(storeSettings.introVideoId||""):"";
+    const videoId="intro-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+    const chunkCount=Math.max(1,Math.ceil(file.size/NOOR_INTRO_CHUNK_BYTES));
+    try{
+        const ref=doc(db,"storeIntroVideo",videoId);
+        await setDoc(ref,{fileName:String(file.name||"intro.mp4").slice(0,160),mimeType:file.type||"video/mp4",size:file.size,chunkCount,chunkBytes:NOOR_INTRO_CHUNK_BYTES,createdAt:serverTimestamp()});
+        for(let i=0;i<chunkCount;i++){
+            renderStoreIntroAdmin("بنرفع الفيديو… جزء "+(i+1)+" من "+chunkCount);
+            const slice=file.slice(i*NOOR_INTRO_CHUNK_BYTES,Math.min(file.size,(i+1)*NOOR_INTRO_CHUNK_BYTES));
+            const dataUrl=await noorBlobToDataUrl(slice);
+            await setDoc(doc(db,"storeIntroVideo",videoId,"chunks",String(i)),{index:i,data:String(dataUrl).split(",")[1]||""});
+        }
+        await noorApplyIntroSettings("custom",videoId,{introVideoName:String(file.name||"").slice(0,160),introVideoMime:file.type||"video/mp4",introVideoSize:file.size});
+        if(input)input.value="";
+        if(oldId&&oldId!==videoId){try{await noorDeleteIntroVideo(oldId);}catch(_){}}
+        toast("اترفع الفيديو وبقى مقدمة المتجر عند العملاء 🎬");
+    }catch(err){
+        console.error("Upload intro video",err);
+        try{await noorDeleteIntroVideo(videoId);}catch(_){}
+        renderStoreIntroAdmin();
+        toast("تعذر رفع الفيديو. لو الرسالة عن الصلاحيات، قواعد Firebase لسه محتاجة تفعيل مجموعة storeIntroVideo","error");
+    }
+};
+window.removeStoreIntroVideo=async function(){
+    if(!confirm("تشيل فيديو المقدمة من عند العملاء خالص؟"))return;
+    const oldId=String(storeSettings.introVideoSource)==="custom"?String(storeSettings.introVideoId||""):"";
+    try{
+        await noorApplyIntroSettings("none","",{introVideoName:""});
+        if(oldId){try{await noorDeleteIntroVideo(oldId);}catch(_){}}
+        toast("اتشالت مقدمة المتجر");
+    }catch(err){console.error(err);toast("تعذر شيل المقدمة. راجع صلاحيات Firebase","error");}
+};
+window.restoreStoreIntroVideo=async function(){
+    const oldId=String(storeSettings.introVideoSource)==="custom"?String(storeSettings.introVideoId||""):"";
+    try{
+        await noorApplyIntroSettings("default","",{introVideoName:""});
+        if(oldId){try{await noorDeleteIntroVideo(oldId);}catch(_){}}
+        toast("رجع فيديو المقدمة الافتراضي");
+    }catch(err){console.error(err);toast("تعذر رجوع الافتراضي. راجع صلاحيات Firebase","error");}
+};
+document.getElementById("introVideoEnabled")?.addEventListener("change",async e=>{
+    try{
+        const data={introVideoEnabled:e.target.checked===true,introVideoUpdatedAt:Date.now(),updatedAt:serverTimestamp()};
+        await setDoc(doc(db,"settings","store"),data,{merge:true});
+        storeSettings={...storeSettings,...data};renderStoreIntroAdmin();
+        toast(data.introVideoEnabled?"المقدمة هتظهر للعملاء":"المقدمة اتخفت من العملاء");
+    }catch(err){console.error(err);e.target.checked=!e.target.checked;toast("تعذر حفظ إعداد المقدمة","error");}
+});
 document.getElementById("storeLogoFile")?.addEventListener("change",e=>{
     const file=e.target.files[0]; if(!file) return;
     const reader=new FileReader();

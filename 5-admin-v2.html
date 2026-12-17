@@ -1722,6 +1722,20 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
                     <div id="storeLogoPreview" style="min-height:110px;border:1px dashed var(--border);border-radius:16px;display:flex;align-items:center;justify-content:center;padding:12px">لا يوجد لوجو مرفوع</div>
                 </div>
                 <div class="form-group full">
+                    <div style="padding:18px;border:1px solid rgba(201,162,39,.35);border-radius:18px;background:rgba(201,162,39,.05)">
+                        <h3 style="margin-bottom:6px;color:#e8c766"><i class="fa-solid fa-clapperboard"></i> فيديو مقدمة المتجر (Intro)</h3>
+                        <p style="font-size:11px;color:var(--muted);margin-bottom:14px;line-height:1.9">ارفع أي فيديو من تليفونك وهيبقى مقدمة المتجر عند العميل لما يفتح، وتقدر تبدّله أو تشيله أو ترجع للافتراضي في أي وقت. الفيديو ما بيتحمّلش عند العميل غير لما يضغط بدء المقدمة، وعلى النت الضعيف المقدمة بتتخطى لوحدها. الأفضل فيديو قصير وخفيف (MP4 لحد 12 ميجا).</p>
+                        <label class="check-row" style="margin-bottom:12px"><input type="checkbox" id="introVideoEnabled" checked> إظهار فيديو المقدمة للعملاء</label>
+                        <input class="form-control" id="introVideoFile" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" style="padding:10px">
+                        <div id="introVideoStatus" style="margin-top:10px;font-size:12px;color:var(--muted);line-height:1.9">الفيديو الحالي: الافتراضي</div>
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+                            <button type="button" class="btn btn-primary" onclick="uploadStoreIntroVideo()"><i class="fa-solid fa-upload"></i> رفع الفيديو ده كمقدمة</button>
+                            <button type="button" class="btn btn-secondary" onclick="restoreStoreIntroVideo()"><i class="fa-solid fa-rotate-left"></i> رجوع للافتراضي</button>
+                            <button type="button" class="btn btn-danger" onclick="removeStoreIntroVideo()"><i class="fa-solid fa-trash"></i> شيل المقدمة خالص</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group full">
                     <label class="check-row"><input type="checkbox" id="showClosedMessage" checked> إظهار رسالة الإغلاق للعملاء</label>
                 </div>
                 <div class="form-group full">
@@ -2542,7 +2556,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=240"></script>
+<script type="module" src="admin-app.js?v=241"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->

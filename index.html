@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v340";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v341";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -59,7 +59,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=340">
+<link rel="modulepreload" href="./app-main.js?v=341">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4709,7 +4709,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=340"></script>
+<script type="module" src="./app-main.js?v=341"></script>
 
 
 <style id="noor-preview-theme">
@@ -6020,6 +6020,17 @@ html.noor-vintro-on body{overflow:hidden}
       var __p=new URLSearchParams(location.search);
       var __sid=String(__p.get("store")||__p.get("storeId")||"main");
       __CFG=__INTROS[__sid]||null;
+      /* فيديو مقدمة رفعه الأدمن: الإعدادات بتتخزن محليًا أول ما توصل من
+         Firebase، فالفتح اللي بعده يستخدمها على طول من غير انتظار الشبكة.
+         مصدر none أو إيقاف = مفيش مقدمة خالص. */
+      var __icfg=null;
+      try{ __icfg=JSON.parse(localStorage.getItem('noor_intro_video_cfg_'+__sid)||'null'); }catch(_){}
+      window.__noorIntroStoreId=__sid;
+      if(__icfg && (__icfg.enabled===false || __icfg.source==='none')) return;
+      if(__icfg && __icfg.source==='custom' && (__icfg.url || __icfg.videoId)){
+        if(!__CFG) __CFG={video:'',logo:'intro-logo.webp',key:'noor_vintro_'+__sid,cls:'',btn:'ابدأ المقدمة',alt:'المتجر'};
+        __CFG=Object.assign({},__CFG,{video:String(__icfg.url||''),customId:String(__icfg.videoId||''),customMime:String(__icfg.mime||'video/mp4')});
+      }
     }catch(_){}
     if(!__CFG) return;
     var VK=__CFG.key;
@@ -6038,6 +6049,9 @@ html.noor-vintro-on body{overflow:hidden}
       if(__force) sessionStorage.removeItem(VK+'_force');
     }catch(_){}
     var VIDEO=__CFG.video, LOGO=__CFG.logo;
+    window.__noorIntroCustomId=__CFG.customId||'';
+    window.__noorIntroSetVideo=function(url){ try{ if(url && !startedRef()) VIDEO=url; }catch(_){} };
+    function startedRef(){ return !!window.__noorIntroStarted; }
     function boot(){
       try{
         if(document.getElementById('noorVIntro')) return;
@@ -6103,12 +6117,21 @@ html.noor-vintro-on body{overflow:hidden}
           }, ms||3000);
         }
         skip.addEventListener('click', function(){ openStore('skip'); });
-        btn.addEventListener('click', function(){
+        btn.addEventListener('click', async function(){
           if(closing) return;
           /* الضغطة التانية ما تعيدش الأنيميشن — بتفتح المتجر */
           if(pressed || started){ openStore('second-tap'); return; }
           pressed=true;
           btn.textContent='جاري التحضير…';   /* الزرار يفضل شغال عشان الضغطة التانية تفتح المتجر */
+          /* فيديو مرفوع من الإدارة ومخزن مجزأ: بنجيبه بس لما العميل يضغط،
+             فالنت الضعيف ما يدفعش تمنه لو تخطى. ضغطة تانية تفتح المتجر. */
+          if(!VIDEO && window.__noorIntroVideoPromise){
+            try{
+              btn.textContent='جاري تحضير الفيديو…';
+              VIDEO=await Promise.race([window.__noorIntroVideoPromise,new Promise(function(res){setTimeout(function(){res('');},20000);})]);
+              if(closing) return;
+            }catch(_){ VIDEO=''; }
+          }
           armWatch(3000);
           try{
             if(!vid){ openStore('no-video'); return; }
@@ -6128,7 +6151,7 @@ html.noor-vintro-on body{overflow:hidden}
           }catch(_){ openStore('press-error'); }
         });
         if(vid){
-          vid.addEventListener('playing', function(){ clearWatch(); started=true; try{ startBox.style.display='none'; }catch(_){} });
+          vid.addEventListener('playing', function(){ clearWatch(); started=true; window.__noorIntroStarted=true; try{ startBox.style.display='none'; }catch(_){} });
           vid.addEventListener('timeupdate', function(){
             if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; try{ brand.classList.add('show'); }catch(_){} }
           });
