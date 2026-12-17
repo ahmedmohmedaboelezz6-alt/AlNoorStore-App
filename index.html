@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v338";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v339";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -59,7 +59,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=338">
+<link rel="modulepreload" href="./app-main.js?v=339">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3014,14 +3014,45 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
     delete modal.dataset.noorLoginAnimToken;
   };
   try{
-    const identity=JSON.parse(localStorage.getItem('noor_gate_identity')||'null');
-    /* اللي سجّل بجوجل مرة ما تتقفلش عليه البوابة تاني: هويته المحفوظة أو
-       علامة التسجيل الدائمة تفتح المتجر على طول، وجلسة جوجل بتسترجع في
-       الخلفية. زر جوجل نفسه يفضل موجود في شاشة الدخول للي لسه ما سجّلش. */
-    const googleOnce=JSON.parse(localStorage.getItem('noor_google_once_v1')||'null');
-    const googleDone=!!(googleOnce&&typeof googleOnce.uid==='string'&&googleOnce.uid.trim()&&typeof googleOnce.id==='string'&&googleOnce.id.trim());
-    const identityDone=!!(identity&&typeof identity.id==='string'&&identity.id.trim()&&((typeof identity.name==='string'&&identity.name.trim().length>=2)||identity.authProvider==='google'||identity.id.indexOf('google_')===0));
-    if(googleDone||identityDone){
+    /* تسجيل جوجل مرة واحدة بس على الجهاز، وما يظهرش تاني أبدًا تلقائيًا.
+       قبل v335 ممكن هوية جوجل تكون محفوظة في noor_customer أو نسخة متجر
+       تاني أو جلسة Firebase نفسها من غير علامة noor_google_once_v1؛ عشان
+       كده البوابة كانت ممكن تظهر تاني رغم إن العميل سجّل قبل كده. هنا
+       بنفحص كل النسخ المحلية قبل أول رسم، ونرحّل أي تسجيل جوجل قديم
+       للعلامة الدائمة فورًا، فالبوابة ما تتقفلش عليه من الأساس. */
+    const readJson=function(key){ try{ return JSON.parse(localStorage.getItem(key)||'null'); }catch(_){ return null; } };
+    const candidates=[];
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++){ const key=localStorage.key(i); if(key) keys.push(key); }
+    keys.forEach(function(key){
+      if(key==='noor_gate_identity'||key==='noor_google_once_v1'||key==='noor_customer'||key.indexOf('noor_customer__')===0){
+        const value=readJson(key);
+        if(value&&typeof value==='object') candidates.push(value);
+      }else if(key.indexOf('firebase:authUser:')===0){
+        const user=readJson(key);
+        const providers=Array.isArray(user&&user.providerData)?user.providerData:[];
+        const isGoogle=providers.some(function(p){ return p&&(p.providerId==='google.com'||p.providerId==='google'); });
+        if(user&&user.uid&&!user.isAnonymous&&isGoogle){
+          candidates.push({id:'google_'+user.uid,uid:user.uid,name:user.displayName||'',email:user.email||'',photoURL:user.photoURL||'',authProvider:'google'});
+        }
+      }
+    });
+    const google=candidates.find(function(value){
+      const id=typeof value.id==='string'?value.id.trim():'';
+      const uid=typeof value.uid==='string'&&value.uid.trim()?value.uid.trim():(id.indexOf('google_')===0?id.slice(7):'');
+      return !!uid&&(value.authProvider==='google'||id.indexOf('google_')===0||value===candidates.find(function(v){ return v.authProvider==='google'; }));
+    });
+    const identityDone=candidates.some(function(value){
+      return !!(value&&typeof value.id==='string'&&value.id.trim()&&((typeof value.name==='string'&&value.name.trim().length>=2)||value.authProvider==='google'||value.id.indexOf('google_')===0));
+    });
+    if(google){
+      const googleId=typeof google.id==='string'&&google.id.trim()?google.id.trim():('google_'+google.uid);
+      const googleUid=typeof google.uid==='string'&&google.uid.trim()?google.uid.trim():googleId.slice(7);
+      const migrated=Object.assign({},google,{id:googleId,uid:googleUid,name:google.name||'عميل متجر النور',email:google.email||'',photoURL:google.photoURL||'',authProvider:'google'});
+      try{ localStorage.setItem('noor_google_once_v1',JSON.stringify({id:googleId,uid:googleUid,name:migrated.name,email:migrated.email,photoURL:migrated.photoURL,at:google.at||Date.now()})); }catch(_){}
+      try{ localStorage.setItem('noor_gate_identity',JSON.stringify(migrated)); }catch(_){}
+    }
+    if(google||identityDone){
       window.__noorGateLocked=false;
       root.removeAttribute('data-noor-gate');
     }
@@ -4678,7 +4709,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=338"></script>
+<script type="module" src="./app-main.js?v=339"></script>
 
 
 <style id="noor-preview-theme">

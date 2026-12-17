@@ -388,6 +388,20 @@ if(!customer){
     }catch(_){}
 }
 
+/* ترحيل أي هوية جوجل قديمة اتحملت من نسخة المتجر الحالي لعلامة «مرة
+   واحدة» الدائمة فورًا، حتى لو اتكتبت قبل v335 أو بكتابات مباشرة. */
+if(customer && (customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))){
+    try{
+        const uid=customer.uid || String(customer.id).slice(7);
+        if(uid){
+            customer={...customer,id:customer.id||("google_"+uid),uid,authProvider:"google"};
+            localStorage.setItem(storeLocalKey("noor_customer"), JSON.stringify(customer));
+            localStorage.setItem("noor_gate_identity", JSON.stringify(customer));
+            localStorage.setItem("noor_google_once_v1", JSON.stringify({id:customer.id,uid,name:customer.name||"",email:customer.email||"",photoURL:customer.photoURL||"",at:Date.now()}));
+        }
+    }catch(_){}
+}
+
 /* ================= IDENTITY (Google + guest profile linking) =================
    الهدف: العميل يتسوق من غير تسجيل، ولما يسجّل بجوجل يفضل معاه نفس الملف:
    طلباته القديمة على نفس رقم التليفون، ومفضلته على أي جهاز.
@@ -656,23 +670,17 @@ let noorSessionGuardDone=false;
 async function noorSessionGuard(){
     if(noorSessionGuardDone) return false;
     noorSessionGuardDone=true;
+    /* أحمد أكد: جوجل مرة واحدة بس وما يظهرش تاني أبدًا على نفس الجهاز.
+       حارس نسخة الجلسة القديم كان سببًا مباشرًا لرجوع البوابة: أي عميل
+       جوجل قديم من غير noor_session_v كان بيعتبر stale، فيتسجل خروجه
+       وتتمسح علامة «مرة واحدة» ويتفتح له تسجيل جوجل من جديد. دلوقتي
+       الجلسة الموجودة بتتعلم بالنسخة الحالية بصمت، ومفيش خروج تلقائي
+       ولا مسح هوية ولا إعادة فتح بوابة بسبب نسخة الجلسة. */
     try{
         const u=auth&&auth.currentUser;
-        if(!u||u.isAnonymous) return false;          /* الزائر مالهوش جلسة تتلغي */
-        try{
-            if(!storeSettings||storeSettings.sessionVersion===undefined){
-                const snap=await getDoc(doc(db,"settings","store"));
-                if(snap&&snap.exists()) storeSettings=Object.assign({},storeSettings||{},snap.data()||{});
-            }
-        }catch(_){}
-        if(!noorSessionStale()) return false;
-        try{ await signOut(auth); }catch(_){}
-        try{ persistCustomer(null); }catch(_){}
-        try{ localStorage.removeItem("noor_session_v"); }catch(_){}
-        try{ toast("لازم تسجل الدخول تاني عشان تكمل"); }catch(_){}
-        try{ window.noorOpenAccount&&window.noorOpenAccount(); }catch(_){}
-        return true;
-    }catch(_){ return false; }
+        if(u&&!u.isAnonymous) noorSessionMark();
+    }catch(_){}
+    return false;
 }
 window.noorSessionGuard=noorSessionGuard;
 window.noorSessionMark=noorSessionMark;
@@ -692,7 +700,7 @@ function startIdentityWatcher(){
             if(await noorSessionGuard()) return;
             noorSessionMark();
             if(customer?.authProvider==="whatsapp" && customer?.uid===user.uid){ applyCustomerToUI(); return; }
-            if(customer?.id === googleCustomerId(user) && !window.__noorGateLocked){ applyCustomerToUI(); return; }
+            if(customer?.id === googleCustomerId(user)){ applyCustomerToUI(); try{ window.noorGateFinish(); }catch(_){} return; }
             try{
                 await saveGoogleCustomer(user);
                 toast("تم تسجيل الدخول، وطلباتك ومفضلتك معاك على أي جهاز");
@@ -707,15 +715,21 @@ startIdentityWatcher();
 window.noorOpenAccount=function(){
     const modal=document.getElementById("nameModal");
     const label=document.getElementById("nameModalTitle");
-    if(label) label.textContent = customer?.name ? `أهلاً ${customer.name}` : ("أهلاً بك في " + ((activeStoreId!=="main" && (storeSettings&&storeSettings.name)) ? storeSettings.name : "متجر النور"));
+    let googleOnce=null;
+    try{ googleOnce=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null"); }catch(_){}
+    const signedWithGoogle=!!(customer&&(customer.authProvider==="google"||String(customer.id||"").startsWith("google_"))) || !!(googleOnce&&googleOnce.uid&&googleOnce.id);
+    const displayName=customer?.name || googleOnce?.name || "";
+    if(label) label.textContent = displayName ? `أهلاً ${displayName}` : ("أهلاً بك في " + ((activeStoreId!=="main" && (storeSettings&&storeSettings.name)) ? storeSettings.name : "متجر النور"));
     const box=document.getElementById("nameModalSignedIn");
-    if(box) box.hidden = true;
+    if(box) box.hidden = !signedWithGoogle;
     const guest=document.getElementById("nameModalGuest");
-    if(guest) guest.hidden = false;
+    /* اللي سجّل بجوجل مرة ما يشوفش زر جوجل تاني أبدًا في الحساب؛ الزر
+       يفضل موجود بس للي لسه ما سجّلش بجوجل. */
+    if(guest) guest.hidden = signedWithGoogle;
     const nameEl=document.getElementById("accountName");
-    if(nameEl) nameEl.textContent = customer?.name || "";
+    if(nameEl) nameEl.textContent = displayName;
     const out=document.getElementById("nameModalSignOut");
-    if(out) out.hidden = true;
+    if(out) out.hidden = !signedWithGoogle;
     modal?.classList.add("show");
     try{ window.noorStartLoginAnimation?.(true); }catch(_){}
 };
@@ -1078,6 +1092,19 @@ window.signInWithGoogle=async function(){
     if(btn){ btn.disabled=true; btn.classList.add("is-loading"); btn.setAttribute("aria-busy","true"); }
     if(label) label.textContent="جاري الدخول بجوجل…";
     try{
+        /* علامة «سجّل بجوجل مرة» على الجهاز تمنع فتح نافذة جوجل تاني
+           نهائيًا، حتى لو الزر اتضغط من نسخة قديمة/مخزنة من الواجهة. */
+        let googleOnce=null;
+        try{ googleOnce=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null"); }catch(_){}
+        if(googleOnce&&googleOnce.uid&&googleOnce.id){
+            if(!customer||customer.id!==googleOnce.id){
+                persistCustomer({id:googleOnce.id,uid:googleOnce.uid,name:googleOnce.name||customer?.name||"عميل متجر النور",email:googleOnce.email||customer?.email||"",photoURL:googleOnce.photoURL||customer?.photoURL||"",phone:customer?.phone||"",address:customer?.address||"",authProvider:"google",linkedCustomerIds:customer?.linkedCustomerIds||[],createdAt:googleOnce.at||Date.now()});
+            }
+            document.getElementById("nameModal")?.classList.remove("show");
+            try{ window.noorGateFinish(); }catch(_){}
+            toast("أنت مسجّل بجوجل أصلاً. أهلاً " + (customer?.name||googleOnce.name||""));
+            return;
+        }
         /* لو جلسة جوجل المحفوظة لسه شغالة، كمّل بيها على طول من غير ما
            نفتح نافذة جوجل تاني — التسجيل مرة واحدة بس. */
         try{ await auth.authStateReady(); }catch(_){}
@@ -1250,6 +1277,15 @@ function noorGateStoreName(){
 }
 
 function showEntryGate(){
+    /* حماية أخيرة: أي هوية/علامة جوجل محلية تقفل البوابة بدل عرضها. */
+    try{
+        const once=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null");
+        if((customer&&(customer.authProvider==="google"||String(customer.id||"").startsWith("google_"))) || (once&&once.uid&&once.id)){
+            if(!customer&&once) persistCustomer({id:once.id,uid:once.uid,name:once.name||"عميل متجر النور",email:once.email||"",photoURL:once.photoURL||"",phone:"",address:"",authProvider:"google",linkedCustomerIds:[],createdAt:once.at||Date.now()});
+            window.noorGateFinish();
+            return;
+        }
+    }catch(_){}
     const modal=document.getElementById("nameModal");
     if(!modal) return;
     const label=document.getElementById("nameModalTitle");
