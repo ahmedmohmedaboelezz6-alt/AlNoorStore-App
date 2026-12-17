@@ -870,6 +870,7 @@ window.showPage = async function(page){
     if(page === "ads" && !lazySectionsLoaded.ads){ lazySectionsLoaded.ads = true; subscribeAds(); try{ noorLoadBanner(); }catch(_){} }
     if(page === "coupons" && !lazySectionsLoaded.coupons){ lazySectionsLoaded.coupons = true; subscribeCoupons(); }
     if(page === "notifications" && !lazySectionsLoaded.notifications){ lazySectionsLoaded.notifications = true; subscribeNotifications(); }
+    if(page === "notifications"){ ensureCustomersSubscription(); populateNotificationCustomers(); }
     if(page === "settings" && !lazySectionsLoaded.settings){ lazySectionsLoaded.settings = true; loadStoreSettings(); }
     if(page === "stores" && activeAdminStoreId === "main"){ loadManagedStores(); }
     if(page === "chat" && !lazySectionsLoaded.chat){ lazySectionsLoaded.chat = true; if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} initPublicChatAdmin(); }
@@ -1915,6 +1916,13 @@ window.openOrderChat = function(customerId){
 
 /* ================= CUSTOMERS ================= */
 
+function ensureCustomersSubscription(){
+    if(customersSubscriptionStarted) return;
+    customersSubscriptionStarted=true;
+    subscribeCustomers();
+}
+window.ensureCustomersSubscription=ensureCustomersSubscription;
+
 function subscribeCustomers(){
 
     onSnapshot(
@@ -1944,6 +1952,7 @@ function subscribeCustomers(){
             try{ noorRenderChatDashboard(); }catch(e){}
 
             populateNotificationCustomers();
+            try{ if(typeof window.noorRenderLoyaltyCustomers==="function") window.noorRenderLoyaltyCustomers(); }catch(e){}
 
             updateStats();
 
@@ -2180,7 +2189,7 @@ function renderChatCustomers(){
     if(!customers.length){
 
         container.innerHTML =
-            "لا يوجد عملاء";
+            customersLoaded ? "لا يوجد عملاء" : "جاري تحميل العملاء…";
 
         return;
     }
@@ -5560,34 +5569,26 @@ function(target){
 
 
 function populateNotificationCustomers(){
-
-    const select =
-        document.getElementById(
-            "notificationCustomer"
-        );
-
-    select.innerHTML = `
-        <option value="">
-            اختر العميل
-        </option>
-    `;
-
-    customers.forEach(c=>{
-
-        const option =
-            document.createElement("option");
-
-        option.value =
-            c.id;
-
-        option.textContent =
-            c.name || c.id;
-
+    const select=document.getElementById("notificationCustomer");
+    if(!select) return;
+    ensureCustomersSubscription();
+    const keep=select.value;
+    const q=String(document.getElementById("notificationCustomerSearch")?.value||"").trim().toLowerCase();
+    const list=(customers||[]).filter(c=>!q||[c.name,c.customerName,c.displayName,c.phone,c.id].some(v=>String(v||"").toLowerCase().includes(q)))
+        .slice().sort((a,b)=>String(a.name||a.customerName||a.displayName||"").localeCompare(String(b.name||b.customerName||b.displayName||""),"ar"));
+    select.innerHTML="";
+    const head=document.createElement("option"); head.value="";
+    head.textContent=!customersLoaded?"جاري تحميل العملاء…":(list.length?"اختر العميل ("+list.length+")":"لا يوجد عملاء مطابقون");
+    select.appendChild(head);
+    list.forEach(c=>{
+        const option=document.createElement("option");
+        option.value=c.id;
+        option.textContent=(c.name||c.customerName||c.displayName||"عميل")+(c.phone?" — "+c.phone:"");
         select.appendChild(option);
-
     });
-
+    if(keep && list.some(c=>String(c.id)===String(keep))) select.value=keep;
 }
+window.populateNotificationCustomers=populateNotificationCustomers;
 
 
 document
@@ -7629,6 +7630,7 @@ configureAdminStoreMode();
 // Products are fetched only when the Products page is opened; keep first dashboard load light.
 subscribeOrders();
 lazySectionsLoaded.orders=true;
+ensureCustomersSubscription();
 // الأقسام الثقيلة (العملاء، الأقساط، طلبات التسعير) تُحمّل عند فتحها لأول مرة.
 // هذا يقلل قراءات Firestore المتزامنة ويجعل لوحة التحكم الرئيسية أسرع.
 
@@ -7642,7 +7644,7 @@ const noorAdminExtraCSS=document.createElement('style');noorAdminExtraCSS.textCo
 const noorAdminNav=document.querySelector('.menu-item[data-page="orders"]');
 if(noorAdminNav){const b=noorAdminNav.cloneNode(true);b.dataset.page='loyalty';b.innerHTML='<i class="fa-solid fa-star"></i><span>النقاط والمكافآت</span>';b.addEventListener('click',()=>{document.querySelectorAll('.menu-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');window.showPage('loyalty');document.getElementById('sidebar')?.classList.remove('open');});noorAdminNav.parentElement.insertBefore(b,noorAdminNav.nextSibling);}
 const extraPages=`
-<section class="page" id="page-loyalty"><div class="panel"><div class="panel-header"><div><div class="panel-title">نظام النقاط والمكافآت</div><div class="panel-subtitle">إضافة وخصم النقاط يدويًا، مع تسجيل السبب وسجل العمليات</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-grid"><div class="noor-admin-card"><h3>إعدادات المكافآت</h3><label>كل كام جنيه = نقطة واحدة</label><input id="noorPointsPerMoney" type="number" min="1" value="10"><label>عدد النقاط المطلوبة للخصم</label><input id="noorRedeemPoints" type="number" min="1" value="100"><label>قيمة الخصم بالجنيه</label><input id="noorRedeemValue" type="number" min="1" value="10"><button onclick="noorSaveLoyaltySettings()">حفظ الإعدادات</button></div><div class="noor-admin-card"><h3>تعديل رصيد عميل</h3><input id="noorLoyaltyCustomerSearch" placeholder="ابحث بالاسم أو الهاتف" oninput="noorRenderLoyaltyCustomers()"><div id="noorLoyaltyCustomers">افتح قسم العملاء أولًا لتحميل القائمة.</div><input id="noorLoyaltyAmount" type="number" min="1" placeholder="عدد النقاط"><select id="noorLoyaltyAction"><option value="add">إضافة نقاط</option><option value="subtract">خصم نقاط</option><option value="set">تحديد الرصيد</option></select><input id="noorLoyaltyReason" placeholder="سبب الإضافة أو الخصم"><button onclick="noorApplyLoyaltyChange()">تنفيذ العملية</button><hr><button type="button" onclick="noorRedeemCustomerPoints()" style="background:#0f766e">استبدال نقاط العميل بكود خصم</button><p class="noor-admin-muted">لا يمكن أن يصبح رصيد العميل أقل من صفر. كل حركة تُسجل في سجل مستقل.</p></div></div><div class="noor-admin-card"><h3>طلبات نقاط بانتظار الموافقة</h3><p class="noor-admin-muted">لن تُضاف أي نقاط لرصيد العميل قبل موافقتك هنا.</p><div id="noorPendingLoyaltyRequests">جاري تحميل الطلبات...</div></div><div class="noor-admin-card"><h3>سجل أحدث حركات النقاط</h3><div id="noorLoyaltyLog">اختر عميلًا لعرض سجله.</div></div></div></div></section>
+<section class="page" id="page-loyalty"><div class="panel"><div class="panel-header"><div><div class="panel-title">نظام النقاط والمكافآت</div><div class="panel-subtitle">إضافة وخصم النقاط يدويًا، مع تسجيل السبب وسجل العمليات</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-grid"><div class="noor-admin-card"><h3>إعدادات المكافآت</h3><label>كل كام جنيه = نقطة واحدة</label><input id="noorPointsPerMoney" type="number" min="1" value="10"><label>عدد النقاط المطلوبة للخصم</label><input id="noorRedeemPoints" type="number" min="1" value="100"><label>قيمة الخصم بالجنيه</label><input id="noorRedeemValue" type="number" min="1" value="10"><button onclick="noorSaveLoyaltySettings()">حفظ الإعدادات</button></div><div class="noor-admin-card"><h3>تعديل رصيد عميل</h3><input id="noorLoyaltyCustomerSearch" placeholder="ابحث بالاسم أو الهاتف" oninput="noorRenderLoyaltyCustomers()"><div id="noorLoyaltyCustomers">جاري تحميل العملاء…</div><input id="noorLoyaltyAmount" type="number" min="1" placeholder="عدد النقاط"><select id="noorLoyaltyAction"><option value="add">إضافة نقاط</option><option value="subtract">خصم نقاط</option><option value="set">تحديد الرصيد</option></select><input id="noorLoyaltyReason" placeholder="سبب الإضافة أو الخصم"><button onclick="noorApplyLoyaltyChange()">تنفيذ العملية</button><hr><button type="button" onclick="noorRedeemCustomerPoints()" style="background:#0f766e">استبدال نقاط العميل بكود خصم</button><p class="noor-admin-muted">لا يمكن أن يصبح رصيد العميل أقل من صفر. كل حركة تُسجل في سجل مستقل.</p></div></div><div class="noor-admin-card"><h3>طلبات نقاط بانتظار الموافقة</h3><p class="noor-admin-muted">لن تُضاف أي نقاط لرصيد العميل قبل موافقتك هنا.</p><div id="noorPendingLoyaltyRequests">جاري تحميل الطلبات...</div></div><div class="noor-admin-card"><h3>سجل أحدث حركات النقاط</h3><div id="noorLoyaltyLog">اختر عميلًا لعرض سجله.</div></div></div></div></section>
 <section class="page" id="page-shippingzones"><div class="panel"><div class="panel-header"><div><div class="panel-title">مناطق الشحن</div><div class="panel-subtitle">أضف مناطق التوصيل وحدد سعر كل منطقة</div></div></div><div class="panel-body noor-admin-extra"><div class="noor-admin-card"><div class="noor-admin-grid"><div><label>اسم المنطقة</label><input id="noorZoneName" placeholder="مثال: المحلة الكبرى"></div><div><label>سعر الشحن</label><input id="noorZoneFee" type="number" min="0" placeholder="السعر بالجنيه"></div></div><button onclick="noorAddShippingZone()">إضافة المنطقة</button></div><div id="noorZonesList"></div></div></div></section>
 <section class="page" id="page-returns"><div class="panel"><div class="panel-header"><div><div class="panel-title">طلبات الإرجاع والاستبدال</div><div class="panel-subtitle">راجع الطلب والسبب ثم حدّث حالة الطلب</div></div></div><div class="panel-body noor-admin-extra"><div id="noorReturnRequests">جاري تحميل الطلبات...</div></div></div></section>
 <section class="page" id="page-paymob-money"><div class="panel"><div class="panel-header"><div><div class="panel-title">أموال Paymob</div><div class="panel-subtitle">معاملات فودافون كاش المؤكدة تلقائيًا من طلبات المتجر</div></div></div><div class="panel-body noor-admin-extra"><div id="noorPaymobMoney">جاري حساب الأموال…</div><div class="noor-admin-card"><h3>السحب</h3><p class="noor-admin-muted">السحب الفعلي يتم من لوحة Paymob إلى الحساب أو المحفظة المسجلة عندهم، وليس من كود المتجر. المتجر لا يخزن بيانات بنكية ولا مفاتيح سرية. الرصيد القابل للسحب والرسوم ومواعيد التسوية تظهر في Paymob وقد تختلف عن إجمالي الطلبات هنا.</p><label>مبلغ طلب السحب (جنيه)</label><input id="noorPaymobWithdrawAmount" type="number" min="1" step="0.01" placeholder="مثال: 500"><button type="button" onclick="noorCreatePaymobWithdrawal()">إنشاء طلب سحب وإتمام في Paymob</button> <button type="button" style="background:#0f766e" onclick="noorRenderPaymobMoney()">تحديث الأرقام</button><div id="noorPaymobWithdrawals" style="margin-top:14px">جاري تحميل طلبات السحب…</div></div></div></div></section>
@@ -7690,7 +7692,7 @@ window.noorReviewLoyaltyRequest=async function(requestId,decision){
 };
 async function noorLoadLoyaltySettings(){try{const snap=await getDoc(doc(db,'settings','loyalty'));const d=snap.exists()?snap.data():{};document.getElementById('noorPointsPerMoney').value=d.moneyPerPoint||10;document.getElementById('noorRedeemPoints').value=d.redeemPoints||100;document.getElementById('noorRedeemValue').value=d.redeemValue||10;noorRenderLoyaltyCustomers();}catch(e){console.error(e);}}
 window.noorSaveLoyaltySettings=async function(){try{await setDoc(doc(db,'settings','loyalty'),{moneyPerPoint:Math.max(1,Number(document.getElementById('noorPointsPerMoney').value)||10),redeemPoints:Math.max(1,Number(document.getElementById('noorRedeemPoints').value)||100),redeemValue:Math.max(1,Number(document.getElementById('noorRedeemValue').value)||10),updatedAt:serverTimestamp()},{merge:true});toast('تم حفظ إعدادات النقاط');}catch(e){console.error(e);toast('تعذر حفظ الإعدادات','error');}};
-window.noorRenderLoyaltyCustomers=function(){const q=(document.getElementById('noorLoyaltyCustomerSearch')?.value||'').toLowerCase();const list=(customers||[]).filter(c=>[c.name,c.phone,c.id].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,60);const el=document.getElementById('noorLoyaltyCustomers');if(!el)return;el.innerHTML=list.length?list.map(c=>`<button type="button" style="display:block;width:100%;margin:4px 0;background:${noorSelectedLoyaltyCustomer?.id===c.id?'#0f766e':'#475569'}" onclick="noorSelectLoyaltyCustomer('${c.id}')">${escapeHTML(c.name||'عميل')} — ${escapeHTML(c.phone||'بدون هاتف')} · ${Number(c.loyaltyPoints||0)} نقطة</button>`).join(''):'<span class="noor-admin-muted">لا توجد نتائج. افتح قسم العملاء أولًا.</span>';};
+window.noorRenderLoyaltyCustomers=function(){const q=(document.getElementById('noorLoyaltyCustomerSearch')?.value||'').toLowerCase();const list=(customers||[]).filter(c=>[c.name,c.phone,c.id].some(v=>String(v||'').toLowerCase().includes(q))).slice(0,60);const el=document.getElementById('noorLoyaltyCustomers');if(!el)return;el.innerHTML=list.length?list.map(c=>`<button type="button" style="display:block;width:100%;margin:4px 0;background:${noorSelectedLoyaltyCustomer?.id===c.id?'#0f766e':'#475569'}" onclick="noorSelectLoyaltyCustomer('${c.id}')">${escapeHTML(c.name||'عميل')} — ${escapeHTML(c.phone||'بدون هاتف')} · ${Number(c.loyaltyPoints||0)} نقطة</button>`).join(''):'<span class="noor-admin-muted">لا توجد نتائج مطابقة.</span>';};
 window.noorSelectLoyaltyCustomer=async function(id){noorSelectedLoyaltyCustomer=(customers||[]).find(c=>c.id===id)||null;if(!noorSelectedLoyaltyCustomer)return;noorRenderLoyaltyCustomers();try{const snap=await getDocs(query(collection(db,'customers',id,'loyaltyHistory'),orderBy('createdAt','desc'),limit(30)));document.getElementById('noorLoyaltyLog').innerHTML=snap.empty?'لا توجد حركات مسجلة.':snap.docs.map(d=>{const x=d.data();return `<div class="noor-admin-card"><b>${Number(x.amount)>0?'+':''}${Number(x.amount||0)} نقطة</b> — ${escapeHTML(x.reason||'تعديل')}<div class="noor-admin-muted">${x.createdAt?.toDate?x.createdAt.toDate().toLocaleString('ar-EG'):''}</div></div>`}).join('');}catch(e){console.warn(e);}};
 window.noorApplyLoyaltyChange=async function(){
  const c=noorSelectedLoyaltyCustomer;

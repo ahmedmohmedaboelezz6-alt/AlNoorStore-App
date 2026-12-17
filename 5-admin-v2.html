@@ -1911,6 +1911,13 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
                         اختر العميل
                     </label>
 
+                    <input
+                        class="form-control"
+                        id="notificationCustomerSearch"
+                        placeholder="ابحث بالاسم أو الهاتف"
+                        oninput="populateNotificationCustomers()"
+                        style="margin-bottom:8px">
+
                     <select
                         class="form-control"
                         id="notificationCustomer">
@@ -2556,7 +2563,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=243"></script>
+<script type="module" src="admin-app.js?v=244"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->
