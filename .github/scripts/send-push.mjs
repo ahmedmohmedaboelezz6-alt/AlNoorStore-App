@@ -81,13 +81,21 @@ export function tokensFor(n, customers) {
   const pool = isCustomer ? customers.filter(isTarget) : customers;
   const tokens = [];
   for (const c of pool) {
-    /* صاحب رسالة الدردشة ما يوصلهوش إشعار برسالة نفسه. */
-    if (n.excludeCustomerId && String(c.id) === String(n.excludeCustomerId)) continue;
-    if (n.excludeUid && c.uid && String(c.uid) === String(n.excludeUid)) continue;
+    /* صاحب رسالة الدردشة ما يوصلهوش إشعار برسالة نفسه على نفس الجهاز،
+       لكن أجهزته التانية يوصلها: الاستبعاد ببصمة الجهاز لو موجودة،
+       وبالعميل كله للرسائل القديمة بس. */
+    if (!n.excludeDeviceHash && n.excludeCustomerId && String(c.id) === String(n.excludeCustomerId)) continue;
+    if (!n.excludeDeviceHash && n.excludeUid && c.uid && String(c.uid) === String(n.excludeUid)) continue;
+    /* متجر المستند الحقيقي هو مجموعته، مش حقل storeId اللي ممكن يكون
+       اتكتب من متجر تاني فعّل منه العميل قبل كده. */
+    const docStore = c._collectionStoreId || c.storeId;
     if (n.storeId && Array.isArray(c.pushStoreIds) && c.pushStoreIds.length && !c.pushStoreIds.map(String).includes(String(n.storeId))) continue;
-    if (n.storeId && c.storeId && String(c.storeId) !== String(n.storeId)) continue;
+    if (n.storeId && docStore && String(docStore) !== String(n.storeId)) continue;
     for (const token of (Array.isArray(c.fcmTokens) ? c.fcmTokens : [])) {
-      if (typeof token === 'string' && token.length > 20 && !tokens.some(x => x.token === token))
+      if (typeof token !== 'string' || token.length <= 20) continue;
+      if (n.excludeDeviceHash &&
+          crypto.createHash('sha256').update(token).digest('hex') === String(n.excludeDeviceHash)) continue;
+      if (!tokens.some(x => x.token === token))
         tokens.push({ token, customerId: c.id });
     }
   }
@@ -119,6 +127,7 @@ export function chatNotification(m, storeId = 'main') {
     pushLookbackMs: CHAT_LOOKBACK_MS,
     excludeCustomerId: !isAdmin && m.customerId ? String(m.customerId) : (m.customerId === 'admin_store' ? 'admin_store' : null),
     excludeUid: m.senderUid || m.uid || null,
+    excludeDeviceHash: m.senderDeviceHash || null,
     tag: 'public-chat-' + sid + '-' + String(m.id || m.createdAt || ''),
     url: STORE_URL + '/?view=chat' + (sid !== 'main' ? '&store=' + encodeURIComponent(sid) : '')
   };
@@ -265,7 +274,7 @@ export async function main(light = false) {
     stores = rootStores;
     notifications = rootNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
     for (const m of rootChat) { const n = chatNotification(m, 'main'); if (n) notifications.push(n); }
-    customers = rootCustomers.map(c => ({ ...c, storeId: c.storeId || 'main' }));
+    customers = rootCustomers.map(c => ({ ...c, storeId: c.storeId || 'main', _collectionStoreId: 'main' }));
     for (const store of stores) {
       if (!store.id || store.id === 'main') continue;
       try {
@@ -277,7 +286,7 @@ export async function main(light = false) {
         ]);
         notifications.push(...storeNotifications.map(n => ({ ...n, storeId: n.storeId || store.id })));
         for (const m of storeChat) { const n = chatNotification(m, store.id); if (n) notifications.push(n); }
-        customers.push(...storeCustomers.map(c => ({ ...c, storeId: c.storeId || store.id })));
+        customers.push(...storeCustomers.map(c => ({ ...c, storeId: c.storeId || store.id, _collectionStoreId: store.id })));
       } catch (err) { console.log('Store push scan skipped ' + store.id + ': ' + err.message); }
     }
     watchState.customers = customers; watchState.stores = stores;
@@ -293,7 +302,7 @@ export async function main(light = false) {
     notifications = newNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
     for (const m of newChat) { const n = chatNotification(m, 'main'); if (n) notifications.push(n); }
     for (const c of (newCustomers || [])) {
-      const mapped = { ...c, storeId: c.storeId || 'main' };
+      const mapped = { ...c, storeId: c.storeId || 'main', _collectionStoreId: 'main' };
       const i = customers.findIndex(x => x._name === mapped._name);
       if (i >= 0) customers[i] = mapped; else customers.push(mapped);
     }
@@ -309,7 +318,7 @@ export async function main(light = false) {
         notifications.push(...sn.map(n => ({ ...n, storeId: n.storeId || store.id })));
         for (const m of schat) { const n = chatNotification(m, store.id); if (n) notifications.push(n); }
         for (const c of sc) {
-          const mapped = { ...c, storeId: c.storeId || store.id };
+          const mapped = { ...c, storeId: c.storeId || store.id, _collectionStoreId: store.id };
           const i = customers.findIndex(x => x._name === mapped._name);
           if (i >= 0) customers[i] = mapped; else customers.push(mapped);
         }
