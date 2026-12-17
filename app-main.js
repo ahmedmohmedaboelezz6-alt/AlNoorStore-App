@@ -1533,14 +1533,36 @@ function noorMarkPushPromptState(state){
     }catch(e){}
 }
 const NOOR_PUSH_VERIFIED_KEY="noor_push_enabled_verified_v1";
+function noorPushVerifiedSet(){
+    try{
+        const raw=String(localStorage.getItem(NOOR_PUSH_VERIFIED_KEY)||"");
+        if(raw.startsWith("["))return new Set(JSON.parse(raw).map(String));
+        return new Set(raw?[raw]:[]);
+    }catch(e){ return new Set(); }
+}
 function noorPushVerified(){
     try{
         if(!customer||!customer.id)return false;
-        return localStorage.getItem(NOOR_PUSH_VERIFIED_KEY)===String(activeStoreId||"main")+":"+String(customer.id);
+        return noorPushVerifiedSet().has(String(activeStoreId||"main")+":"+String(customer.id));
     }catch(e){ return false; }
 }
 function noorMarkPushVerified(){
-    try{ if(customer&&customer.id)localStorage.setItem(NOOR_PUSH_VERIFIED_KEY,String(activeStoreId||"main")+":"+String(customer.id)); }catch(e){}
+    try{
+        if(!customer||!customer.id)return;
+        const set=noorPushVerifiedSet();
+        set.add(String(activeStoreId||"main")+":"+String(customer.id));
+        localStorage.setItem(NOOR_PUSH_VERIFIED_KEY,JSON.stringify([...set].slice(-20)));
+    }catch(e){}
+}
+/* v357: بصمة جهاز المرسل (هاش التوكن) عشان الاستبعاد يبقى للجهاز اللي بعت
+   بس، مش لكل أجهزة نفس العميل. التوكن نفسه ما بيتحطش في الرسالة. */
+async function noorPushDeviceHash(){
+    try{
+        const token=String(localStorage.getItem("noor_fcm_token")||"");
+        if(!token||!crypto||!crypto.subtle)return "";
+        const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+        return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
+    }catch(e){ return ""; }
 }
 function noorPushVapidKey(){
     try{
@@ -1690,25 +1712,32 @@ window.noorEnablePush=async function(btn,opts){
             }
         }
         if(!token) return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
-        try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
+        let previousToken="";
+        try{ previousToken=String(localStorage.getItem("noor_fcm_token")||""); localStorage.setItem("noor_fcm_token",token); }catch(e){}
         stage="save";
         const user=await noorPushAuthUser(customer);
         if(!user)
             return done(window.__noorAnonAuthError?noorPushErrorText(window.__noorAnonAuthError,"auth"):"إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش فما اتحفظش جهازك. حدّث الصفحة وجرّب تفعيل الإشعارات تاني",false,{reason:"auth-not-ready",permission:"granted"});
         const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens.filter(function(t){return typeof t==="string"&&t.length>10;}):[];
-        const tokens=[...new Set(cached.concat(token))].slice(-5);
+        /* توكن الجهاز ده لو اتغير، القديم ميت: نشيله بدل ما يفضل يزحم
+           القائمة ويطرد توكنات أجهزة تانية شغالة عند حد الخمسة. */
+        const keptCached=previousToken&&previousToken!==token?cached.filter(function(t){return t!==previousToken;}):cached;
+        const tokens=[...new Set(keptCached.concat(token))].slice(-5);
         const provider=user.isAnonymous?"anonymous":(customer.authProvider==="google"?"google":(customer.authProvider||"google"));
-        const savePushDoc=async function(docId){
+        const savePushDoc=async function(docId,storeId){
+            const targetStore=storeId||activeStoreId;
             const identity={
                 name:String(customer.name||"عميل متجر النور").slice(0,120),
                 customerId:docId,
                 uid:user.uid,
-                storeId:activeStoreId,
+                storeId:targetStore,
                 authProvider:provider
             };
             if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
-                const prefix=activeStoreId==="main"?"":("stores/"+encodeURIComponent(activeStoreId)+"/");
+                const prefix=targetStore==="main"?"":("stores/"+encodeURIComponent(targetStore)+"/");
                 await noorRestPatchCustomer(docId,{...identity,fcmTokens:tokens,pushEnabledAt:new Date()},await user.getIdToken(),prefix);
+            }else if(targetStore==="main"){
+                await setDoc(firestoreDoc(db,"customers",docId),{...identity,fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
             }else{
                 await setDoc(doc(db,"customers",docId),{...identity,fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
             }
@@ -1723,6 +1752,12 @@ window.noorEnablePush=async function(btn,opts){
             if(ownDocId===customer.id)throw saveError;
             await savePushDoc(ownDocId);
             try{customer.uid=user.uid;localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));}catch(e){}
+        }
+        /* فعّل من متجر مستقل؟ سجّل نفس الجهاز في المتجر الرئيسي كمان،
+           وإلا إشعارات الرئيسي ما توصلهوش رغم إنه مفعّل. best effort. */
+        if(activeStoreId!=="main"){
+            try{ await savePushDoc(customer.id,"main"); }
+            catch(_){ try{ await savePushDoc(user.isAnonymous?user.uid:("google_"+user.uid),"main"); }catch(__){} }
         }
         window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{fcmTokens:tokens});
         noorMarkPushPromptState("granted");
@@ -1779,13 +1814,22 @@ function noorMaybeShowPushPrompt(){
             entered:noorPushPromptEntered(),
             blocked:false
         });
-        if(decision==="granted"){
+        if(decision==="granted"||(permission==="granted"&&noorPushPromptEntered())){
+            /* الإذن موافق عليه: إعادة تسجيل صامتة عند كل دخول (توكن اتغير/
+               اشتراك انتهى/متجر تاني) من غير بوابة، وإعادة محاولة لو فشلت
+               بدل ما الجهاز يفضل مفعّل شكليًا وما يوصلهوش حاجة. */
             noorMarkPushPromptState("granted");
             const old=document.getElementById("noorPushGate"); if(old)old.remove();
             document.body.classList.remove("noor-push-gate-open");
-            if(customer&&customer.id&&!window.__noorPushRefreshed){
-                window.__noorPushRefreshed=true;
-                window.noorEnablePush(null,{silent:true}).catch(function(){});
+            if(customer&&customer.id&&!window.__noorPushRefreshing){
+                window.__noorPushRefreshing=true;
+                window.noorEnablePush(null,{silent:true}).then(function(r){
+                    window.__noorPushRefreshing=false;
+                    if(r&&r.ok){window.__noorPushRefreshFails=0;return;}
+                    window.__noorPushRefreshFails=(window.__noorPushRefreshFails||0)+1;
+                    if(window.__noorPushRefreshFails<=3)noorSchedulePushPrompt(4000*window.__noorPushRefreshFails,true);
+                    else noorSchedulePushPrompt(60000,true);
+                }).catch(function(){window.__noorPushRefreshing=false;});
             }
             return;
         }
@@ -1865,6 +1909,11 @@ window.noorPushHomeEnable=async function(btn){
 };
 noorSyncPushHome();
 document.addEventListener("visibilitychange",function(){ if(!document.hidden)noorSyncPushHome(); });
+try{
+    if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",function(event){
+        if(event.data&&event.data.type==="noor-push-subscription-changed")noorSchedulePushPrompt(300,true);
+    });
+}catch(e){}
 noorSchedulePushPrompt(350);
 document.addEventListener("visibilitychange",function(){
     if(!document.hidden)noorSchedulePushPrompt(250,true);
@@ -7250,7 +7299,7 @@ async function sendPublicChatMessage(){
     const text=String(input?.value||"").trim().slice(0,500);
     if(!text) return;
     input.value="";
-    try{const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عميل",text,createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);}
+    try{const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عميل",text,senderDeviceHash:await noorPushDeviceHash(),createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);}
     catch(error){console.error(error);toast("تعذر إرسال الرسالة العامة. حاول مرة أخرى بعد شوية.","error");}
 }
 
@@ -7265,7 +7314,7 @@ window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat"))
         publicChatEnabled=!settingsSnapshot.exists()||settingsSnapshot.data().publicChatEnabled!==false;
         updatePublicChatAvailability();
         if(!publicChatEnabled){toast("المحادثة العامة متوقفة حاليًا من إدارة المتجر","error");return;}
-        const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عضو",text,createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);
+        const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عضو",text,senderDeviceHash:await noorPushDeviceHash(),createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);
         input.value="";
     }catch(error){console.error(error);toast("تعذر التحقق من حالة المحادثة أو إرسال الرسالة. راجع اتصال الإنترنت وحاول مرة أخرى.","error");}
 };
@@ -9293,7 +9342,7 @@ window.sendPublicRoomMessage=async function(){if(!noorFeatureOn("publicChat")){ 
         const mod=await noorPublicChatCheckModeration();if(mod)return toast(mod,"error");const spam=noorPublicChatCheckSpam(text);if(spam)return toast(spam,"error");
         let attachment=null;if(file){toast("جاري رفع الملف...");attachment=await noorUploadPublicChatFile(file,customer.id);}
         const reply=publicChatCurrentReply?{...publicChatCurrentReply}:null;const publicName=publicChatProfiles.get(customer.id)?.displayName||customer.name||"عضو";
-        const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:publicName,text,attachment,replyTo:reply,createdAt:serverTimestamp()});noorInstantNotify("chat",ref.id);
+        const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:publicName,text,attachment,replyTo:reply,senderDeviceHash:await noorPushDeviceHash(),createdAt:serverTimestamp()});noorInstantNotify("chat",ref.id);
         if(reply?.customerId&&reply.customerId!==customer.id)await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"reply",text:`${publicName} رد على رسالتك`,messageId:ref.id,read:false,createdAt:serverTimestamp()});
         input.value="";clearPublicRoomFile();clearPublicChatReply();setDoc(doc(db,"publicChatPresence",customer.id),{isTyping:false,lastSeen:serverTimestamp(),isOnline:true},{merge:true}).catch(()=>{});
     }catch(e){console.error("Send public room message",e);toast(e?.code==="storage/unauthorized"?"تعذر رفع الملف حاليًا، حاول مرة أخرى.":"تعذر إرسال الرسالة. راجع اتصال الإنترنت وحاول مرة أخرى.","error");}

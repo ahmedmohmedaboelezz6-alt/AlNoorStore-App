@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v355";
+const VERSION = "noor-v357";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -94,6 +94,19 @@ self.addEventListener("push", event => {
         data: { url: d.url || "./index.html" }
     };
     event.waitUntil(self.registration.showNotification(title, options));
+});
+/* الاشتراك اتغير/انتهى من المتصفح: نعيد الاشتراك بنفس المفتاح ونبلّغ
+   أي صفحة مفتوحة تعيد تسجيل الجهاز، بدل ما الإشعارات تقف بصمت. */
+self.addEventListener("pushsubscriptionchange", event => {
+    event.waitUntil((async () => {
+        try {
+            const opts = event.oldSubscription && event.oldSubscription.options;
+            if (opts && opts.applicationServerKey)
+                await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: opts.applicationServerKey });
+        } catch (_) {}
+        const list = await clients.matchAll({ type: "window", includeUncontrolled: true }).catch(() => []);
+        for (const c of list) { try { c.postMessage({ type: "noor-push-subscription-changed" }); } catch (_) {} }
+    })());
 });
 self.addEventListener("notificationclick", event => {
     event.notification.close();
