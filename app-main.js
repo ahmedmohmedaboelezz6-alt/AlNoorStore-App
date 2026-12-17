@@ -4808,7 +4808,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=30").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=31").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -4829,7 +4829,7 @@ async function noorAssistantReply(text){
   }
   try{ window.__noorTypingLabel="المساعد بيكتب"; noorWaTyping(true); }catch(e){}
   try{
-    await new Promise(function(r){ setTimeout(r, Math.min(900, 300+String(text||"").length*8)); });
+    await new Promise(function(r){ setTimeout(r, 40); }); /* رد فوري: لا تأخير تفكير مصطنع */
     return await window.NoorChatAssistant.sendMerged(text);
   }finally{
     try{ noorWaTyping(false); window.__noorTypingLabel=""; }catch(e){}
@@ -4844,6 +4844,8 @@ window.noorAssistantHandoffSend=async function(btn){
   }catch(e){ if(btn){ btn.disabled=false; btn.textContent="مقدرتش أبعت، جرب تاني"; } }
 };
 setTimeout(noorAssistantLauncher,2500);
+/* تحميل مسبق خامل للمساعد عشان أول رد يبقى فوري */
+setTimeout(function(){ try{ const load=function(){ if(!window.NoorChatAssistant&&!noorAssistantLoading){ noorAssistantLoading=import("./chat-assistant.js?v=31"); } }; if(window.requestIdleCallback) requestIdleCallback(load,{timeout:4000}); else load(); }catch(e){} },1200);
 
 /* ================= PRODUCT REVIEWS ================= */
 window.currentReviewRating=5;
@@ -10485,24 +10487,85 @@ async function noorVcWaitBotReply(beforeCount,timeoutMs){
   return "";
 }
 function noorVcBotCount(){ return (window.__noorAssistantMsgs||[]).filter(m=>m&&m.who==="bot"&&m.text).length; }
-function noorVcSpeak(text){
-  if(!noorVcState.speak||!("speechSynthesis" in window)) return Promise.resolve(false);
-  const clean=String(text||"").replace(/https?:\/\/\S+/g,"").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,"").replace(/\s+/g," ").trim().slice(0,600);
-  if(!clean) return Promise.resolve(false);
+/* اختيار أفضل صوت عربي طبيعي متاح في جهاز العميل:
+   مصري أولًا، ثم عربي، مع تفضيل الأصوات الطبيعية/العصبية والأسماء المعروفة.
+   الصوت الفعلي يعتمد على أصوات المتصفح/الجهاز؛ لا صوت خادمي بلا مفتاح/تكلفة. */
+let noorVcVoiceCache=null, noorVcVoicesReady=null;
+function noorVcVoiceScore(v){
+  const lang=String((v&&v.lang)||"").toLowerCase().replace("_","-");
+  const name=String((v&&v.name)||"").toLowerCase();
+  if(!lang.startsWith("ar")) return -1;
+  let score=lang==="ar-eg"?100:lang.startsWith("ar-")?70:60;
+  if(/natural|neural|online|premium|enhanced/.test(name)) score+=45;
+  if(/google/.test(name)) score+=30;
+  if(/microsoft/.test(name)) score+=22;
+  if(/salma|hoda|amira|laila|layla|zeina|zaynab|mona|nour|maged|majed|hamdan|shakir|tariq/.test(name)) score+=25;
+  if(v&&v.default) score+=4;
+  if(v&&v.localService===false) score+=8; /* أصوات الشبكة غالبًا أطبيع */
+  return score;
+}
+function noorVcPickVoice(){
+  try{
+    const voices=window.speechSynthesis.getVoices()||[];
+    let best=null,bestScore=-1;
+    voices.forEach(v=>{ const sc=noorVcVoiceScore(v); if(sc>bestScore){ bestScore=sc; best=v; } });
+    if(best) noorVcVoiceCache=best;
+    return noorVcVoiceCache;
+  }catch(_){ return noorVcVoiceCache; }
+}
+function noorVcEnsureVoices(){
+  if(!("speechSynthesis" in window)) return Promise.resolve(null);
+  if(noorVcPickVoice()) return Promise.resolve(noorVcVoiceCache);
+  if(noorVcVoicesReady) return noorVcVoicesReady;
+  noorVcVoicesReady=new Promise(resolve=>{
+    let done=false; const finish=()=>{ if(done) return; done=true; resolve(noorVcPickVoice()); };
+    try{ window.speechSynthesis.addEventListener("voiceschanged",finish,{once:true}); }catch(_){}
+    setTimeout(finish,500);
+  });
+  return noorVcVoicesReady;
+}
+try{ if("speechSynthesis" in window){ window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener("voiceschanged",function(){ noorVcVoiceCache=null; noorVcPickVoice(); }); } }catch(_){}
+function noorVcSpeechChunks(clean){
+  const parts=String(clean||"").match(/[^.!؟?؛\n]+[.!؟?؛]?/g)||[clean];
+  const chunks=[];
+  parts.forEach(part=>{
+    let rest=String(part).trim();
+    while(rest.length>150){
+      let cut=rest.lastIndexOf("،",150); if(cut<60) cut=rest.lastIndexOf(" ",150); if(cut<60) cut=150;
+      chunks.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim();
+    }
+    if(rest) chunks.push(rest);
+  });
+  return chunks.filter(Boolean).slice(0,8);
+}
+async function noorVcSpeak(text){
+  if(!noorVcState.speak||!("speechSynthesis" in window)) return false;
+  const clean=String(text||"")
+    .replace(/https?:\/\/\S+/g,"")
+    .replace(/[*_#>`~|]/g," ")
+    .replace(/\bEGP\b/gi,"جنيه").replace(/ج\.م\.?/g,"جنيه")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,"")
+    .replace(/\s+/g," ").trim().slice(0,900);
+  if(!clean) return false;
+  const voice=await noorVcEnsureVoices();
+  const chunks=noorVcSpeechChunks(clean);
   return new Promise(resolve=>{
     try{
       window.speechSynthesis.cancel();
-      const u=new SpeechSynthesisUtterance(clean);
-      u.lang="ar-EG"; u.rate=1; u.pitch=1;
-      const voices=window.speechSynthesis.getVoices()||[];
-      const voice=voices.find(v=>/^ar([-_]|$)/i.test(v.lang||""))||null;
-      if(voice) u.voice=voice;
       noorVcState.speaking=true; noorVcPresence("speaking"); noorVcSyncButtons();
-      let done=false; const finish=ok=>{ if(done) return; done=true; noorVcState.speaking=false; noorVcPresence(noorVcState.wantListen?"listening":"idle"); noorVcSyncButtons(); resolve(ok); };
-      u.onboundary=()=>{ const panel=noorVcEl("noorVoiceCameraPanel"); if(panel){ panel.classList.add("mouth-pulse"); setTimeout(()=>panel.classList.remove("mouth-pulse"),140); } };
-      u.onend=()=>finish(true); u.onerror=()=>finish(false);
-      setTimeout(()=>finish(false),20000);
-      window.speechSynthesis.speak(u);
+      let done=false,pending=chunks.length;
+      const finish=ok=>{ if(done) return; done=true; noorVcState.speaking=false; noorVcPresence(noorVcState.wantListen?"listening":"idle"); noorVcSyncButtons(); resolve(ok); };
+      if(!pending){ finish(false); return; }
+      chunks.forEach(chunk=>{
+        const u=new SpeechSynthesisUtterance(chunk);
+        u.lang=(voice&&voice.lang)||"ar-EG"; u.rate=0.98; u.pitch=1.02; u.volume=1;
+        if(voice) u.voice=voice;
+        u.onboundary=()=>{ const panel=noorVcEl("noorVoiceCameraPanel"); if(panel){ panel.classList.add("mouth-pulse"); setTimeout(()=>panel.classList.remove("mouth-pulse"),140); } };
+        u.onend=()=>{ if(--pending<=0) finish(true); };
+        u.onerror=()=>{ if(--pending<=0) finish(false); };
+        window.speechSynthesis.speak(u);
+      });
+      setTimeout(()=>finish(false),30000);
     }catch(_){ noorVcState.speaking=false; resolve(false); }
   });
 }
@@ -10713,6 +10776,7 @@ window.noorVoiceCameraClose=function(){
   if(panel) panel.hidden=true;
   noorVcSyncButtons();
 };
+window.__noorVcVoiceTest={score:noorVcVoiceScore,chunks:noorVcSpeechChunks,pick:noorVcPickVoice};
 try{ window.addEventListener("pagehide",function(){ try{ window.noorVoiceCameraClose(); }catch(_){} }); }catch(_){}
 
 /* بصمة صورة محلية خفيفة: تدرج رمادي + توزيع ألوان من منتصف الصورة */

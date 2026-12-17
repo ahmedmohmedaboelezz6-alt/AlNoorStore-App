@@ -1917,43 +1917,67 @@
     if (q.length < 3) q = String(t || '').replace(/[؟?]+$/g, '').trim();
     return q.slice(0, 120);
   }
+  /* كاش نتائج النت: ذاكرة + جهاز العميل 7 أيام، واللغتين بالتوازي وأسرع نتيجة تكسب */
+  const wikiCache = new Map();
+  function wikiCacheKey(query) { return 'noor_wiki_' + norm(query).slice(0, 120); }
+  function wikiCacheRead(query) {
+    const key = wikiCacheKey(query);
+    if (wikiCache.has(key)) return wikiCache.get(key);
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) || 'null');
+      if (raw && raw.at && Date.now() - raw.at < 7 * 24 * 3600 * 1000 && raw.value) { wikiCache.set(key, raw.value); return raw.value; }
+    } catch (_) {}
+    return null;
+  }
+  function wikiCacheWrite(query, value) {
+    const key = wikiCacheKey(query);
+    wikiCache.set(key, value);
+    try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), value })); } catch (_) {}
+  }
+  async function fetchWikiLang(lang, query, doFetch) {
+    const url = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&generator=search'
+      + '&gsrsearch=' + encodeURIComponent(query) + '&gsrlimit=1&gsrnamespace=0'
+      + '&prop=extracts|info&exintro=1&explaintext=1&exsentences=3&inprop=url'
+      + '&format=json&formatversion=2&origin=*';
+    let res;
+    if (typeof AbortController === 'function') {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 3500);
+      try { res = await doFetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }); }
+      finally { clearTimeout(timer); }
+    } else {
+      res = await doFetch(url, { headers: { Accept: 'application/json' } });
+    }
+    if (!res || !res.ok) throw new Error('wiki-http');
+    const data = await res.json();
+    const pages = data && data.query && Array.isArray(data.query.pages) ? data.query.pages : [];
+    const page = pages.find(x => x && x.extract && String(x.extract).trim().length >= 40);
+    if (!page) throw new Error('wiki-empty');
+    let extract = String(page.extract).replace(/\s+/g, ' ').trim();
+    if (extract.length > 420) {
+      const cut = extract.slice(0, 420);
+      const lastDot = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('۔'));
+      extract = (lastDot > 180 ? cut.slice(0, lastDot + 1) : cut.trim() + '…');
+    }
+    return { title: String(page.title || query), extract,
+      url: String(page.fullurl || ('https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(String(page.title || query).replace(/ /g, '_')))),
+      source: lang === 'ar' ? 'ويكيبيديا العربية' : 'Wikipedia' };
+  }
   async function fetchWikiSummary(query, fetchImpl) {
+    if (!query) return null;
+    const cached = wikiCacheRead(query);
+    if (cached) return cached;
     const doFetch = fetchImpl || (deps && typeof deps.fetchImpl === 'function' ? deps.fetchImpl : null)
       || (typeof fetch === 'function' ? fetch : null);
-    if (!doFetch || !query) return null;
-    const langs = /[؀-ۿ]/.test(query) ? ['ar', 'en'] : ['en', 'ar'];
-    for (const lang of langs) {
-      try {
-        const url = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&generator=search'
-          + '&gsrsearch=' + encodeURIComponent(query) + '&gsrlimit=1&gsrnamespace=0'
-          + '&prop=extracts|info&exintro=1&explaintext=1&exsentences=3&inprop=url'
-          + '&format=json&formatversion=2&origin=*';
-        let res;
-        if (typeof AbortController === 'function') {
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 6000);
-          try { res = await doFetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }); }
-          finally { clearTimeout(timer); }
-        } else {
-          res = await doFetch(url, { headers: { Accept: 'application/json' } });
-        }
-        if (!res || !res.ok) continue;
-        const data = await res.json();
-        const pages = data && data.query && Array.isArray(data.query.pages) ? data.query.pages : [];
-        const page = pages.find(x => x && x.extract && String(x.extract).trim().length >= 40);
-        if (!page) continue;
-        let extract = String(page.extract).replace(/\s+/g, ' ').trim();
-        if (extract.length > 420) {
-          const cut = extract.slice(0, 420);
-          const lastDot = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('۔'));
-          extract = (lastDot > 180 ? cut.slice(0, lastDot + 1) : cut.trim() + '…');
-        }
-        return { title: String(page.title || query), extract,
-          url: String(page.fullurl || ('https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(String(page.title || query).replace(/ /g, '_')))),
-          source: lang === 'ar' ? 'ويكيبيديا العربية' : 'Wikipedia' };
-      } catch (_) { /* مصدر فشل: نكمل للغة التانية أو نرجع للرد الحالي */ }
-    }
-    return null;
+    if (!doFetch) return null;
+    const langs = /[\u0600-\u06FF]/.test(query) ? ['ar', 'en'] : ['en', 'ar'];
+    try {
+      const found = typeof Promise.any === 'function'
+        ? await Promise.any(langs.map(lang => fetchWikiLang(lang, query, doFetch)))
+        : await fetchWikiLang(langs[0], query, doFetch).catch(() => fetchWikiLang(langs[1], query, doFetch));
+      if (found) wikiCacheWrite(query, found);
+      return found || null;
+    } catch (_) { return null; }
   }
   async function internetAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
