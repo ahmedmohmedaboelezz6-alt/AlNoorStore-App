@@ -1570,6 +1570,15 @@ function noorPushPromptState(){
 function noorMarkPushPromptState(state){
     try{
         NOOR_PUSH_PROMPT_LEGACY_KEYS.forEach(function(k){ try{localStorage.removeItem(k);}catch(e){} });
+        /* v368: النجاح ثابت ما يرجعش. قفل الكارت بالـX أو اختيار التطبيق
+           بعد تفعيل ناجح كان بيكتب «dismissed» فوق «granted»، فالحالة
+           تتقلب لـ«غير مفعّل» رغم إن الإذن والتوكن شغالين. ممنوع النزول
+           من granted إلا لو الإذن نفسه بقى مرفوض فعلًا في المتصفح. */
+        const current=String(localStorage.getItem(NOOR_PUSH_PROMPT_STATE_KEY)||"");
+        if(current==="granted"&&state!=="granted"){
+            const perm=("Notification" in window)?Notification.permission:"";
+            if(!(state==="denied"&&perm==="denied"))return;
+        }
         localStorage.setItem(NOOR_PUSH_PROMPT_STATE_KEY,state);
     }catch(e){}
 }
@@ -1583,16 +1592,43 @@ function noorPushVerifiedSet(){
 }
 function noorPushVerified(){
     try{
-        if(!customer||!customer.id)return false;
-        return noorPushVerifiedSet().has(String(activeStoreId||"main")+":"+String(customer.id));
+        /* v368: إذن الإشعارات والاشتراك على مستوى الجهاز والمتصفح، مش
+           معرّف عميل بعينه. العلامة كانت مربوطة بـ«متجر:معرّف العميل»،
+           فأي تبديل هوية (اسم→جوجل، إعادة ربط زائر، دخول متجر تاني)
+           يخليها false فجأة ويظهر «غير مفعّل» بعد نجاح مؤكد، وكل ضغطة
+           تصلّحها لحد التبديل الجاي. أي تحقق ناجح سابق على الجهاز ده
+           يكفي للعرض، وإعادة التسجيل الصامتة بتربط التوكن بالهوية
+           الحالية في الخلفية. */
+        const set=noorPushVerifiedSet();
+        if(set.has("*:device"))return true;
+        if(customer&&customer.id&&set.has(String(activeStoreId||"main")+":"+String(customer.id)))return true;
+        return set.size>0;
     }catch(e){ return false; }
 }
 function noorMarkPushVerified(){
     try{
-        if(!customer||!customer.id)return;
         const set=noorPushVerifiedSet();
-        set.add(String(activeStoreId||"main")+":"+String(customer.id));
+        set.add("*:device");
+        if(customer&&customer.id)set.add(String(activeStoreId||"main")+":"+String(customer.id));
         localStorage.setItem(NOOR_PUSH_VERIFIED_KEY,JSON.stringify([...set].slice(-20)));
+        try{localStorage.removeItem("noor_push_last_error_v1");}catch(e){}
+    }catch(e){}
+}
+/* v368: آخر فشل حقيقي في التفعيل/إعادة التسجيل يتحفظ بسببه، عشان يبان
+   للعميل بدل «غير مفعّل» الصامتة، ويتمسح أول ما ينجح. */
+function noorPushLastError(){
+    try{ return JSON.parse(localStorage.getItem("noor_push_last_error_v1")||"null"); }catch(e){ return null; }
+}
+function noorMarkPushError(result){
+    try{
+        if(!result||result.ok)return;
+        const prev=noorPushLastError();
+        const reason=String(result.reason||"");
+        localStorage.setItem("noor_push_last_error_v1",JSON.stringify({
+            reason:reason,code:String(result.code||""),
+            message:String(result.message||""),at:Date.now(),
+            firstAt:(prev&&prev.reason===reason&&prev.firstAt)?prev.firstAt:Date.now()
+        }));
     }catch(e){}
 }
 /* v357: بصمة جهاز المرسل (هاش التوكن) عشان الاستبعاد يبقى للجهاز اللي بعت
@@ -1701,9 +1737,20 @@ async function noorPushAuthUser(customer){
     }
     return noorAnonSignIn();
 }
-window.noorEnablePush=async function(btn,opts){
+window.noorEnablePush=function(btn,opts){
+    /* v368: سباق فحوصات — إعادة التسجيل الصامتة وزر التفعيل والكارت
+       ممكن ينادوا التفعيل في نفس اللحظة، واشتراك يتلغي ويتعمل من
+       نداءين متوازيين فيبوّظوا بعض. نداء واحد شغال والباقي يستنى نتيجته. */
+    if(window.__noorPushEnabling)return window.__noorPushEnabling;
+    const run=noorEnablePushOnce(btn,opts);
+    window.__noorPushEnabling=run;
+    const clear=function(){ if(window.__noorPushEnabling===run)window.__noorPushEnabling=null; };
+    run.then(clear,clear);
+    return run;
+};
+async function noorEnablePushOnce(btn,opts){
     const silent=!!(opts&&opts.silent);
-    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent&&msg)toast(msg,ok?"success":"error"); return Object.assign({ok:!!ok,message:msg||""},extra||{}); };
+    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent&&msg)toast(msg,ok?"success":"error"); const result=Object.assign({ok:!!ok,message:msg||""},extra||{}); if(!ok&&result.permission==="granted")noorMarkPushError(result); try{noorSyncPushHome();}catch(e){} return result; };
     let stage="start";
     try{
         if(btn) btn.disabled=true;
@@ -1916,22 +1963,27 @@ function noorMaybeShowPushPrompt(){
             entered:noorPushPromptEntered(),
             blocked:false
         });
-        if(decision==="granted"||(permission==="granted"&&noorPushPromptEntered())){
+        if(decision==="granted"||permission==="granted"){
             /* الإذن موافق عليه: إعادة تسجيل صامتة عند كل دخول (توكن اتغير/
                اشتراك انتهى/متجر تاني) من غير بوابة، وإعادة محاولة لو فشلت
-               بدل ما الجهاز يفضل مفعّل شكليًا وما يوصلهوش حاجة. */
+               بدل ما الجهاز يفضل مفعّل شكليًا وما يوصلهوش حاجة.
+               v368: بتشتغل حتى لو الكارت مقفول (dismissed) أو العميل لسه
+               ما دخلش، وإلا حفظ توكن فاشل يفضل فاشل للأبد ويبان «غير
+               مفعّل». لو مفيش هوية لسه، نعيد المحاولة بعد شوية. */
             noorMarkPushPromptState("granted");
             const old=document.getElementById("noorPushGate"); if(old)old.remove();
             document.body.classList.remove("noor-push-gate-open");
-            if(customer&&customer.id&&!window.__noorPushRefreshing){
+            if(!customer||!customer.id){ noorSchedulePushPrompt(3000); return; }
+            if(!window.__noorPushRefreshing){
                 window.__noorPushRefreshing=true;
                 window.noorEnablePush(null,{silent:true}).then(function(r){
                     window.__noorPushRefreshing=false;
                     if(r&&r.ok){window.__noorPushRefreshFails=0;return;}
+                    noorMarkPushError(r);
                     window.__noorPushRefreshFails=(window.__noorPushRefreshFails||0)+1;
                     if(window.__noorPushRefreshFails<=3)noorSchedulePushPrompt(4000*window.__noorPushRefreshFails,true);
                     else noorSchedulePushPrompt(60000,true);
-                }).catch(function(){window.__noorPushRefreshing=false;});
+                }).catch(function(){window.__noorPushRefreshing=false;noorSchedulePushPrompt(60000,true);});
             }
             return;
         }
@@ -2021,9 +2073,31 @@ function noorSyncPushHome(){
         const box=document.getElementById("noorPushHome");
         if(!box)return;
         const supported=("Notification" in window)&&("serviceWorker" in navigator);
-        box.hidden=!supported||(Notification.permission==="granted"&&noorPushVerified());
+        const granted=supported&&Notification.permission==="granted";
+        const lastError=granted?noorPushLastError():null;
+        /* v368: الإذن ممنوح واتحقق قبل كده على الجهاز = مفعّل ثابت،
+           الصندوق يختفي وما يرجعش مع تبديل هوية أو متجر. لو الإذن
+           ممنوح بس حفظ التوكن فاشل فعلًا، الصندوق يفضل ظاهر بسبب
+           الفشل الحقيقي وزر إعادة محاولة، وإعادة التسجيل الصامتة
+           شغالة في الخلفية لحد ما تصلّحه لوحدها. */
+        /* فشل عابر (نت قطع لحظة) ما يقلبش الحالة قدام العميل: السبب
+           يبان بس لو الفشل استمر بعد دورة إعادة محاولة كاملة. */
+        const persistentError=lastError&&(Date.now()-Number(lastError.firstAt||lastError.at||0))>90000;
+        box.hidden=!supported||(granted&&!persistentError);
         const btn=document.getElementById("noorPushHomeBtn");
         if(btn&&supported&&Notification.permission==="denied")btn.innerHTML='<i class="fa-solid fa-bell"></i> تفعيل الإشعارات';
+        let note=document.getElementById("noorPushHomeError");
+        if(granted&&lastError&&lastError.message&&!box.hidden){
+            if(!note){
+                note=document.createElement("span");
+                note.id="noorPushHomeError";
+                note.setAttribute("role","alert");
+                note.style.cssText="flex-basis:100%;font-size:13px;line-height:1.8;color:#fecaca";
+                box.appendChild(note);
+            }
+            note.textContent=lastError.message+" — بنحاول نصلّحها تلقائيًا، أو دوس تفعيل الإشعارات.";
+            note.hidden=false;
+        }else if(note)note.hidden=true;
     }catch(e){}
 }
 window.noorSyncPushHome=noorSyncPushHome;
