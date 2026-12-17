@@ -1547,56 +1547,156 @@ function noorPushPromptDecision(input){
     if(!d.entered||d.blocked)return "wait";
     return "show";
 }
+function noorPushVapidValid(key){
+    try{
+        const k=String(key||"").trim();
+        if(!/^[A-Za-z0-9_-]+$/.test(k))return false;
+        const b64=k.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-k.length%4)%4);
+        const raw=atob(b64);
+        return raw.length===65&&raw.charCodeAt(0)===4;
+    }catch(e){ return false; }
+}
+function noorPushErrorText(error,stage){
+    const code=String((error&&error.code)||"");
+    const msg=String((error&&error.message)||error||"");
+    const both=(code+" "+msg).toLowerCase();
+    const suffix=code?" ("+code+")":"";
+    if(stage==="save"&&/permission-denied|permission_denied|insufficient permissions/.test(both))
+        return "الإذن اتوافق عليه، بس حفظ جهازك اترفض من قواعد Firebase. لازم قاعدة fcmTokens تتنشر في Firestore الأول"+suffix;
+    if(/invalid-vapid|vapid.*invalid|applicationserverkey|application server key/.test(both))
+        return "مفتاح إشعارات الجهاز المحفوظ في الإدارة مش سليم. انسخه من جديد من Firebase Cloud Messaging ← Web Push certificates"+suffix;
+    if(/permission-blocked|permission.*denied|notallowederror/.test(both))
+        return "المتصفح قافل إذن الإشعارات للموقع. افتح إعدادات الموقع من علامة القفل واسمح بالإشعارات"+suffix;
+    if(/unsupported-browser|unsupported|pushmanager|service worker.*not supported/.test(both))
+        return "المتصفح ده لا يدعم إشعارات الجهاز. افتح المتجر في Chrome، ولو آيفون ضيف المتجر للشاشة الرئيسية وافتحه منها"+suffix;
+    if(/token-subscribe-failed|subscribe.*failed|aborterror|push service|registration failed/.test(both))
+        return "خدمة الإشعارات رفضت تسجيل الجهاز. اقفل أي مانع إشعارات/تتبع للموقع وجرّب تاني"+suffix;
+    if(/messaging\/|firebase.*messaging|failed to fetch|network|unavailable|deadline|timeout/.test(both))
+        return "الاتصال بخدمة الإشعارات قطع أثناء التفعيل. جرّب تاني لما النت يثبت"+suffix;
+    if(stage==="save")
+        return "الإذن اتوافق عليه، بس تعذر حفظ جهازك في المتجر. جرّب تاني"+suffix;
+    if(stage==="token")
+        return "تعذر تسجيل جهازك عند خدمة الإشعارات. جرّب تاني"+suffix;
+    return "تعذر تفعيل إشعارات الجهاز"+suffix;
+}
+async function noorPushRegistration(){
+    let reg=await navigator.serviceWorker.getRegistration("./");
+    if(!reg)reg=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+    if(reg.active)return reg;
+    const worker=reg.installing||reg.waiting;
+    if(worker){
+        await new Promise(function(resolve){
+            const timer=setTimeout(resolve,8000);
+            worker.addEventListener("statechange",function(){
+                if(worker.state==="activated"||worker.state==="redundant"){clearTimeout(timer);resolve();}
+            });
+        });
+    }
+    if(!reg.active){
+        const ready=await navigator.serviceWorker.ready;
+        if(ready&&ready.active)return ready;
+    }
+    return reg;
+}
+async function noorPushAuthUser(customer){
+    try{ await auth.authStateReady(); }catch(e){}
+    if(auth.currentUser)return auth.currentUser;
+    if(customer&&customer.authProvider==="google"){
+        /* هوية جوجل المحلية بترجع فورًا، وجلسة Firebase ممكن تتأخر ثواني.
+           من غير انتظارها كتابة التوكن بتترفض كأن العميل مش مسجل. */
+        for(let i=0;i<25&&!auth.currentUser;i++)await new Promise(r=>setTimeout(r,200));
+        return auth.currentUser;
+    }
+    return noorAnonSignIn();
+}
 window.noorEnablePush=async function(btn,opts){
     const silent=!!(opts&&opts.silent);
-    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent)toast(msg,ok?"success":"error"); return Object.assign({ok:!!ok},extra||{}); };
+    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent&&msg)toast(msg,ok?"success":"error"); return Object.assign({ok:!!ok},extra||{}); };
+    let stage="start";
     try{
         if(btn) btn.disabled=true;
-        if(!("Notification" in window)||!("serviceWorker" in navigator))
-            return done("متصفحك لا يدعم إشعارات Push",false,{reason:"unsupported"});
+        if(!window.isSecureContext)
+            return done("إشعارات الجهاز محتاجة رابط آمن HTTPS",false,{reason:"insecure"});
+        if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))
+            return done(noorPushErrorText({code:"messaging/unsupported-browser"},"support"),false,{reason:"unsupported"});
+        if(!customer||!customer.id)
+            return done("ادخل المتجر باسمك الأول عشان نربط الإشعارات بجهازك",false,{reason:"no-customer"});
         let vapid=noorPushVapidKey();
-        if(!vapid&&typeof noorRestStoreSettings==="function"){
+        if((!vapid||!noorPushVapidValid(vapid))&&typeof noorRestStoreSettings==="function"){
             try{ await noorRestStoreSettings(); }catch(e){}
             vapid=noorPushVapidKey();
         }
         if(!vapid)
-            return done("إشعارات Push لسه ما اتفعلتش من إدارة المتجر. الإشعارات داخل المتجر شغالة زي ما هي.",false,{reason:"no-vapid"});
+            return done("إشعارات الجهاز لسه ما اتفعلتش من إدارة المتجر: مفتاح Web Push مش محفوظ",false,{reason:"no-vapid"});
+        if(!noorPushVapidValid(vapid))
+            return done(noorPushErrorText({code:"messaging/invalid-vapid-key"},"vapid"),false,{reason:"invalid-vapid"});
         if(silent&&Notification.permission!=="granted")
             return done("",false,{reason:Notification.permission,permission:Notification.permission});
+        stage="permission";
         const perm=await Notification.requestPermission();
-        if(perm==="granted")noorMarkPushPromptState("granted");
         if(perm!=="granted"){
             if(perm==="denied")noorMarkPushPromptState("denied");
-            return done("لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false,{reason:perm,permission:perm});
+            return done(perm==="denied"?noorPushErrorText({code:"messaging/permission-blocked"},"permission"):"لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false,{reason:perm,permission:perm});
         }
+        stage="token";
         const mod=await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js");
         if(mod.isSupported && !(await mod.isSupported()))
-            return done("متصفحك لا يدعم إشعارات Push",false);
+            return done(noorPushErrorText({code:"messaging/unsupported-browser"},"support"),false,{reason:"unsupported",permission:"granted"});
         const messaging=mod.getMessaging(app);
-        const reg=await navigator.serviceWorker.getRegistration("./sw.js")||await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
-        const token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
-        if(!token) return done("تعذر تسجيل جهازك للإشعارات، جرّب تاني",false,{reason:"no-token",permission:"granted"});
-        try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
-        if(customer&&customer.id){
-            const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens:[];
-            const tokens=[...new Set(cached.concat(token))].slice(-5);
-            if(customer.authProvider==="anonymous"&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
-                await noorRestPatchCustomer(customer.id,{fcmTokens:tokens,pushEnabledAt:new Date()});
-            }else{
-                await setDoc(doc(db,"customers",customer.id),{fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
+        const reg=await noorPushRegistration();
+        let token="";
+        try{
+            token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
+        }catch(tokenError){
+            /* مفتاح قديم محفوظ على الجهاز ممكن يبوّظ الاشتراك: هات أحدث
+               إعدادات مرة واحدة وجرّب بيها لو المفتاح اتغير فعلًا. */
+            let fresh="";
+            if(typeof noorRestStoreSettings==="function"){
+                try{ await noorRestStoreSettings(); fresh=noorPushVapidKey(); }catch(e){}
             }
+            if(!fresh||fresh===vapid||!noorPushVapidValid(fresh))throw tokenError;
+            token=await mod.getToken(messaging,{vapidKey:fresh,serviceWorkerRegistration:reg});
         }
-        if(mod.onMessage) mod.onMessage(messaging,function(payload){
-            try{
-                const n=(payload&&payload.notification)||(payload&&payload.data)||{};
-                toast((n.title||"متجر النور")+(n.body?" — "+n.body:""));
-                noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
-            }catch(e){}
-        });
-        return done("اتفعّلت إشعارات Push على جهازك 🔔",true,{permission:"granted"});
-    }catch(e){ console.warn("push enable",e); return done("تعذر تفعيل إشعارات Push دلوقتي، جرّب تاني بعد شوية",false,{reason:"error",permission:("Notification" in window?Notification.permission:"")}); }
+        if(!token) return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
+        try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
+        stage="save";
+        const user=await noorPushAuthUser(customer);
+        if(!user)
+            return done("إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش فما اتحفظش جهازك. حدّث الصفحة وجرّب تفعيل الإشعارات تاني",false,{reason:"auth-not-ready",permission:"granted"});
+        const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens:[];
+        const tokens=[...new Set(cached.concat(token))].slice(-5);
+        const identity={
+            name:customer.name||"عميل متجر النور",
+            customerId:customer.id,
+            uid:user.uid,
+            storeId:activeStoreId,
+            authProvider:customer.authProvider||(user.isAnonymous?"anonymous":"google")
+        };
+        if((customer.authProvider==="anonymous"||customer.authProvider==="guest")&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+            const prefix=activeStoreId==="main"?"":("stores/"+encodeURIComponent(activeStoreId)+"/");
+            await noorRestPatchCustomer(customer.id,{...identity,fcmTokens:tokens,pushEnabledAt:new Date()},await user.getIdToken(),prefix);
+        }else{
+            await setDoc(doc(db,"customers",customer.id),{...identity,fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
+        }
+        window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{fcmTokens:tokens});
+        noorMarkPushPromptState("granted");
+        if(mod.onMessage&&!window.__noorPushMessageBound){
+            window.__noorPushMessageBound=true;
+            mod.onMessage(messaging,function(payload){
+                try{
+                    const n=(payload&&payload.notification)||(payload&&payload.data)||{};
+                    toast((n.title||"متجر النور")+(n.body?" — "+n.body:""));
+                    noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
+                }catch(e){}
+            });
+        }
+        return done("اتفعّلت إشعارات الجهاز على تليفونك 🔔",true,{permission:"granted"});
+    }catch(e){
+        console.warn("push enable",stage,e);
+        return done(noorPushErrorText(e,stage),false,{reason:stage,code:String((e&&e.code)||""),permission:("Notification" in window?Notification.permission:"")});
+    }
 };
-window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck,promptDecision:noorPushPromptDecision,promptState:noorPushPromptState};
+window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck,promptDecision:noorPushPromptDecision,promptState:noorPushPromptState,vapidValid:noorPushVapidValid,errorText:noorPushErrorText};
 /* أول ما العميل يدخل المتجر فعلًا (بعد المقدمة وبوابة الدخول) تظهر بطاقة
    واضحة لطلب إذن الإشعارات للي لسه ما فعّلش، حتى لو قفلها أو فشل تفعيلها
    في نسخة قديمة. اللي يقفل بطاقة v343 دي ما تظهرلوش تاني على نفس الجهاز؛
@@ -1677,7 +1777,6 @@ function noorMaybeShowPushPrompt(){
             const r=await window.noorEnablePush(btn);
             if(r&&r.ok){noorMarkPushPromptState("granted");card.remove();return;}
             if(r&&(r.permission==="denied"||r.reason==="denied")){noorMarkPushPromptState("denied");card.remove();return;}
-            if(r&&r.permission==="granted"){noorMarkPushPromptState("granted");card.remove();return;}
             /* فشل شبكة/تسجيل مؤقت مش رفض من العميل: البطاقة تفضل للمحاولة،
                وما نعلّمهاش مرفوضة فتختفي للأبد من غير ما يوافق أو يرفض. */
             btn.disabled=false;btn.textContent="حاول تفعيل الإشعارات تاني";
@@ -10474,9 +10573,9 @@ async function noorFirestoreRestError(response,operation){
   error.code=code;
   return error;
 }
-async function noorRestPatchCustomer(id,data,token){
+async function noorRestPatchCustomer(id,data,token,pathPrefix){
   if(!token) token=(await noorRestAuth()).token;
-  const url=NOOR_REST_BASE+'/customers/'+encodeURIComponent(id)+'?'+Object.keys(data).map(k=>'updateMask.fieldPaths='+encodeURIComponent(k)).join('&')+'&key='+encodeURIComponent(firebaseConfig.apiKey);
+  const url=NOOR_REST_BASE+'/'+(pathPrefix||'')+'customers/'+encodeURIComponent(id)+'?'+Object.keys(data).map(k=>'updateMask.fieldPaths='+encodeURIComponent(k)).join('&')+'&key='+encodeURIComponent(firebaseConfig.apiKey);
   const r=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({fields:noorRestEncFields(data)})});
   if(!r.ok) throw await noorFirestoreRestError(r,'customer-profile');
   return true;
