@@ -165,7 +165,7 @@ async function noorAnonSignIn(){
   if(auth.currentUser) return auth.currentUser;
   if(!noorAnonymousPending){
     noorAnonymousPending=signInAnonymously(auth).then(c=>c.user).catch(e=>{
-      console.warn("noor anon sign-in",e.code); return null;
+      window.__noorAnonAuthError=e; console.warn("noor anon sign-in",e.code); return null;
     }).finally(()=>{ noorAnonymousPending=null; });
   }
   return noorAnonymousPending;
@@ -1572,7 +1572,9 @@ function noorPushErrorText(error,stage){
     const msg=String((error&&error.message)||error||"");
     const both=(code+" "+msg).toLowerCase();
     const suffix=code?" ("+code+")":"";
-    if(stage==="save"&&/permission-denied|permission_denied|insufficient permissions/.test(both))
+    if(/operation-not-allowed|admin-restricted-operation/.test(both))
+        return "تسجيل الزائر مش مفعّل في Firebase Authentication، فمش قادرين نحفظ جهازك. لازم Anonymous sign-in يتفعّل من الإدارة"+suffix;
+    if(/PERMISSION_DENIED|permission-denied|permission_denied|insufficient permissions/.test(code+" "+msg)&&stage==="save")
         return "الإذن اتوافق عليه، بس حفظ جهازك اترفض من قواعد Firebase. لازم قاعدة fcmTokens تتنشر في Firestore الأول"+suffix;
     if(/invalid-vapid|vapid.*invalid|applicationserverkey|application server key/.test(both))
         return "مفتاح إشعارات الجهاز المحفوظ في الإدارة مش سليم. انسخه من جديد من Firebase Cloud Messaging ← Web Push certificates"+suffix;
@@ -1622,7 +1624,7 @@ async function noorPushAuthUser(customer){
 }
 window.noorEnablePush=async function(btn,opts){
     const silent=!!(opts&&opts.silent);
-    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent&&msg)toast(msg,ok?"success":"error"); return Object.assign({ok:!!ok},extra||{}); };
+    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent&&msg)toast(msg,ok?"success":"error"); return Object.assign({ok:!!ok,message:msg||""},extra||{}); };
     let stage="start";
     try{
         if(btn) btn.disabled=true;
@@ -1665,29 +1667,50 @@ window.noorEnablePush=async function(btn,opts){
             if(typeof noorRestStoreSettings==="function"){
                 try{ await noorRestStoreSettings(); fresh=noorPushVapidKey(); }catch(e){}
             }
-            if(!fresh||fresh===vapid||!noorPushVapidValid(fresh))throw tokenError;
-            token=await mod.getToken(messaging,{vapidKey:fresh,serviceWorkerRegistration:reg});
+            if(fresh&&fresh!==vapid&&noorPushVapidValid(fresh)){
+                token=await mod.getToken(messaging,{vapidKey:fresh,serviceWorkerRegistration:reg});
+            }else{
+                /* اشتراك قديم بمفتاح مختلف بيمنع اشتراك جديد: نلغيه ونجرب مرة */
+                const sub=reg.pushManager?await reg.pushManager.getSubscription().catch(function(){return null;}):null;
+                if(!sub)throw tokenError;
+                await sub.unsubscribe().catch(function(){});
+                token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
+            }
         }
         if(!token) return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
         try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
         stage="save";
         const user=await noorPushAuthUser(customer);
         if(!user)
-            return done("إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش فما اتحفظش جهازك. حدّث الصفحة وجرّب تفعيل الإشعارات تاني",false,{reason:"auth-not-ready",permission:"granted"});
-        const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens:[];
+            return done(window.__noorAnonAuthError?noorPushErrorText(window.__noorAnonAuthError,"auth"):"إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش فما اتحفظش جهازك. حدّث الصفحة وجرّب تفعيل الإشعارات تاني",false,{reason:"auth-not-ready",permission:"granted"});
+        const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens.filter(function(t){return typeof t==="string"&&t.length>10;}):[];
         const tokens=[...new Set(cached.concat(token))].slice(-5);
-        const identity={
-            name:customer.name||"عميل متجر النور",
-            customerId:customer.id,
-            uid:user.uid,
-            storeId:activeStoreId,
-            authProvider:customer.authProvider||(user.isAnonymous?"anonymous":"google")
+        const provider=user.isAnonymous?"anonymous":(customer.authProvider==="google"?"google":(customer.authProvider||"google"));
+        const savePushDoc=async function(docId){
+            const identity={
+                name:String(customer.name||"عميل متجر النور").slice(0,120),
+                customerId:docId,
+                uid:user.uid,
+                storeId:activeStoreId,
+                authProvider:provider
+            };
+            if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+                const prefix=activeStoreId==="main"?"":("stores/"+encodeURIComponent(activeStoreId)+"/");
+                await noorRestPatchCustomer(docId,{...identity,fcmTokens:tokens,pushEnabledAt:new Date()},await user.getIdToken(),prefix);
+            }else{
+                await setDoc(doc(db,"customers",docId),{...identity,fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
+            }
         };
-        if((customer.authProvider==="anonymous"||customer.authProvider==="guest")&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
-            const prefix=activeStoreId==="main"?"":("stores/"+encodeURIComponent(activeStoreId)+"/");
-            await noorRestPatchCustomer(customer.id,{...identity,fcmTokens:tokens,pushEnabledAt:new Date()},await user.getIdToken(),prefix);
-        }else{
-            await setDoc(doc(db,"customers",customer.id),{...identity,fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
+        try{
+            await savePushDoc(customer.id);
+        }catch(saveError){
+            /* عميل اسم قديم (customer_...) مستنده من غير uid مربوط، فالقواعد
+               ترفض تحديثه بجلسة زائر جديدة. نحفظ الجهاز في مستند يملكه
+               المستخدم الحالي فعلًا (uid نفسه) بدل ما نقفل البوابة عليه. */
+            const ownDocId=user.isAnonymous?user.uid:("google_"+user.uid);
+            if(ownDocId===customer.id)throw saveError;
+            await savePushDoc(ownDocId);
+            try{customer.uid=user.uid;localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));}catch(e){}
         }
         window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{fcmTokens:tokens});
         noorMarkPushPromptState("granted");
@@ -1799,7 +1822,7 @@ function noorMaybeShowPushPrompt(){
             if(r&&r.ok){noorMarkPushPromptState("granted");gate.remove();document.body.classList.remove("noor-push-gate-open");return;}
             /* أي فشل يسيب الشاشة الإجبارية مكانها مع سبب واضح وزر محاولة. */
             btn.disabled=false;btn.textContent="حاول تشغيل الإشعارات تاني";
-            if(errBox){errBox.style.display="block";errBox.textContent=(r&&r.permission==="denied")?"الإشعارات اتقفلت من المتصفح. افتح إعدادات الموقع من علامة القفل واسمح بالإشعارات، وبعدين حاول تاني.":"ما اتفعّلتش الإشعارات لسه. حاول تاني، ولو النت ضعيف استنى لما يثبت.";}
+            if(errBox){errBox.style.display="block";errBox.textContent=(r&&r.message)||"ما اتفعّلتش الإشعارات لسه. حاول تاني، ولو النت ضعيف استنى لما يثبت.";}
             if(r&&r.permission==="denied")noorSchedulePushPrompt(600,true);
         };
     }catch(e){}
