@@ -7861,6 +7861,23 @@ window.noorAutoAnswerFromSnapshot = noorAutoAnswerFromSnapshot;
 /* مرحلة 6 متانة: قائمة انتظار رسائل عند انقطاع النت، تُعاد عند عودته دون تكرار مقصود */
 function noorChatOutboxRead(){ try{ const a=JSON.parse(localStorage.getItem("noor_chat_outbox")||"[]"); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
 function noorChatOutboxWrite(a){ try{ localStorage.setItem("noor_chat_outbox",JSON.stringify(a.slice(-20))); }catch(e){} }
+function noorChatSendErrorKind(error){
+  const code=String((error&&error.code)||"");
+  const msg=String((error&&error.message)||error||"");
+  const all=code+" "+msg;
+  if(/legacy-chat-owner-mismatch|guest-identity-changed|chat-auth-unavailable|guest-auth-unavailable|unauthenticated/i.test(all)) return "session";
+  if(/PERMISSION_DENIED|permission-denied|insufficient permissions/i.test(all)) return "permission";
+  if((typeof navigator!=="undefined"&&navigator.onLine===false)||/unavailable|network|failed to fetch|deadline|timeout|offline/i.test(all)) return "network";
+  return "other";
+}
+function noorChatSendErrorText(error){
+  const kind=noorChatSendErrorKind(error);
+  if(kind==="session") return "جلستك اتغيرت، فالرسالة ما اتبعتتش. سجّل دخولك تاني وجرّب تبعتها.";
+  if(kind==="permission") return "الرسالة ما اتبعتتش لأن المتجر رفض حفظها دلوقتي. جرّب تاني، ولو فضلت كده كلّم المتجر على واتساب 01273248029.";
+  if(kind==="network") return "الاتصال قطع أثناء الإرسال، فحفظت رسالتك وهبعتها أول ما النت يرجع.";
+  return "تعذر إرسال الرسالة دلوقتي، فهي لسه مكتوبة عندك. جرّب تاني بعد شوية.";
+}
+window.__noorChatSendErrorTest={kind:noorChatSendErrorKind,text:noorChatSendErrorText};
 function noorChatQueueOffline(text){
   const a=noorChatOutboxRead();
   if(!a.some(function(x){ return x.text===text && Date.now()-x.at<60000; })) a.push({text:text,at:Date.now()});
@@ -7877,10 +7894,10 @@ async function noorChatFlushOutbox(){
       const inp=document.getElementById("chatInput");
       if(!inp) break;
       inp.value=item.text;
-      await window.sendMessage();
+      const sent=await window.sendMessage();
+      if(!sent) break; /* فشل صلاحيات/جلسة مش نجاح: الرسالة تفضل محفوظة ومش بتضيع */
       const left=noorChatOutboxRead().filter(function(x){ return !(x.text===item.text&&x.at===item.at); });
       noorChatOutboxWrite(left);
-      if(left.length===a.length) break;
     }
     if(!noorChatOutboxRead().length) try{ toast("اتبعتت الرسائل اللي كانت مستنية رجوع النت ✅"); }catch(e){}
   }catch(e){}finally{ noorChatFlushing=false; }
@@ -7889,9 +7906,9 @@ try{ window.addEventListener("online",function(){ setTimeout(noorChatFlushOutbox
 window.__noorChatOutbox={read:noorChatOutboxRead,flush:noorChatFlushOutbox};
 
 window.sendMessage = async function(){
-    if(!noorSettingOn("customerChatEnabled")){toast("دردشة خدمة العملاء متوقفة حاليًا في هذا المتجر","error");return;}
-    if(!ensureCustomer()) return;
-    if(!NOOR_GUEST_REST && !await verifyCustomerAllowed()) return;
+    if(!noorSettingOn("customerChatEnabled")){toast("دردشة خدمة العملاء متوقفة حاليًا في هذا المتجر","error");return false;}
+    if(!ensureCustomer()) return false;
+    if(!NOOR_GUEST_REST && !await verifyCustomerAllowed()) return false;
 
     const input =
         document.getElementById(
@@ -7901,7 +7918,7 @@ window.sendMessage = async function(){
     const text =
         input.value.trim();
 
-    if(!text) return;
+    if(!text) return false;
 
     /* مرحلة 4 أمان عميل: حدود سبام لطيفة قبل الحفظ، دون حظر عميل حقيقي */
     try{
@@ -7914,11 +7931,11 @@ window.sendMessage = async function(){
         const rate = window.__noorSendLog.filter(function(e){ return nowMs-e.at<30000; }).length;
         if(links>=3 || (shortener&&prize)){
             toast("مش بنقدر نفتح روابط من بره المتجر هنا حفاظًا على أمانك. اكتب اسم المنتج أو ابعته على واتساب 01273248029");
-            return;
+            return false;
         }
         if(dup>=3 || rate>=10){
             toast("استنى ثواني 😊 رسائلك وصلت بسرعة، اجمع اللي محتاجه في رسالة واحدة");
-            return;
+            return false;
         }
         window.__noorSendLog.push({text:text, at:nowMs});
     }catch(e){}
@@ -7928,7 +7945,7 @@ window.sendMessage = async function(){
         input.value="";
         try{ localStorage.removeItem("noor_chat_draft"); }catch(e){}
         try{ noorAssistantReply(text); }catch(e){}
-        return;
+        return false;
     }
     input.value = "";
     try{ localStorage.removeItem("noor_chat_draft"); }catch(e){}
@@ -7969,11 +7986,15 @@ window.sendMessage = async function(){
                 }catch(_){}
             }).catch(function(){});
         }catch(_){}
+        return true;
     }catch(error){
         try{ noorWaTyping(false); }catch(e){}
         input.value = text;
-        noorChatQueueOffline(text);
+        /* رفض الصلاحيات أو تغيّر الجلسة مش انقطاع نت: لا طابور أوفلاين ولا ادعاء كاذب */
+        if(noorChatSendErrorKind(error)==="network") noorChatQueueOffline(text);
+        else toast(noorChatSendErrorText(error),"error");
         console.warn("noor send failed", error);
+        return false;
     }
 
 };
@@ -8566,11 +8587,7 @@ async function saveMessageToFirestore(messageData){
         }catch(_){ }
 
     }catch(error){
-
         console.error(error);
-
-        const detail=String(error?.message||error?.code||"error").slice(0,160);
-        toast("تعذر إرسال الرسالة: "+escapeHTML(detail),"error");
         throw error;
     }
     return true;
@@ -10153,11 +10170,38 @@ async function noorGuestWriteMessage(custId, data){
   const u=await auth.authStateReady().then(()=>auth.currentUser);
   if(!u || !current || current.id!==custId || customer!==current) throw new Error('chat-auth-unavailable');
   if(current.authProvider!=="anonymous" && u.isAnonymous){
-    // Keep the legacy path; verify ownership under the actual SDK user without writing to the profile.
-    const snap=await getDoc(noorCustomerDocGlobal(custId));
+    /* جلسة زائر تحت حساب مسجل: قراءة مستند العميل نفسها ممكن تترفض،
+       فنحوّلها لخطأ جلسة واضح بدل «صلاحيات» تقنية بالإنجليزي. */
+    let snap=null;
+    try{ snap=await getDoc(noorCustomerDocGlobal(custId)); }
+    catch(e){ if(noorChatSendErrorKind(e)==="permission") throw new Error('legacy-chat-owner-mismatch'); throw e; }
     if(!snap.exists() || snap.data().uid!==u.uid) throw new Error('legacy-chat-owner-mismatch');
   }
-  if(!NOOR_GUEST_REST || current.authProvider!=="anonymous") return await addDoc(noorChatMsgsCol(custId),data);
+  if(!NOOR_GUEST_REST || current.authProvider!=="anonymous"){
+    /* سبب رفض شائع: مستند العميل مش موجود أو uid مش مربوط فيه، فالقواعد
+       ترفض رسالة تحت customers/{id}/messages. نجهّز المستند بأقل حقول
+       هوية قبل الإرسال لما جلسة الدخول الحقيقية تطابق العميل. */
+    const ownsDoc = !u.isAnonymous && (custId===("google_"+u.uid) || current.uid===u.uid);
+    if(ownsDoc){
+      try{
+        await setDoc(noorCustomerDocGlobal(custId),{
+          name:current.name||"عميل", customerId:custId, uid:u.uid,
+          authProvider:current.authProvider||"google"
+        },{merge:true});
+      }catch(e){ console.warn("chat customer doc ensure", e&&(e.code||e.message)); }
+    }
+    try{
+      return await addDoc(noorChatMsgsCol(custId),data);
+    }catch(e){
+      if(noorChatSendErrorKind(e)!=="permission") throw e;
+      /* الرفض يعني الرسالة ما اتكتبتش، فإعادة المحاولة آمنة من التكرار:
+         صيغة أبسط من غير حقول اختيارية ممكن القواعد ترفضها. */
+      const minimal={sender:"customer",customerId:custId,type:data.type||"text",text:data.text||"",createdAt:serverTimestamp(),readByAdmin:false};
+      if(data.mediaUrl) minimal.mediaUrl=data.mediaUrl;
+      if(data.sticker) minimal.sticker=data.sticker;
+      return await addDoc(noorChatMsgsCol(custId),minimal);
+    }
+  }
   if(current.uid!==u.uid || current.id!==u.uid || !u.isAnonymous) throw new Error('guest-identity-changed');
   await noorPrepareAnonymousCustomer(customer);
   return noorRestMessageSend(custId,{...data,createdAt:new Date()});
@@ -10172,13 +10216,15 @@ async function noorEnsureChatCustomerDoc(cust){
     if(!cust||!cust.id) return;
     /* زائر جديد: المستند بيتكتب بتوكن REST الأول، فالـuid بيطابق من أول لحظة
        وممسار الـSDK اللي بيتعلق ما بيتمسّش. عميل مسجّل أو مستند بتوكن تاني ما يتلمسش. */
-    if(typeof NOOR_GUEST_REST!=="undefined" && NOOR_GUEST_REST){
+    if(cust.authProvider==="anonymous" && typeof NOOR_GUEST_REST!=="undefined" && NOOR_GUEST_REST){
       try{ await noorRestEnsureCustomerDoc(cust); return; }
       catch(e){ console.warn("rest ensure customer", e && e.message); }
     }
     const u=auth.currentUser || await noorAnonSignIn();
     if(!u) return;
-    await setDoc(noorCustomerDocGlobal(cust.id),{name:cust.name||"عميل",customerId:cust.id,storeId:activeStoreId,uid:u.uid},{merge:true});
+    /* عميل مسجل بجلسة زائر ما نكتبش uid الزائر فوق مستنده؛ ده كان بيبوّظ الملكية */
+    if(u.isAnonymous && cust.authProvider!=="anonymous") return;
+    await setDoc(noorCustomerDocGlobal(cust.id),{name:cust.name||"عميل",customerId:cust.id,uid:u.uid,authProvider:cust.authProvider||(u.isAnonymous?"anonymous":"google")},{merge:true});
   }catch(e){ console.warn("chat customer doc", e&&(e.code||e.message)); }
 }
 /* نسخ رسايل الشات القديم لصندوق واحد. بنستخدم نفس معرّف المستند (mig_<oldId>) عشان التكرار مستحيل */
@@ -10818,7 +10864,7 @@ window.noorInlineChatSend=async function(){
     await saveMessageToFirestore({type:"text",text});
     noorInlineChatRefresh();
     noorMaybeAutoAnswer(text).then(()=>noorInlineChatRefresh()).catch(()=>{});
-  }catch(e){ input.value=text; }
+  }catch(e){ input.value=text; toast(noorChatSendErrorText(e),"error"); }
 
 };
 window.noorInlineChatToggleSettings=function(){
