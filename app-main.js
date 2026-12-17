@@ -1915,21 +1915,36 @@ function updateNotificationBadge(){
     const markAll=document.getElementById("markAllNotifications");
     if(markAll) markAll.hidden = unreadNotifications === 0;
 }
+function noorSetNotificationsOpen(open){
+    const panel=document.getElementById("notificationPanel");
+    if(!panel) return;
+    panel.classList.toggle("show",!!open);
+    document.body.classList.toggle("noor-notifications-open",!!open);
+    document.getElementById("notificationBellBtn")?.setAttribute("aria-expanded",open?"true":"false");
+    if(open){
+        if(window.innerWidth<=640){
+            // على التليفون صفحة كاملة من CSS، فامسح أي موضع inline قديم
+            panel.style.top=""; panel.style.right=""; panel.style.maxHeight="";
+            panel.scrollTop=0;
+        }else{
+            // على الشاشة الكبيرة اللوحة تفتح تحت الهيدر ولا تغطيه
+            const bar=document.querySelector(".top-bar");
+            if(bar){
+                const r=bar.getBoundingClientRect();
+                const top=Math.max(8,Math.round(r.bottom+8));
+                panel.style.top=top+"px";
+                panel.style.right=Math.max(12,Math.round(window.innerWidth-r.right))+"px";
+                panel.style.maxHeight=Math.max(180,Math.round(window.innerHeight-top-16))+"px";
+            }
+        }
+    }
+}
 window.toggleNotifications=function(){
     if(!ensureCustomer()) return;
-    const panel=document.getElementById("notificationPanel"); panel.classList.toggle("show");
-    const bell=document.getElementById("notificationBellBtn");
-    if(bell) bell.setAttribute("aria-expanded",panel.classList.contains("show")?"true":"false");
-    if(panel.classList.contains("show")){
-        // اللوحة تفتح تحت الهيدر ولا تغطيه
-        const bar=document.querySelector(".top-bar");
-        if(bar){
-            const r=bar.getBoundingClientRect();
-            const top=Math.max(8,Math.round(r.bottom+8));
-            panel.style.top=top+"px";
-            panel.style.right=Math.max(12,Math.round(window.innerWidth-r.right))+"px";
-            panel.style.maxHeight=Math.max(180,Math.round(window.innerHeight-top-16))+"px";
-        }
+    const panel=document.getElementById("notificationPanel");
+    const opening=!panel.classList.contains("show");
+    noorSetNotificationsOpen(opening);
+    if(opening){
         if(!noorNotificationsLoaded){subscribeNotifications();noorNotificationsLoaded=true;}
         renderNotificationList();
     }
@@ -1939,16 +1954,12 @@ document.addEventListener("click",function(e){
     const panel=document.getElementById("notificationPanel");
     if(!panel||!panel.classList.contains("show")) return;
     if(panel.contains(e.target)||e.target.closest("#notificationBellBtn")) return;
-    panel.classList.remove("show");
-    document.getElementById("notificationBellBtn")?.setAttribute("aria-expanded","false");
+    noorSetNotificationsOpen(false);
 });
 document.addEventListener("keydown",function(e){
     if(e.key!=="Escape") return;
     const panel=document.getElementById("notificationPanel");
-    if(panel&&panel.classList.contains("show")){
-        panel.classList.remove("show");
-        document.getElementById("notificationBellBtn")?.setAttribute("aria-expanded","false");
-    }
+    if(panel&&panel.classList.contains("show")) noorSetNotificationsOpen(false);
 });
 let notificationsReady = false;
 /* الإشعار يتعرض مرة واحدة وخلاص: معرّفه ومحتواه محفوظان حتى بعد إعادة التحميل */
@@ -2397,7 +2408,7 @@ function applyStoreVisibility(){
     }else{
         cartEl?.classList.remove("open");
         overlayEl?.classList.remove("show");
-        document.getElementById("notificationPanel")?.classList.remove("show");
+        document.getElementById("notificationPanel")?.classList.remove("show"); document.body.classList.remove("noor-notifications-open");
         document.getElementById("nameModal")?.classList.remove("show");
         document.getElementById("productModal")?.classList.remove("show");
     }
