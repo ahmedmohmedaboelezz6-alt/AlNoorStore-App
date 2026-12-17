@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v347";
+const VERSION = "noor-v349";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -20,7 +20,9 @@ const SHELL = [
     "./icon-180.png",
     "./icon-192.png",
     "./icon-512.png",
-    "./icon-maskable-512.png"
+    "./icon-maskable-512.png",
+    "./notification-icon-192.png",
+    "./notification-badge.png"
 ];
 
 /* أي تحميل بياخد وقت أكتر من كده بنسيبه ونكمل، عشان التثبيت ما يعلّقش أبدًا */
@@ -64,13 +66,27 @@ self.addEventListener("push", event => {
     }
     const n = data.notification || {};
     const d = data.data || {};
-    const title = n.title || d.title || "متجر النور";
+    /* v349: شكل الإشعار بره التليفون زي التطبيقات الملونة: اسم واضح
+       «متجر النور» في العنوان، لوجو حقيقي، صورة كبيرة، شارة، اهتزاز،
+       وأزرار فتح/إغلاق لو الجهاز يدعمها. */
+    const rawTitle = String(n.title || d.title || "متجر النور").trim();
+    const title = rawTitle.includes("متجر النور") ? rawTitle : "متجر النور • " + rawTitle;
+    const maxActions = (self.registration && self.registration.maxActions) || 0;
     const options = {
         body: n.body || d.body || "عندك إشعار جديد من متجر النور",
-        icon: "./icon-192.png",
-        badge: "./icon-192.png",
+        icon: d.icon || "./notification-icon-192.png",
+        badge: "./notification-badge.png",
+        image: d.image || "./og-logo.jpg",
         dir: "rtl",
         lang: "ar",
+        vibrate: [200, 100, 200],
+        timestamp: Date.now(),
+        silent: false,
+        requireInteraction: false,
+        actions: [
+            { action: "open", title: "فتح المتجر" },
+            { action: "close", title: "إغلاق" }
+        ].slice(0, Math.max(0, maxActions)),
         /* نفس الوسم يستبدل الإشعار السابق بدل تكراره، ورسائل الدردشة
            تتجمع في إشعار واحد بأحدث رسالة بدل سيل إشعارات. */
         tag: d.tag || d.notificationId || undefined,
@@ -81,6 +97,7 @@ self.addEventListener("push", event => {
 });
 self.addEventListener("notificationclick", event => {
     event.notification.close();
+    if (event.action === "close") return;
     const target = (event.notification.data && event.notification.data.url) || "./index.html";
     event.waitUntil(
         clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
