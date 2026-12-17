@@ -2464,48 +2464,97 @@ function noorRenderStoresPromo(){
     }).join("");
     return rows;
 }
-window.noorCloseStoresPromo=function(){
+let noorStoresPromoTimer=0;
+function noorStoresPromoVersion(){
+    const cfg=window.__noorStoresPromoSettings||{};
+    /* النسخة بتتغير بس لما الأدمن يعيد إرسال الإعلان؛ الحفظ العادي ما يعيدش ظهوره للي شافه.
+       الإعلانات القديمة من غير نسخة بتستخدم وقت آخر تحديث كنسخة ثابتة. */
+    return String(cfg.storesPromoVersion||cfg.storesPromoUpdatedAt||"legacy");
+}
+function noorStoresPromoSeenKey(){
+    return "noor_stores_promo_seen_v2_"+noorStoresPromoVersion();
+}
+function noorStoresPromoWasSeen(){
+    try{return localStorage.getItem(noorStoresPromoSeenKey())==="1";}catch(_){return false;}
+}
+function noorMarkStoresPromoSeen(){
+    try{localStorage.setItem(noorStoresPromoSeenKey(),"1");}catch(_){}
+}
+window.noorCloseStoresPromo=function(markSeen=true){
+    /* الإغلاق نهائي لنسخة الإعلان دي على الجهاز ده، لحد ما الأدمن يعيد إرساله بنسخة جديدة */
+    window.__noorStoresPromoDismissedVersion=noorStoresPromoVersion();
+    if(noorStoresPromoTimer){clearTimeout(noorStoresPromoTimer);noorStoresPromoTimer=0;}
+    if(markSeen)noorMarkStoresPromoSeen();
     const el=document.getElementById("noorStoresPromo");
-    if(el){el.classList.remove("open");el.hidden=true;}
+    if(el){el.classList.remove("open");el.hidden=true;el.setAttribute("aria-hidden","true");}
     document.body.style.overflow="";
+    /* لو الأدمن أعاد الإرسال والإعلان القديم كان مفتوح، النسخة الجديدة تظهر بعد قفله */
+    if(markSeen)setTimeout(()=>{try{noorMaybeShowStoresPromo();}catch(_){}},350);
 };
 window.noorOpenStoresPromo=function(manual=false){
     if(activeStoreId!=="main"||isStoreChoiceLanding)return false;
     const cfg=window.__noorStoresPromoSettings||{};
-    if(!manual&&cfg.storesPromoEnabled!==true)return false;
+    const version=noorStoresPromoVersion();
+    if(!manual&&(cfg.storesPromoEnabled!==true||window.__noorStoresPromoDismissedVersion===version||noorStoresPromoWasSeen()))return false;
     const rows=noorRenderStoresPromo();
     if(!rows.length)return false;
     const el=document.getElementById("noorStoresPromo");
     if(!el)return false;
     el.hidden=false;
+    el.removeAttribute("aria-hidden");
     requestAnimationFrame(()=>el.classList.add("open"));
     document.body.style.overflow="hidden";
     el.querySelector(".noor-stores-promo-close")?.focus?.();
+    /* أول ما الإعلان يظهر فعلًا يتحسب اتشاف دائمًا لنسخته دي */
+    noorMarkStoresPromoSeen();
     return true;
 };
 function noorMaybeShowStoresPromo(){
     try{
         if(activeStoreId!=="main"||isStoreChoiceLanding)return;
         const cfg=window.__noorStoresPromoSettings||{};
-        if(cfg.storesPromoEnabled!==true){window.noorCloseStoresPromo();return;}
+        if(cfg.storesPromoEnabled!==true){
+            const el=document.getElementById("noorStoresPromo");
+            if(el&&!el.hidden)window.noorCloseStoresPromo(false);
+            return;
+        }
+        const version=noorStoresPromoVersion();
+        if(window.__noorStoresPromoDismissedVersion===version||noorStoresPromoWasSeen())return;
         const rows=noorStoresPromoSelectedRows();
         if(!rows.length)return;
-        const key="noor_stores_promo_seen_"+String(cfg.storesPromoUpdatedAt||"")+"_"+rows.map(r=>r.id).join(",");
-        if(sessionStorage.getItem(key)==="1")return;
+        const el=document.getElementById("noorStoresPromo");
+        if(el&&!el.hidden)return; /* نسخة جديدة وصلت والقديمة مفتوحة: تستنى لما تتقفل */
+        if(noorStoresPromoTimer)return; /* مؤقت واحد بس مهما اتكررت تحديثات الإعدادات والمتاجر */
         /* استنى بوابة الدخول/المقدمة تخلص عشان الإعلان ما يغطيهاش */
         const tryShow=()=>{
-            if(document.documentElement.hasAttribute("data-noor-gate")||window.__noorIntroRunning){setTimeout(tryShow,600);return;}
-            if(window.noorOpenStoresPromo(false))sessionStorage.setItem(key,"1");
+            noorStoresPromoTimer=0;
+            const latest=window.__noorStoresPromoSettings||{};
+            if(latest.storesPromoEnabled!==true)return;
+            const latestVersion=noorStoresPromoVersion();
+            if(window.__noorStoresPromoDismissedVersion===latestVersion||noorStoresPromoWasSeen())return;
+            if(document.documentElement.hasAttribute("data-noor-gate")||window.__noorIntroRunning){noorStoresPromoTimer=setTimeout(tryShow,600);return;}
+            window.noorOpenStoresPromo(false);
         };
-        setTimeout(tryShow,900);
+        noorStoresPromoTimer=setTimeout(tryShow,900);
     }catch(_){}
 }
-document.addEventListener("click",function(e){
+/* إغلاق مباشر على عنصر الإعلان نفسه (capture) عشان X والضغط بره يشتغلوا دايمًا */
+(function noorBindStoresPromoClose(){
     const el=document.getElementById("noorStoresPromo");
-    if(el&&e.target===el)window.noorCloseStoresPromo();
-});
+    if(!el||el.dataset.noorCloseBound==="1")return;
+    el.dataset.noorCloseBound="1";
+    el.addEventListener("click",function(e){
+        if(e.target===el||e.target.closest(".noor-stores-promo-close")){
+            e.preventDefault();
+            e.stopPropagation();
+            window.noorCloseStoresPromo();
+        }
+    },true);
+})();
 document.addEventListener("keydown",function(e){
-    if(e.key==="Escape")window.noorCloseStoresPromo();
+    if(e.key!=="Escape")return;
+    const el=document.getElementById("noorStoresPromo");
+    if(el&&!el.hidden)window.noorCloseStoresPromo();
 });
 
 function applyStoreRouteBrand(name,subtitle=""){

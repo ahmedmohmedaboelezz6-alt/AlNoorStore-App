@@ -579,32 +579,44 @@ async function loadStoresPromoSettings(){
       const snap=await getDoc(firestoreDoc(db,"settings","store"));
       const d=snap.exists()?snap.data():{};
       window.__storesPromoSelectedIds=Array.isArray(d.storesPromoStoreIds)?d.storesPromoStoreIds:[];
+      window.__storesPromoVersion=d.storesPromoVersion||d.storesPromoUpdatedAt||"";
       const enabled=document.getElementById("storesPromoEnabled");if(enabled)enabled.checked=d.storesPromoEnabled===true;
       const title=document.getElementById("storesPromoTitle");if(title&&d.storesPromoTitle)title.value=String(d.storesPromoTitle).slice(0,80);
       const subtitle=document.getElementById("storesPromoSubtitle");if(subtitle&&d.storesPromoSubtitle)subtitle.value=String(d.storesPromoSubtitle).slice(0,180);
       renderStoresPromoChoices(window.__managedStoreRows||[]);
     }catch(err){console.warn("Load stores promo",err);storesPromoSettingsLoaded=false;}
 }
-window.saveStoresPromo=async function(event){
+window.saveStoresPromo=async function(event,resend=false){
     event?.preventDefault();
     if(activeAdminStoreId!=="main")return toast("إعلان المتاجر متاح من لوحة المتجر الرئيسي فقط","error");
-    const enabled=document.getElementById("storesPromoEnabled")?.checked===true;
+    const enabled=resend?true:document.getElementById("storesPromoEnabled")?.checked===true;
     const title=String(document.getElementById("storesPromoTitle")?.value||"سيب الحيرة علينا").trim().slice(0,80)||"سيب الحيرة علينا";
     const subtitle=String(document.getElementById("storesPromoSubtitle")?.value||"").trim().slice(0,180);
     const ids=[...document.querySelectorAll(".stores-promo-store:checked")].map(el=>String(el.value));
+    const now=Date.now();
+    /* الحفظ العادي يحتفظ بنفس النسخة فما يظهرش تاني للي شافه؛ إعادة الإرسال بس تعمل نسخة جديدة */
+    let version=resend?now:window.__storesPromoVersion;
     try{
+      if(!version){
+        /* لو إعدادات الإعلان ما اتحملتش، اقرا النسخة الحالية عشان الحفظ العادي ما يعيدش الإرسال بالغلط */
+        try{const current=await getDoc(firestoreDoc(db,"settings","store"));const d=current.exists()?current.data():{};version=d.storesPromoVersion||d.storesPromoUpdatedAt||now;}catch(_){version=now;}
+      }
       await setDoc(firestoreDoc(db,"settings","store"),{
         storesPromoEnabled:enabled,
         storesPromoTitle:title,
         storesPromoSubtitle:subtitle,
         storesPromoStoreIds:ids,
-        storesPromoUpdatedAt:Date.now(),
+        storesPromoVersion:version,
+        storesPromoUpdatedAt:now,
         updatedAt:serverTimestamp()
       },{merge:true});
       window.__storesPromoSelectedIds=ids;
-      toast(enabled?"تم نشر إعلان المتاجر للعملاء 📢":"تم إخفاء إعلان المتاجر");
+      window.__storesPromoVersion=version;
+      const enabledBox=document.getElementById("storesPromoEnabled");if(enabledBox)enabledBox.checked=enabled;
+      toast(resend?"تمت إعادة إرسال إعلان المتاجر، هيظهر مرة واحدة لكل عميل 📢":(enabled?"تم حفظ إعلان المتاجر من غير ما يظهر تاني للي شافه":"تم إخفاء إعلان المتاجر"));
     }catch(err){console.error("Save stores promo",err);toast("تعذر حفظ إعلان المتاجر. راجع صلاحيات الكتابة في Firebase","error");}
 };
+window.resendStoresPromo=function(event){return window.saveStoresPromo(event,true);};
 
 window.saveManagedStore=async function(event){
     event?.preventDefault();
