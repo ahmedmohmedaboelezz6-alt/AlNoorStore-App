@@ -111,11 +111,12 @@ async function sendFcm(projectId, token, deviceToken, title, body, data) {
   const res = await fetch('https://fcm.googleapis.com/v1/projects/' + projectId + '/messages:send', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    /* data-only: عامل الخدمة في المتجر هو اللي يعرض الإشعار مرة واحدة،
+       فما يحصلش عرض مزدوج من FCM ومن العامل معًا. */
     body: JSON.stringify({ message: {
       token: deviceToken,
-      notification: { title, body },
-      data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? '')])),
-      webpush: { fcm_options: { link: STORE_URL } }
+      data: Object.fromEntries(Object.entries({ ...data, title, body }).map(([k, v]) => [k, String(v ?? '')])),
+      webpush: { headers: { Urgency: 'high', TTL: '86400' }, fcm_options: { link: STORE_URL } }
     } })
   });
   const text = await res.text();
