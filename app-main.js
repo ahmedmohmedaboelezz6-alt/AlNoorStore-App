@@ -6833,7 +6833,7 @@ window.checkout = async function(){
         const successMessage=installmentMonths
             ? `تم تأكيد طلبك بالتقسيط بعد موافقة الإدارة. القسط ${money(Math.round((total/installmentMonths)*100)/100)} لمدة ${installmentMonths===1?"شهر":"شهرين"}.`
             : "تم إرسال طلبك بنجاح. رقم طلبك: "+orderRef.id+" — احتفظ بالرقم لمتابعة حالة الطلب.";
-        await addDoc(collection(db,"notifications"),{targetId:customer.id,target:"customer",title:installmentMonths?"تم تأكيد طلب التقسيط":"تم استلام طلبك",message:successMessage,type:"order",orderId:orderRef.id,createdAt:serverTimestamp()});
+        const __orderNotifRef=await addDoc(collection(db,"notifications"),{targetId:customer.id,targetUid:customer.uid||null,target:"customer",title:installmentMonths?"تم تأكيد طلب التقسيط":"تم استلام طلبك",message:successMessage,type:"order",orderId:orderRef.id,createdAt:serverTimestamp()});noorInstantNotify("notification",__orderNotifRef.id);
         toast(installmentMonths?"تم إتمام الطلب بعد الموافقة على التقسيط ✅":(earnedPoints>0?`تم إرسال طلبك بنجاح ✅ لديك ${earnedPoints} نقطة بانتظار موافقة الإدارة`:`تم إرسال طلبك بنجاح ✅`));
         try{ noorTrackCartEvent("purchase", items, total, {transaction_id:String(orderRef.id), shipping:Number(shippingFee)||0, discount:Number(discount)||0}); }catch(_){}
         const trackPhoneEl=document.getElementById("trackPhone");

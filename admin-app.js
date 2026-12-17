@@ -173,6 +173,34 @@ function noorInstantNotify(kind,id,storeId){
             body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")})}).catch(()=>{});
     }catch(_){}
 }
+/* إشعار Push فوري موحّد: أي إعلان/رسالة لعميل معين يتحفظ مستند إشعار
+   (للكل أو للعميل ده بس) وننادي الـWorker على طول، وجدولة GitHub احتياطي.
+   collection() هنا معزولة بالمتجر الحالي، فبيشتغل في الرئيسي وكل مستقل. */
+async function noorPushDoc(payload){
+    const ref=await addDoc(collection(db,"notifications"),Object.assign(
+        {read:false,readByCustomer:false,createdBy:"admin",
+         storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp()},
+        payload||{}));
+    noorInstantNotify("notification",ref.id);
+    return ref;
+}
+async function noorPushToCustomer(customerId,title,message,type,extra){
+    if(!customerId)return null;
+    try{
+        return await noorPushDoc(Object.assign(
+            {target:"customer",targetId:customerId,customerId:customerId,
+             title:title||"إشعار جديد",message:String(message||"").slice(0,300),
+             type:type||"general"},extra||{}));
+    }catch(e){console.warn("Customer push notification",e);return null;}
+}
+async function noorPushToAll(title,message,type,extra){
+    try{
+        return await noorPushDoc(Object.assign(
+            {target:"all",targetId:null,customerId:null,
+             title:title||"إشعار جديد",message:String(message||"").slice(0,300),
+             type:type||"general"},extra||{}));
+    }catch(e){console.warn("All push notification",e);return null;}
+}
 function adminStoreLocalKey(key){ return activeAdminStoreId === "main" ? key : `${key}__${activeAdminStoreId}`; }
 function adminStoragePath(path){
     const cleanPath = String(path || "").replace(/^\/+/, "");
@@ -1786,6 +1814,7 @@ window.noorSetOrderStatusWithRefund = async function(id, status, opts){
         }, { merge:true });
         result.refunded = true;
     });
+    if(result.refunded && !result.already) noorInstantNotify("notification","order-refund-"+id);
     return result;
 };
 
@@ -2873,12 +2902,13 @@ window.noorUpdateComplaintStatus=async function(ticketId,status){
         selectedCustomer=Object.assign({},selectedCustomer,{complaintTickets:list});
         toast("اتحدثت حالة التذكرة "+ticketId+" إلى: "+status);
         try{
-            await addDoc(collection(db,"notifications"),{
+            const complaintNotifRef=await addDoc(collection(db,"notifications"),{
                 targetId:selectedCustomer.id,target:"customer",type:"complaint",
                 title:"تحديث شكواك "+ticketId,
                 message:"حالة شكواك رقم "+ticketId+" بقت: "+status,
                 createdAt:serverTimestamp()
             });
+            noorInstantNotify("notification",complaintNotifRef.id);
         }catch(e){}
     }catch(e){ console.error(e); toast("تعذر تحديث حالة التذكرة","error"); }
 };
@@ -3083,6 +3113,8 @@ async function(){
         input.value.trim();
 
     if(!text) return;
+    const targetCustomerId=selectedCustomer.id;
+    const targetUid=selectedCustomer.uid||null;
 
     input.value = "";
 
@@ -3129,6 +3161,9 @@ async function(){
 
             }
         );
+
+        /* رسالة لعميل معين توصل إشعار بره التليفون لجهازه هو بس على طول */
+        await noorPushToCustomer(targetCustomerId,"رسالة من إدارة المتجر",text,"admin_message",{targetUid});
 
     }catch(error){
 
@@ -3178,6 +3213,7 @@ window.sendSticker = async function(stickerUrl) {
                 lastMessageAt: serverTimestamp()
             }
         );
+        await noorPushToCustomer(selectedCustomer.id,"رسالة من إدارة المتجر","بعتتلك إدارة المتجر استيكر 🖼️","admin_message",{targetUid:selectedCustomer.uid||null});
         toast("تم إرسال الملصق بنجاح");
     } catch(err) {
         console.error(err);
@@ -3232,6 +3268,7 @@ window.toggleVoiceRecording = async function() {
                                 lastMessageAt: serverTimestamp()
                             }
                         );
+                        await noorPushToCustomer(selectedCustomer.id,"رسالة من إدارة المتجر","بعتتلك إدارة المتجر رسالة صوتية 🎤","admin_message",{targetUid:selectedCustomer.uid||null});
                         toast("تم إرسال الرسالة الصوتية بنجاح");
                     } catch(e) {
                         console.error(e);
@@ -3384,11 +3421,16 @@ document
 
             if(id){
 
+                const previousAd=(typeof ads!=="undefined"?ads:[]).find(x=>x.id===id);
                 await updateDoc(
                     doc(db,"ads",id),
                     data
                 );
 
+                /* إعادة تشغيل إعلان كان مخفي = نشر من جديد: إشعار بره للكل */
+                if(data.active && previousAd && previousAd.active===false){
+                    await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:id});
+                }
                 toast(
                     "تم تعديل الإعلان"
                 );
@@ -3398,11 +3440,15 @@ document
                 data.createdAt =
                     serverTimestamp();
 
-                await addDoc(
+                const adRef=await addDoc(
                     collection(db,"ads"),
                     data
                 );
 
+                /* نشر إعلان جديد يوصل إشعار بره التليفون لكل مفعّل على طول */
+                if(data.active){
+                    await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:adRef.id});
+                }
                 toast(
                     "تم نشر الإعلان بنجاح 📢"
                 );
@@ -3496,6 +3542,13 @@ function renderAdsTable(){
                         </button>
 
                         <button
+                            class="btn btn-sm"
+                            title="إعادة إرسال الإعلان إشعارًا لكل العملاء"
+                            onclick="resendAd('${ad.id}')">
+                            📢 إعادة إرسال
+                        </button>
+
+                        <button
                             class="btn btn-danger btn-sm"
                             onclick="deleteAd('${ad.id}')">
 
@@ -3565,6 +3618,14 @@ window.editAd = function(id){
 
 };
 
+
+window.resendAd = async function(id){
+    const ad=(typeof ads!=="undefined"?ads:[]).find(x=>x.id===id);
+    if(!ad) return toast("الإعلان غير موجود","error");
+    if(ad.active===false) return toast("الإعلان مخفي، فعّله الأول قبل إعادة إرساله","error");
+    const ref=await noorPushToAll(ad.title||"إعلان جديد 📢",ad.message||"شوف أحدث إعلانات المتجر","ad",{adId:id,resent:true});
+    toast(ref?"تمت إعادة إرسال الإعلان إشعارًا لكل العملاء 📢":"تعذرت إعادة إرسال الإعلان",ref?"":"error");
+};
 
 window.deleteAd = async function(id){
 
@@ -4347,7 +4408,7 @@ document.getElementById("frequentRewardForm")?.addEventListener("submit",async e
     for(const d of eligible){
       const customerRef=doc(db,"customers",d.id); const historyRef=doc(collection(db,"customers",d.id,"walletHistory"));
       await runTransaction(db,async tx=>{const snap=await tx.get(customerRef); if(!snap.exists())return; const oldBalance=Math.max(0,Number(snap.data().walletBalance)||0); const newBalance=Math.round((oldBalance+reward)*100)/100; tx.update(customerRef,{walletBalance:newBalance,walletUpdatedAt:serverTimestamp(),lastFrequentRewardAt:serverTimestamp()}); tx.set(historyRef,{amount:reward,oldBalance,newBalance,reason:"قسيمة مشتري كثير",source:"frequent_buyer",storeId:activeAdminStoreId,createdAt:serverTimestamp()});});
-      try{await addDoc(collection(db,"notifications"),{target:"customer",targetId:d.id,title:"قسيمة هدية 🎁",message:`مبروك! اتضاف ${money(reward)} لرصيد حسابك لأنك من عملائنا المميزين.`,type:"frequent_reward",storeId:activeAdminStoreId,createdAt:serverTimestamp()});}catch(_){}
+      try{const __n1=await addDoc(collection(db,"notifications"),{target:"customer",targetId:d.id,title:"قسيمة هدية 🎁",message:`مبروك! اتضاف ${money(reward)} لرصيد حسابك لأنك من عملائنا المميزين.`,type:"frequent_reward",storeId:activeAdminStoreId,createdAt:serverTimestamp()});noorInstantNotify("notification",__n1.id);}catch(_){}
       granted++;
     }
     if(status)status.textContent=granted?`تم منح ${money(reward)} لعدد ${granted} عميل مستحق في هذا المتجر.`:"لا يوجد عملاء مستحقون بالشروط دي في هذا المتجر.";
@@ -4363,7 +4424,7 @@ function noorGiftPaymentLabel(method){
   return {vodafone_cash:"فودافون كاش",instapay:"إنستاباي",cash_at_store:"كاش في المحل",bank_transfer:"تحويل بنكي / محفظة"}[String(method||"")]||String(method||"");
 }
 async function noorNotifyGiftOrder(order,title,message){
-  try{ await addDoc(collection(db,"notifications"),{target:"customer",targetId:order.customerId,title,message,type:"gift_card_order",giftOrderId:order.id||"",storeId:activeAdminStoreId,createdAt:serverTimestamp()}); }catch(e){ console.warn("Gift order notification failed:",e); }
+  try{ const __n2=await addDoc(collection(db,"notifications"),{target:"customer",targetId:order.customerId,title,message,type:"gift_card_order",giftOrderId:order.id||"",storeId:activeAdminStoreId,createdAt:serverTimestamp()}); noorInstantNotify("notification",__n2.id); }catch(e){ console.warn("Gift order notification failed:",e); }
 }
 window.noorLoadGiftOrders=async function(){
   const host=document.getElementById("giftOrdersList"); if(!host) return;
@@ -5683,7 +5744,8 @@ async function addCustomerNotification(
             createdAt:serverTimestamp()
         }
     );
-
+    noorInstantNotify("notification",notifRef.id);
+    return notifRef;
 }
 
 
@@ -5699,7 +5761,7 @@ async function sendNotificationToAll(
        إشعار واحد فقط للكل، بدل إنشاء مستند منفصل لكل عميل.
        صفحة المتجر تستمع إلى target == all مباشرة.
     */
-    return await addDoc(
+    const notifRef=await addDoc(
         collection(db,"notifications"),
         {
             target:"all",
@@ -6289,6 +6351,7 @@ if(document.readyState === "loading"){
         sender:"admin", type:"product", productId:p.id, name:p.name||"", price:Number(p.price)||0,
         image:p.image||"", text:text, readByCustomer:false, createdAt:serverTimestamp()
       });
+      await noorPushToCustomer(selectedCustomer.id,"رسالة من إدارة المتجر",text,"admin_message",{targetUid:selectedCustomer.uid||null});
       const box = document.getElementById("noorProductPicker"); if(box) box.remove();
       toast("تم إرسال المنتج في المحادثة");
     }catch(e){ console.error(e); toast("تعذر إرسال المنتج","error"); }
@@ -6748,6 +6811,7 @@ async function noorCreditWheelPrize(winner,prizeName,stamp){
         tx.set(historyRef,{amount,oldBalance,newBalance,reason:'جائزة سحب: '+String(prizeName||'بطاقة هدايا'),source:'wheel_prize',createdAt:serverTimestamp()});
         tx.set(notificationRef,{target:'customer',targetId:String(customerId),title:'مبروك 🎉 كسبت في السحب',message:`تمت إضافة ${money(amount)} إلى رصيد حسابك من جائزة السحب: ${prizeName}. رصيدك الحالي ${money(newBalance)}.`,type:'wallet',createdAt:serverTimestamp()});
     });
+    if(credited>0) noorInstantNotify('notification',notificationRef.id);
     const c=(customers||[]).find(x=>String(x.id)===String(customerId));
     if(c) c.walletBalance=Math.max(0,Number(c.walletBalance)||0)+credited;
     return credited;
@@ -7124,7 +7188,7 @@ window.reviewInstallmentRequest=async function(id,decision){
             ?`تمت الموافقة على طلب تقسيط سلتك لمدة ${months===1?"شهر واحد":"شهرين"} بقسط مبدئي ${money(request.monthlyAmount||((Number(request.total)||0)/months))} شهريًا. ارجع إلى السلة بنفس المنتجات واضغط إتمام الطلب. الموافقة على التقسيط لا تنشئ الطلب النهائي تلقائيًا.`
             :"نعتذر، لم تتم الموافقة على طلب التقسيط. يمكنك التواصل مع الإدارة أو اختيار الدفع الكامل من السلة.";
         try{
-            await addDoc(collection(db,"notifications"),{target:"customer",targetId:request.customerId,customerId:request.customerId,title:decision==="approved"?"تمت الموافقة على طلب التقسيط":"تحديث طلب التقسيط",message:text,type:"installment",read:false,readByCustomer:false,createdBy:"admin",installmentRequestId:id,createdAt:serverTimestamp()});
+            const __n3=await addDoc(collection(db,"notifications"),{target:"customer",targetId:request.customerId,customerId:request.customerId,title:decision==="approved"?"تمت الموافقة على طلب التقسيط":"تحديث طلب التقسيط",message:text,type:"installment",read:false,readByCustomer:false,createdBy:"admin",installmentRequestId:id,createdAt:serverTimestamp()});noorInstantNotify("notification",__n3.id);
             toast(decision==="approved"?"تمت الموافقة وإشعار العميل":"تم رفض الطلب وإشعار العميل");
         }catch(notificationError){
             console.error("Installment decision saved but notification failed:",notificationError);
@@ -7545,7 +7609,7 @@ window.saveQuotePrice=async function(id){
     try{
         await updateDoc(doc(db,"quoteRequests",id),{price,status:"priced",updatedAt:serverTimestamp(),pricedBy:"admin"});
         const pricedItemLabel=q.requestType==="customer_image"?"الصورة التي أرسلتها":(q.productName||"المنتج الذي طلبته");
-        await addDoc(collection(db,"notifications"),{target:"customer",targetId:q.customerId,customerId:q.customerId,title:"تم تحديد السعر",message:`السعر النهائي لـ ${pricedItemLabel} هو ${money(price)}. افتح المتجر لمراجعة التفاصيل.`,type:"general",read:false,readByCustomer:false,createdBy:"admin",createdAt:serverTimestamp(),quoteRequestId:id});
+        const __n4=await addDoc(collection(db,"notifications"),{target:"customer",targetId:q.customerId,customerId:q.customerId,title:"تم تحديد السعر",message:`السعر النهائي لـ ${pricedItemLabel} هو ${money(price)}. افتح المتجر لمراجعة التفاصيل.`,type:"general",read:false,readByCustomer:false,createdBy:"admin",createdAt:serverTimestamp(),quoteRequestId:id});noorInstantNotify("notification",__n4.id);
         if(q.customerId){await addDoc(collection(db,"customers",q.customerId,"messages"),{sender:"admin",type:"text",text:`تم تحديد السعر النهائي لـ ${pricedItemLabel}: ${money(price)}`,quoteRequestId:id,readByCustomer:false,createdAt:serverTimestamp()}); await setDoc(doc(db,"customers",q.customerId),{lastMessage:`تم تحديد السعر: ${money(price)}`,lastMessageAt:serverTimestamp()},{merge:true});}
         toast("تم حفظ السعر وإرساله للعميل بنجاح");
     }catch(error){console.error(error);toast("تعذر إرسال السعر. راجع اتصال وصلاحيات Firebase", "error");}
@@ -7571,7 +7635,7 @@ lazySectionsLoaded.orders=true;
 
 /* ===== NOOR ADMIN OPERATIONS SUITE v1 ===== */
 let noorLastStockSnapshot=new Map();let noorRestockWatcherStarted=false;
-function noorStartRestockWatcher(){if(noorRestockWatcherStarted)return;noorRestockWatcherStarted=true;onSnapshot(collection(db,'products'),async snap=>{for(const change of snap.docChanges()){const d=change.doc.data(),id=change.doc.id,previous=noorLastStockSnapshot.get(id);const stock=Number(d.stock||0);if(change.type==='modified'&&previous!==undefined&&previous<=0&&stock>0){try{const alerts=await getDocs(query(collection(db,'restockAlerts'),where('productId','==',id),where('status','==','waiting')));for(const alert of alerts.docs){const x=alert.data();await addDoc(collection(db,'notifications'),{target:'customer',targetId:x.customerId,title:'المنتج رجع متاح 🎉',message:`المنتج ${d.name||x.productName||'الذي تتابعه'} أصبح متاحًا الآن في المتجر.`,type:'restock',productId:id,createdAt:serverTimestamp()});await updateDoc(alert.ref,{status:'notified',notifiedAt:serverTimestamp()});}}catch(e){console.warn('Restock notification failed',e);}}noorLastStockSnapshot.set(id,stock);}},e=>console.warn('Restock watcher',e));}
+function noorStartRestockWatcher(){if(noorRestockWatcherStarted)return;noorRestockWatcherStarted=true;onSnapshot(collection(db,'products'),async snap=>{for(const change of snap.docChanges()){const d=change.doc.data(),id=change.doc.id,previous=noorLastStockSnapshot.get(id);const stock=Number(d.stock||0);if(change.type==='modified'&&previous!==undefined&&previous<=0&&stock>0){try{const alerts=await getDocs(query(collection(db,'restockAlerts'),where('productId','==',id),where('status','==','waiting')));for(const alert of alerts.docs){const x=alert.data();const __n5=await addDoc(collection(db,'notifications'),{target:'customer',targetId:x.customerId,title:'المنتج رجع متاح 🎉',message:`المنتج ${d.name||x.productName||'الذي تتابعه'} أصبح متاحًا الآن في المتجر.`,type:'restock',productId:id,createdAt:serverTimestamp()});noorInstantNotify('notification',__n5.id);await updateDoc(alert.ref,{status:'notified',notifiedAt:serverTimestamp()});}}catch(e){console.warn('Restock notification failed',e);}}noorLastStockSnapshot.set(id,stock);}},e=>console.warn('Restock watcher',e));}
 noorStartRestockWatcher();
 
 const noorAdminExtraCSS=document.createElement('style');noorAdminExtraCSS.textContent=`.noor-admin-extra{padding:18px}.noor-admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.noor-admin-card{background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;padding:14px;margin:10px 0}.noor-admin-card input,.noor-admin-card select,.noor-admin-card textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;margin:5px 0 10px;box-sizing:border-box}.noor-admin-card button{border:0;border-radius:9px;padding:9px 12px;background:var(--primary,#f97316);color:#fff;font-weight:800;cursor:pointer}.noor-kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.noor-kanban-col{background:#f1f5f9;border-radius:13px;padding:10px;min-height:120px}.noor-kanban-item{background:#fff;border-radius:10px;padding:10px;margin:8px 0;box-shadow:0 2px 7px #0001;font-size:12px}.noor-admin-muted{font-size:12px;color:#64748b}`;document.head.appendChild(noorAdminExtraCSS);
@@ -7618,7 +7682,7 @@ window.noorReviewLoyaltyRequest=async function(requestId,decision){
    }
    tx.update(requestRef,{status:decision,reviewedAt:serverTimestamp(),reviewedBy:'admin'});
   });
-  try{await addDoc(collection(db,'notifications'),{target:'customer',targetId:customerId,customerId,title:decision==='approved'?'تم اعتماد نقاط المكافأة ⭐':'تم رفض نقاط المكافأة',message:decision==='approved'?`تم اعتماد ${points} نقطة وإضافتها إلى رصيدك عن الطلب رقم ${orderId}.`:`لم تتم الموافقة على نقاط الطلب رقم ${orderId}. يمكنك التواصل مع المتجر للاستفسار.`,type:'loyalty',read:false,readByCustomer:false,createdAt:serverTimestamp()});}catch(e){console.warn('Loyalty notification failed',e);}
+  try{const __n6=await addDoc(collection(db,'notifications'),{target:'customer',targetId:customerId,customerId,title:decision==='approved'?'تم اعتماد نقاط المكافأة ⭐':'تم رفض نقاط المكافأة',message:decision==='approved'?`تم اعتماد ${points} نقطة وإضافتها إلى رصيدك عن الطلب رقم ${orderId}.`:`لم تتم الموافقة على نقاط الطلب رقم ${orderId}. يمكنك التواصل مع المتجر للاستفسار.`,type:'loyalty',read:false,readByCustomer:false,createdAt:serverTimestamp()});noorInstantNotify('notification',__n6.id);}catch(e){console.warn('Loyalty notification failed',e);}
   const c=(customers||[]).find(x=>x.id===customerId);if(c&&decision==='approved')c.loyaltyPoints=Math.max(0,Number(c.loyaltyPoints)||0)+points;
   noorRenderLoyaltyCustomers();if(noorSelectedLoyaltyCustomer?.id===customerId)await noorSelectLoyaltyCustomer(customerId);
   toast(decision==='approved'?`تم اعتماد ${points} نقطة وإضافتها للعميل`:'تم رفض طلب النقاط');
@@ -7671,7 +7735,7 @@ window.noorRedeemCustomerPoints=async function(){
    tx.set(couponRef,{code,type:'fixed',value,minOrder:0,maxDiscount:value,active:true,customerId:c.id,customerName:c.name||'',source:'loyalty',usageLimit:1,usedCount:0,createdAt:serverTimestamp()});
    tx.set(historyRef,{amount:-required,oldBalance:balance,newBalance,reason:`استبدال ${required} نقطة بكود خصم ${value} جنيه`,action:'redeem',source:'admin',createdAt:serverTimestamp()});
   });
-  try{await addDoc(collection(db,'notifications'),{target:'customer',targetId:c.id,title:'مكافأة نقاط جديدة 🎁',message:`تم استبدال ${required} نقطة بكود خصم بقيمة ${value} جنيه. كودك: ${code} (مخصص لحسابك ويُستخدم مرة واحدة).`,type:'coupon',createdAt:serverTimestamp()});}catch(notificationError){console.warn('Loyalty coupon notification failed',notificationError);}
+  try{const __n7=await addDoc(collection(db,'notifications'),{target:'customer',targetId:c.id,title:'مكافأة نقاط جديدة 🎁',message:`تم استبدال ${required} نقطة بكود خصم بقيمة ${value} جنيه. كودك: ${code} (مخصص لحسابك ويُستخدم مرة واحدة).`,type:'coupon',createdAt:serverTimestamp()});noorInstantNotify('notification',__n7.id);}catch(notificationError){console.warn('Loyalty coupon notification failed',notificationError);}
   c.loyaltyPoints=newBalance;
   toast(`تم إصدار الكود ${code} وخصم ${required} نقطة`);
   noorRenderLoyaltyCustomers();
@@ -7699,7 +7763,7 @@ window.noorUpdateReturn=async function(id){
    catch(refundError){console.warn('Return refund',refundError);refundNote=' بس تعذر إرجاع رصيد/بطاقة الطلب تلقائيًا، راجعه من الطلبات.';}
   }
   if(data.customerId){
-   try{await addDoc(collection(db,'notifications'),{target:'customer',targetId:data.customerId,title:'تحديث طلب الإرجاع / الاستبدال',message:`تم تحديث حالة طلبك رقم ${data.orderId||''} إلى: ${labels[status]}.`,type:'return',orderId:data.orderId||null,createdAt:serverTimestamp()});}
+   try{const __n8=await addDoc(collection(db,'notifications'),{target:'customer',targetId:data.customerId,title:'تحديث طلب الإرجاع / الاستبدال',message:`تم تحديث حالة طلبك رقم ${data.orderId||''} إلى: ${labels[status]}.`,type:'return',orderId:data.orderId||null,createdAt:serverTimestamp()});noorInstantNotify('notification',__n8.id);}
    catch(notificationError){console.warn('Return status notification failed',notificationError);}
   }
   toast('تم تحديث حالة الطلب وإبلاغ العميل'+refundNote);
@@ -7909,6 +7973,7 @@ window.noorApplyProfileWallet=async function(customerId){
             tx.set(historyRef,{amount:delta,oldBalance,newBalance,reason,action,source:'admin_wallet',createdAt:serverTimestamp()});
             if(delta>0) tx.set(notificationRef,{target:'customer',targetId:customerId,title:'اتضاف رصيد لحسابك 🎁',message:`تمت إضافة ${money(delta)} إلى رصيد حسابك. رصيدك الحالي ${money(newBalance)}. السبب: ${reason}`,type:'wallet',createdAt:serverTimestamp()});
         });
+        if(delta>0) noorInstantNotify('notification',notificationRef.id);
         const c=(customers||[]).find(x=>x.id===customerId);if(c)c.walletBalance=newBalance;
         toast(`تم تحديث رصيد العميل إلى ${money(newBalance)}`);
         await noorLoadCustomerDiscountPanel(customerId);
@@ -7931,7 +7996,7 @@ window.noorCreateGiftCard=async function(customerId){
         const giftRef=await addDoc(collection(db,'coupons'),giftData);
         const mirrored=await noorMirrorCoupon(giftData);
         if(!mirrored){ try{ await deleteDoc(giftRef); }catch(_){} throw new Error('GIFT_MIRROR_FAILED'); }
-        try{await addDoc(collection(db,'notifications'),{target:'customer',targetId:customerId,title:'بطاقة هدايا من متجر النور 🎁',message:`تم إصدار بطاقة هدايا بقيمة ${money(amount)}. الكود: ${code}. استردها من حسابي > بطاقة الهدايا وقيمتها هتتضاف لرصيدك.`,type:'gift_card',createdAt:serverTimestamp()});}catch(notificationError){console.warn('Gift card notification failed:',notificationError);}
+        try{const __n9=await addDoc(collection(db,'notifications'),{target:'customer',targetId:customerId,title:'بطاقة هدايا من متجر النور 🎁',message:`تم إصدار بطاقة هدايا بقيمة ${money(amount)}. الكود: ${code}. استردها من حسابي > بطاقة الهدايا وقيمتها هتتضاف لرصيدك.`,type:'gift_card',createdAt:serverTimestamp()});noorInstantNotify('notification',__n9.id);}catch(notificationError){console.warn('Gift card notification failed:',notificationError);}
         toast(`تم إنشاء بطاقة هدايا ${money(amount)} — الكود ${code}`);
         await noorLoadCustomerDiscountPanel(customerId);
     }catch(error){console.error(error);toast('تعذر إنشاء بطاقة الهدايا. راجع صلاحيات Firebase لمجموعتي coupons وcouponCodes.','error');}
@@ -7981,7 +8046,7 @@ window.noorCreateCustomerCoupon=async function(customerId){
         if(exists) throw new Error('COUPON_CODE_GENERATION_FAILED');
         const couponData={code,type,value,minOrder,maxDiscount,active:true,customerId,customerName:c.name||'',source:'admin_customer',usageLimit:1,usedCount:0,createdAt:serverTimestamp()};
         await addDoc(collection(db,'coupons'),couponData);
-        try{await addDoc(collection(db,'notifications'),{target:'customer',targetId:customerId,title:'كود خصم خاص من متجر النور 🎁',message:`تم إصدار كود خصم خاص بك: ${code} — ${type==='percent'?value+'%':money(value)}. الكود صالح لاستخدام واحد.`,type:'coupon',createdAt:serverTimestamp()});}catch(notificationError){console.warn('Coupon notification failed:',notificationError);}
+        try{const __n10=await addDoc(collection(db,'notifications'),{target:'customer',targetId:customerId,title:'كود خصم خاص من متجر النور 🎁',message:`تم إصدار كود خصم خاص بك: ${code} — ${type==='percent'?value+'%':money(value)}. الكود صالح لاستخدام واحد.`,type:'coupon',createdAt:serverTimestamp()});noorInstantNotify('notification',__n10.id);}catch(notificationError){console.warn('Coupon notification failed:',notificationError);}
         toast(`تم إصدار الكود ${code} للعميل`);
         await noorLoadCustomerDiscountPanel(customerId);
     }catch(error){console.error(error);toast('تعذر إصدار كود الخصم. راجع صلاحيات Firebase.','error');}
@@ -11921,7 +11986,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       return "تم نشر بطاقة هدايا «" + offer.title + "» قيمتها " + moneyText(offer.value) + " وسعرها " + moneyText(offer.price) + " في " + storeName() + ". طلب العميل هيظهر في أكواد الخصم > طلبات بطاقات الهدايا، وتفعّلها بعد تأكيد الدفع.";
     }
     if (action.type === "ad_create") {
-      await addDoc(collection(db, "ads"), {
+      const adRef=await addDoc(collection(db, "ads"), {
         title: action.title,
         message: action.message,
         image: "",
@@ -11942,7 +12007,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         updatedAt: serverTimestamp(),
         createdBy: uid()
       });
-      return "تم نشر الإعلان «" + action.title + "» في " + storeName() + ".";
+      await noorPushToAll(action.title||"إعلان جديد 📢",action.message||"شوف أحدث إعلانات المتجر","ad",{adId:adRef.id});
+      return "تم نشر الإعلان «" + action.title + "» في " + storeName() + " ووصل إشعار لكل العملاء المفعّلين.";
     }
     if (action.type === "product_create") {
       const rows = Array.isArray(products) && products.length ? products : await loadCollectionRows("products", 500);
@@ -11977,7 +12043,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       return "تم ✅ " + (action.label || "تعديل المنتج") + " للمنتج «" + (action.productName || action.name) + "» في " + storeName() + ".";
     }
     if (action.type === "notification_send") {
-      await addDoc(collection(db, "notifications"), {
+      const notifRef=await addDoc(collection(db, "notifications"), {
         target: "all",
         targetId: null,
         title: action.title,
@@ -11988,6 +12054,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         createdBy: uid(),
         createdAt: serverTimestamp()
       });
+      noorInstantNotify("notification",notifRef.id,storeId());
       return "تم إرسال الإشعار لكل عملاء " + storeName() + ".";
     }
     if (action.type === "wallet_credit") {
@@ -12005,6 +12072,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         tx.set(historyRef, {amount, oldBalance, newBalance, reason:"إضافة رصيد من التحدث مع المتجر", source:"admin_store_chat", storeId:storeId(), createdAt:serverTimestamp(), createdBy:uid()});
         tx.set(notificationRef, {target:"customer", targetId:action.customerId, title:"اتضاف رصيد لحسابك 🎁", message:"تمت إضافة " + moneyText(amount) + " لرصيد حسابك. رصيدك الحالي " + moneyText(newBalance) + ".", type:"wallet", storeId:storeId(), createdAt:serverTimestamp()});
       });
+      noorInstantNotify("notification",notificationRef.id,storeId());
       return "تمت إضافة " + moneyText(amount) + " لرصيد «" + action.customerName + "». رصيده الحالي " + moneyText(newBalance) + ".";
     }
     if (action.type === "frequent_reward") {
@@ -12024,6 +12092,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
           tx.set(historyRef, {amount:Number(action.reward), oldBalance, newBalance, reason:"قسيمة مشتري كثير من التحدث مع المتجر", source:"admin_store_chat_frequent", storeId:storeId(), createdAt:serverTimestamp(), createdBy:uid()});
           tx.set(notificationRef, {target:"customer", targetId:customerId, title:"قسيمة هدية 🎁", message:"مبروك! اتضاف " + moneyText(action.reward) + " لرصيد حسابك لأنك من عملائنا المميزين.", type:"frequent_reward", storeId:storeId(), createdAt:serverTimestamp()});
         });
+        noorInstantNotify("notification",notificationRef.id,storeId());
         granted++;
       }
       return "تم منح " + moneyText(action.reward) + " رصيد لعدد " + granted + " عميل مستحق في " + storeName() + "، بإجمالي " + moneyText(granted * Number(action.reward)) + ".";
@@ -12214,7 +12283,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       if(!customerId) throw new Error("مفيش عميل محدد.");
       await addDoc(collection(db,"customers",customerId,"messages"),{text:action.message,sender:"admin",senderName:"إدارة المتجر",readByAdmin:true,readByCustomer:false,storeId:storeId(),source:"admin_store_chat",createdAt:serverTimestamp(),createdAtMs:Date.now()});
       try{await updateDoc(doc(db,"customers",customerId),{lastMessage:action.message,lastMessageAt:serverTimestamp(),lastMessageSender:"admin"});}catch(_){}
-      return "تم إرسال الرسالة للعميل «"+(action.selectedLabel||action.query)+"» في "+storeName()+".";
+      await noorPushToCustomer(customerId,"رسالة من إدارة المتجر",action.message,"admin_message",{targetUid:((action.selectedRows||[])[0]||{}).uid||null});
+      return "تم إرسال الرسالة للعميل «"+(action.selectedLabel||action.query)+"» في "+storeName()+" ووصلته إشعار على جهازه.";
     }
     if (action.type === "public_chat_send") {
       const chatRef=await addDoc(collection(db,"publicChatMessages"),{text:action.message,sender:"admin",senderName:"إدارة المتجر",customerId:"admin_store",storeId:storeId(),source:"admin_store_chat",createdAt:serverTimestamp(),createdAtMs:Date.now()});noorInstantNotify("chat",chatRef.id,storeId());
@@ -12242,7 +12312,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         }
         const refundResult=await window.noorSetOrderStatusWithRefund(row.id,status,{source:"admin_store_chat",confirmed:true});
         if(order.customerId&&!refundResult.refunded){
-          try{await addDoc(collection(db,"notifications"),{target:"customer",targetId:order.customerId,title:"تحديث الطلب",message:"حالة طلبك بقت: "+status,type:"order",storeId:storeId(),createdAt:serverTimestamp()});}catch(_){}
+          try{const __n11=await addDoc(collection(db,"notifications"),{target:"customer",targetId:order.customerId,title:"تحديث الطلب",message:"حالة طلبك بقت: "+status,type:"order",storeId:storeId(),createdAt:serverTimestamp()});noorInstantNotify("notification",__n11.id,storeId());}catch(_){}
         }
         return "تم ✅ حالة الطلب «"+row.label+"» بقت "+status+" في "+storeName()+"."+(refundResult.refunded?" ورجعنا "+moneyText(refundResult.amount)+" لرصيد العميل زي ما كانت.":refundResult.needsCustomer?" بس مفيش حساب عميل نرجّع له "+moneyText(refundResult.amount)+".":"");
       }
