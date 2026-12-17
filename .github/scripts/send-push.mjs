@@ -98,7 +98,7 @@ export function chatNotification(m, storeId = 'main') {
     pushLookbackMs: CHAT_LOOKBACK_MS,
     excludeCustomerId: !isAdmin && m.customerId ? String(m.customerId) : (m.customerId === 'admin_store' ? 'admin_store' : null),
     excludeUid: m.senderUid || m.uid || null,
-    tag: 'public-chat-' + sid,
+    tag: 'public-chat-' + sid + '-' + String(m.id || m.createdAt || ''),
     url: STORE_URL + '/?view=chat' + (sid !== 'main' ? '&store=' + encodeURIComponent(sid) : '')
   };
 }
@@ -257,7 +257,7 @@ export async function main() {
       for (const target of targets) {
         if (DRY_RUN) { okCount++; continue; }
         const res = await sendFcm(sa.project_id, token, target.token, title, body,
-          { notificationId: n.id, kind, type: n.type || 'general', tag: n.tag || n.id, url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg' });
+          { notificationId: n.id, kind, type: n.type || 'general', tag: kind + '-' + String(n.id || ''), url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg' });
         if (res.ok) okCount++;
         else {
           failCount++;
