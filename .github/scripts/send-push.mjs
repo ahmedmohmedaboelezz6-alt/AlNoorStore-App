@@ -70,35 +70,51 @@ export function tokensFor(n, customers) {
   const targetId = n.targetId || n.customerId || null;
   const targetUid = n.targetUid || null;
   const isCustomer = n.target === 'customer' || !!targetId;
-  /* العميل المعين ممكن توكنه محفوظ في مستند بديل (uid أو google_uid)
-     لو مستنده القديم اترفض تحديثه: نطابق كل هوياته، وهو بس. */
-  const isTarget = c => {
-    if (!isCustomer) return true;
-    const ids = [c.id, c.customerId, c.uid, c.uid ? 'google_' + c.uid : null,
-      ...(Array.isArray(c.linkedCustomerIds) ? c.linkedCustomerIds : [])]
-      .filter(Boolean).map(String);
-    return ids.includes(String(targetId)) ||
-      (!!targetUid && (ids.includes(String(targetUid)) || ids.includes('google_' + String(targetUid))));
-  };
+  /* v363: هوية العميل الواحد ممكن تتوزع على مستندين: مستند قديم
+     (customer_...) الإدارة بتبعت له، ومستند بديل (uid/google_uid)
+     التوكن محفوظ فيه لما القواعد رفضت تحديث القديم. المطابقة القديمة
+     كانت بتدور على targetId بس، فتلاقي صفر توكن والإشعار ما يروحش
+     رغم إن العميل مشترك. نوسّع الهوية: أي مستند يشارك معرّفًا مع
+     المستهدف (id/customerId/uid/google_uid/linkedCustomerIds) يضيف
+     كل معرّفاته، لحد ما تثبت المجموعة، والمطابقة عليها هي بس. */
+  const identityOf = c => [c.id, c.customerId, c.uid, c.uid ? 'google_' + c.uid : null,
+    ...(Array.isArray(c.linkedCustomerIds) ? c.linkedCustomerIds : [])]
+    .filter(Boolean).map(String);
+  let wanted = null;
+  if (isCustomer) {
+    wanted = new Set([targetId, targetUid, targetUid ? 'google_' + String(targetUid) : null]
+      .filter(Boolean).map(String));
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const c of customers) {
+        const ids = identityOf(c);
+        if (ids.some(id => wanted.has(id)))
+          for (const id of ids) if (!wanted.has(id)) { wanted.add(id); grew = true; }
+      }
+    }
+  }
+  const isTarget = c => !isCustomer || identityOf(c).some(id => wanted.has(id));
   const pool = isCustomer ? customers.filter(isTarget) : customers;
   const tokens = [];
   for (const c of pool) {
-    /* صاحب رسالة الدردشة ما يوصلهوش إشعار برسالة نفسه على نفس الجهاز،
-       لكن أجهزته التانية يوصلها: الاستبعاد ببصمة الجهاز لو موجودة،
-       وبالعميل كله للرسائل القديمة بس. */
     if (!n.excludeDeviceHash && n.excludeCustomerId && String(c.id) === String(n.excludeCustomerId)) continue;
     if (!n.excludeDeviceHash && n.excludeUid && c.uid && String(c.uid) === String(n.excludeUid)) continue;
-    /* متجر المستند الحقيقي هو مجموعته، مش حقل storeId اللي ممكن يكون
-       اتكتب من متجر تاني فعّل منه العميل قبل كده. */
-    const docStore = c._collectionStoreId || c.storeId;
-    if (n.storeId && Array.isArray(c.pushStoreIds) && c.pushStoreIds.length && !c.pushStoreIds.map(String).includes(String(n.storeId))) continue;
-    if (n.storeId && docStore && String(docStore) !== String(n.storeId)) continue;
+    /* رسالة لعميل معين توصل لتوكنه في أي متجر اتحفظ فيه؛ عزل المتاجر
+       يفضل للإعلانات والدردشة العامة بس. */
+    if (!isCustomer) {
+      const docStore = c._collectionStoreId || c.storeId;
+      if (n.storeId && Array.isArray(c.pushStoreIds) && c.pushStoreIds.length && !c.pushStoreIds.map(String).includes(String(n.storeId))) continue;
+      if (n.storeId && docStore && String(docStore) !== String(n.storeId)) continue;
+    }
     for (const token of (Array.isArray(c.fcmTokens) ? c.fcmTokens : [])) {
       if (typeof token !== 'string' || token.length <= 20) continue;
+      
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
       if (n.excludeDeviceHash && tokenHash === String(n.excludeDeviceHash)) continue;
-      /* v360: جهاز وصله الإشعار في محاولة جزئية ما يتعادش له تاني */
-      if (Array.isArray(n.pushDeliveredTokenHashes) && n.pushDeliveredTokenHashes.includes(tokenHash)) continue;
+      /* v363: التذكير ما يستبعدش اللي وصلهم الإشعار الأصلي */
+      const deliveredField = n.pushKind === 'reminder' ? 'pushReminderDeliveredTokenHashes' : 'pushDeliveredTokenHashes';
+      if (Array.isArray(n[deliveredField]) && n[deliveredField].includes(tokenHash)) continue;
       if (!tokens.some(x => x.token === token))
         tokens.push({ token, customerId: c.id });
     }
@@ -115,7 +131,7 @@ export function chatNotification(m, storeId = 'main') {
   if (!text && !hasAttachment) return null;
   const isAdmin = m.sender === 'admin' || m.senderRole === 'admin';
   const name = isAdmin ? 'إدارة متجر النور' : String(m.customerName || m.senderName || 'عضو').slice(0, 60);
-  const sid = String(m.storeId || storeId || 'main');
+  const sid = String(storeId || 'main'); /* v363: متجر المجموعة الحقيقي */
   return {
     ...m,
     storeId: sid,
@@ -276,7 +292,7 @@ export async function main(light = false) {
         .catch(err => { console.log('Public chat push scan skipped: ' + err.message); return []; })
     ]);
     stores = rootStores;
-    notifications = rootNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
+    notifications = rootNotifications.map(n => ({ ...n, storeId: 'main' }));
     for (const m of rootChat) { const n = chatNotification(m, 'main'); if (n) notifications.push(n); }
     customers = rootCustomers.map(c => ({ ...c, storeId: c.storeId || 'main', _collectionStoreId: 'main' }));
     for (const store of stores) {
@@ -288,7 +304,7 @@ export async function main(light = false) {
           fsRecent(base, token, 'stores/' + encodeURIComponent(store.id) + '/publicChatMessages', 100)
             .catch(err => { console.log('Store public chat push scan skipped ' + store.id + ': ' + err.message); return []; })
         ]);
-        notifications.push(...storeNotifications.map(n => ({ ...n, storeId: n.storeId || store.id })));
+        notifications.push(...storeNotifications.map(n => ({ ...n, storeId: store.id })));
         for (const m of storeChat) { const n = chatNotification(m, store.id); if (n) notifications.push(n); }
         customers.push(...storeCustomers.map(c => ({ ...c, storeId: c.storeId || store.id, _collectionStoreId: store.id })));
       } catch (err) { console.log('Store push scan skipped ' + store.id + ': ' + err.message); }
@@ -303,7 +319,7 @@ export async function main(light = false) {
     ];
     if (deepPoll) jobs.push(fsSince(base, token, 'customers', 'pushEnabledAt', since).catch(() => []));
     const [newNotifications, newChat, newCustomers] = await Promise.all(jobs);
-    notifications = newNotifications.map(n => ({ ...n, storeId: n.storeId || 'main' }));
+    notifications = newNotifications.map(n => ({ ...n, storeId: 'main' }));
     for (const m of newChat) { const n = chatNotification(m, 'main'); if (n) notifications.push(n); }
     for (const c of (newCustomers || [])) {
       const mapped = { ...c, storeId: c.storeId || 'main', _collectionStoreId: 'main' };
@@ -319,7 +335,7 @@ export async function main(light = false) {
           fsSince(base, token, prefix + 'customers', 'pushEnabledAt', since).catch(() => []),
           fsSince(base, token, prefix + 'publicChatMessages', 'createdAt', since).catch(() => [])
         ]);
-        notifications.push(...sn.map(n => ({ ...n, storeId: n.storeId || store.id })));
+        notifications.push(...sn.map(n => ({ ...n, storeId: store.id })));
         for (const m of schat) { const n = chatNotification(m, store.id); if (n) notifications.push(n); }
         for (const c of sc) {
           const mapped = { ...c, storeId: c.storeId || store.id, _collectionStoreId: store.id };
@@ -341,12 +357,13 @@ export async function main(light = false) {
     for (const kind of dueKinds(n, now)) {
       const sentKey = n._name + ':' + kind;
       if (watchState.sentKeys.has(sentKey)) continue;
-      const targets = tokensFor(n, customers);
+      const targets = tokensFor({ ...n, pushKind: kind }, customers);
       processed++;
       const claimField = kind === 'reminder' ? 'pushReminderClaimedAt' : 'pushClaimedAt';
       const sentField = kind === 'reminder' ? 'pushReminderSentAt' : 'pushSentAt';
       console.log((DRY_RUN ? '[dry-run] ' : '') + kind + ' notification ' + n.id + ' -> ' + targets.length + ' token(s)');
-      if (!targets.length && Array.isArray(n.pushDeliveredTokenHashes) && n.pushDeliveredTokenHashes.length) {
+      const deliveredField = kind === 'reminder' ? 'pushReminderDeliveredTokenHashes' : 'pushDeliveredTokenHashes';
+      if (!targets.length && Array.isArray(n[deliveredField]) && n[deliveredField].length) {
         watchState.sentKeys.add(sentKey);
         await fsPatch(base, token, n._name, { [sentField]: new Date(), pushLastResult: kind + ':all-delivered' });
         continue;
@@ -361,7 +378,7 @@ export async function main(light = false) {
       /* Claim first so a later run cannot resend even if this run dies mid-send. */
       await fsPatch(base, token, n._name, { [claimField]: new Date() });
       let okCount = 0, failCount = 0;
-      const deliveredHashes = [...(Array.isArray(n.pushDeliveredTokenHashes) ? n.pushDeliveredTokenHashes : [])];
+      const deliveredHashes = [...(Array.isArray(n[deliveredField]) ? n[deliveredField] : [])];
       const title = (kind === 'reminder' ? 'تذكير: ' : '') + (n.title || 'متجر النور');
       const body = n.message || n.body || 'عندك إشعار جديد من متجر النور';
       /* إرسال متوازي على دفعات بدل واحد واحد، فالإعلان يوصل الكل بسرعة. */
@@ -387,7 +404,7 @@ export async function main(light = false) {
         await fsPatch(base, token, n._name, {
           [sentField]: new Date(),
           pushSentCount: okCount, pushFailedCount: 0,
-          pushDeliveredTokenHashes: deliveredHashes,
+          [deliveredField]: deliveredHashes,
           pushLastResult: kind + ':sent=' + okCount + ',failed=0'
         });
       } else if (okCount > 0) {
@@ -396,10 +413,10 @@ export async function main(light = false) {
         await fsPatch(base, token, n._name, {
           [claimField]: null,
           pushSentCount: okCount, pushFailedCount: failCount,
-          pushDeliveredTokenHashes: deliveredHashes,
+          [deliveredField]: deliveredHashes,
           pushLastResult: kind + ':partial-retry sent=' + okCount + ',failed=' + failCount
         });
-        if (!watchState.pending.some(x => x._name === n._name)) watchState.pending.push({ ...n, pushDeliveredTokenHashes: deliveredHashes, pushClaimedAt: null });
+        if (!watchState.pending.some(x => x._name === n._name)) watchState.pending.push({ ...n, [deliveredField]: deliveredHashes, pushClaimedAt: null });
       } else {
         /* فشل كامل ممكن يكون مؤقتًا: فك الحجز وسيبه للمحاولة اللي بعدها. */
         await fsPatch(base, token, n._name, {
