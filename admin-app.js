@@ -495,15 +495,59 @@ function resetManagedStoreForm(){
     const id=document.getElementById("managedStoreId");if(id)id.value="";
 }
 window.resetManagedStoreForm=resetManagedStoreForm;
+/* ===== روابط كل متجر ولوحة تحكمه في «إدارة المتاجر» ===== */
+function managedStoreLinks(store){
+    if(!store||String(store.id)==="main"){
+      return {storeUrl:new URL("./index.html",window.location.href).href,
+              adminUrl:new URL("./5-admin-v2.html",window.location.href).href};
+    }
+    const storeUrl=new URL("./index.html",window.location.href);
+    storeUrl.searchParams.set("store",String(store.id));
+    storeUrl.searchParams.set("storeName",String(store.name||"متجر مستقل"));
+    storeUrl.searchParams.set("storeSubtitle",String(store.subtitle||store.name||"متجر مستقل"));
+    const adminUrl=new URL("./5-admin-v2.html",window.location.href);
+    adminUrl.searchParams.set("store",String(store.id));
+    adminUrl.searchParams.set("storeAdmin","1");
+    return {storeUrl:storeUrl.href,adminUrl:adminUrl.href};
+}
+window.copyManagedStoreLink=async function(url,label){
+    const text=String(url||"");if(!text)return;
+    try{await navigator.clipboard.writeText(text);}
+    catch(_){
+      const ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";
+      document.body.appendChild(ta);ta.select();
+      try{document.execCommand("copy");}catch(__){}
+      ta.remove();
+    }
+    toast("تم نسخ "+(label||"الرابط")+" ✅");
+};
+function managedStoreLinksHTML(store){
+    const links=managedStoreLinks(store);
+    const row=(label,url,icon)=>`<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px">
+        <span style="min-width:118px;font-size:12px;font-weight:800"><i class="fa-solid ${icon}"></i> ${label}</span>
+        <input class="form-control" readonly dir="ltr" value="${window.escapeHTML(url)}" onclick="this.select()" style="flex:1;min-width:200px;font-size:11px;text-align:left">
+        <button type="button" class="btn btn-secondary btn-sm" onclick='copyManagedStoreLink(${JSON.stringify(url)},${JSON.stringify(label)})'><i class="fa-solid fa-copy"></i> نسخ</button>
+        <a class="btn btn-primary btn-sm" href="${window.escapeHTML(url)}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-arrow-up-right-from-square"></i> فتح</a>
+      </div>`;
+    return `<div style="flex-basis:100%;border-top:1px dashed var(--border);padding-top:6px;margin-top:4px">
+      ${row("لينك المتجر",links.storeUrl,"fa-store")}
+      ${row("لينك لوحة التحكم",links.adminUrl,"fa-sliders")}
+    </div>`;
+}
 function renderManagedStores(rows=[]){
     const host=document.getElementById("managedStoresList");if(!host)return;
-    if(!rows.length){host.innerHTML='<div class="empty">لا توجد متاجر إضافية حتى الآن. أضف أول متجر من النموذج بالأعلى.</div>';return;}
-    host.innerHTML=rows.map(store=>{
+    const mainCard=`<article style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid var(--border);border-radius:14px;margin:10px 0;background:rgba(255,255,255,.025)">
+        <div style="min-width:180px;flex:1"><strong>متجر النور (الرئيسي)</strong><div style="font-size:11px;color:var(--muted);margin-top:4px">اللينك الافتراضي بيفتح على متجر النور على طول</div><small style="color:#4ade80">نشط ويظهر للزوار</small></div>
+        ${managedStoreLinksHTML({id:"main",name:"متجر النور"})}
+      </article>`;
+    if(!rows.length){host.innerHTML=mainCard+'<div class="empty">لا توجد متاجر إضافية حتى الآن. أضف أول متجر من النموذج بالأعلى، وهيظهر هنا بلينك المتجر ولينك لوحة تحكمه على طول.</div>';return;}
+    host.innerHTML=mainCard+rows.map(store=>{
       const active=store.active!==false&&store.status!=="inactive";
       const id=String(store.id);
       return `<article style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid var(--border);border-radius:14px;margin:10px 0;background:rgba(255,255,255,.025)">
         <div style="min-width:180px;flex:1"><strong>${window.escapeHTML(store.name||"متجر بدون اسم")}</strong><div style="font-size:11px;color:var(--muted);margin-top:4px">${window.escapeHTML(store.description||store.subtitle||"بدون وصف")}</div><small style="color:${active?'#4ade80':'#fbbf24'}">${active?'نشط ويظهر للزوار':'متوقف'}</small></div>
         <div style="display:flex;gap:7px;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" onclick='openManagedStore(${JSON.stringify(id)})'><i class="fa-solid fa-arrow-up-right-from-square"></i> فتح المتجر</button><button type="button" class="btn btn-secondary btn-sm" onclick='openManagedStoreAdmin(${JSON.stringify(id)})'><i class="fa-solid fa-sliders"></i> إدارة المتجر</button><button type="button" class="btn btn-secondary btn-sm" onclick='editManagedStore(${JSON.stringify(id)})'>تعديل</button><button type="button" class="btn btn-secondary btn-sm" onclick='noorSetStoreOwner(${JSON.stringify(id)})'><i class="fa-solid fa-user-shield"></i> صاحب المتجر</button><button type="button" class="btn btn-secondary btn-sm" onclick='toggleManagedStore(${JSON.stringify(id)},${!active})'>${active?'إيقاف':'تفعيل'}</button><button type="button" class="btn btn-danger btn-sm" onclick='deleteManagedStore(${JSON.stringify(id)})'>حذف</button></div>
+        ${managedStoreLinksHTML(store)}
       </article>`;
     }).join("");
 }
@@ -585,7 +629,7 @@ window.saveManagedStore=async function(event){
       await setDoc(firestoreDoc(db,"stores",storeId,"settings","store"),{
         name,subtitle:normalizedSubtitle,open:true,updatedAt:serverTimestamp()
       },{merge:true});
-      toast(existingId?"تم تحديث المتجر وإعدادات واجهته":"تم إنشاء المتجر وتجهيز واجهته المستقلة");
+      toast(existingId?"تم تحديث المتجر وإعدادات واجهته":"تم إنشاء المتجر ✅ لينك المتجر ولينك لوحة تحكمه ظهروا تحت في قائمة المتاجر");
       resetManagedStoreForm();
     }catch(err){console.error("Save managed store:",err);toast("تعذر حفظ المتجر أو إعداداته. راجع صلاحيات الكتابة في Firebase","error");}
 };
@@ -602,21 +646,14 @@ window.openManagedStore=function(id){
     if(!store){toast("لم يتم العثور على بيانات المتجر المختار","error");return;}
     // افتح قالب المتجر العام مع معرّف المتجر واسمه؛ لا تستخدم مسار متجر النور الرئيسي.
     // استخدم صفحة العرض المخصصة للمتاجر المستقلة، وليس index.html الخاص بالواجهة الرئيسية.
-    const url=new URL("./index.html",window.location.href);
-    url.searchParams.set("store",String(id));
-    url.searchParams.set("storeName",String(store.name||"متجر مستقل"));
-    url.searchParams.set("storeSubtitle",String(store.subtitle||store.name||"متجر مستقل"));
-    window.open(url.href,"_blank","noopener,noreferrer");
+    window.open(managedStoreLinks(store).storeUrl,"_blank","noopener,noreferrer");
 };
 window.openManagedStoreAdmin=function(id){
     const cleanId=String(id||"").trim();
     if(!/^[A-Za-z0-9_-]{1,150}$/.test(cleanId))return toast("معرّف المتجر غير صالح، لم يتم فتح لوحة الإدارة","error");
     // A separate admin entry point makes the selected tenant explicit and
     // prevents an absent query parameter from opening the main Noor dashboard.
-    const url=new URL("./5-admin-v2.html",window.location.href);
-    url.searchParams.set("store",cleanId);
-    url.searchParams.set("storeAdmin","1");
-    window.open(url.href,"_blank","noopener,noreferrer");
+    window.open(managedStoreLinks({id:cleanId}).adminUrl,"_blank","noopener,noreferrer");
 };
 window.toggleManagedStore=async function(id,activate){
     try{await updateDoc(firestoreDoc(db,"stores",id),{active:!!activate,status:activate?"active":"inactive",updatedAt:serverTimestamp()});toast(activate?"تم تفعيل المتجر":"تم إيقاف المتجر");}
