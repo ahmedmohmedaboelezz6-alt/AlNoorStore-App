@@ -161,6 +161,18 @@ function doc(databaseOrCollection, ...segments){
     const tenantId = activeAdminStoreId === "invalid" ? "__invalid_store_route__" : activeAdminStoreId;
     return firestoreDoc(databaseOrCollection, "stores", tenantId, ...segments);
 }
+
+/* ===== إشعارات فورية: بعد حفظ رسالة/إعلان ننادي Worker على Cloudflare
+   برقم المستند بس (من غير مفاتيح) فيبعت Push في ثواني، وجدولة GitHub
+   احتياطي لو الـWorker مش منشور أو وقع. ===== */
+const NOOR_INSTANT_PUSH_URL="https://alnoor-push.ahmedmohmedaboelezz6.workers.dev/notify";
+function noorInstantNotify(kind,id,storeId){
+    try{
+        if(!id||activeAdminStoreId==="invalid")return;
+        fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
+            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")})}).catch(()=>{});
+    }catch(_){}
+}
 function adminStoreLocalKey(key){ return activeAdminStoreId === "main" ? key : `${key}__${activeAdminStoreId}`; }
 function adminStoragePath(path){
     const cleanPath = String(path || "").replace(/^\/+/, "");
@@ -631,6 +643,7 @@ window.saveStoresPromo=async function(event,resend=false){
               read:false,readByCustomer:false,createdBy:"admin",
               createdAt:serverTimestamp()
             });
+            noorInstantNotify("notification",notifRef.id,"main");
           }
         }catch(pushErr){console.warn("Stores promo push notification",pushErr);toast("اتحفظ الإعلان، بس تعذر تجهيز إشعار الجهاز. راجع صلاحيات Firebase","error");}
       }
@@ -5403,12 +5416,14 @@ function initNotificationScope(){
 
 async function sendNotificationToEveryStore(title,message,type,targetType,remindAfterMinutes){
     const rows = activeManagedStoreRows();
-    await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,null,remindAfterMinutes));
+    const mainRef=await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,null,remindAfterMinutes));
+    noorInstantNotify("notification",mainRef.id,"main");
     for(const row of rows){
-        await addDoc(
+        const rowRef=await addDoc(
             firestoreCollection(db,"stores",String(row.id),"notifications"),
             notificationPayload(title,message,type,targetType,String(row.id),remindAfterMinutes)
         );
+        noorInstantNotify("notification",rowRef.id,String(row.id));
     }
     return rows.length + 1;
 }
@@ -5652,7 +5667,7 @@ async function addCustomerNotification(
        - target = all للإشعار العام
        - target = customer + targetId للعميل المحدد
     */
-    return await addDoc(
+    const notifRef=await addDoc(
         collection(db,"notifications"),
         {
             target:"customer",
@@ -5702,7 +5717,8 @@ async function sendNotificationToAll(
             createdAt:serverTimestamp()
         }
     );
-
+    noorInstantNotify("notification",notifRef.id);
+    return notifRef;
 }
 
 
@@ -6395,7 +6411,7 @@ document.addEventListener("submit", function(ev){
     }
   }catch(e){}
 }, true);
-window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp()});toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
+window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const resentRef=await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp()});noorInstantNotify("notification",resentRef.id);toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
 
 /* حقول رفع الملفات بتظهر بالإنجليزي من المتصفح: بنستبدلها بزر عربي واسم الملف المختار */
 (function noorArabicFileInputs(){
@@ -7306,7 +7322,7 @@ window.adminPublicChatKey=function(event){if(event.key==="Enter"){event.preventD
 window.sendAdminPublicChatMessage=async function(){
     const input=document.getElementById("adminPublicChatInput"),text=String(input?.value||"").trim().slice(0,500);if(!text)return;
     try{
-        await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,createdAt:serverTimestamp()});
+        const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);
         input.value="";toast("تم إرسال الرسالة لكل العملاء مع شارة الإدارة الموثّقة");
     }catch(error){console.error(error);toast("تعذر إرسال الرسالة. راجع صلاحيات Firestore.","error");}
 };
@@ -7353,7 +7369,7 @@ window.handleAdminPublicChatFile=function(file){if(!file)return;if(!ADMIN_PUBLIC
 async function v13UploadAdminChatFile(file){const name=String(file.name||"file").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const ref=adminStorageRef(`publicChatAttachments/admin/admin_${Date.now()}_${name}`);const snap=await uploadBytes(ref,file,{contentType:file.type,customMetadata:{ownerId:"admin_store"}});return {url:await getDownloadURL(snap.ref),name:file.name,type:file.type,size:file.size,path:snap.ref.fullPath};}
 window.adminPublicChatTyping=function(){if(!window.__noorAdminIsTyping){window.__noorAdminIsTyping=true;setDoc(doc(db,"publicChatPresence","admin_store"),{customerId:"admin_store",name:"الإدارة",isOnline:true,isTyping:true,lastSeen:serverTimestamp(),typingAt:serverTimestamp()},{merge:true}).catch(()=>{});}clearTimeout(window.__noorAdminTypingTimer);window.__noorAdminTypingTimer=setTimeout(()=>{window.__noorAdminIsTyping=false;setDoc(doc(db,"publicChatPresence","admin_store"),{isTyping:false,lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});},2500);};
 window.adminPublicChatKey=function(event){if(event.key==="Enter"){event.preventDefault();window.sendAdminPublicChatMessage();}};
-window.sendAdminPublicChatMessage=async function(){const input=document.getElementById("adminPublicChatInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatAdminPendingFile;if(!text&&!file)return;try{let attachment=null;if(file)attachment=await v13UploadAdminChatFile(file);const reply=publicChatAdminReplyTo?{...publicChatAdminReplyTo}:null;const featured=document.getElementById("adminPublicChatFeatured")?.checked===true;const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,createdAt:serverTimestamp()});if(reply?.customerId&&reply.customerId!=="admin_store")await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"admin_reply",text:"ردّت إدارة متجر النور على رسالتك",messageId:ref.id,read:false,createdAt:serverTimestamp()});input.value="";if(document.getElementById("adminPublicChatFeatured"))document.getElementById("adminPublicChatFeatured").checked=false;publicChatAdminPendingFile=null;const fi=document.getElementById("adminPublicChatFile");if(fi)fi.value="";const pv=document.getElementById("adminPublicChatFilePreview");if(pv){pv.hidden=true;pv.textContent="";}clearAdminPublicChatReply();toast("تم إرسال الرسالة العامة");}catch(e){console.error(e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في Firebase Storage":"تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase","error");}};
+window.sendAdminPublicChatMessage=async function(){const input=document.getElementById("adminPublicChatInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatAdminPendingFile;if(!text&&!file)return;try{let attachment=null;if(file)attachment=await v13UploadAdminChatFile(file);const reply=publicChatAdminReplyTo?{...publicChatAdminReplyTo}:null;const featured=document.getElementById("adminPublicChatFeatured")?.checked===true;const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,createdAt:serverTimestamp()});noorInstantNotify("chat",ref.id);if(reply?.customerId&&reply.customerId!=="admin_store")await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"admin_reply",text:"ردّت إدارة متجر النور على رسالتك",messageId:ref.id,read:false,createdAt:serverTimestamp()});input.value="";if(document.getElementById("adminPublicChatFeatured"))document.getElementById("adminPublicChatFeatured").checked=false;publicChatAdminPendingFile=null;const fi=document.getElementById("adminPublicChatFile");if(fi)fi.value="";const pv=document.getElementById("adminPublicChatFilePreview");if(pv){pv.hidden=true;pv.textContent="";}clearAdminPublicChatReply();toast("تم إرسال الرسالة العامة");}catch(e){console.error(e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في Firebase Storage":"تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase","error");}};
 window.adminResolvePublicChatReport=async function(id){try{await updateDoc(doc(db,"publicChatReports",id),{status:"closed",closedAt:serverTimestamp()});toast("تم إغلاق البلاغ");}catch(e){toast("تعذر تحديث البلاغ","error");}};
 window.adminDeleteReportedPublicMessage=async function(id,messageId,source){if(!confirm("حذف الرسالة المُبلّغ عنها؟"))return;try{try{window.noorDeleteFly(source);}catch(_){}await noorAdminHardOrSoftDelete(doc(db,"publicChatMessages",String(messageId)),"admin");await updateDoc(doc(db,"publicChatReports",id),{status:"closed",action:"message_deleted",closedAt:serverTimestamp()});toast("تم حذف الرسالة وإغلاق البلاغ");}catch(e){console.error(e);toast(noorAdminDeleteErrorText(e),"error");}};
 window.adminMutePublicChatMember=async function(customerId,minutes=10){const n=Math.max(1,Math.min(10080,Number(minutes)||10));try{const until=new Date(Date.now()+n*60000);await setDoc(doc(db,"publicChatModeration",customerId),{customerId,mutedUntil:until,updatedAt:serverTimestamp(),reason:`كتم لمدة ${n} دقيقة`},{merge:true});toast(`تم كتم العضو لمدة ${n} دقيقة`);loadAdminPublicChatModeration();}catch(e){console.error(e);toast("تعذر كتم العضو","error");}};
@@ -12201,7 +12217,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       return "تم إرسال الرسالة للعميل «"+(action.selectedLabel||action.query)+"» في "+storeName()+".";
     }
     if (action.type === "public_chat_send") {
-      await addDoc(collection(db,"publicChatMessages"),{text:action.message,sender:"admin",senderName:"إدارة المتجر",customerId:"admin_store",storeId:storeId(),source:"admin_store_chat",createdAt:serverTimestamp(),createdAtMs:Date.now()});
+      const chatRef=await addDoc(collection(db,"publicChatMessages"),{text:action.message,sender:"admin",senderName:"إدارة المتجر",customerId:"admin_store",storeId:storeId(),source:"admin_store_chat",createdAt:serverTimestamp(),createdAtMs:Date.now()});noorInstantNotify("chat",chatRef.id,storeId());
       return "تم نشر الرسالة باسم الإدارة في المحادثة العامة لـ "+storeName()+".";
     }
     if (action.type === "entity_delete") {

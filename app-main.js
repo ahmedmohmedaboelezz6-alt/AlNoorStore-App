@@ -295,6 +295,18 @@ function doc(databaseOrCollection, ...segments){
     const tenantPathId=activeStoreId === "invalid" ? "__invalid_store_route__" : activeStoreId;
     return firestoreDoc(databaseOrCollection, "stores", tenantPathId, ...segments);
 }
+
+/* ===== إشعارات فورية: بعد حفظ رسالة/إعلان ننادي Worker على Cloudflare
+   برقم المستند بس (من غير مفاتيح) فيبعت Push في ثواني. لو الـWorker
+   مش منشور أو وقع، جدولة GitHub تبعت في لحد ٣٠ ثانية — مفيش إشعار بيضيع. ===== */
+const NOOR_INSTANT_PUSH_URL="https://alnoor-push.ahmedmohmedaboelezz6.workers.dev/notify";
+function noorInstantNotify(kind,id,storeId){
+    try{
+        if(!id||activeStoreId==="invalid")return;
+        fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
+            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeStoreId||"main")})}).catch(()=>{});
+    }catch(_){}
+}
 function storeLocalKey(key){return activeStoreId === "main" ? key : `${key}__${activeStoreId}`;}
 function storeStoragePath(path){return activeStoreId === "main" ? path : `stores/${activeStoreId}/${path}`;}
 
@@ -7238,7 +7250,7 @@ async function sendPublicChatMessage(){
     const text=String(input?.value||"").trim().slice(0,500);
     if(!text) return;
     input.value="";
-    try{await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عميل",text,createdAt:serverTimestamp()});}
+    try{const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عميل",text,createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);}
     catch(error){console.error(error);toast("تعذر إرسال الرسالة العامة. حاول مرة أخرى بعد شوية.","error");}
 }
 
@@ -7253,7 +7265,7 @@ window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat"))
         publicChatEnabled=!settingsSnapshot.exists()||settingsSnapshot.data().publicChatEnabled!==false;
         updatePublicChatAvailability();
         if(!publicChatEnabled){toast("المحادثة العامة متوقفة حاليًا من إدارة المتجر","error");return;}
-        await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عضو",text,createdAt:serverTimestamp()});
+        const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عضو",text,createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);
         input.value="";
     }catch(error){console.error(error);toast("تعذر التحقق من حالة المحادثة أو إرسال الرسالة. راجع اتصال الإنترنت وحاول مرة أخرى.","error");}
 };
@@ -9281,7 +9293,7 @@ window.sendPublicRoomMessage=async function(){if(!noorFeatureOn("publicChat")){ 
         const mod=await noorPublicChatCheckModeration();if(mod)return toast(mod,"error");const spam=noorPublicChatCheckSpam(text);if(spam)return toast(spam,"error");
         let attachment=null;if(file){toast("جاري رفع الملف...");attachment=await noorUploadPublicChatFile(file,customer.id);}
         const reply=publicChatCurrentReply?{...publicChatCurrentReply}:null;const publicName=publicChatProfiles.get(customer.id)?.displayName||customer.name||"عضو";
-        const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:publicName,text,attachment,replyTo:reply,createdAt:serverTimestamp()});
+        const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:publicName,text,attachment,replyTo:reply,createdAt:serverTimestamp()});noorInstantNotify("chat",ref.id);
         if(reply?.customerId&&reply.customerId!==customer.id)await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"reply",text:`${publicName} رد على رسالتك`,messageId:ref.id,read:false,createdAt:serverTimestamp()});
         input.value="";clearPublicRoomFile();clearPublicChatReply();setDoc(doc(db,"publicChatPresence",customer.id),{isTyping:false,lastSeen:serverTimestamp(),isOnline:true},{merge:true}).catch(()=>{});
     }catch(e){console.error("Send public room message",e);toast(e?.code==="storage/unauthorized"?"تعذر رفع الملف حاليًا، حاول مرة أخرى.":"تعذر إرسال الرسالة. راجع اتصال الإنترنت وحاول مرة أخرى.","error");}
