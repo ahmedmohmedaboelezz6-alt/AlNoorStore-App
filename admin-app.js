@@ -177,7 +177,8 @@ function noorInstantNotify(kind,id,storeId,attempt){
             body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")})})
         .then(r=>r.json().catch(()=>({}))).then(res=>{
             const sent=Number(res&&res.sent||0)>0;
-            const done=sent||(res&&res.skipped==="already sent");
+            /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
+            const done=(sent&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
             if(!done&&tries<4)
                 setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
         }).catch(()=>{

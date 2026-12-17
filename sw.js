@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v359";
+const VERSION = "noor-v360";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -95,7 +95,16 @@ self.addEventListener("push", event => {
         renotify: true,
         data: { url: d.url || "./index.html" }
     };
-    event.waitUntil(self.registration.showNotification(title, options));
+    /* v360: لو متصفح رفض خيار من خيارات العرض (صوت/صورة/أزرار)،
+       الإشعار ما يضيعش: نعرضه بالحد الأدنى المضمون. */
+    event.waitUntil(self.registration.showNotification(title, options).catch(() =>
+        self.registration.showNotification(title, {
+            body: options.body,
+            icon: "./notification-icon-192.png",
+            tag: options.tag,
+            renotify: true,
+            data: options.data
+        }).catch(() => undefined)));
 });
 /* الاشتراك اتغير/انتهى من المتصفح: نعيد الاشتراك بنفس المفتاح ونبلّغ
    أي صفحة مفتوحة تعيد تسجيل الجهاز، بدل ما الإشعارات تقف بصمت. */

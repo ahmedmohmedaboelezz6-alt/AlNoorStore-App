@@ -308,7 +308,8 @@ function noorInstantNotify(kind,id,storeId,attempt){
         fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
             body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeStoreId||"main")})})
         .then(r=>r.json().catch(()=>({}))).then(res=>{
-            const done=Number(res&&res.sent||0)>0||(res&&res.skipped==="already sent");
+            /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
+            const done=(Number(res&&res.sent||0)>0&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
             if(!done&&tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
         }).catch(()=>{ if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]); });
     }catch(_){}
@@ -1340,6 +1341,7 @@ window.noorGateFinish=function(){
     try{ if(typeof noorChoiceScheduleMotion==="function") noorChoiceScheduleMotion(); }catch(_){}
     try{ if(typeof applyCustomerToUI==="function") applyCustomerToUI(); }catch(_){}
     try{ renderCart(); updateProductCardControls(); }catch(_){}
+    try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(350,true); }catch(_){}
     /* الأنيميشن اتعرض خلاص في بداية الزيارة قبل خطوة الاسم/التسجيل،
        فبنعلّم الجلسة إنه خلص وبنكمل لاختيار المتاجر/المنتجات على طول
        من غير إعادة تشغيله ولا إعادة تحميل الصفحة. */
@@ -1569,27 +1571,32 @@ async function noorPushDeviceHash(){
         return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
     }catch(e){ return ""; }
 }
+/* v360: المفتاح العام لشهادة Web Push (مش سر) احتياطي مدمج: لو إعدادات
+   المتجر اتأخرت أو حقلها فاضي، إعادة تسجيل المشتركين ما تقفش بصمت
+   والإشعارات تفضل شغالة. مفتاح الإدارة لو اتحفظ يغلّب الاحتياطي. */
+const NOOR_PUSH_VAPID_FALLBACK="BOvK2oexjxBtndV92C7K8Ftr2kzt5BAZwrMfy3aIJV4W3dgyLXmZKblTXEcLWS0foJiiX133qwjQpVUJyqucus8";
+const NOOR_APP_DOWNLOAD_URL="https://github.com/ahmedmohmedaboelezz6-alt/AlNoorStore-App/releases/download/v1.0/AlNoorStore.apk";
 function noorPushVapidKey(){
     try{
         const settings=window.__noorStoreSettingsCache;
         if(settings&&Object.prototype.hasOwnProperty.call(settings,"fcmVapidKey")){
             const fresh=String(settings.fcmVapidKey||"").trim();
-            try{ if(fresh)localStorage.setItem("noor_fcm_vapid_key",fresh); else localStorage.removeItem("noor_fcm_vapid_key"); }catch(e){}
-            return fresh;
+            if(fresh){ try{localStorage.setItem("noor_fcm_vapid_key",fresh);}catch(e){} return fresh; }
         }
         const fresh=String(window.NOOR_FCM_VAPID_KEY||"").trim();
         if(fresh){ try{localStorage.setItem("noor_fcm_vapid_key",fresh);}catch(e){} return fresh; }
-        return String(localStorage.getItem("noor_fcm_vapid_key")||"").trim();
-    }catch(e){ return ""; }
+        const saved=String(localStorage.getItem("noor_fcm_vapid_key")||"").trim();
+        return saved||NOOR_PUSH_VAPID_FALLBACK;
+    }catch(e){ return NOOR_PUSH_VAPID_FALLBACK; }
 }
 function noorPushPromptDecision(input){
     const d=input||{};
+    /* v360: الكارت اختياري. اللي قفله بالـX أو اختار تنزيل التطبيق أو
+       فعّل الإشعارات ما يشوفوش تاني، ويدخل المتجر عادي. */
+    if(d.state==="dismissed"||d.state==="granted")return "closed";
     if(!d.supported)return "unsupported";
-    /* الإذن الفعلي من المتصفح هو الحكم: اللي وافق ما يشوفهاش، واللي سحب
-       الموافقة من إعدادات المتصفح ترجع تظهرله. */
+    /* الإذن الفعلي من المتصفح هو الحكم: اللي وافق ما يشوفهاش. */
     if(d.permission==="granted"&&d.verified)return "granted";
-    /* v348: التفعيل إجباري قبل دخول المتجر؛ قفل بطاقة قديمة أو رفض سابق
-       ما يعدّيش العميل، والموافقة من غير حفظ الجهاز فعلًا ما تعدّيش. */
     if(d.permission!=="default"&&d.permission!=="denied"&&d.permission!=="granted")return "closed";
     /* ظهور البطاقة مش مربوط بوصول مفتاح VAPID: لو الإعدادات اتأخرت على نت
        ضعيف البطاقة تظهر برضه، وزر التفعيل بيجيب الإعدادات وقت الضغط. */
@@ -1725,13 +1732,38 @@ window.noorEnablePush=async function(btn,opts){
         if(!user)
             return done(window.__noorAnonAuthError?noorPushErrorText(window.__noorAnonAuthError,"auth"):"إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش فما اتحفظش جهازك. حدّث الصفحة وجرّب تفعيل الإشعارات تاني",false,{reason:"auth-not-ready",permission:"granted"});
         const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens.filter(function(t){return typeof t==="string"&&t.length>10;}):[];
-        /* توكن الجهاز ده لو اتغير، القديم ميت: نشيله بدل ما يفضل يزحم
-           القائمة ويطرد توكنات أجهزة تانية شغالة عند حد الخمسة. */
-        const keptCached=previousToken&&previousToken!==token?cached.filter(function(t){return t!==previousToken;}):cached;
-        const tokens=[...new Set(keptCached.concat(token))].slice(-5);
+        /* v360: الحفظ من الكاش بس كان بيطرد أجهزة تانية لنفس العميل:
+           جهاز يفعّل فيكتب قائمته القديمة فوق توكن جهاز تاني، فالتاني
+           يبقى «مشترك» وما يوصلهوش حاجة. نقرأ المستند طازة وقت الحفظ
+           وندمج، وتوكن الجهاز ده لو اتغير نشيل القديم بس. */
+        const mergeTokens=function(existing){
+            const all=[...(Array.isArray(existing)?existing:[]),...cached,token]
+                .filter(function(t){return typeof t==="string"&&t.length>10&&t!==previousToken||t===token;});
+            return [...new Set(all)].slice(-8);
+        };
+        const readExistingTokens=async function(docId,storeId){
+            try{
+                if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+                    const prefix=storeId==="main"?"":("stores/"+encodeURIComponent(storeId)+"/");
+                    const url=NOOR_REST_BASE+"/"+prefix+"customers/"+encodeURIComponent(docId)+"?key="+encodeURIComponent(firebaseConfig.apiKey);
+                    const r=await fetch(url,{headers:{"Authorization":"Bearer "+await user.getIdToken()}});
+                    if(!r.ok)return [];
+                    const j=await r.json();
+                    const vals=j&&j.fields&&j.fields.fcmTokens&&j.fields.fcmTokens.arrayValue&&j.fields.fcmTokens.arrayValue.values;
+                    return Array.isArray(vals)?vals.map(function(v){return v.stringValue;}).filter(Boolean):[];
+                }
+                const snap=storeId==="main"
+                    ?await getDoc(firestoreDoc(db,"customers",docId))
+                    :await getDoc(doc(db,"customers",docId));
+                const data=snap&&snap.exists()?snap.data():{};
+                return Array.isArray(data.fcmTokens)?data.fcmTokens:[];
+            }catch(e){ return []; }
+        };
         const provider=user.isAnonymous?"anonymous":(customer.authProvider==="google"?"google":(customer.authProvider||"google"));
+        let tokens=mergeTokens([]);
         const savePushDoc=async function(docId,storeId){
             const targetStore=storeId||activeStoreId;
+            tokens=mergeTokens(await readExistingTokens(docId,targetStore));
             const identity={
                 name:String(customer.name||"عميل متجر النور").slice(0,120),
                 customerId:docId,
@@ -1775,8 +1807,28 @@ window.noorEnablePush=async function(btn,opts){
             mod.onMessage(messaging,function(payload){
                 try{
                     const n=(payload&&payload.notification)||(payload&&payload.data)||{};
+                    const d=(payload&&payload.data)||{};
                     toast((n.title||"متجر النور")+(n.body?" — "+n.body:""));
                     noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
+                    /* v360: الرسالة وهي الصفحة مفتوحة بتوصل هنا مش لعامل
+                       الخدمة، فكانت بتعدي كتنبيه داخلي بس والمشترك اللي
+                       سايب المتجر مفتوح في الخلفية ما يشوفش إشعار بره.
+                       نعرض إشعار نظام بنفس الوسم فما يتكررش. */
+                    if("serviceWorker" in navigator&&Notification.permission==="granted"){
+                        navigator.serviceWorker.ready.then(function(reg){
+                            const rawTitle=String(n.title||d.title||"متجر النور");
+                            return reg.showNotification(rawTitle.includes("متجر النور")?rawTitle:"متجر النور • "+rawTitle,{
+                                body:n.body||d.body||"عندك إشعار جديد من متجر النور",
+                                icon:d.icon||"./notification-icon-192.png",
+                                badge:"./notification-badge.png",
+                                dir:"rtl",lang:"ar",silent:false,
+                                vibrate:[300,100,300,100,300],
+                                tag:d.tag||d.notificationId||undefined,
+                                renotify:true,
+                                data:{url:d.url||"./index.html"}
+                            });
+                        }).catch(function(){});
+                    }
                 }catch(e){}
             });
         }
@@ -1799,11 +1851,115 @@ function noorPushPromptEntered(){
         return true;
     }catch(e){ return false; }
 }
-/* v360: شلنا المودال الإجباري بالكامل. مفيش أي جدولة تلقائية لطلب الإذن،
-   والطلب بقى بس من ضغطة الجرس أو زر التفعيل، جوه نفس الـgesture. */
-function noorSchedulePushPrompt(){ /* no-op مقصودة */ }
+function noorSchedulePushPrompt(delay,resetTries){
+    if(resetTries)noorPushPromptTries=0;
+    if(noorPushPromptTimer)return;
+    noorPushPromptTimer=setTimeout(function(){
+        noorPushPromptTimer=0;
+        noorMaybeShowPushPrompt();
+    },Math.max(0,Number(delay)||0));
+}
 window.noorSchedulePushPrompt=noorSchedulePushPrompt;
-function noorMaybeShowPushPrompt(){ /* v360: مفيش مودال إشعارات، ولا طلب إذن تلقائي */ }
+function noorMaybeShowPushPrompt(){
+    try{
+        const supported=("Notification" in window)&&("serviceWorker" in navigator)&&("PushManager" in window)&&window.isSecureContext;
+        const permission=("Notification" in window)?Notification.permission:"";
+        const decision=noorPushPromptDecision({
+            supported:supported,
+            permission:permission,
+            state:noorPushPromptState(),
+            verified:noorPushVerified(),
+            entered:noorPushPromptEntered(),
+            blocked:false
+        });
+        if(decision==="granted"||(permission==="granted"&&noorPushPromptEntered())){
+            /* الإذن موافق عليه: إعادة تسجيل صامتة عند كل دخول (توكن اتغير/
+               اشتراك انتهى/متجر تاني) من غير بوابة، وإعادة محاولة لو فشلت
+               بدل ما الجهاز يفضل مفعّل شكليًا وما يوصلهوش حاجة. */
+            noorMarkPushPromptState("granted");
+            const old=document.getElementById("noorPushGate"); if(old)old.remove();
+            document.body.classList.remove("noor-push-gate-open");
+            if(customer&&customer.id&&!window.__noorPushRefreshing){
+                window.__noorPushRefreshing=true;
+                window.noorEnablePush(null,{silent:true}).then(function(r){
+                    window.__noorPushRefreshing=false;
+                    if(r&&r.ok){window.__noorPushRefreshFails=0;return;}
+                    window.__noorPushRefreshFails=(window.__noorPushRefreshFails||0)+1;
+                    if(window.__noorPushRefreshFails<=3)noorSchedulePushPrompt(4000*window.__noorPushRefreshFails,true);
+                    else noorSchedulePushPrompt(60000,true);
+                }).catch(function(){window.__noorPushRefreshing=false;});
+            }
+            return;
+        }
+        if(decision==="closed"){
+            const old=document.getElementById("noorPushGate"); if(old)old.remove();
+            document.body.classList.remove("noor-push-gate-open");
+            return;
+        }
+        if(decision==="wait"||!noorPushPromptEntered()){
+            noorPushPromptTries++;
+            noorSchedulePushPrompt(noorPushPromptTries<=180?700:5000);
+            return;
+        }
+        /* v360: كارت اختياري: تشغيل الإشعارات أو تنزيل التطبيق، وX فوق
+           يقفله ويدخّل العميل المتجر عادي وما يظهرش تاني بعد القفل. */
+        noorPushPromptTries=0;
+        let gate=document.getElementById("noorPushGate");
+        const browserDenied=permission==="denied";
+        const unsupported=decision==="unsupported"||!supported;
+        const title=unsupported?"الجهاز ده لا يدعم إشعارات المتجر":"🔔 فعّل إشعارات متجر النور";
+        const body=unsupported
+            ?"نزّل تطبيق متجر النور عشان توصلك الإشعارات، أو افتح المتجر في Chrome. ولو آيفون، ضيف المتجر للشاشة الرئيسية من زر المشاركة وافتحه من الأيقونة."
+            :(browserDenied
+                ?"الإشعارات مقفولة. تقدر تنزّل التطبيق، أو تقفل الكارت وتكمل في المتجر عادي."
+                :"شغّل الإشعارات أو نزّل التطبيق عشان توصلك العروض والرسائل على تليفونك حتى والمتجر مقفول. ولو مش عايز، اقفل الكارت وكمل عادي.");
+        const btnText=unsupported?"تحقق تاني":"تشغيل الإشعارات";
+        if(!gate){
+            gate=document.createElement("div");
+            gate.id="noorPushGate";
+            document.body.appendChild(gate);
+        }
+        gate.setAttribute("role","dialog");
+        gate.setAttribute("aria-modal","false");
+        gate.setAttribute("aria-label","تشغيل إشعارات متجر النور أو تنزيل التطبيق");
+        gate.style.cssText="position:fixed;inset:0;z-index:31000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,14,.72);color:#f8fafc;font-family:inherit";
+        gate.innerHTML='<div style="position:relative;width:100%;max-width:430px;background:#101722;border:1px solid rgba(249,115,22,.6);border-radius:22px;padding:26px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center">'
+            +'<button type="button" id="noorPushGateClose" aria-label="إغلاق ودخول المتجر" style="position:absolute;top:10px;inset-inline-end:10px;width:38px;height:38px;border:1px solid rgba(248,250,252,.25);border-radius:50%;background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size:18px;font-weight:900;line-height:1;cursor:pointer">✕</button>'
+            +'<div style="font-size:46px;line-height:1;margin-bottom:14px">🔔</div><strong style="display:block;font-size:22px;margin:0 0 10px">'+title+'</strong><span style="display:block;font-size:15px;line-height:1.9;color:#cbd5e1">'+body+'</span>'
+            +'<div id="noorPushGateError" role="alert" style="display:none;margin-top:14px;padding:11px 13px;border-radius:12px;background:rgba(220,38,38,.16);border:1px solid rgba(248,113,113,.5);color:#fecaca;font-size:13.5px;line-height:1.8"></div>'
+            +'<button type="button" id="noorPushGateYes" style="width:100%;margin-top:20px;border:0;border-radius:14px;padding:15px;font:inherit;font-size:17px;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">'+btnText+'</button>'
+            +'<a id="noorPushGateApp" href="'+NOOR_APP_DOWNLOAD_URL+'" style="display:block;width:100%;box-sizing:border-box;margin-top:12px;border:1px solid rgba(249,115,22,.7);border-radius:14px;padding:14px;font-size:16px;font-weight:900;color:#fdba74;text-decoration:none;background:rgba(249,115,22,.10)">📱 تنزيل التطبيق</a></div>';
+        document.body.classList.add("noor-push-gate-open");
+        const closeGate=function(){
+            noorMarkPushPromptState("dismissed");
+            gate.remove();
+            document.body.classList.remove("noor-push-gate-open");
+            try{noorSyncPushHome();}catch(e){}
+        };
+        const closeBtn=document.getElementById("noorPushGateClose");
+        if(closeBtn)closeBtn.onclick=closeGate;
+        const appBtn=document.getElementById("noorPushGateApp");
+        if(appBtn)appBtn.addEventListener("click",function(){ closeGate(); });
+        gate.onclick=function(ev){ if(ev.target===gate)closeGate(); };
+        const btn=document.getElementById("noorPushGateYes");
+        try{btn.focus();}catch(e){}
+        btn.onclick=async function(){
+            const errBox=document.getElementById("noorPushGateError");
+            if(unsupported){
+                if(errBox){errBox.style.display="block";errBox.textContent="لسه الجهاز/المتصفح مش داعم الإشعارات. نزّل التطبيق، أو جرّب Chrome، أو ضيف المتجر للشاشة الرئيسية على آيفون وافتحه منها.";}
+                return;
+            }
+            /* v358: حتى لو الإذن مرفوض قبل كده، الزر ينادي طلب المتصفح
+               الأصلي مباشرة من غير شاشة تعليمات إعدادات. */
+            btn.disabled=true;btn.textContent="جاري تشغيل الإشعارات…";
+            const r=await window.noorEnablePush(btn);
+            if(r&&r.ok){noorMarkPushPromptState("granted");gate.remove();document.body.classList.remove("noor-push-gate-open");return;}
+            /* الفشل يسيب الكارت الاختياري مكانه مع سبب واضح، والـX شغال. */
+            btn.disabled=false;btn.textContent="حاول تشغيل الإشعارات تاني";
+            if(errBox){errBox.style.display="block";errBox.textContent=(r&&r.message)||"ما اتفعّلتش الإشعارات لسه. حاول تاني، أو نزّل التطبيق، أو اقفل الكارت وكمل عادي.";}
+        };
+    }catch(e){}
+}
 window.noorMaybeShowPushPrompt=noorMaybeShowPushPrompt;
 /* v347: زر تفعيل الإشعارات ظاهر بره في الشاشة الرئيسية للي لسه ما فعّلش،
    حتى لو قفل البطاقة المنبثقة، وبيختفي بس لما الإذن يتوافق عليه فعلًا.
@@ -1819,15 +1975,10 @@ function noorSyncPushHome(){
     }catch(e){}
 }
 window.noorSyncPushHome=noorSyncPushHome;
-window.noorPushHomeEnable=function(btn){
-    /* v360: نفس منطق الجرس — الطلب لازم يبقى جوه الضغطة نفسها قبل أي await */
-    let asked=null;
-    try{ if(typeof Notification!=="undefined"&&Notification.permission==="default"){ asked=Notification.requestPermission(); } }catch(_){ asked=null; }
-    return Promise.resolve(asked).then(function(){ return window.noorEnablePush(btn); }).then(function(r){
+window.noorPushHomeEnable=async function(btn){
+    const r=await window.noorEnablePush(btn);
     if(r&&r.ok){const card=document.getElementById("noorPushGate");if(card)card.remove();document.body.classList.remove("noor-push-gate-open");}
     noorSyncPushHome();
-    return r;
-    }).catch(function(){ noorSyncPushHome(); return null; });
 };
 noorSyncPushHome();
 document.addEventListener("visibilitychange",function(){ if(!document.hidden)noorSyncPushHome(); });
@@ -1836,6 +1987,10 @@ try{
         if(event.data&&event.data.type==="noor-push-subscription-changed")noorSchedulePushPrompt(300,true);
     });
 }catch(e){}
+noorSchedulePushPrompt(350);
+document.addEventListener("visibilitychange",function(){
+    if(!document.hidden)noorSchedulePushPrompt(250,true);
+});
 
 
 /* تذكير إشعار غير مقروء: مرة واحدة بعد مهلة يحددها صاحب المتجر عند الإرسال */
@@ -1987,24 +2142,6 @@ function noorSetNotificationsOpen(open){
         }
     }
 }
-/* v360: ضغطة الجرس هي المدخل الوحيد. طلب الإذن بيتم في نفس اللحظة
-   قبل أي await، عشان المتصفح يعتبره gesture ويعرض نافذته الأصلية. */
-window.noorBellTap=function(){
-    let asked=null;
-    try{
-        if(typeof Notification!=="undefined"&&Notification.permission==="default"){
-            asked=Notification.requestPermission();
-        }
-    }catch(_){ asked=null; }
-    try{ window.toggleNotifications(); }catch(_){}
-    if(asked){
-        Promise.resolve(asked).then(function(perm){
-            if(perm!=="granted")return;
-            try{ toast("تم تشغيل إشعارات المتجر 🔔"); }catch(_){}
-            try{ window.noorEnablePush(null,{silent:true}); }catch(_){}
-        }).catch(function(){});
-    }
-};
 window.toggleNotifications=function(){
     if(!ensureCustomer()) return;
     const panel=document.getElementById("notificationPanel");
