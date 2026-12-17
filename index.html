@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v332";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v333";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=332">
+<link rel="modulepreload" href="./app-main.js?v=333">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2824,7 +2824,8 @@ html.noor-choice-motion-pending #storeChoiceLanding .noor-choice-card.noor-choic
 try{
   const p=new URLSearchParams(location.search);
   const hasStore=p.has('store')||p.has('storeId')||p.has('store_id');
-  if(!hasStore&&p.get('view')!=='chat'){
+  /* اللينك الافتراضي يفتح متجر النور على طول؛ شاشة اختيار المتاجر موجودة بس برابط صريح ?stores=1 */
+  if(!hasStore&&p.get('view')!=='chat'&&(p.get('stores')==='1'||p.get('choice')==='1')){
     document.documentElement.classList.add('store-choice-mode');
     document.title='اختيار المتجر | متاجر النور';
     /* جهّز حركة ظهور المتاجر من بدري عشان ما يحصلش وميض، ولو كود المتجر
@@ -4665,7 +4666,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=332"></script>
+<script type="module" src="./app-main.js?v=333"></script>
 
 
 <style id="noor-preview-theme">
@@ -6799,5 +6800,35 @@ button,select,input,textarea{touch-action:manipulation}
 .season-theme-badge{color:#065f46 !important}
 body.season-theme-ramadan .season-theme-badge,body.season-theme-eid .season-theme-badge{color:#fff !important}
 </style>
+
+<style id="noor-stores-promo-style">
+.noor-stores-promo{position:fixed;inset:0;z-index:24000;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(2,6,23,.62);direction:rtl;font-family:Cairo,Tajawal,system-ui,sans-serif}
+.noor-stores-promo.open{display:flex}
+.noor-stores-promo-card{position:relative;width:min(560px,100%);max-height:min(88dvh,760px);overflow:auto;border-radius:26px;background:#fff;color:#111827;box-shadow:0 28px 80px rgba(0,0,0,.42);animation:noorPromoIn .32s cubic-bezier(.22,.8,.3,1)}
+@keyframes noorPromoIn{from{opacity:0;transform:translateY(26px) scale(.97)}to{opacity:1;transform:none}}
+.noor-stores-promo-head{position:relative;padding:34px 28px 42px;background:linear-gradient(160deg,#e4002b,#c40024);color:#fff;text-align:center;border-radius:26px 26px 0 0}
+.noor-stores-promo-head:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:26px;background:#fff;border-radius:50% 50% 0 0/100% 100% 0 0}
+.noor-stores-promo-head h2{margin:0 0 10px;font-size:clamp(26px,6vw,38px);font-weight:900;line-height:1.3}
+.noor-stores-promo-head p{margin:0 auto;max-width:430px;font-size:15px;line-height:1.9;font-weight:700}
+.noor-stores-promo-close{position:absolute;top:16px;inset-inline-start:16px;z-index:2;width:44px;height:44px;border:0;border-radius:13px;background:#fff;color:#111827;font-size:20px;font-weight:900;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.18)}
+.noor-stores-promo-list{display:flex;flex-direction:column;gap:12px;padding:6px 18px 22px;background:#fff}
+.noor-stores-promo-row{display:flex;align-items:center;gap:14px;padding:14px;border:1px solid #e5e7eb;border-radius:18px;background:#fff;color:#111827;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}
+.noor-stores-promo-row:hover{transform:translateY(-2px);border-color:#fda4af;box-shadow:0 12px 28px rgba(228,0,43,.10)}
+.noor-stores-promo-logo{flex:0 0 62px;width:62px;height:62px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(145deg,#fff1f2,#ffe4e6);font-size:30px;overflow:hidden}
+.noor-stores-promo-logo img{width:100%;height:100%;object-fit:cover;display:block}
+.noor-stores-promo-text{flex:1;min-width:0;text-align:right}
+.noor-stores-promo-text strong{display:block;font-size:18px;font-weight:900;line-height:1.5}
+.noor-stores-promo-text small{display:block;color:#6b7280;font-size:13px;line-height:1.8;margin-top:2px}
+.noor-stores-promo-arrow{flex:0 0 auto;color:#9ca3af;font-size:20px}
+@media(max-width:560px){.noor-stores-promo{padding:12px}.noor-stores-promo-head{padding:30px 20px 40px}.noor-stores-promo-list{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){.noor-stores-promo-card{animation:none}}
+</style>
+<div class="noor-stores-promo" id="noorStoresPromo" hidden role="dialog" aria-modal="true" aria-labelledby="noorStoresPromoTitle">
+  <div class="noor-stores-promo-card">
+    <button class="noor-stores-promo-close" type="button" aria-label="إغلاق الإعلان" onclick="window.noorCloseStoresPromo&&window.noorCloseStoresPromo()">×</button>
+    <div class="noor-stores-promo-head"><h2 id="noorStoresPromoTitle">سيب الحيرة علينا</h2><p id="noorStoresPromoSubtitle">رشحنا لك أماكن هتظبط مزاجك، وطلبك لحد باب بيتك.</p></div>
+    <div class="noor-stores-promo-list" id="noorStoresPromoList"></div>
+  </div>
+</div>
 </body>
 </html>

@@ -262,7 +262,7 @@ const requestedStoreId = String(
 const hasExplicitStoreRoute = noorUrlParams.has("store") || noorUrlParams.has("storeId") || noorUrlParams.has("store_id");
 const activeStoreId = requestedStoreId === "main" ? "main" : (/^[A-Za-z0-9_-]{1,150}$/.test(requestedStoreId) ? requestedStoreId : "invalid");
 const noorChatPageMode = noorUrlParams.get("view") === "chat";
-const isStoreChoiceLanding = !hasExplicitStoreRoute && !noorChatPageMode;
+const isStoreChoiceLanding = !hasExplicitStoreRoute && !noorChatPageMode && (noorUrlParams.get("stores")==="1" || noorUrlParams.get("choice")==="1"); /* الافتراضي: متجر النور مباشرة */
 function noorBuildStoreUrl(storeId="main", extra={}){
     const targetFile = "index.html"; /* كل المتاجر بنفس الواجهة والمميزات، والعزل بمعرّف المتجر */
     const url = new URL("./" + targetFile, window.location.href);
@@ -274,7 +274,9 @@ function noorBuildStoreUrl(storeId="main", extra={}){
     return url.href;
 }
 window.noorBackToStoreChoice=function(){
+    if(typeof window.noorOpenStoresPromo==="function" && window.noorOpenStoresPromo(true)) return;
     const url=new URL("./index.html",window.location.href);
+    url.searchParams.set("stores","1");
     window.location.assign(url.href);
 };
 if(noorChatPageMode){document.documentElement.classList.add("chat-page-mode");document.body?.classList.add("chat-page-mode");}
@@ -2185,6 +2187,7 @@ function subscribeStoreSettings(){
 
             const data=snap.data();
             try{ window.__noorStoreSettingsCache=data; if(data.chatPresence) window.__noorAdminPresence=data.chatPresence; noorRenderChatChrome(); }catch(e){}
+            try{ window.__noorStoresPromoSettings=data; if(typeof noorMaybeShowStoresPromo==="function") noorMaybeShowStoresPromo(); }catch(_){}
             storeSettings={...storeSettings,...data};
             try{ noorApplyStoreAccent(); }catch(_){}
             try{ createCategories(); }catch(_){}
@@ -2367,22 +2370,96 @@ function renderStoreChoices(rows=[],errorMessage=""){
 function renderStoresDirectory(rows=[]){
     const section=document.getElementById("storesDirectorySection"),host=document.getElementById("storesDirectoryGrid");
     if(!section||!host)return;
-    if(activeStoreId!=="main"||!rows.length){section.hidden=true;return;}
-    section.hidden=false;
+    /* المتاجر التانية مش بتظهر في قلب لينك متجر النور؛ بتظهر بس في إعلان الأدمن المنبثق */
+    section.hidden=true;
+    if(activeStoreId!=="main"||!rows.length)return;
     host.innerHTML=rows.map(store=>`<article class="noor-store-card"><strong><i class="fa-solid fa-store" style="color:var(--primary)"></i> ${escapeHTML(store.name||"متجر")}</strong><p>${escapeHTML(store.description||store.subtitle||"تسوق من متجر مستقل بخدمة عملاء وطلبات خاصة به.")}</p><a href="${escapeHTML(noorBuildStoreUrl(store.id))}">دخول المتجر <i class="fa-solid fa-arrow-left"></i></a></article>`).join("");
 }
 function subscribeStoresDirectory(){
     if(activeStoreId!=="main"||storeDirectoryUnsubscribe)return;
     storeDirectoryUnsubscribe=onSnapshot(firestoreCollection(db,"stores"),snapshot=>{
         const rows=snapshot.docs.map(d=>({id:d.id,...d.data()})).filter(store=>store.active!==false&&store.status!=="inactive");
+        window.__noorStoresPromoRows=rows;
         renderStoreChoices(rows);
         renderStoresDirectory(rows);
+        try{ noorMaybeShowStoresPromo(); }catch(_){}
     },error=>{
         console.warn("Stores directory listener:",error);
         if(isStoreChoiceLanding)renderStoreChoices([],"تعذر تحميل المتاجر الإضافية. يمكنك دخول متجر النور الآن، وحاول مرة أخرى بعد شوية.");
         const section=document.getElementById("storesDirectorySection");if(section)section.hidden=true;
     });
 }
+
+
+/* ===== إعلان المتاجر التانية: بطاقة منبثقة يتحكم فيها الأدمن، واللينك الافتراضي لمتجر النور بس ===== */
+function noorStoresPromoSelectedRows(){
+    const cfg=window.__noorStoresPromoSettings||{};
+    const rows=Array.isArray(window.__noorStoresPromoRows)?window.__noorStoresPromoRows:[];
+    const ids=Array.isArray(cfg.storesPromoStoreIds)?cfg.storesPromoStoreIds.map(String):[];
+    if(!ids.length)return rows;
+    const byId=new Map(rows.map(r=>[String(r.id),r]));
+    return ids.map(id=>byId.get(id)).filter(Boolean);
+}
+function noorRenderStoresPromo(){
+    const cfg=window.__noorStoresPromoSettings||{};
+    const title=document.getElementById("noorStoresPromoTitle");
+    const subtitle=document.getElementById("noorStoresPromoSubtitle");
+    const list=document.getElementById("noorStoresPromoList");
+    if(!list)return [];
+    if(title)title.textContent=String(cfg.storesPromoTitle||"سيب الحيرة علينا").slice(0,80);
+    if(subtitle)subtitle.textContent=String(cfg.storesPromoSubtitle||"رشحنا لك أماكن هتظبط مزاجك، وطلبك لحد باب بيتك.").slice(0,180);
+    const rows=noorStoresPromoSelectedRows();
+    list.innerHTML=rows.map(store=>{
+        const logo=String(store.logo||store.logoUrl||store.storeLogo||"").trim();
+        const emoji=noorStoreChoiceEmojis(store).main;
+        const logoHtml=logo?`<img src="${escapeHTML(logo)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`:escapeHTML(emoji);
+        return `<a class="noor-stores-promo-row" href="${escapeHTML(noorBuildStoreUrl(store.id))}"><span class="noor-stores-promo-logo">${logoHtml}</span><span class="noor-stores-promo-text"><strong>${escapeHTML(store.name||"متجر مستقل")}</strong><small>${escapeHTML(store.description||store.subtitle||"ادخل المتجر وشوف منتجاته")}</small></span><span class="noor-stores-promo-arrow" aria-hidden="true">←</span></a>`;
+    }).join("");
+    return rows;
+}
+window.noorCloseStoresPromo=function(){
+    const el=document.getElementById("noorStoresPromo");
+    if(el){el.classList.remove("open");el.hidden=true;}
+    document.body.style.overflow="";
+};
+window.noorOpenStoresPromo=function(manual=false){
+    if(activeStoreId!=="main"||isStoreChoiceLanding)return false;
+    const cfg=window.__noorStoresPromoSettings||{};
+    if(!manual&&cfg.storesPromoEnabled!==true)return false;
+    const rows=noorRenderStoresPromo();
+    if(!rows.length)return false;
+    const el=document.getElementById("noorStoresPromo");
+    if(!el)return false;
+    el.hidden=false;
+    requestAnimationFrame(()=>el.classList.add("open"));
+    document.body.style.overflow="hidden";
+    el.querySelector(".noor-stores-promo-close")?.focus?.();
+    return true;
+};
+function noorMaybeShowStoresPromo(){
+    try{
+        if(activeStoreId!=="main"||isStoreChoiceLanding)return;
+        const cfg=window.__noorStoresPromoSettings||{};
+        if(cfg.storesPromoEnabled!==true){window.noorCloseStoresPromo();return;}
+        const rows=noorStoresPromoSelectedRows();
+        if(!rows.length)return;
+        const key="noor_stores_promo_seen_"+String(cfg.storesPromoUpdatedAt||"")+"_"+rows.map(r=>r.id).join(",");
+        if(sessionStorage.getItem(key)==="1")return;
+        /* استنى بوابة الدخول/المقدمة تخلص عشان الإعلان ما يغطيهاش */
+        const tryShow=()=>{
+            if(document.documentElement.hasAttribute("data-noor-gate")||window.__noorIntroRunning){setTimeout(tryShow,600);return;}
+            if(window.noorOpenStoresPromo(false))sessionStorage.setItem(key,"1");
+        };
+        setTimeout(tryShow,900);
+    }catch(_){}
+}
+document.addEventListener("click",function(e){
+    const el=document.getElementById("noorStoresPromo");
+    if(el&&e.target===el)window.noorCloseStoresPromo();
+});
+document.addEventListener("keydown",function(e){
+    if(e.key==="Escape")window.noorCloseStoresPromo();
+});
 
 function applyStoreRouteBrand(name,subtitle=""){
     const storeName=String(name||"متجر مستقل").trim()||"متجر مستقل";

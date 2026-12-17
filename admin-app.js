@@ -513,9 +513,55 @@ function loadManagedStores(){
     const host=document.getElementById("managedStoresList");if(host)host.innerHTML='<div class="empty">جاري تحميل المتاجر...</div>';
     managedStoresUnsubscribe=onSnapshot(firestoreCollection(db,"stores"),snap=>{
       const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"ar"));
-      window.__managedStoreRows=rows;renderManagedStores(rows); noorRefreshFeatureStoreOptions();
+      window.__managedStoreRows=rows;renderManagedStores(rows); noorRefreshFeatureStoreOptions(); renderStoresPromoChoices(rows); loadStoresPromoSettings();
     },err=>{console.error("Load stores",err);if(host)host.innerHTML='<div class="empty">تعذر تحميل المتاجر. راجع صلاحيات قراءة مجموعة stores في Firebase.</div>';});
 }
+
+/* ===== إعلان المتاجر التانية: يتحكم فيه الأدمن من إدارة المتاجر ===== */
+let storesPromoSettingsLoaded=false;
+function renderStoresPromoChoices(rows=[]){
+    const host=document.getElementById("storesPromoChoices");if(!host)return;
+    const selected=new Set((window.__storesPromoSelectedIds||[]).map(String));
+    if(!rows.length){host.innerHTML='<div class="empty">لا توجد متاجر إضافية بعد. أضف متجرًا الأول وبعدين اعمل له إعلان.</div>';return;}
+    host.innerHTML=rows.map(store=>{
+      const active=store.active!==false&&store.status!=="inactive";
+      return `<label class="check-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="stores-promo-store" value="${window.escapeHTML(String(store.id))}" ${selected.has(String(store.id))?"checked":""} ${active?"":"disabled"}> ${window.escapeHTML(store.name||"متجر بدون اسم")}${active?"":" (متوقف)"}</label>`;
+    }).join("");
+}
+async function loadStoresPromoSettings(){
+    if(storesPromoSettingsLoaded||activeAdminStoreId!=="main")return;
+    storesPromoSettingsLoaded=true;
+    try{
+      const snap=await getDoc(firestoreDoc(db,"settings","store"));
+      const d=snap.exists()?snap.data():{};
+      window.__storesPromoSelectedIds=Array.isArray(d.storesPromoStoreIds)?d.storesPromoStoreIds:[];
+      const enabled=document.getElementById("storesPromoEnabled");if(enabled)enabled.checked=d.storesPromoEnabled===true;
+      const title=document.getElementById("storesPromoTitle");if(title&&d.storesPromoTitle)title.value=String(d.storesPromoTitle).slice(0,80);
+      const subtitle=document.getElementById("storesPromoSubtitle");if(subtitle&&d.storesPromoSubtitle)subtitle.value=String(d.storesPromoSubtitle).slice(0,180);
+      renderStoresPromoChoices(window.__managedStoreRows||[]);
+    }catch(err){console.warn("Load stores promo",err);storesPromoSettingsLoaded=false;}
+}
+window.saveStoresPromo=async function(event){
+    event?.preventDefault();
+    if(activeAdminStoreId!=="main")return toast("إعلان المتاجر متاح من لوحة المتجر الرئيسي فقط","error");
+    const enabled=document.getElementById("storesPromoEnabled")?.checked===true;
+    const title=String(document.getElementById("storesPromoTitle")?.value||"سيب الحيرة علينا").trim().slice(0,80)||"سيب الحيرة علينا";
+    const subtitle=String(document.getElementById("storesPromoSubtitle")?.value||"").trim().slice(0,180);
+    const ids=[...document.querySelectorAll(".stores-promo-store:checked")].map(el=>String(el.value));
+    try{
+      await setDoc(firestoreDoc(db,"settings","store"),{
+        storesPromoEnabled:enabled,
+        storesPromoTitle:title,
+        storesPromoSubtitle:subtitle,
+        storesPromoStoreIds:ids,
+        storesPromoUpdatedAt:Date.now(),
+        updatedAt:serverTimestamp()
+      },{merge:true});
+      window.__storesPromoSelectedIds=ids;
+      toast(enabled?"تم نشر إعلان المتاجر للعملاء 📢":"تم إخفاء إعلان المتاجر");
+    }catch(err){console.error("Save stores promo",err);toast("تعذر حفظ إعلان المتاجر. راجع صلاحيات الكتابة في Firebase","error");}
+};
+
 window.saveManagedStore=async function(event){
     event?.preventDefault();
     if(activeAdminStoreId!=="main")return toast("إدارة المتاجر متاحة من لوحة المتجر الرئيسي فقط","error");
