@@ -310,8 +310,8 @@ function noorInstantNotify(kind,id,storeId,attempt){
         .then(r=>r.json().catch(()=>({}))).then(res=>{
             /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
             const done=(Number(res&&res.sent||0)>0&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
-            if(!done&&tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
-        }).catch(()=>{ if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]); });
+            if(!done&&tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
+        }).catch(()=>{ if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]); });
     }catch(_){}
 }
 function storeLocalKey(key){return activeStoreId === "main" ? key : `${key}__${activeStoreId}`;}
@@ -1781,26 +1781,34 @@ window.noorEnablePush=async function(btn,opts){
                     const prefix=storeId==="main"?"":("stores/"+encodeURIComponent(storeId)+"/");
                     const url=NOOR_REST_BASE+"/"+prefix+"customers/"+encodeURIComponent(docId)+"?key="+encodeURIComponent(firebaseConfig.apiKey);
                     const r=await fetch(url,{headers:{"Authorization":"Bearer "+await user.getIdToken()}});
-                    if(!r.ok)return [];
+                    if(!r.ok)return {tokens:[],linked:[]};
                     const j=await r.json();
                     const vals=j&&j.fields&&j.fields.fcmTokens&&j.fields.fcmTokens.arrayValue&&j.fields.fcmTokens.arrayValue.values;
-                    return Array.isArray(vals)?vals.map(function(v){return v.stringValue;}).filter(Boolean):[];
+                    const linked=j&&j.fields&&j.fields.linkedCustomerIds&&j.fields.linkedCustomerIds.arrayValue&&j.fields.linkedCustomerIds.arrayValue.values;
+                    return {tokens:Array.isArray(vals)?vals.map(function(v){return v.stringValue;}).filter(Boolean):[],
+                            linked:Array.isArray(linked)?linked.map(function(v){return v.stringValue;}).filter(Boolean):[]};
                 }
                 const snap=storeId==="main"
                     ?await getDoc(firestoreDoc(db,"customers",docId))
                     :await getDoc(doc(db,"customers",docId));
                 const data=snap&&snap.exists()?snap.data():{};
-                return Array.isArray(data.fcmTokens)?data.fcmTokens:[];
-            }catch(e){ return []; }
+                return {tokens:Array.isArray(data.fcmTokens)?data.fcmTokens:[],
+                        linked:Array.isArray(data.linkedCustomerIds)?data.linkedCustomerIds:[]};
+            }catch(e){ return {tokens:[],linked:[]}; }
         };
         const provider=user.isAnonymous?"anonymous":(customer.authProvider==="google"?"google":(customer.authProvider||"google"));
         let tokens=mergeTokens([]);
         const savePushDoc=async function(docId,storeId){
             const targetStore=storeId||activeStoreId;
-            tokens=mergeTokens(await readExistingTokens(docId,targetStore));
+            const existingDoc=await readExistingTokens(docId,targetStore);
+            tokens=mergeTokens(existingDoc.tokens);
+            /* v363: التوكن ممكن يتحفظ في مستند بديل (uid/google_uid) غير
+               مستند العميل اللي الإدارة بتبعت له. نربط الهويتين صراحة
+               عشان رسالة العميل المعين تلاقي توكنه، بدل صفر توكن. */
             const identity={
                 name:String(customer.name||"عميل متجر النور").slice(0,120),
-                customerId:docId,
+                customerId:customer.id,
+                linkedCustomerIds:[...new Set([...(existingDoc.linked||[]),String(customer.id),String(docId)])].slice(-10),
                 uid:user.uid,
                 storeId:targetStore,
                 authProvider:provider

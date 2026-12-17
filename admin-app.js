@@ -179,10 +179,10 @@ function noorInstantNotify(kind,id,storeId,attempt){
             const sent=Number(res&&res.sent||0)>0;
             /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
             const done=(sent&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
-            if(!done&&tries<4)
-                setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
+            if(!done&&tries<7)
+                setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
         }).catch(()=>{
-            if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
+            if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
         });
     }catch(_){}
 }
@@ -5462,7 +5462,8 @@ function notificationPayload(title,message,type,targetType,storeId,remindAfterMi
         read:false,
         readByCustomer:false,
         createdBy:"admin",
-        createdAt:serverTimestamp()
+        createdAt:serverTimestamp(),
+        createdAtMs:Date.now()
     };
 }
 
@@ -5746,12 +5747,15 @@ async function addCustomerNotification(
        - target = all للإشعار العام
        - target = customer + targetId للعميل المحدد
     */
+    const knownCustomer=(customers||[]).find(c=>String(c.id)===String(customerId));
     const notifRef=await addDoc(
         collection(db,"notifications"),
         {
             target:"customer",
             targetId:customerId,
             customerId:customerId,
+            targetUid:(knownCustomer&&knownCustomer.uid)||null,
+            storeId:String(activeAdminStoreId||"main"),
             title:title || "إشعار جديد",
             message:message || "",
             type:type || "general",
@@ -5759,7 +5763,8 @@ async function addCustomerNotification(
             read:false,
             readByCustomer:false,
             createdBy:"admin",
-            createdAt:serverTimestamp()
+            createdAt:serverTimestamp(),
+            createdAtMs:Date.now()
         }
     );
     noorInstantNotify("notification",notifRef.id);
@@ -6492,7 +6497,7 @@ document.addEventListener("submit", function(ev){
     }
   }catch(e){}
 }, true);
-window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const resentRef=await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp()});noorInstantNotify("notification",resentRef.id);toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
+window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const resentRef=await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetUid:n.targetUid||null,storeId:String(activeAdminStoreId||"main"),targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp(),createdAtMs:Date.now()});noorInstantNotify("notification",resentRef.id);toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
 
 /* حقول رفع الملفات بتظهر بالإنجليزي من المتصفح: بنستبدلها بزر عربي واسم الملف المختار */
 (function noorArabicFileInputs(){
