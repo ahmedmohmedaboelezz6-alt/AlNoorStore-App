@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v329";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v330";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -54,7 +54,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=329">
+<link rel="modulepreload" href="./app-main.js?v=330">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3404,6 +3404,61 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
 @media(max-width:600px){#chatWindow .noor-chat-plus-menu .chat-tool-btn{width:58px;height:58px;min-width:58px;flex-basis:58px}}
 </style>
 
+<style id="noor-voice-camera-v330">
+/* مكالمة فيديو مع مساعد المتجر: شخصية متحركة تتكلم + كاميرا العميل لعرض المنتج.
+   اختيارية بالكامل، بلا رسائل صوتية محفوظة وبلا تسجيل يُحفظ أو يُرسل. */
+#chatWindow .noor-vc-panel{position:absolute;inset:auto 10px 84px 10px;z-index:40;background:#0b1220;color:#f8fafc;border:1px solid rgba(45,212,191,.55);border-radius:24px;padding:12px;box-shadow:0 22px 56px rgba(0,0,0,.6);overflow:hidden}
+#chatWindow .noor-vc-panel[hidden]{display:none!important}
+#chatWindow .noor-vc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#chatWindow .noor-vc-head strong{font-size:15px}
+#chatWindow .noor-vc-timer{font-size:12px;font-weight:900;color:#5eead4;background:rgba(20,184,166,.16);border:1px solid rgba(94,234,212,.45);border-radius:999px;padding:3px 9px;direction:ltr}
+#chatWindow .noor-vc-close{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:20px;cursor:pointer;flex:none}
+#chatWindow .noor-vc-stage{position:relative;border-radius:20px;overflow:hidden;background:radial-gradient(circle at 50% 28%,#134e4a 0,#0f2e3d 46%,#08111f 100%);min-height:300px;display:flex;align-items:flex-end;justify-content:center;margin-top:10px}
+#chatWindow .noor-vc-stage::before{content:"";position:absolute;inset:auto -20% -38% -20%;height:62%;background:radial-gradient(ellipse at center,rgba(45,212,191,.34),transparent 68%)}
+#chatWindow .noor-vc-presence{position:absolute;top:10px;inset-inline-start:10px;z-index:3;display:flex;align-items:center;gap:7px;background:rgba(2,6,23,.62);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:900}
+#chatWindow .noor-vc-presence i{width:9px;height:9px;border-radius:50%;background:#22c55e;box-shadow:0 0 10px #22c55e}
+#chatWindow .noor-vc-panel[data-presence="listening"] .noor-vc-presence i{background:#f59e0b;box-shadow:0 0 12px #f59e0b}
+#chatWindow .noor-vc-panel[data-presence="speaking"] .noor-vc-presence i{background:#2dd4bf;box-shadow:0 0 12px #2dd4bf}
+#chatWindow .noor-vc-panel[data-presence="thinking"] .noor-vc-presence i{background:#60a5fa;box-shadow:0 0 12px #60a5fa}
+#chatWindow .noor-vc-avatar{position:relative;z-index:2;width:min(230px,62vw);height:auto;filter:drop-shadow(0 18px 24px rgba(0,0,0,.42));animation:noorVcBob 3.2s ease-in-out infinite;transform-origin:50% 88%}
+@keyframes noorVcBob{0%,100%{transform:translateY(0) rotate(-.6deg)}50%{transform:translateY(-7px) rotate(.6deg)}}
+#chatWindow .noor-vc-panel[data-presence="listening"] .noor-vc-avatar{animation:noorVcListen 1.5s ease-in-out infinite}
+@keyframes noorVcListen{0%,100%{transform:translateY(0) rotate(-2deg) scale(1.015)}50%{transform:translateY(-4px) rotate(2deg) scale(1.03)}}
+#chatWindow .noor-vc-panel[data-presence="thinking"] .noor-vc-avatar{animation:noorVcThink 1.8s ease-in-out infinite}
+@keyframes noorVcThink{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-3px) rotate(3deg)}}
+#chatWindow .noor-vc-panel[data-presence="speaking"] .noor-vc-avatar{animation:noorVcTalkHead .52s ease-in-out infinite}
+@keyframes noorVcTalkHead{0%,100%{transform:translateY(0) rotate(-1.2deg)}50%{transform:translateY(-4px) rotate(1.2deg)}}
+#chatWindow .noor-vc-eye{transform-origin:center;animation:noorVcBlink 4.6s infinite}
+@keyframes noorVcBlink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+#chatWindow .noor-vc-mouth{transform-origin:100px 132px;transition:transform .12s}
+#chatWindow .noor-vc-panel[data-presence="speaking"] .noor-vc-mouth{animation:noorVcMouth .34s ease-in-out infinite}
+#chatWindow .noor-vc-panel.mouth-pulse .noor-vc-mouth{transform:scaleY(1.45)}
+@keyframes noorVcMouth{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1.25)}}
+#chatWindow .noor-vc-panel[data-presence="listening"] .noor-vc-mouth{transform:scaleY(.45)}
+#chatWindow .noor-vc-arm{transform-origin:158px 168px;animation:noorVcWave 2.8s ease-in-out infinite}
+@keyframes noorVcWave{0%,100%{transform:rotate(0)}50%{transform:rotate(-13deg)}}
+#chatWindow .noor-vc-rings{position:absolute;z-index:1;width:190px;height:190px;border-radius:50%;border:2px solid rgba(94,234,212,.0);top:44px;left:50%;transform:translateX(-50%)}
+#chatWindow .noor-vc-panel[data-presence="listening"] .noor-vc-rings,#chatWindow .noor-vc-panel[data-presence="speaking"] .noor-vc-rings{border-color:rgba(94,234,212,.5);animation:noorVcRings 1.6s ease-out infinite}
+@keyframes noorVcRings{0%{transform:translateX(-50%) scale(.72);opacity:.9}100%{transform:translateX(-50%) scale(1.28);opacity:0}}
+#chatWindow .noor-vc-media{position:absolute;z-index:4;bottom:12px;inset-inline-end:12px;width:104px;height:138px;object-fit:cover;background:#000;border:2px solid rgba(255,255,255,.75);border-radius:16px;box-shadow:0 12px 28px rgba(0,0,0,.5);display:none}
+#chatWindow .noor-vc-media.show{display:block}
+#chatWindow .noor-vc-you{position:absolute;z-index:5;bottom:18px;inset-inline-end:20px;background:rgba(2,6,23,.68);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:900;display:none}
+#chatWindow .noor-vc-stage.has-camera .noor-vc-you{display:block}
+#chatWindow .noor-vc-status{font-size:13px;line-height:1.7;color:#dbeafe;margin:9px 2px 0;text-align:center}
+#chatWindow .noor-vc-transcript{min-height:24px;font-size:14px;line-height:1.7;background:rgba(255,255,255,.09);border-radius:14px;padding:8px 11px;margin:8px 0;word-break:break-word}
+#chatWindow .noor-vc-transcript:empty{display:none}
+#chatWindow .noor-vc-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#chatWindow .noor-vc-actions button{flex:1 1 27%;min-height:50px;border-radius:16px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.13);color:#fff;font:inherit;font-size:13px;font-weight:900;cursor:pointer;padding:8px}
+#chatWindow .noor-vc-actions button.primary{background:#0d9488;border-color:#5eead4}
+#chatWindow .noor-vc-actions button.end{background:#dc2626;border-color:#fca5a5}
+#chatWindow .noor-vc-actions button.listening{background:#dc2626;border-color:#fca5a5;animation:noorVcPulse 1.2s ease-in-out infinite}
+#chatWindow .noor-vc-actions button[aria-pressed="true"]{background:#065f46;border-color:#6ee7b7}
+#chatWindow .noor-vc-actions button:disabled{opacity:.55;cursor:wait}
+@keyframes noorVcPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.45)}50%{box-shadow:0 0 0 8px rgba(220,38,38,0)}}
+#chatWindow .noor-vc-note{font-size:11.5px;line-height:1.7;color:#cbd5e1;margin-top:8px;text-align:center}
+@media(max-width:600px){#chatWindow .noor-vc-panel{inset:auto 6px 78px 6px;padding:10px}#chatWindow .noor-vc-stage{min-height:272px}#chatWindow .noor-vc-media{width:88px;height:118px}#chatWindow .noor-vc-actions button{flex-basis:30%}}
+@media (prefers-reduced-motion:reduce){#chatWindow .noor-vc-avatar,#chatWindow .noor-vc-eye,#chatWindow .noor-vc-arm,#chatWindow .noor-vc-rings,#chatWindow .noor-vc-actions button.listening{animation:none!important}}
+</style>
 <style id="noor-emoji-picker-v307">
 /* منتقي داكن موحّد: Emoji / Stickers / GIFs + بحث وفئات وشريط سفلي */
 #chatWindow #stickerPicker{position:absolute;bottom:76px;left:10px;right:10px;z-index:35;background:#1b2432;border:1px solid rgba(148,163,184,.22);border-radius:16px;padding:0;display:none;max-height:min(62vh,560px);overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.5);color:#e5edf7;font-family:inherit}
@@ -4446,6 +4501,48 @@ function noorApplyBanner(value, size){
     </div>
 
 
+    <div class="noor-vc-panel" id="noorVoiceCameraPanel" hidden role="dialog" aria-label="مكالمة فيديو مع مساعد المتجر" data-presence="idle">
+        <div class="noor-vc-head"><strong>مساعد متجر النور</strong><span class="noor-vc-timer" id="noorVcTimer">00:00</span><button type="button" class="noor-vc-close" aria-label="إنهاء المكالمة" onclick="noorVoiceCameraClose()">×</button></div>
+        <div class="noor-vc-stage" id="noorVcStage">
+            <div class="noor-vc-presence"><i></i><span id="noorVcPresenceLabel">جاهز أكلمك</span></div>
+            <div class="noor-vc-rings" aria-hidden="true"></div>
+            <svg class="noor-vc-avatar" viewBox="0 0 200 230" role="img" aria-label="شخصية مساعد متجر النور المتحركة">
+                <ellipse cx="100" cy="216" rx="58" ry="10" fill="rgba(0,0,0,.35)"/>
+                <path d="M52 196c4-34 22-52 48-52s44 18 48 52z" fill="#0f766e"/>
+                <path d="M78 150h44l-6 46H84z" fill="#f8fafc" opacity=".92"/>
+                <g class="noor-vc-arm"><path d="M142 164c20-8 30-24 31-42" fill="none" stroke="#f2c49b" stroke-width="15" stroke-linecap="round"/><circle cx="174" cy="118" r="11" fill="#f2c49b"/></g>
+                <path d="M58 166c-16 4-25 14-28 28" fill="none" stroke="#f2c49b" stroke-width="15" stroke-linecap="round"/>
+                <circle cx="100" cy="104" r="54" fill="#ffe3c2"/>
+                <path d="M48 88c3-34 25-54 52-54s49 20 52 54c-18-10-34-14-52-14s-34 4-52 14z" fill="#134e4a"/>
+                <path d="M70 38h60l10 24H60z" fill="#14b8a6"/>
+                <circle cx="100" cy="30" r="9" fill="#fbbf24"/>
+                <circle cx="62" cy="122" r="10" fill="#fda4af" opacity=".75"/><circle cx="138" cy="122" r="10" fill="#fda4af" opacity=".75"/>
+                <g class="noor-vc-eye"><circle cx="79" cy="104" r="7" fill="#1f2937"/><circle cx="81.5" cy="101.5" r="2.2" fill="#fff"/></g>
+                <g class="noor-vc-eye"><circle cx="121" cy="104" r="7" fill="#1f2937"/><circle cx="123.5" cy="101.5" r="2.2" fill="#fff"/></g>
+                <path d="M66 88q13-8 25-1M109 87q12-7 25 1" fill="none" stroke="#7c4a2d" stroke-width="5" stroke-linecap="round"/>
+                <ellipse class="noor-vc-mouth" cx="100" cy="132" rx="15" ry="10" fill="#7f1d1d"/>
+                <path d="M88 136q12 8 24 0" fill="none" stroke="#fda4af" stroke-width="4" stroke-linecap="round"/>
+                <rect x="58" y="96" width="10" height="30" rx="5" fill="#0f766e"/><rect x="132" y="96" width="10" height="30" rx="5" fill="#0f766e"/>
+                <path d="M63 96c2-34 18-52 37-52s35 18 37 52" fill="none" stroke="#0f766e" stroke-width="7" stroke-linecap="round"/>
+                <path d="M137 126c0 14-10 22-27 24" fill="none" stroke="#0f766e" stroke-width="6" stroke-linecap="round"/><circle cx="106" cy="151" r="6" fill="#fbbf24"/>
+            </svg>
+            <video class="noor-vc-media" id="noorVcVideo" playsinline muted autoplay></video>
+            <img class="noor-vc-media" id="noorVcPreview" alt="الصورة الملتقطة">
+            <span class="noor-vc-you">إنت 📷</span>
+        </div>
+        <div class="noor-vc-status" id="noorVcStatus" aria-live="polite">أهلًا بيك 👋 أنا مساعد المتجر، اتكلم معايا طبيعي أو افتح كاميرتك ووريني الحاجة اللي بتدور عليها.</div>
+        <div class="noor-vc-transcript" id="noorVcTranscript" aria-live="polite"></div>
+        <div class="noor-vc-actions">
+            <button type="button" class="primary" id="noorVcTalkBtn" onclick="noorVoiceCameraTalk()">🎙️ اتكلم</button>
+            <button type="button" id="noorVcCameraBtn" onclick="noorVoiceCameraCamera()">📷 كاميرتي</button>
+            <button type="button" id="noorVcCaptureBtn" onclick="noorVoiceCameraCapture()" hidden>📸 صوّر المنتج</button>
+            <button type="button" id="noorVcFlipBtn" onclick="noorVoiceCameraFlip()" hidden>🔄 اقلب الكاميرا</button>
+            <button type="button" id="noorVcSpeakBtn" aria-pressed="false" onclick="noorVoiceCameraToggleSpeak()">🔊 صوته</button>
+            <button type="button" class="end" onclick="noorVoiceCameraClose()">📞 إنهاء</button>
+        </div>
+        <div class="noor-vc-note">مكالمة حية اختيارية مع مساعد ذكي، مش تسجيل: الصوت لا يُحفظ ولا يُرسل كرسالة صوتية، والنص المفهوم يظهر في الشات. كاميرتك لا تعمل إلا بإذنك، والصورة تُقارن محليًا بمنتجات المتجر الحالي قبل إرسالها في المحادثة.</div>
+    </div>
+
     <div class="chat-input-area">
         
         <!-- Hidden file input for images -->
@@ -4462,6 +4559,8 @@ function noorApplyBanner(value, size){
             <button class="chat-plus-btn" id="noorChatPlusBtn" type="button" title="المزيد: صورة وإيموجي وملصق" aria-label="المزيد: صورة وإيموجي وملصق" aria-expanded="false" onclick="noorToggleChatPlus()">+</button>
             <div class="noor-chat-plus-menu" id="noorChatPlusMenu">
                 <button class="chat-tool-btn" type="button" title="إرسال صورة" aria-label="إرسال صورة" onclick="noorToggleChatPlus(false);document.getElementById('chatImageInput').click()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 15-5-5L5 21"/></svg><span>صورة</span></button>
+                <button class="chat-tool-btn" type="button" title="افتح الكاميرا وصوّر منتج" aria-label="افتح الكاميرا وصوّر منتج" onclick="noorToggleChatPlus(false);noorVoiceCameraOpen('camera')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>كاميرا</span></button>
+                <button class="chat-tool-btn" type="button" title="مكالمة فيديو مع مساعد المتجر" aria-label="مكالمة فيديو مع مساعد المتجر" onclick="noorToggleChatPlus(false);noorVoiceCameraOpen('voice')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6l-5 4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>مكالمة فيديو</span></button>
                 <button class="chat-tool-btn" type="button" title="إيموجي" aria-label="إيموجي" onclick="noorToggleChatPlus(false);noorToggleEmojiPicker()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg><span>إيموجي</span></button>
                 <button class="chat-tool-btn" type="button" title="اختر ملصق" aria-label="اختر ملصق" onclick="noorToggleChatPlus(false);toggleStickerPicker()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.5 5.3 5.5.7-4 4 1 5.7-5-2.8-5 2.8 1-5.7-4-4 5.5-.7z"/></svg><span>ملصق</span></button>
             </div>
@@ -4545,7 +4644,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=329"></script>
+<script type="module" src="./app-main.js?v=330"></script>
 
 
 <style id="noor-preview-theme">

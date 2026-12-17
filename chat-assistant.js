@@ -277,7 +277,7 @@
     try { if (chatKey) localStorage.setItem(chatKey, JSON.stringify(state.messages.slice(-60))); } catch (_) {}
   }
   function addMessage(who, text, opts) {
-    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null, action: (opts && opts.action) || null, products: (opts && opts.products) || null, chips: (opts && opts.chips) || null, ts: Date.now() };
+    const m = { id: 'm' + (state.messages.length + 1) + '-' + Date.now().toString(36), who, text, link: (opts && opts.link) || null, action: (opts && opts.action) || null, products: (opts && opts.products) || null, chips: (opts && opts.chips) || null, spoken: (opts && opts.spoken) || null, ts: Date.now() };
     state.messages.push(m);
     if (who === 'bot') state.lastBotText = text;
     saveThread();
@@ -708,8 +708,10 @@
   }
   function productCard(p) {
     if (!p) return null;
+    let url = '';
+    try { if (deps && typeof deps.productUrl === 'function') url = String(deps.productUrl(p.id) || ''); } catch (_) {}
     return { id: String(p.id), name: p.name || '', price: Number(p.price) || 0,
-      image: p.imageThumb || p.image || '', stock: Number(p.stock ?? 999), category: p.category || '' };
+      image: p.imageThumb || p.image || '', stock: Number(p.stock ?? 999), category: p.category || '', url };
   }
   function cardsOf(list) { return (list || []).map(productCard).filter(Boolean); }
   function optionChips(list) { return (list || []).map((p, i) => ({ label: (i + 1) + ' · ' + p.name, send: String(i + 1) })); }
@@ -2466,17 +2468,123 @@
     const near = scored.slice(0, 3).map(x => x.p);
     return { product: m.action === 'add' ? m.product : null, colors, bits, near };
   }
+  function productLinkOut(p, head) {
+    const card = productCard(p);
+    const stockText = Number(p.stock) > 0 ? 'ومتوفر عندنا دلوقتي ✅' : 'بس خلصان حاليًا، أقدر أرشحلك بديل قريب.';
+    return { text: head + '\n' + priceLine(p) + ' ' + stockText + (card.url ? '\nلينك المنتج: ' + card.url : '') + '\nتحب أضيفه للسلة؟',
+      spoken: priceLine(p) + '. ' + (Number(p.stock) > 0 ? 'ومتوفر عندنا. بعتلك بطاقته ولينكه في الشات. تحب أضيفه للسلة؟' : 'بس خلصان حاليًا. تحب أرشحلك بديل؟'),
+      link: card.url ? { href: card.url, label: 'افتح المنتج' } : null,
+      products: [card],
+      chips: Number(p.stock) > 0 ? [{ label: 'ضيفه للسلة', send: 'ضيفه' }, { label: 'بديل أرخص', send: 'بديل ارخص' }] : [{ label: 'بديل أرخص', send: 'بديل ارخص' }] };
+  }
+  /* محادثة طبيعية سلسة: تصحيح، تكرار، اختصار، توسيع، ومتابعة بالسياق.
+     قواعد محلية مجانية في المتصفح، وليست نموذجًا لغويًا حيًا. */
+  function naturalConversationAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    const correction = String(t || '').match(/^(?:لا|لأ|مش كده|غلط)[، ]+(?:قصدي|اقصد|أقصد)\s+(.+)$/i)
+      || String(t || '').match(/^(?:قصدي|اقصد|أقصد)\s+(.+)$/i);
+    if (correction && correction[1] && norm(correction[1]).length >= 2)
+      return { __redirect: correction[1].trim() };
+    if (/^(قول تاني|قولها تاني|عيد|عيدها|كرر|كررها|سمعني تاني|ما سمعتش|مسمعتش)$/.test(n)) {
+      const prev = (state.messages || []).filter(m => m.who === 'bot' && m.text).slice(-1)[0];
+      if (prev) return { text: 'حاضر، أعيدها عليك: ' + prev.text, spoken: prev.spoken || prev.text };
+      return 'لسه ما قلتش حاجة أعيدها 😊 اسألني عن منتج أو وريني صورته بالكاميرا.';
+    }
+    if (/^(اختصر|باختصار|في كلمتين|من الاخر|من الآخر|الخلاصه|الخلاصة)$/.test(n)) {
+      if (state.lastProduct) {
+        const p = catalog().find(x => String(x.id) === String(state.lastProduct.id)) || state.lastProduct;
+        return productLinkOut(p, 'من الآخر 👇');
+      }
+      const prev = (state.messages || []).filter(m => m.who === 'bot' && m.text).slice(-1)[0];
+      if (prev) {
+        const first = String(prev.text).split('\n').filter(Boolean)[0];
+        return { text: 'باختصار: ' + first, spoken: 'باختصار، ' + first };
+      }
+      return 'قولي أختصرلك إيه؟ منتج معين ولا كلامنا كله؟';
+    }
+    if (/^(وضح اكتر|وضح أكتر|اشرح اكتر|اشرح أكتر|تفاصيل اكتر|تفاصيل أكتر|كمل كلامك|وبعدين)$/.test(n)) {
+      if (state.lastProduct) {
+        const p = catalog().find(x => String(x.id) === String(state.lastProduct.id)) || state.lastProduct;
+        const bits = [priceLine(p), Number(p.stock) > 0 ? 'متوفر' : 'خلصان حاليًا'];
+        if (p.category) bits.push('من قسم ' + p.category);
+        const cols = (p.colors || []).map(c => typeof c === 'string' ? c : c && c.name).filter(Boolean);
+        if (cols.length) bits.push('ألوانه: ' + cols.join('، '));
+        if (p.sizes && p.sizes.length) bits.push('مقاساته: ' + p.sizes.join('، '));
+        if (p.fabric) bits.push('خامته: ' + p.fabric);
+        if (p.description) bits.push(String(p.description).slice(0, 180));
+        return { text: bits.join(' · ') + '.\nتحب أضيفه للسلة، ولا أوريك بديل؟',
+          spoken: bits.slice(0, 3).join('. ') + '. تحب أضيفه للسلة؟',
+          products: cardsOf([p]), chips: [{ label: 'ضيفه للسلة', send: 'ضيفه' }, { label: 'بديل أرخص', send: 'بديل ارخص' }] };
+      }
+      return 'أوضحلك أنهي حاجة بالظبط؟ آخر منتج اتكلمنا عنه، ولا التوصيل والدفع، ولا حاجة تانية؟';
+    }
+    if (/^(تمام|ماشي|حاضر|اوك|اوكي|فهمت|وصلت|كويس|جميل|حلو)$/.test(n) && state.lastProduct) {
+      const p = state.lastProduct;
+      return { text: 'تمام 👍 لو ' + p.name + ' مناسبك قول «ضيفه» وأضيفه للسلة، أو «وريهاني» أبعتلك لينكه، أو كمل اسألني عادي.',
+        spoken: 'تمام. تحب أضيفه للسلة، ولا أوريك بديل؟',
+        chips: [{ label: 'ضيفه للسلة', send: 'ضيفه' }, { label: 'وريهاني', send: 'وريهاني' }, { label: 'بديل أرخص', send: 'بديل ارخص' }] };
+    }
+    if (/^(سعره كام|سعرها كام|بكام ده|بكام دي|ده بكام|دي بكام|موجود|موجوده|متوفر|متوفره)$/.test(n) && state.lastProduct) {
+      const p = catalog().find(x => String(x.id) === String(state.lastProduct.id)) || state.lastProduct;
+      return productLinkOut(p, 'أيوه، اللي بنتكلم عنه 👇');
+    }
+    return null;
+  }
+  function showProductAnswer(nRaw, t) {
+    const n = fixTypos(nRaw);
+    if (/(افتح الكاميرا|شغل الكاميرا|عايز اصور|عاوز اصور|اصورها|اصوره|صورها لك|اوريك صوره)/.test(n))
+      return { text: 'تمام 📷 دوس زر «كاميرا» اللي في الشات، صوّر الحاجة قريب وواضح، وأنا أقارنها بمنتجات المتجر الحالي وأقولك أقرب حاجة عندنا وسعرها. لو مش متأكد هسألك بدل ما أخمن.', action: 'open_camera' };
+    if (/(كلمني صوت|اتكلم صوت|محادثه صوتيه|مكالمه صوتيه|عايز اكلمك|اكلمك بالصوت)/.test(n))
+      return { text: 'تمام 🎙️ دوس زر «محادثة صوتية» واتكلم طبيعي، وأنا هرد عليك هنا، وبصوت كمان لو فعّلت الرد الصوتي. دي محادثة حية اختيارية ومفيش تسجيل صوتي بيتحفظ أو يتبعت.', action: 'open_voice' };
+    const wantsShow = /(وريهاني|وريهالي|وريني|ورينا|ابعت اللينك|ابعت لينك|هات اللينك|لينك المنتج|رابط المنتج|افتح المنتج|شوفهاني)/.test(n);
+    const vagueAvail = /(البتاع دي|الحاجه دي|ده|دي) (موجوده|موجود|متوفره|متوفر)( عندك| عندكم| في المتجر)?/.test(n) || /^(موجوده عندك|موجود عندك|عندك دي|عندكم دي)$/.test(n);
+    if (!wantsShow && !vagueAvail) return null;
+    let p = null;
+    const m = matchProduct(t, catalog());
+    if (m.action === 'add') p = m.product;
+    else if (state.lastProduct) p = catalog().find(x => String(x.id) === String(state.lastProduct.id)) || state.lastProduct;
+    else if (state.options && state.options.length === 1) p = state.options[0];
+    if (!p) return { text: 'وريهاني بالكاميرا أو اكتب اسمها بالظبط 📷 دوس «كاميرا» وصوّرها، وأنا أدور عليها في منتجات المتجر الحالي. لو لقيت مطابقة واضحة هبعتلك بطاقتها ولينكها وسعرها، ولو مش متأكد هسألك سؤال يوضحها.', action: 'open_camera' };
+    state.lastProduct = p; logProductAsk(p);
+    return productLinkOut(p, wantsShow ? 'حاضر، أهي 👇' : 'أيوه، دي أقرب حاجة مسجلة عندنا للي تقصده 👇');
+  }
   function imageMetaAnswer(meta) {
-    const info = analyzeImageMeta(meta || {});
-    const head = 'وصلت الصورة 📷 حللتها محليًا على جهازك (ألوان وأبعاد واسم ملف بس)، وأنا مقدرش أحدد المنتج وسعره منها بيقين، فمش هخمن.';
+    meta = meta || {};
+    const info = analyzeImageMeta(meta);
+    /* مطابقة بصرية محلية (بصمة صورة + ألوان) ضد صور منتجات المتجر الحالي فقط،
+       ووصف العميل الصوتي/المكتوب مع الصورة. النتيجة احتمالية، لا يقين بصري. */
+    const visual = (Array.isArray(meta.visualMatches) ? meta.visualMatches : [])
+      .map(v => { const p = catalog().find(x => String(x.id) === String(v && v.id)); return p ? { p, score: Math.max(0, Math.min(1, Number(v.score) || 0)) } : null; })
+      .filter(Boolean).sort((a, b) => b.score - a.score);
+    let described = null;
+    const queryText = String(meta.queryText || '').trim();
+    if (queryText) {
+      const dm = matchProduct(queryText, catalog());
+      if (dm.action === 'add') described = dm.product;
+    }
+    const top = visual[0] || null;
+    const second = visual[1] || null;
+    const strongVisual = top && top.score >= 0.90 && (!second || top.score - second.score >= 0.08);
+    const chosen = described || (strongVisual ? top.p : null) || info.product || null;
+    if (chosen) {
+      state.lastProduct = chosen; state.options = [chosen]; state.stage = 'ask_product'; state.pendingQty = 1;
+      const why = described ? 'من وصفك والصورة، دي المنتج المسجل عندنا اللي تقصده 👇'
+        : strongVisual ? 'الصورة قريبة جدًا من منتج عندنا في المتجر الحالي 👇'
+        : 'من اسم الصورة ووصفها، ده المنتج المسجل عندنا 👇';
+      return productLinkOut(chosen, why);
+    }
+    const candidates = [];
+    visual.slice(0, 3).forEach(v => { if (!candidates.some(x => String(x.id) === String(v.p.id))) candidates.push(v.p); });
+    info.near.forEach(p => { if (candidates.length < 3 && !candidates.some(x => String(x.id) === String(p.id))) candidates.push(p); });
+    const head = 'وصلت الصورة 📷 قارنتها محليًا بصور منتجات المتجر الحالي، ولسه مش متأكد إنها منتج بعينه، فمش هأكد توفر أو سعر من عندي.';
     const known = info.bits.length ? '\nاللي باين: ' + info.bits.join(' · ') + '.' : '';
-    const nearText = info.near.length
-      ? '\nأقرب منتجات عندنا بالاسم/اللون، للمراجعة بس مش تأكيد:\n' + info.near.map((p, i) => (i + 1) + ') ' + priceLine(p)).join('\n')
-      : '\nمش لاقي منتج قريب بالاسم/اللون في الكتالوج الحالي.';
-    return { text: head + known + nearText + '\nللتسعير المضبوط ابعت الصورة على واتساب ' + waNumber() + ' مع المقاس لو فيه، وهنقولك السعر والتوفر.',
-      link: { href: waHref('عايز أسعّر منتج، هبعت صورته'), label: 'ابعت الصورة على واتساب' },
-      products: info.near.length ? cardsOf(info.near) : null,
-      chips: info.near.length ? optionChips(info.near) : null };
+    if (candidates.length) {
+      state.options = candidates; state.stage = 'ask_product'; state.pendingQty = 1;
+      return { text: head + known + '\nدي أقرب منتجات عندنا للمراجعة:\n' + candidates.map((p, i) => (i + 1) + ') ' + priceLine(p) + (Number(p.stock) > 0 ? ' — متوفر' : ' — خلصان حاليًا')).join('\n') + '\nهي واحدة من دول؟ اكتب رقمها أو اسمها، أو قولي بتستخدم في إيه ومقاسها/لونها وأنا أضيّق الاختيار.',
+        products: cardsOf(candidates), chips: optionChips(candidates) };
+    }
+    return { text: head + known + '\nمش لاقي مطابقة واضحة في كتالوج المتجر الحالي. قولي اسمها أو بتستخدم في إيه، أو ابعت الصورة على واتساب ' + waNumber() + ' مع المقاس لو فيه، وصاحب المتجر هيأكدلك السعر والتوفر.',
+      link: { href: waHref('عايز أسعّر منتج، هبعت صورته'), label: 'ابعت الصورة على واتساب' } };
   }
   function imageAnswer(nRaw, t) {
     const fileM = String(t).match(/([\w\u0600-\u06FF][\w\u0600-\u06FF\- ]*\.(?:jpg|jpeg|png|webp|gif))/i);
@@ -2612,7 +2720,7 @@
   }
   function replyOut(out) {
     if (!out) return null;
-    if (typeof out === 'object') return addMessage('bot', out.text, { link: out.link || null, products: out.products || null, chips: out.chips || null, action: out.action || null });
+    if (typeof out === 'object') return addMessage('bot', out.text, { link: out.link || null, products: out.products || null, chips: out.chips || null, action: out.action || null, spoken: out.spoken || null });
     return addMessage('bot', out);
   }
   async function handle(text, opts) {
@@ -2632,6 +2740,15 @@
     if (phase15Security) { return addMessage('bot', phase15Security); }
     state.busy = true;
     try {
+      if (!['complaint_collect','rate_collect','game_guess','picker_use','picker_budget','picker_size','collect','reserve_phone','confirm'].includes(state.stage)) {
+        const naturalOut = naturalConversationAnswer(n, t);
+        if (naturalOut && naturalOut.__redirect) {
+          addMessage('bot', 'تمام، فهمت قصدك دلوقتي 👍');
+          state.busy = false;
+          return handle(naturalOut.__redirect, { echoUser: false });
+        }
+        if (naturalOut) return replyOut(naturalOut);
+      }
       if (state.stage === 'complaint_collect') {
         if (smallTalkMatch(n) || faqAnswer(n)) { state.stage = 'idle'; /* موضوع جديد يخرج من جمع الشكوى دون حذفها كميزة */ }
         else if (isFollowUpNudge(n) || /^(ماشي|تمام|يلا|حاضر|طيب)$/.test(n))
@@ -2798,6 +2915,8 @@
         addMessage('bot', 'أنا آسف جدًا على اللي حصل 🙏 سجلت شكواك برقم متابعة ' + ticket.id + (synced2 ? ' ووصلت لصاحب المتجر عشان يشوف المشكلة بنفسه، وتقدر تتابع حالتها بالرقم ده.' : ' وجهزت ملخصها لصاحب المتجر عشان يشوف المشكلة بنفسه.'));
         return handoff({ quiet: true });
       }
+      const showOut = showProductAnswer(n, t);
+      if (showOut) return replyOut(showOut);
       const identityOut = identityAnswer(n);
       if (identityOut) return addMessage('bot', identityOut);
       if (wantsHuman(n)) return handoff();
@@ -3186,5 +3305,5 @@
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
   async function imageMerged(meta) { const out = imageMetaAnswer(meta || {}); if (out.products && out.products.length) { state.options = out.products.map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean); state.stage = 'ask_product'; state.pendingQty = 1; } return replyOut(out); }
-  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, helpRequestAnswer, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, phase16Answer, hesitationAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, helpRequestAnswer, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, showProductAnswer, productLinkOut, naturalConversationAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, phase16Answer, hesitationAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
 })();

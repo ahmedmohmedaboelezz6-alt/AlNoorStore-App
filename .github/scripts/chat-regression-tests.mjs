@@ -36,7 +36,7 @@ function makeAssistant() {
   A._test.setDeps({ merged:true, storeId:()=>'main', catalog:()=>products, cart:()=>cart,
     money:n=>Number(n).toLocaleString('ar-EG')+' جنيه', storeSettings:()=>({whatsapp:'01273248029'}),
     shippingZones:()=>[{name:'طنطا',fee:80},{name:'سمنود',fee:70}], shipping:s=>({fee:s>=1000?0:30,configured:true}),
-    defaultName:()=>'أحمد', toast(){}, onMessage(){},
+    defaultName:()=>'أحمد', toast(){}, onMessage(){}, productUrl:id=>'https://example.test/?store=main&product='+id,
     helpers:{ normalize:p=>p, colors:p=>p.colors||[], sizes:p=>p.sizes||[], cartCap:(p)=>Number(p.stock??999), lineKey:l=>l.key||l.id,
       saveCart(){}, renderCart(){}, updateCards(){}, cartSnapshot:p=>({id:p.id,name:p.name,price:p.price}),
       customer:()=>({id:'ci-test',name:'أحمد'}), markupPrice:x=>x, storeMarkup:()=>({type:'none',value:0}), paymentStatusFor:()=>'pending' },
@@ -83,6 +83,39 @@ for (const [q,re] of cases) { const x=makeAssistant(); const out=await ask(x,q);
   const out=await ask(x,'محتار مابين حاجتين'); check('حيرة بسياق = مقارنة مباشرة', /ترشيحي/.test(out), out); }
 /* تصحيح وسياق */
 { const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'والأرخص؟'); check('والأرخص بالسياق', /فوطة|أرخص|الأرخص/.test(out), out); }
+
+/* صوت وكاميرا: وريهاني، توفر غامض، فتح كاميرا/صوت، مطابقة صورة قوية وضعيفة */
+{ const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'وريهاني');
+  const msg=x.state.messages.filter(m=>m.who==='bot').at(-1);
+  check('وريهاني = بطاقة ولينك المنتج', /كنكة قهوة حمرا/.test(out) && /product=1/.test(out) && msg.products?.[0]?.url?.includes('product=1'), out); }
+{ const x=makeAssistant(); const out=await ask(x,'البتاع دي موجودة عندك في المتجر؟');
+  check('توفر غامض = سؤال وكاميرا بلا اختراع', /كاميرا|اسمها/.test(out) && !/متوفر عندنا دلوقتي/.test(out), out); }
+{ const x=makeAssistant(); await ask(x,'افتح الكاميرا');
+  const msg=x.state.messages.filter(m=>m.who==='bot').at(-1);
+  check('افتح الكاميرا = إجراء كاميرا', msg.action==='open_camera', JSON.stringify(msg)); }
+{ const x=makeAssistant(); await ask(x,'كلمني صوت');
+  const msg=x.state.messages.filter(m=>m.who==='bot').at(-1);
+  check('كلمني صوت = محادثة حية بلا تسجيل محفوظ', msg.action==='open_voice' && /مفيش تسجيل صوتي بيتحفظ/.test(msg.text), JSON.stringify(msg)); }
+{ const x=makeAssistant(); const out=x.A._test.imageMetaAnswer({name:'camera.jpg',width:800,height:600,visualMatches:[{id:'1',score:0.92},{id:'2',score:0.55}]});
+  check('مطابقة صورة قوية = منتج وسعر ولينك', /كنكة قهوة حمرا/.test(out.text) && /١٢٠|120/.test(out.text) && out.link?.href?.includes('product=1'), out.text); }
+{ const x=makeAssistant(); const out=x.A._test.imageMetaAnswer({name:'camera.jpg',width:800,height:600,visualMatches:[{id:'1',score:0.62},{id:'2',score:0.60}]});
+  check('مطابقة صورة ضعيفة = سؤال بلا تأكيد', /مش متأكد/.test(out.text) && /هي واحدة من دول/.test(out.text), out.text); }
+{ const x=makeAssistant(); const out=x.A._test.imageMetaAnswer({name:'camera.jpg',queryText:'البتاع دي موجودة عندك؟ دي كنكة قهوة حمرا',visualMatches:[]});
+  check('وصف صوتي مع الصورة = المنتج المسجل', /كنكة قهوة حمرا/.test(out.text) && out.products?.[0]?.id==='1', out.text); }
+
+/* محادثة طبيعية: تصحيح، تكرار، اختصار، توسيع، ضمير بالسياق */
+{ const x=makeAssistant(); const out=await ask(x,'لا قصدي بكام الكنكة؟');
+  check('تصحيح قصدي = تنفيذ المقصود', /١٢٠|120/.test(out), out); }
+{ const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'قول تاني');
+  check('قول تاني = إعادة آخر رد', /أعيدها عليك/.test(out) && /١٢٠|120/.test(out), out); }
+{ const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'اختصر');
+  check('اختصر = من الآخر ببطاقة', /من الآخر/.test(out), out); }
+{ const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'وضح أكتر');
+  check('وضح أكتر = تفاصيل مسجلة', /ستانلس|مطبخ/.test(out), out); }
+{ const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'سعره كام');
+  check('ضمير بالسياق = آخر منتج', /كنكة قهوة حمرا/.test(out), out); }
+{ const x=makeAssistant(); await ask(x,'بكام الكنكة؟'); const out=await ask(x,'تمام');
+  check('تمام بالسياق = خطوة جاية طبيعية', /ضيفه|وريهاني/.test(out), out); }
 
 /* اختبار تلقائي لكل رد معتمد بشريًا */
 check('ملف الردود المعتمدة قائمة', Array.isArray(approvedReplies));
