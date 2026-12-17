@@ -3093,6 +3093,7 @@ function noorProductUrl(id){
     const base=new URL(location.href);
     base.hash="";
     base.searchParams.set("store",String(activeStoreId||"main"));
+    base.searchParams.delete("view");
     base.searchParams.set("product",String(id));
     return base.href;
   }catch(_){ return location.href; }
@@ -4690,7 +4691,7 @@ function noorAssistantLauncher(){
 }
 function noorAssistantBridge(){
   return {
-    catalog:()=>noorCatalog().map(normalizeProduct),
+    catalog:()=>noorCatalog().map(normalizeProduct), productUrl:(id)=>{ try{return noorProductUrl(id);}catch(_){return "";} },
     cart:()=>cart, money:money, storeId:()=>activeStoreId,
     shipping:(subtotal)=>{ const d=shippingInfo(subtotal); return {fee:d.configured?d.fee:0,configured:d.configured}; },
     defaultName:()=>String((customer&&customer.name)||'').trim(),
@@ -4807,7 +4808,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=29").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=30").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -6875,6 +6876,12 @@ function renderMergedChatMessages(){
         if(message.action==="handoff"){
             contentHTML+=`<button type="button" class="noor-merged-handoff" onclick="noorAssistantHandoffSend(this)">إرسال المحادثة لصاحب المتجر</button>`;
         }
+        if(message.action==="open_camera"){
+            contentHTML+=`<button type="button" class="noor-merged-handoff" onclick="noorVoiceCameraOpen('camera')">📷 افتح الكاميرا</button>`;
+        }
+        if(message.action==="open_voice"){
+            contentHTML+=`<button type="button" class="noor-merged-handoff" onclick="noorVoiceCameraOpen('voice')">🎙️ محادثة صوتية</button>`;
+        }
         if(Array.isArray(message.products)&&message.products.length){
             contentHTML+='<div class="noor-asst-cards">'+message.products.slice(0,4).map(function(pr){
                 const pid=escapeHTML(String(pr.id||""));
@@ -8449,6 +8456,7 @@ window.handleImageUpload = async function(event){
         });
         try{ noorPlaySound("send"); }catch(e){}
         toast("تم إرسال الصورة بنجاح");
+        try{ await noorChatImageAssistantReply(canvas,{name:file.name||"",sizeKB:Math.round((file.size||0)/1024)}); }catch(e){ console.warn("image assistant reply",e); }
     }catch(error){
         console.error("Chat image send:", error);
         toast("تعذر إرسال الصورة. جرّب صورة أصغر.","error");
@@ -10325,33 +10333,9 @@ window.noorInlineChatImage=async function(ev){
     await saveMessageToFirestore({type:"image",text:"[صورة]",imageUrl:imageUrl||"",mediaUrl:imageUrl?"":dataUrl});
     try{ await window.noorInlineChatRefresh(); }catch(_){}
     toast("تم إرسال الصورة");
-    /* مرحلة 8: تحليل محلي للألوان/الأبعاد ورد المساعد بأقرب منتجات بصدق */
+    /* تحليل محلي + مطابقة بصرية بمنتجات المتجر الحالي ورد المساعد بصدق */
     try{
-      const rgbColors=[];
-      const ctx2=canvas.getContext("2d",{willReadFrequently:true});
-      if(ctx2&&canvas.width&&canvas.height){
-        const sw=Math.min(48,canvas.width), sh=Math.min(48,canvas.height);
-        const small=document.createElement("canvas"); small.width=sw; small.height=sh;
-        const sctx=small.getContext("2d",{willReadFrequently:true});
-        sctx.drawImage(canvas,0,0,sw,sh);
-        const px=sctx.getImageData(0,0,sw,sh).data;
-        const buckets={};
-        for(let i=0;i<px.length;i+=16){
-          if(px[i+3]<200) continue;
-          const key=[px[i]>>5,px[i+1]>>5,px[i+2]>>5].join(",");
-          if(!buckets[key]) buckets[key]={n:0,r:0,g:0,b:0};
-          buckets[key].n++; buckets[key].r+=px[i]; buckets[key].g+=px[i+1]; buckets[key].b+=px[i+2];
-        }
-        Object.values(buckets).sort((a,b)=>b.n-a.n).slice(0,4).forEach(function(bk){
-          rgbColors.push([Math.round(bk.r/bk.n),Math.round(bk.g/bk.n),Math.round(bk.b/bk.n)]);
-        });
-      }
-      const meta={name:file.name||"",width:canvas.width,height:canvas.height,sizeKB:Math.round((file.size||0)/1024),rgbColors:rgbColors};
-      const ok=await noorAssistantOpen();
-      if(ok&&window.NoorChatAssistant&&typeof window.NoorChatAssistant.imageMerged==="function"){
-        await window.NoorChatAssistant.imageMerged(meta);
-        try{ await window.noorInlineChatRefresh(); }catch(_){}
-      }
+      await noorChatImageAssistantReply(canvas,{name:file.name||"",sizeKB:Math.round((file.size||0)/1024)});
     }catch(e){ console.warn("image meta assistant",e); }
   }catch(e){
     console.error("noorInlineChatImage failed",e);
@@ -10397,6 +10381,432 @@ setTimeout(function(){
     }
   }catch(e){}
 },1500);
+/* ================= محادثة صوتية حية + كاميرا في الشات v330 =================
+   اختيارية بالكامل: تعرّف صوت ورد صوتي في المتصفح، وكاميرا العميل بإذنه.
+   لا رسائل صوتية محفوظة: لا تسجيل يُحفظ أو يُرسل؛ النص المفهوم فقط يدخل الشات.
+   الصورة تُقارن محليًا (بصمة + ألوان) بصور منتجات المتجر الحالي فقط،
+   والمطابقة الضعيفة لا تُقدَّم كتأكيد توفر أو سعر. */
+const noorVcState={open:false,rec:null,listening:false,wantListen:false,speaking:false,busy:false,stream:null,facing:"environment",speak:false,lastQuery:"",lastQueryAt:0,utterSeq:0,presence:"idle",callStartedAt:0,timer:null};
+try{ noorVcState.speak=localStorage.getItem(storeLocalKey("noor_vc_speak"))!=="0"; }catch(_){ noorVcState.speak=true; }
+function noorVcEl(id){ return document.getElementById(id); }
+function noorVcStatus(text){ const el=noorVcEl("noorVcStatus"); if(el) el.textContent=text; }
+function noorVcTranscript(text){ const el=noorVcEl("noorVcTranscript"); if(el) el.textContent=text||""; }
+function noorVcPresence(mode,label){
+  noorVcState.presence=mode||"idle";
+  const panel=noorVcEl("noorVoiceCameraPanel");
+  if(panel) panel.setAttribute("data-presence",noorVcState.presence);
+  const el=noorVcEl("noorVcPresenceLabel");
+  const labels={idle:"جاهز أكلمك",listening:"بسمعك...",thinking:"بفكر وبدور...",speaking:"بيتكلم معاك"};
+  if(el) el.textContent=label||labels[noorVcState.presence]||labels.idle;
+}
+function noorVcTimerStart(){
+  noorVcState.callStartedAt=Date.now();
+  const tick=()=>{
+    const el=noorVcEl("noorVcTimer");
+    if(!el||!noorVcState.open) return;
+    const sec=Math.max(0,Math.floor((Date.now()-noorVcState.callStartedAt)/1000));
+    el.textContent=String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");
+  };
+  tick();
+  if(noorVcState.timer) clearInterval(noorVcState.timer);
+  noorVcState.timer=setInterval(tick,1000);
+}
+function noorVcSyncButtons(){
+  const talk=noorVcEl("noorVcTalkBtn"), cam=noorVcEl("noorVcCameraBtn"), cap=noorVcEl("noorVcCaptureBtn"), flip=noorVcEl("noorVcFlipBtn"), sp=noorVcEl("noorVcSpeakBtn");
+  if(talk){ talk.textContent=noorVcState.listening?"⏹️ وقّف السمع":(noorVcState.speaking?"🎙️ قاطع واتكلم":(noorVcState.busy?"⏳ لحظة...":"🎙️ اتكلم")); talk.classList.toggle("listening",!!noorVcState.listening); talk.disabled=!!noorVcState.busy&&!noorVcState.listening; }
+  if(cam) cam.textContent=noorVcState.stream?"📷 اقفل الكاميرا":"📷 افتح الكاميرا";
+  if(cap) cap.hidden=!noorVcState.stream;
+  if(flip) flip.hidden=!noorVcState.stream;
+  if(sp){ sp.setAttribute("aria-pressed",noorVcState.speak?"true":"false"); sp.textContent=noorVcState.speak?"🔊 صوته شغال":"🔇 صوته"; }
+}
+function noorVcLatestBotText(beforeCount){
+  const msgs=(window.__noorAssistantMsgs||[]).filter(m=>m&&m.who==="bot"&&m.text);
+  return msgs.length>beforeCount?String(msgs[msgs.length-1].text||""):"";
+}
+function noorVcLatestBotSpoken(beforeCount){
+  const msgs=(window.__noorAssistantMsgs||[]).filter(m=>m&&m.who==="bot"&&m.text);
+  if(msgs.length<=beforeCount) return "";
+  const m=msgs[msgs.length-1];
+  return String(m.spoken||m.text||"");
+}
+async function noorVcWaitBotReply(beforeCount,timeoutMs){
+  const end=Date.now()+(timeoutMs||9000);
+  while(Date.now()<end){
+    const text=noorVcLatestBotText(beforeCount);
+    if(text) return text;
+    await new Promise(r=>setTimeout(r,250));
+  }
+  return "";
+}
+function noorVcBotCount(){ return (window.__noorAssistantMsgs||[]).filter(m=>m&&m.who==="bot"&&m.text).length; }
+function noorVcSpeak(text){
+  if(!noorVcState.speak||!("speechSynthesis" in window)) return Promise.resolve(false);
+  const clean=String(text||"").replace(/https?:\/\/\S+/g,"").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,"").replace(/\s+/g," ").trim().slice(0,600);
+  if(!clean) return Promise.resolve(false);
+  return new Promise(resolve=>{
+    try{
+      window.speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(clean);
+      u.lang="ar-EG"; u.rate=1; u.pitch=1;
+      const voices=window.speechSynthesis.getVoices()||[];
+      const voice=voices.find(v=>/^ar([-_]|$)/i.test(v.lang||""))||null;
+      if(voice) u.voice=voice;
+      noorVcState.speaking=true; noorVcPresence("speaking"); noorVcSyncButtons();
+      let done=false; const finish=ok=>{ if(done) return; done=true; noorVcState.speaking=false; noorVcPresence(noorVcState.wantListen?"listening":"idle"); noorVcSyncButtons(); resolve(ok); };
+      u.onboundary=()=>{ const panel=noorVcEl("noorVoiceCameraPanel"); if(panel){ panel.classList.add("mouth-pulse"); setTimeout(()=>panel.classList.remove("mouth-pulse"),140); } };
+      u.onend=()=>finish(true); u.onerror=()=>finish(false);
+      setTimeout(()=>finish(false),20000);
+      window.speechSynthesis.speak(u);
+    }catch(_){ noorVcState.speaking=false; resolve(false); }
+  });
+}
+async function noorVcSendSpoken(text){
+  const clean=String(text||"").trim();
+  if(!clean||noorVcState.busy) return;
+  noorVcState.lastQuery=clean; noorVcState.lastQueryAt=Date.now();
+  /* «صوّرها/افتح الكاميرا» بصوتك: افتح الكاميرا بدل إرسال أمر نصي فقط */
+  if(/(افتح الكاميرا|شغل الكاميرا|عايز اصور|عاوز اصور|اصورها لك|اوريك صوره)/.test(clean)){
+    noorVcTranscript("إنت: "+clean);
+    await noorVoiceCameraCamera(true);
+    noorVcStatus("الكاميرا جاهزة 📷 قرّب الحاجة وصوّرها، وأنا أدور عليها في المتجر.");
+    return;
+  }
+  noorVcState.busy=true; noorVcPresence("thinking"); noorVcSyncButtons();
+  noorVcTranscript("إنت: "+clean);
+  noorVcStatus("سمعتك، بدور وأرد عليك...");
+  const before=noorVcBotCount();
+  try{
+    const input=noorVcEl("chatInput");
+    if(!input) throw new Error("chat-input-missing");
+    input.value=clean;
+    await window.sendMessage();
+    const reply=await noorVcWaitBotReply(before,9000);
+    if(reply){
+      noorVcTranscript("المساعد: "+reply.replace(/\s+/g," ").slice(0,300));
+      noorVcStatus(noorVcState.wantListen?"أنا معاك، اتكلم تاني أو صوّر المنتج.":"تمام، دوس «اتكلم» لو عايز تكمل بصوتك.");
+      await noorVcSpeak(noorVcLatestBotSpoken(before)||reply);
+    }else{
+      noorVcStatus("رسالتك وصلت الشات، والرد هيظهر هناك. دوس «اتكلم» لو عايز تكمل.");
+    }
+  }catch(e){
+    console.warn("voice chat send",e);
+    noorVcStatus("تعذر إرسال كلامك دلوقتي. جرّب تاني أو اكتبه في الشات.");
+  }finally{
+    noorVcState.busy=false; if(!noorVcState.speaking) noorVcPresence(noorVcState.wantListen?"listening":"idle"); noorVcSyncButtons();
+    if(noorVcState.open&&noorVcState.wantListen&&!noorVcState.listening) setTimeout(()=>{ if(noorVcState.open&&noorVcState.wantListen) noorVcStartListening(); },450);
+  }
+}
+function noorVcStartListening(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ noorVcStatus("التعرف على الصوت مش متاح في المتصفح ده. تقدر تكتب، أو تفتح الكاميرا وتصوّر المنتج."); toast("المحادثة الصوتية مش متاحة في المتصفح ده","error"); return false; }
+  if(noorVcState.listening||noorVcState.busy) return true;
+  try{
+    if("speechSynthesis" in window) window.speechSynthesis.cancel();
+    const rec=new SR();
+    rec.lang="ar-EG"; rec.interimResults=true; rec.maxAlternatives=1; rec.continuous=false;
+    noorVcState.rec=rec;
+    let finalText="";
+    rec.onstart=()=>{ noorVcState.listening=true; noorVcPresence("listening"); noorVcSyncButtons(); noorVcStatus("بسمعك 🎙️ اتكلم طبيعي..."); };
+    rec.onresult=ev=>{
+      let interim="";
+      for(let i=ev.resultIndex;i<ev.results.length;i++){
+        const t=String((ev.results[i][0]&&ev.results[i][0].transcript)||"");
+        if(ev.results[i].isFinal) finalText+=t; else interim+=t;
+      }
+      noorVcTranscript("إنت: "+(finalText||interim));
+    };
+    rec.onerror=ev=>{
+      noorVcState.listening=false; noorVcSyncButtons();
+      const code=String((ev&&ev.error)||"");
+      if(code==="not-allowed"||code==="service-not-allowed"){ noorVcState.wantListen=false; noorVcStatus("محتاج إذن الميكروفون عشان أسمعك. فعّله من إعدادات المتصفح أو اكتب رسالتك."); }
+      else if(code!=="aborted"&&code!=="no-speech") noorVcStatus("مقدرتش أسمع كويس، دوس «اتكلم» وجرّب تاني.");
+    };
+    rec.onend=()=>{
+      noorVcState.listening=false; noorVcState.rec=null; noorVcSyncButtons();
+      const text=finalText.trim();
+      if(text&&noorVcState.open) noorVcSendSpoken(text);
+      else if(noorVcState.open&&noorVcState.wantListen&&!noorVcState.busy) setTimeout(()=>{ if(noorVcState.open&&noorVcState.wantListen&&!noorVcState.listening) noorVcStartListening(); },600);
+    };
+    rec.start();
+    return true;
+  }catch(e){
+    console.warn("voice recognition",e);
+    noorVcStatus("تعذر تشغيل الميكروفون دلوقتي. جرّب تاني أو اكتب رسالتك.");
+    return false;
+  }
+}
+window.noorVoiceCameraOpen=function(mode){
+  if(!ensureCustomer()) return;
+  const panel=noorVcEl("noorVoiceCameraPanel");
+  if(!panel) return;
+  panel.hidden=false; if(!noorVcState.open) noorVcTimerStart(); noorVcState.open=true; noorVcPresence("idle"); noorVcSyncButtons();
+  if(mode==="camera"){ noorVoiceCameraCamera(true); }
+  else{
+    noorVcState.wantListen=true;
+    noorVcStatus("أهلًا بيك 🎙️ اتكلم طبيعي: اسأل عن منتج، أو قول «افتح الكاميرا» ووريني الحاجة.");
+    noorVcStartListening();
+  }
+};
+window.noorVoiceCameraTalk=function(){
+  if(noorVcState.listening){
+    noorVcState.wantListen=false;
+    try{ noorVcState.rec&&noorVcState.rec.stop(); }catch(_){}
+    noorVcStatus("وقفت السمع. دوس «اتكلم» لما تحب تكمل.");
+    return;
+  }
+  noorVcState.wantListen=true;
+  noorVcStartListening();
+};
+window.noorVoiceCameraToggleSpeak=function(){
+  noorVcState.speak=!noorVcState.speak;
+  try{ localStorage.setItem(storeLocalKey("noor_vc_speak"),noorVcState.speak?"1":"0"); }catch(_){}
+  if(!noorVcState.speak&&"speechSynthesis" in window) window.speechSynthesis.cancel();
+  noorVcSyncButtons();
+  noorVcStatus(noorVcState.speak?"الرد الصوتي شغال 🔊 هرد عليك بصوت وكتابة.":"الرد الصوتي مقفول، هرد كتابة بس.");
+  if(noorVcState.speak) noorVcSpeak("تمام، هرد عليك بصوت كمان.");
+};
+function noorVcStopCamera(){
+  if(noorVcState.stream){ noorVcState.stream.getTracks().forEach(t=>{ try{t.stop();}catch(_){} }); noorVcState.stream=null; }
+  const video=noorVcEl("noorVcVideo");
+  if(video){ video.srcObject=null; video.classList.remove("show"); }
+  const stage=noorVcEl("noorVcStage"); if(stage) stage.classList.remove("has-camera");
+  noorVcSyncButtons();
+}
+window.noorVoiceCameraCamera=async function(forceOpen){
+  if(noorVcState.stream&&!forceOpen){ noorVcStopCamera(); noorVcStatus("قفلت الكاميرا. تقدر تتكلم أو تكتب عادي."); return; }
+  if(noorVcState.stream) return;
+  const panel=noorVcEl("noorVoiceCameraPanel");
+  if(panel){ panel.hidden=false; noorVcState.open=true; }
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    noorVcStatus("الكاميرا المباشرة مش متاحة هنا، هفتحلك كاميرا الموبايل لالتقاط صورة.");
+    noorVcCaptureFallback();
+    return;
+  }
+  noorVcStatus("بفتح الكاميرا... اسمح للمتصفح باستخدامها.");
+  try{
+    noorVcState.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:noorVcState.facing},width:{ideal:1280},height:{ideal:960}},audio:false});
+    const video=noorVcEl("noorVcVideo");
+    const preview=noorVcEl("noorVcPreview");
+    if(preview) preview.classList.remove("show");
+    if(video){ video.srcObject=noorVcState.stream; video.classList.add("show"); const stage=noorVcEl("noorVcStage"); if(stage) stage.classList.add("has-camera"); await video.play().catch(()=>{}); }
+    noorVcStatus("الكاميرا شغالة 📷 قرّب الحاجة في النص ودوس «صوّر واسأل».");
+  }catch(e){
+    console.warn("camera",e);
+    noorVcStatus("تعذر فتح الكاميرا المباشرة. هفتحلك كاميرا الموبايل، أو اسمح بالكاميرا من إعدادات المتصفح.");
+    noorVcCaptureFallback();
+  }finally{ noorVcSyncButtons(); }
+};
+window.noorVoiceCameraFlip=async function(){
+  noorVcState.facing=noorVcState.facing==="environment"?"user":"environment";
+  noorVcStopCamera();
+  await noorVoiceCameraCamera(true);
+};
+function noorVcCaptureFallback(){
+  const input=document.createElement("input");
+  input.type="file"; input.accept="image/*"; input.setAttribute("capture","environment");
+  input.style.display="none";
+  input.onchange=async()=>{
+    const file=input.files&&input.files[0];
+    input.remove();
+    if(!file) return;
+    try{
+      const canvas=await noorShrinkImage(file,1000);
+      await noorVcSendCaptured(canvas,file.name||"camera.jpg");
+    }catch(e){ console.warn("camera fallback",e); noorVcStatus("تعذر تجهيز الصورة. جرّب صورة أصغر."); }
+  };
+  document.body.appendChild(input);
+  input.click();
+}
+window.noorVoiceCameraCapture=async function(){
+  const video=noorVcEl("noorVcVideo");
+  if(!noorVcState.stream||!video||!video.videoWidth){ await noorVoiceCameraCamera(true); return; }
+  const scale=Math.min(1,1000/Math.max(video.videoWidth,video.videoHeight));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+  canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+  const ctx=canvas.getContext("2d");
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  const preview=noorVcEl("noorVcPreview");
+  if(preview){ preview.src=canvas.toDataURL("image/jpeg",0.72); preview.classList.add("show"); const stage=noorVcEl("noorVcStage"); if(stage) stage.classList.add("has-camera"); }
+  await noorVcSendCaptured(canvas,"camera.jpg");
+};
+async function noorVcSendCaptured(canvas,name){
+  if(noorVcState.busy) return;
+  if(!ensureCustomer()) return;
+  noorVcState.busy=true; noorVcPresence("thinking","بدور على المنتج..."); noorVcSyncButtons();
+  const query=(Date.now()-noorVcState.lastQueryAt<120000)?noorVcState.lastQuery:"";
+  noorVcStatus("وصلت الصورة، بقارنها بمنتجات المتجر الحالي...");
+  const before=noorVcBotCount();
+  try{
+    let dataUrl="";
+    for(const q of [0.72,0.6,0.5,0.42,0.35]){ dataUrl=canvas.toDataURL("image/jpeg",q); if(dataUrl.length<=700000) break; }
+    if(dataUrl.length>700000) throw new Error("image-too-large");
+    await saveMessageToFirestore({mediaUrl:dataUrl,type:"image",text:"[صورة]"});
+    try{ noorPlaySound("send"); }catch(_){}
+    const reply=await noorChatImageAssistantReply(canvas,{name:name||"camera.jpg",queryText:query});
+    const text=reply||await noorVcWaitBotReply(before,4000);
+    if(text){
+      noorVcTranscript("المساعد: "+text.replace(/\s+/g," ").slice(0,300));
+      noorVcStatus("رديت عليك في الشات تحت، وبطاقة المنتج ولينكه هناك لو لقيت مطابقة.");
+      await noorVcSpeak(noorVcLatestBotSpoken(before)||text);
+    }
+  }catch(e){
+    console.warn("captured image send",e);
+    noorVcStatus("تعذر إرسال الصورة دلوقتي. جرّب تاني أو ابعتها من زر الصورة.");
+    toast("تعذر إرسال الصورة. جرّب صورة أصغر.","error");
+  }finally{ noorVcState.busy=false; if(!noorVcState.speaking) noorVcPresence(noorVcState.wantListen?"listening":"idle"); noorVcSyncButtons(); }
+}
+window.noorVoiceCameraClose=function(){
+  noorVcState.open=false; noorVcState.wantListen=false;
+  if(noorVcState.timer){ clearInterval(noorVcState.timer); noorVcState.timer=null; }
+  noorVcPresence("idle");
+  try{ noorVcState.rec&&noorVcState.rec.stop(); }catch(_){}
+  if("speechSynthesis" in window) window.speechSynthesis.cancel();
+  noorVcStopCamera();
+  const panel=noorVcEl("noorVoiceCameraPanel");
+  if(panel) panel.hidden=true;
+  noorVcSyncButtons();
+};
+try{ window.addEventListener("pagehide",function(){ try{ window.noorVoiceCameraClose(); }catch(_){} }); }catch(_){}
+
+/* بصمة صورة محلية خفيفة: تدرج رمادي + توزيع ألوان من منتصف الصورة */
+function noorImageFingerprintFromCanvas(sourceCanvas){
+  try{
+    const sw=sourceCanvas.width, sh=sourceCanvas.height;
+    if(!sw||!sh) return null;
+    const crop=0.72, cw=Math.max(1,Math.round(sw*crop)), ch=Math.max(1,Math.round(sh*crop));
+    const sx=Math.round((sw-cw)/2), sy=Math.round((sh-ch)/2);
+    const small=document.createElement("canvas"); small.width=9; small.height=8;
+    const sctx=small.getContext("2d",{willReadFrequently:true});
+    sctx.drawImage(sourceCanvas,sx,sy,cw,ch,0,0,9,8);
+    const px=sctx.getImageData(0,0,9,8).data;
+    const gray=[];
+    for(let i=0;i<px.length;i+=4) gray.push(0.299*px[i]+0.587*px[i+1]+0.114*px[i+2]);
+    let hash="";
+    for(let y=0;y<8;y++) for(let x=0;x<8;x++) hash+=gray[y*9+x]>gray[y*9+x+1]?"1":"0";
+    const histCanvas=document.createElement("canvas"); histCanvas.width=32; histCanvas.height=32;
+    const hctx=histCanvas.getContext("2d",{willReadFrequently:true});
+    hctx.drawImage(sourceCanvas,sx,sy,cw,ch,0,0,32,32);
+    const hp=hctx.getImageData(0,0,32,32).data;
+    const hist=new Array(64).fill(0); let counted=0;
+    for(let i=0;i<hp.length;i+=4){
+      if(hp[i+3]<200) continue;
+      const r=Math.min(3,hp[i]>>6), g=Math.min(3,hp[i+1]>>6), b=Math.min(3,hp[i+2]>>6);
+      hist[(r<<4)|(g<<2)|b]++; counted++;
+    }
+    if(counted) for(let i=0;i<hist.length;i++) hist[i]=Math.round((hist[i]/counted)*1000)/1000;
+    return {hash:hash,hist:hist};
+  }catch(_){ return null; }
+}
+function noorFingerprintScore(a,b){
+  if(!a||!b||!a.hash||!b.hash||a.hash.length!==b.hash.length) return 0;
+  let same=0;
+  for(let i=0;i<a.hash.length;i++) if(a.hash[i]===b.hash[i]) same++;
+  const hashSim=same/a.hash.length;
+  let inter=0;
+  const ha=a.hist||[], hb=b.hist||[];
+  for(let i=0;i<Math.min(ha.length,hb.length);i++) inter+=Math.min(Number(ha[i])||0,Number(hb[i])||0);
+  return Math.round((0.65*hashSim+0.35*Math.min(1,inter))*1000)/1000;
+}
+const noorProductFingerprintCache=new Map();
+function noorFingerprintStoreKey(){ return storeLocalKey("noor_product_fingerprints_v1"); }
+function noorFingerprintCacheRead(){
+  try{ const raw=JSON.parse(localStorage.getItem(noorFingerprintStoreKey())||"{}"); return raw&&typeof raw==="object"?raw:{}; }catch(_){ return {}; }
+}
+function noorFingerprintCacheWrite(cache){
+  try{
+    const keys=Object.keys(cache).slice(-220);
+    const trimmed={}; keys.forEach(k=>{ trimmed[k]=cache[k]; });
+    localStorage.setItem(noorFingerprintStoreKey(),JSON.stringify(trimmed));
+  }catch(_){}
+}
+async function noorProductFingerprint(product,persisted){
+  const src=String((product&&(product.imageThumb||product.image))||"");
+  if(!product||!src) return null;
+  const key=String(activeStoreId)+"|"+String(product.id)+"|"+src;
+  if(noorProductFingerprintCache.has(key)) return noorProductFingerprintCache.get(key);
+  if(persisted&&persisted[key]&&persisted[key].hash){ noorProductFingerprintCache.set(key,persisted[key]); return persisted[key]; }
+  const fp=await new Promise(resolve=>{
+    const img=new Image();
+    let done=false;
+    const finish=value=>{ if(done) return; done=true; resolve(value); };
+    const timer=setTimeout(()=>finish(null),4500);
+    img.onload=()=>{
+      clearTimeout(timer);
+      try{
+        const canvas=document.createElement("canvas");
+        const scale=Math.min(1,256/Math.max(img.naturalWidth||1,img.naturalHeight||1));
+        canvas.width=Math.max(1,Math.round((img.naturalWidth||1)*scale));
+        canvas.height=Math.max(1,Math.round((img.naturalHeight||1)*scale));
+        canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+        finish(noorImageFingerprintFromCanvas(canvas));
+      }catch(_){ finish(null); }
+    };
+    img.onerror=()=>{ clearTimeout(timer); finish(null); };
+    try{ if(/^https?:\/\//i.test(src)&&new URL(src,location.href).origin!==location.origin) img.crossOrigin="anonymous"; }catch(_){}
+    img.src=src;
+  });
+  if(fp){ noorProductFingerprintCache.set(key,fp); if(persisted) persisted[key]=fp; }
+  return fp;
+}
+async function noorVisualProductMatches(canvas){
+  const queryFp=noorImageFingerprintFromCanvas(canvas);
+  if(!queryFp) return [];
+  const catalog=(typeof noorCatalog==="function"?noorCatalog():products)||[];
+  const list=catalog.map(p=>{ try{return normalizeProduct(p);}catch(_){return p;} })
+    .filter(p=>p&&p.id&&Number(p.price)>0&&(p.imageThumb||p.image)).slice(0,180);
+  const persisted=noorFingerprintCacheRead();
+  const results=[];
+  let index=0;
+  async function worker(){
+    while(index<list.length){
+      const product=list[index++];
+      const fp=await noorProductFingerprint(product,persisted);
+      if(fp) results.push({id:String(product.id),score:noorFingerprintScore(queryFp,fp)});
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(6,list.length||1)},()=>worker()));
+  noorFingerprintCacheWrite(persisted);
+  return results.sort((a,b)=>b.score-a.score).slice(0,5);
+}
+async function noorChatImageAssistantReply(canvas,metaBase){
+  metaBase=metaBase||{};
+  const rgbColors=[];
+  try{
+    const ctx2=canvas.getContext("2d",{willReadFrequently:true});
+    if(ctx2&&canvas.width&&canvas.height){
+      const sw=Math.min(48,canvas.width), sh=Math.min(48,canvas.height);
+      const small=document.createElement("canvas"); small.width=sw; small.height=sh;
+      const sctx=small.getContext("2d",{willReadFrequently:true});
+      sctx.drawImage(canvas,0,0,sw,sh);
+      const px=sctx.getImageData(0,0,sw,sh).data;
+      const buckets={};
+      for(let i=0;i<px.length;i+=16){
+        if(px[i+3]<200) continue;
+        const key=[px[i]>>5,px[i+1]>>5,px[i+2]>>5].join(",");
+        if(!buckets[key]) buckets[key]={n:0,r:0,g:0,b:0};
+        buckets[key].n++; buckets[key].r+=px[i]; buckets[key].g+=px[i+1]; buckets[key].b+=px[i+2];
+      }
+      Object.values(buckets).sort((a,b)=>b.n-a.n).slice(0,4).forEach(bk=>{
+        rgbColors.push([Math.round(bk.r/bk.n),Math.round(bk.g/bk.n),Math.round(bk.b/bk.n)]);
+      });
+    }
+  }catch(_){}
+  let visualMatches=[];
+  try{ visualMatches=await noorVisualProductMatches(canvas); }catch(e){ console.warn("visual match",e); }
+  const meta={name:metaBase.name||"",width:canvas.width,height:canvas.height,sizeKB:metaBase.sizeKB||0,rgbColors:rgbColors,visualMatches:visualMatches,queryText:metaBase.queryText||""};
+  const before=noorVcBotCount();
+  const ok=await noorAssistantOpen();
+  if(ok&&window.NoorChatAssistant&&typeof window.NoorChatAssistant.imageMerged==="function"){
+    await window.NoorChatAssistant.imageMerged(meta);
+    try{ await window.noorInlineChatRefresh(); }catch(_){}
+    try{ renderMergedChatMessages(); }catch(_){}
+    return noorVcLatestBotText(before);
+  }
+  return "";
+}
+window.__noorVoiceCameraTest={fingerprint:noorImageFingerprintFromCanvas,score:noorFingerprintScore,state:noorVcState};
+
 window.noorInlineChatSend=async function(){
   const input=document.getElementById("noorInlineChatInput");
   if(!input) return;
