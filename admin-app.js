@@ -58,14 +58,23 @@ const app =
 // فورًا ثم تزامن التغييرات الجديدة من Firebase في الخلفية.
 let db;
 try {
+    /* v366: قناة البث العادية بتتعلق على شبكات كتير فمستمعات اللوحة
+       ما يوصلها أي لقطة ولا خطأ، وقائمة الدردشة تفضل «جاري تحميل»
+       للأبد. المتجر بيفرض long-polling من زمان لنفس السبب؛ اللوحة
+       كمان، مع نفس الكاش المحلي. */
     db = initializeFirestore(app, {
         localCache: persistentLocalCache({
             tabManager: persistentMultipleTabManager()
-        })
+        }),
+        experimentalForceLongPolling: true
     });
 } catch (cacheError) {
-    console.warn("Persistent cache unavailable; using standard Firestore cache.", cacheError);
-    db = getFirestore(app);
+    console.warn("Persistent cache unavailable; using long-polling Firestore.", cacheError);
+    try {
+        db = initializeFirestore(app, { experimentalForceLongPolling: true });
+    } catch (_) {
+        db = getFirestore(app);
+    }
 }
 
 const noorAdminChatStorage = getStorage(app);
@@ -171,9 +180,12 @@ function noorInstantNotify(kind,id,storeId,attempt){
        لسه مش باين أو مفيش توكنات لسه، نعيد المحاولة كذا مرة بفواصل
        متزايدة، وجدولة GitHub تفضل احتياطي أخير. */
     try{
-        if(!id||activeAdminStoreId==="invalid")return;
+        if(!id||activeAdminStoreId==="invalid")return Promise.resolve(null);
         const tries=Number(attempt||0);
-        fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
+        /* v366: نرجّع نتيجة أول محاولة للي نادى، عشان الإدارة تشوف
+           الإشعار اتبعت لكام جهاز فعلًا بدل «تم» صامتة والرسالة
+           ما توصلش حد. إعادة المحاولة في الخلفية زي ما هي. */
+        return fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
             body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")})})
         .then(r=>r.json().catch(()=>({}))).then(res=>{
             const sent=Number(res&&res.sent||0)>0;
@@ -181,10 +193,12 @@ function noorInstantNotify(kind,id,storeId,attempt){
             const done=(sent&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
             if(!done&&tries<7)
                 setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
+            return res;
         }).catch(()=>{
             if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
+            return null;
         });
-    }catch(_){}
+    }catch(_){ return Promise.resolve(null); }
 }
 /* إشعار Push فوري موحّد: أي إعلان/رسالة لعميل معين يتحفظ مستند إشعار
    (للكل أو للعميل ده بس) وننادي الـWorker على طول، وجدولة GitHub احتياطي.
@@ -887,7 +901,7 @@ window.showPage = async function(page){
     if(page === "notifications"){ ensureCustomersSubscription(); populateNotificationCustomers(); }
     if(page === "settings" && !lazySectionsLoaded.settings){ lazySectionsLoaded.settings = true; loadStoreSettings(); }
     if(page === "stores" && activeAdminStoreId === "main"){ loadManagedStores(); }
-    if(page === "chat" && !lazySectionsLoaded.chat){ lazySectionsLoaded.chat = true; if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} initPublicChatAdmin(); }
+    if(page === "chat"){ if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} /* v366: لو المستمع مات أو ما حمّلش ولا رسالة، دخول الصفحة يعيد التهيئة بدل ما تفضل عالقة على «جاري تحميل» */ if(!lazySectionsLoaded.chat || !publicChatAdminUnsubscribe || !(window.__noorAdminPublicChatLatestMessages||[]).length){ lazySectionsLoaded.chat = true; initPublicChatAdmin(); } }
     if(page === "orders" && !lazySectionsLoaded.orders){ lazySectionsLoaded.orders = true; subscribeOrders(); }
     if(page === "customers" && !lazySectionsLoaded.customers){ lazySectionsLoaded.customers = true; if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} }
     if(page === "installments" && !lazySectionsLoaded.installments){ lazySectionsLoaded.installments = true; subscribeInstallmentRequests(); subscribeInstallmentAccounts(); }
@@ -7456,7 +7470,7 @@ window.handleAdminPublicChatFile=function(file){if(!file)return;if(!ADMIN_PUBLIC
 async function v13UploadAdminChatFile(file){const name=String(file.name||"file").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const ref=adminStorageRef(`publicChatAttachments/admin/admin_${Date.now()}_${name}`);const snap=await uploadBytes(ref,file,{contentType:file.type,customMetadata:{ownerId:"admin_store"}});return {url:await getDownloadURL(snap.ref),name:file.name,type:file.type,size:file.size,path:snap.ref.fullPath};}
 window.adminPublicChatTyping=function(){if(!window.__noorAdminIsTyping){window.__noorAdminIsTyping=true;setDoc(doc(db,"publicChatPresence","admin_store"),{customerId:"admin_store",name:"الإدارة",isOnline:true,isTyping:true,lastSeen:serverTimestamp(),typingAt:serverTimestamp()},{merge:true}).catch(()=>{});}clearTimeout(window.__noorAdminTypingTimer);window.__noorAdminTypingTimer=setTimeout(()=>{window.__noorAdminIsTyping=false;setDoc(doc(db,"publicChatPresence","admin_store"),{isTyping:false,lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});},2500);};
 window.adminPublicChatKey=function(event){if(event.key==="Enter"){event.preventDefault();window.sendAdminPublicChatMessage();}};
-window.sendAdminPublicChatMessage=async function(){const input=document.getElementById("adminPublicChatInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatAdminPendingFile;if(!text&&!file)return;try{let attachment=null;if(file)attachment=await v13UploadAdminChatFile(file);const reply=publicChatAdminReplyTo?{...publicChatAdminReplyTo}:null;const featured=document.getElementById("adminPublicChatFeatured")?.checked===true;const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,createdAt:serverTimestamp()});noorInstantNotify("chat",ref.id);if(reply?.customerId&&reply.customerId!=="admin_store")await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"admin_reply",text:"ردّت إدارة متجر النور على رسالتك",messageId:ref.id,read:false,createdAt:serverTimestamp()});input.value="";if(document.getElementById("adminPublicChatFeatured"))document.getElementById("adminPublicChatFeatured").checked=false;publicChatAdminPendingFile=null;const fi=document.getElementById("adminPublicChatFile");if(fi)fi.value="";const pv=document.getElementById("adminPublicChatFilePreview");if(pv){pv.hidden=true;pv.textContent="";}clearAdminPublicChatReply();toast("تم إرسال الرسالة العامة");}catch(e){console.error(e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في Firebase Storage":"تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase","error");}};
+window.sendAdminPublicChatMessage=async function(){const input=document.getElementById("adminPublicChatInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatAdminPendingFile;if(!text&&!file)return;try{let attachment=null;if(file)attachment=await v13UploadAdminChatFile(file);const reply=publicChatAdminReplyTo?{...publicChatAdminReplyTo}:null;const featured=document.getElementById("adminPublicChatFeatured")?.checked===true;const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp(),createdAtMs:Date.now()});const pushResult=noorInstantNotify("chat",ref.id);try{const rows=(window.__noorAdminPublicChatLatestMessages||[]).filter(m=>String(m.id)!==String(ref.id));rows.push({id:ref.id,sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,createdAt:Date.now(),createdAtMs:Date.now()});renderAdminPublicChat(rows);}catch(_){}Promise.resolve(pushResult).then(res=>{const sent=Number(res&&res.sent||0);if(sent>0)toast("وصل الإشعار بره التليفون لـ "+sent+" جهاز 🔔");else toast("الرسالة اتبعتت، والإشعار لسه بيتحاول يتبعت في الخلفية","error");}).catch(()=>{});if(reply?.customerId&&reply.customerId!=="admin_store")await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"admin_reply",text:"ردّت إدارة متجر النور على رسالتك",messageId:ref.id,read:false,createdAt:serverTimestamp()});input.value="";if(document.getElementById("adminPublicChatFeatured"))document.getElementById("adminPublicChatFeatured").checked=false;publicChatAdminPendingFile=null;const fi=document.getElementById("adminPublicChatFile");if(fi)fi.value="";const pv=document.getElementById("adminPublicChatFilePreview");if(pv){pv.hidden=true;pv.textContent="";}clearAdminPublicChatReply();toast("تم إرسال الرسالة العامة");}catch(e){console.error(e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في Firebase Storage":"تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase","error");}};
 window.adminResolvePublicChatReport=async function(id){try{await updateDoc(doc(db,"publicChatReports",id),{status:"closed",closedAt:serverTimestamp()});toast("تم إغلاق البلاغ");}catch(e){toast("تعذر تحديث البلاغ","error");}};
 window.adminDeleteReportedPublicMessage=async function(id,messageId,source){if(!confirm("حذف الرسالة المُبلّغ عنها؟"))return;try{try{window.noorDeleteFly(source);}catch(_){}await noorAdminHardOrSoftDelete(doc(db,"publicChatMessages",String(messageId)),"admin");await updateDoc(doc(db,"publicChatReports",id),{status:"closed",action:"message_deleted",closedAt:serverTimestamp()});toast("تم حذف الرسالة وإغلاق البلاغ");}catch(e){console.error(e);toast(noorAdminDeleteErrorText(e),"error");}};
 window.adminMutePublicChatMember=async function(customerId,minutes=10){const n=Math.max(1,Math.min(10080,Number(minutes)||10));try{const until=new Date(Date.now()+n*60000);await setDoc(doc(db,"publicChatModeration",customerId),{customerId,mutedUntil:until,updatedAt:serverTimestamp(),reason:`كتم لمدة ${n} دقيقة`},{merge:true});toast(`تم كتم العضو لمدة ${n} دقيقة`);loadAdminPublicChatModeration();}catch(e){console.error(e);toast("تعذر كتم العضو","error");}};
@@ -7470,7 +7484,20 @@ function initPublicChatAdmin(){
     initNoorAdminLiveBroadcast();
     renderPublicChatAdminBadgePicker();const settingsRef=doc(db,"settings","store");getDoc(settingsRef).then(initial=>{setPublicChatAdminState(initial.exists()?initial.data().publicChatEnabled!==false:true);setPublicChatAdminBadgeStyle(initial.exists()?initial.data().adminVerifiedBadgeStyle||"gold":"gold",false);});
     if(publicChatSettingsUnsubscribe)publicChatSettingsUnsubscribe();publicChatSettingsUnsubscribe=onSnapshot(settingsRef,snap=>{const d=snap.exists()?snap.data():{};setPublicChatAdminState(d.publicChatEnabled!==false);setPublicChatAdminBadgeStyle(d.adminVerifiedBadgeStyle||"gold",false);publicChatAdminPinnedMessage=d.publicChatPinnedMessage||null;});
-    if(publicChatAdminUnsubscribe)publicChatAdminUnsubscribe();publicChatAdminUnsubscribe=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(300)),snap=>{const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>getTime(x.createdAt)-getTime(y.createdAt));renderAdminPublicChat(rows);},err=>{console.error(err);publicChatAdminUnsubscribe=null;try{window.__noorAdminChatRetry=(window.__noorAdminChatRetry||0)+1;if(window.__noorAdminChatRetry<=6){setTimeout(function(){try{if(typeof subscribeAdminPublicChat==="function")subscribeAdminPublicChat();else{const nav=document.querySelector('[data-page="chat"]');if(nav)nav.click();}}catch(_){}},Math.min(20000,3000*window.__noorAdminChatRetry));}}catch(_){}const el=document.getElementById("adminPublicChatMessages");if(el)el.textContent="تعذر تحميل المحادثة. راجع قواعد Firestore. جاري إعادة المحاولة تلقائيًا.";});
+    /* v366: تحميل فوري مرة واحدة + مستمع حي + watchdog. قبل كده القائمة
+       معتمدة على المستمع بس؛ لو قناة البث علّقت أو الجلسة اتبدلت
+       (خروج/دخول) المستمع يموت بصمت والقائمة تفضل «جاري تحميل 0»،
+       وإعادة المحاولة كانت بتدوس زرار الصفحة اللي ما بيعيدش التهيئة
+       أصلًا عشان علامة التحميل الكسول. دلوقتي: getDocs يعرض الرسائل
+       فورًا، ولو المستمع ما جابش لقطة في ٨ ثواني نعيد التهيئة. */
+    const noorAdminChatQuery=()=>query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(300));
+    const noorAdminChatRows=snap=>snap.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>getTime(x.createdAt)-getTime(y.createdAt));
+    getDocs(noorAdminChatQuery()).then(snap=>{window.__noorAdminChatRetry=0;renderAdminPublicChat(noorAdminChatRows(snap));}).catch(err=>console.warn("Admin public chat one-shot load",err));
+    if(publicChatAdminUnsubscribe)publicChatAdminUnsubscribe();
+    let noorAdminChatSnapSeen=false;
+    publicChatAdminUnsubscribe=onSnapshot(noorAdminChatQuery(),snap=>{noorAdminChatSnapSeen=true;window.__noorAdminChatRetry=0;renderAdminPublicChat(noorAdminChatRows(snap));},err=>{console.error(err);publicChatAdminUnsubscribe=null;window.__noorAdminChatRetry=(window.__noorAdminChatRetry||0)+1;if(window.__noorAdminChatRetry<=8)setTimeout(()=>{try{initPublicChatAdmin();}catch(_){}},Math.min(20000,3000*window.__noorAdminChatRetry));const el=document.getElementById("adminPublicChatMessages");if(el&&!(window.__noorAdminPublicChatLatestMessages||[]).length)el.textContent="تعذر تحميل المحادثة. جاري إعادة المحاولة تلقائيًا.";});
+    clearTimeout(window.__noorAdminChatWatchdog);
+    window.__noorAdminChatWatchdog=setTimeout(()=>{if(!noorAdminChatSnapSeen){window.__noorAdminChatRetry=(window.__noorAdminChatRetry||0)+1;if(window.__noorAdminChatRetry<=8){try{initPublicChatAdmin();}catch(_){}}}},8000);
     for(const fn of publicChatAdminUnsubs){try{fn();}catch(e){}}publicChatAdminUnsubs=[];
     publicChatAdminUnsubs.push(onSnapshot(query(collection(db,"publicChatReactions"),orderBy("updatedAt","desc"),limit(900)),snap=>{publicChatAdminReactionRows=snap.docs.map(d=>({id:d.id,...d.data()}));renderAdminPublicChat(window.__noorAdminPublicChatLatestMessages||[]);}));
     publicChatAdminUnsubs.push(onSnapshot(query(collection(db,"publicChatPresence"),orderBy("lastSeen","desc"),limit(120)),snap=>{publicChatAdminPresenceRows=snap.docs.map(d=>({id:d.id,...d.data()}));publicChatAdminOnlineCount=publicChatAdminPresenceRows.filter(p=>p.isOnline!==false&&Date.now()-getTime(p.lastSeen)<90000).length;v13UpdateAdminChatStats(window.__noorAdminPublicChatLatestMessages||[]);}));
