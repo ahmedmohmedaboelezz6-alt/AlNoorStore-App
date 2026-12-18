@@ -4335,7 +4335,7 @@ function noorNavRenderAccount(){
   sectionMap.wallet=pick("noorAccountWallet")||walletBox; sectionMap.payments=pick("noorAccountPayments"); sectionMap.warranty=pick("noorAccountWarranty"); sectionMap.gift=pick("noorAccountGift"); sectionMap.security=pick("noorAccountSecurity")+signOutBox; sectionMap.qr=pick("noorAccountQr");
   const titles={tracking:"تتبع الطلب",orders:"الطلبيات",returns:"الإرجاع",points:"رصيد النقاط",wallet:"رصيد حسابي",favorites:"المفضلة",account:"حسابك",addresses:"العناوين",payments:"عمليات الدفع",warranty:"مطالبات الضمان",gift:"بطاقة الهدايا",notifications:"التنبيهات",security:"إعدادات الأمان",qr:"كود QR"};
   if(noorAccountView==="home"||!sectionMap[noorAccountView]){
-    host.innerHTML=`<div class="noor-account-layout noor-account-home"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابي</h2><p class="noor-nav-note">اختر قسمًا وكل قسم هيفتح في صفحة لوحده.</p>${walletBox}${pointsBox}${signedOutBox}</main></div>`;
+    host.innerHTML=`<div class="noor-account-layout noor-account-home"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><p class="noor-nav-note">اختر قسمًا وكل قسم هيفتح في صفحة لوحده.</p>${walletBox}${pointsBox}${signedOutBox}</main></div>`;
   }else{
     host.innerHTML=`<div class="noor-account-layout noor-account-section"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><button type="button" class="noor-account-back" data-noor-account-go="home">← رجوع لحسابي</button><h2 class="noor-account-title">${titles[noorAccountView]||"حسابي"}</h2>${sectionMap[noorAccountView]}${signedOutBox}</main></div>`;
   }
