@@ -7530,6 +7530,19 @@ window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat"))
 function subscribeChat(){
 
     if(!customer) return;
+    /* v376: بعد إعادة تحميل الصفحة الجلسة المجهولة بتكون لسه ما اتعملتش،
+       فاستعلام المحادثة بيرجع فاضي والعميل يحس إن رسائله اتمسحت.
+       نضمن الجلسة الأول، وبعدها نعيد الاشتراك مرة واحدة. */
+    try{
+        if(typeof noorEnsureGuestSession==="function" && !(window.auth && auth.currentUser) && !window.__noorChatSessionTried){
+            window.__noorChatSessionTried = true;
+            window.noorEnsureGuestSession().then(function(u){
+                if(!u) return;
+                try{ if(chatUnsubscribe){ chatUnsubscribe(); chatUnsubscribe=null; } }catch(_){}
+                try{ subscribeChat(); }catch(_){}
+            }).catch(function(){});
+        }
+    }catch(_){}
     if(customer.authProvider!=="anonymous") try{ noorEnsureChatCustomerDoc(customer).catch(function(){}); }catch(_){}
 
     if(chatUnsubscribe)
