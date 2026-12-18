@@ -209,6 +209,19 @@ async function noorLinkCustomerUid(){
   }catch(e){ console.warn("noor link uid", e && e.code); return null; }
 }
 window.noorAnonSignIn = noorAnonSignIn;
+/* v377: جلسة مجهولة صامتة. لازم قبل أي قراءة أو كتابة للعميل الزائر،
+   لأن القواعد بتشترط تسجيل دخول — ومن غيرها المحادثة بترجع فاضية. */
+let noorGuestSessionPromise=null;
+async function noorEnsureGuestSession(){
+  try{
+    if(auth.currentUser) return auth.currentUser;
+    if(!noorGuestSessionPromise){
+      noorGuestSessionPromise=noorAnonSignIn().finally(function(){ noorGuestSessionPromise=null; });
+    }
+    return await noorGuestSessionPromise;
+  }catch(e){ console.warn("noor guest session", e&&e.code); return null; }
+}
+window.noorEnsureGuestSession=noorEnsureGuestSession;
 window.noorLinkCustomerUid = noorLinkCustomerUid;
 const googleProvider = new GoogleAuthProvider();
 
@@ -7534,9 +7547,11 @@ function subscribeChat(){
        فاستعلام المحادثة بيرجع فاضي والعميل يحس إن رسائله اتمسحت.
        نضمن الجلسة الأول، وبعدها نعيد الاشتراك مرة واحدة. */
     try{
-        if(typeof noorEnsureGuestSession==="function" && !(window.auth && auth.currentUser) && !window.__noorChatSessionTried){
+        /* v377: من غير جلسة، القواعد بترفض قراءة المحادثة فبترجع فاضية —
+           فالعميل يشوف رسائله تختفي بعد أي تحديث. نضمن الجلسة الأول. */
+        if(!auth.currentUser && !window.__noorChatSessionTried){
             window.__noorChatSessionTried = true;
-            window.noorEnsureGuestSession().then(function(u){
+            noorEnsureGuestSession().then(function(u){
                 if(!u) return;
                 try{ if(chatUnsubscribe){ chatUnsubscribe(); chatUnsubscribe=null; } }catch(_){}
                 try{ subscribeChat(); }catch(_){}
