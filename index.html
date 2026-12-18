@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v373";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v374";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -66,7 +66,7 @@ window.addEventListener('appinstalled', function () {
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=375">
+<link rel="modulepreload" href="./app-main.js?v=374">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3743,7 +3743,7 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
             <i class="fa-solid fa-magnifying-glass"></i>
         </button>
 
-        <button class="icon-btn notification-bell-btn" id="notificationBellBtn" type="button" onclick="noorBellTap()" title="الإشعارات" aria-label="الإشعارات" aria-haspopup="true" aria-expanded="false">
+        <button class="icon-btn notification-bell-btn" id="notificationBellBtn" type="button" onclick="toggleNotifications()" title="الإشعارات" aria-label="الإشعارات" aria-haspopup="true" aria-expanded="false">
             <i class="fa-solid fa-bell"></i>
             <span class="badge notification-count" id="notificationCount" style="display:none">0</span>
         </button>
@@ -3792,10 +3792,8 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
         اتكلم معانا
       </button>
     </div>
-    <div id="noorPushHome" hidden style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding:14px 16px;border:1px solid rgba(249,115,22,.55);border-radius:16px;background:rgba(249,115,22,.10)">
-      <span style="flex:1;min-width:190px;font-weight:800;line-height:1.8">🔔 فعّل إشعارات متجر النور عشان توصلك العروض والرسائل على تليفونك حتى والمتجر مقفول</span>
-      <button type="button" id="noorPushHomeBtn" class="primary-btn" onclick="noorPushHomeEnable(this)"><i class="fa-solid fa-bell"></i> تفعيل الإشعارات</button>
-      <a class="secondary-btn" href="https://github.com/ahmedmohmedaboelezz6-alt/AlNoorStore-App/releases/download/v1.0/AlNoorStore.apk" style="text-decoration:none">📱 تنزيل التطبيق</a>
+    <div id="noorPushHome" hidden style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px">
+      <button type="button" id="noorPushHomeBtn" class="secondary-btn" onclick="noorPushHomeEnable(this)"><i class="fa-solid fa-bell"></i> تفعيل الإشعارات</button>
     </div>
     <div class="hero-stats">
       <div class="hero-stat"><strong>دفع عند الاستلام</strong><span>أو فودافون كاش</span></div>
@@ -4751,7 +4749,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=375"></script>
+<script type="module" src="./app-main.js?v=374"></script>
 
 
 <style id="noor-preview-theme">
@@ -6852,8 +6850,6 @@ footer a:hover{color:#8c1c1c;text-decoration:underline;text-underline-offset:4px
 /* v345: الإشعارات على التليفون صفحة كاملة فوق الكل، مش لوحة صغيرة متداخلة مع الهيدر والأقسام والشريط السفلي */
 .notification-back-btn{display:none}
 body.noor-notifications-open{overflow:hidden!important}
-/* v348: شاشة تشغيل الإشعارات الإجبارية قبل دخول المتجر */
-body.noor-push-gate-open{overflow:hidden!important}
 @media(max-width:640px){
   .notification-panel{position:fixed!important;inset:0!important;top:0!important;right:0!important;left:0!important;bottom:0!important;width:100%!important;max-width:none!important;height:100dvh!important;max-height:none!important;border:none!important;border-radius:0!important;z-index:30000!important;overflow-y:auto!important;overscroll-behavior:contain;padding:calc(10px + env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom))!important;box-sizing:border-box}
   .notification-panel.show{animation:noorPanelIn .3s ease both}
