@@ -848,7 +848,7 @@ let storeIsOpen = (() => {
         return true;
     }
 })();
-let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"", facebook:"", instagram:"", tiktok:"", accentColor:"", categoryOrder:[], hiddenCategories:[], faqText:"", returnPolicy:"", shippingPolicy:"", seasonTheme:"normal", publicChatEnabled:true, musicUrl:"", salesEnabled:true, ordersEnabled:true, customerChatEnabled:true, cartEnabled:true, shippingEnabled:true, uiVisibility:{}, paymentMethods:{} };
+let storeSettings = { shippingFee:null, freeShippingThreshold:1000, whatsapp:"", facebook:"", instagram:"", tiktok:"", accentColor:"", categoryOrder:[], hiddenCategories:[], faqText:"", returnPolicy:"", shippingPolicy:"", seasonTheme:"normal", publicChatEnabled:true, showClosedMessage:true, musicUrl:"", salesEnabled:true, ordersEnabled:true, customerChatEnabled:true, cartEnabled:true, shippingEnabled:true, uiVisibility:{}, paymentMethods:{} };
 /* لون المتجر من لوحة التحكم/التحدث مع المتجر: يغيّر متغيرات الهوية فقط دون حذف أي تصميم */
 function noorApplyStoreAccent(){
   try{
@@ -2741,6 +2741,8 @@ function applyStoreVisibility(){
     if(!screen) return;
 
     const open = storeIsOpen === true && noorWithinWorkingHours();
+    /* v389: «إظهار رسالة الإغلاق» من اللوحة كان بيتحفظ والمتجر بيجاهله */
+    try{ const cm=document.getElementById("storeClosedMessage"); if(cm) cm.hidden = !!(storeSettings && storeSettings.showClosedMessage===false); }catch(_){}
 
     document.body.classList.toggle("store-is-closed", !open);
     screen.classList.toggle("show", !open);
@@ -2846,6 +2848,7 @@ async function noorLoadStoreDocSettings(){
         const extra=(d.settings&&typeof d.settings==="object")?d.settings:null;
         if(!extra) return;
         storeSettings={...storeSettings,...extra};
+        try{ applyStoreVisibility(); }catch(_){}
         try{ noorApplyFeatureSwitches(); }catch(_){}
         try{ noorApplyUiVisibility(); }catch(_){}
         try{ noorApplyStoreNameBranding(); }catch(_){}
@@ -2913,6 +2916,8 @@ function subscribeStoreSettings(){
             try{ noorApplyStoreAccent(); }catch(_){}
             try{ createCategories(); }catch(_){}
             try{ if(window.filterProducts) filterProducts(); }catch(_){}
+            try{ if(typeof renderBestSellers==="function") renderBestSellers(); }catch(_){}
+            try{ if(typeof renderFavoritesSection==="function") renderFavoritesSection(); }catch(_){}
             try{ noorApplyFeatureSwitches(); }catch(_){}
             try{ noorApplyUiVisibility(); }catch(_){}
             try{ noorApplyStoreNameBranding(); }catch(_){}
@@ -4921,7 +4926,7 @@ function updateProductCardControls(){
 function renderBestSellers(){
     const grid=document.getElementById("bestSellersGrid");
     if(!grid) return;
-    const all=noorNormalizedProducts().filter(p=>p.stock>0);
+    const all=noorNormalizedProducts().filter(p=>p.stock>0&&!noorCategoryHidden(p.category));
     const withSales=all.filter(p=>p.soldCount>0).sort((a,b)=>b.soldCount-a.soldCount);
     const withSalesIds=new Set(withSales.map(x=>String(x.id)));
     const curated=all.filter(p=>!withSalesIds.has(String(p.id))).sort((a,b)=>(Number(b.featured)-Number(a.featured))||(b.rating-a.rating));
@@ -4935,8 +4940,8 @@ function renderRelatedProducts(currentId){
     if(!grid) return;
     const current=noorProductById(currentId);
     if(!current){grid.innerHTML="";return;}
-    let list=noorNormalizedProducts().filter(p=>p.id!==currentId&&p.stock>0&&p.category===current.category);
-    if(list.length<2) list=noorNormalizedProducts().filter(p=>p.id!==currentId&&p.stock>0);
+    let list=noorNormalizedProducts().filter(p=>p.id!==currentId&&p.stock>0&&p.category===current.category&&!noorCategoryHidden(p.category));
+    if(list.length<2) list=noorNormalizedProducts().filter(p=>p.id!==currentId&&p.stock>0&&!noorCategoryHidden(p.category));
     list.sort((a,b)=>(Number(b.featured)-Number(a.featured))||(b.soldCount-a.soldCount)||(b.rating-a.rating));
     grid.innerHTML=list.slice(0,4).map(productCard).join("")||'<div class="shop-note">لا توجد منتجات مشابهة حاليًا.</div>';
 }
@@ -5780,7 +5785,7 @@ function renderFavoritesSection(){
     const section=document.getElementById("favoritesSection");
     const grid=document.getElementById("favoritesGrid");
     if(!section||!grid) return;
-    const favs=products.map(normalizeProduct).filter(p=>favorites.includes(p.id));
+    const favs=products.map(normalizeProduct).filter(p=>favorites.includes(p.id)&&!noorCategoryHidden(p.category));
     grid.innerHTML=favs.length?favs.map(productCard).join():'<div class="empty">لم تحفظ أي منتجات في المفضلة بعد.</div>';
 }
 
@@ -6038,7 +6043,7 @@ function renderCart(){
     if(cartPanel) cartPanel.dataset.empty = items.length ? "false" : "true";
 
     if(!items.length){
-        const picks = products.map(normalizeProduct).filter(p=>p.stock>0)
+        const picks = products.map(normalizeProduct).filter(p=>p.stock>0&&!noorCategoryHidden(p.category))
             .sort((a,b)=>(Number(b.soldCount)-Number(a.soldCount)) || Number(b.featured)-Number(a.featured) || b.rating-a.rating)
             .slice(0,4);
         container.innerHTML = `
