@@ -244,24 +244,34 @@ async function fsTokenHolders(base, token, collectionPath) {
   const parts = collectionPath.split('/');
   const collectionId = parts.pop();
   const parent = parts.length ? base + '/' + parts.map(encodeURIComponent).join('/') : base;
-  const res = await fetch(parent + ':runQuery', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ structuredQuery: {
-      from: [{ collectionId }],
-      select: { fields: ['fcmTokens','customerId','uid','linkedCustomerIds','storeId','pushStoreIds'].map(f => ({ fieldPath: f })) },
-      where: { fieldFilter: { field: { fieldPath: 'pushEnabledAt' }, op: 'GREATER_THAN_OR_EQUAL',
+  /* v371: نفس سلسلة الـWorker — pushEnabledAt لوحده رجع صفر رغم
+     مشتركين، فبدائل موجهة على حاملي التوكن بس، من غير مسح شامل. */
+  const queries = [
+    { where: { fieldFilter: { field: { fieldPath: 'hasPushToken' }, op: 'EQUAL', value: { booleanValue: true } } } },
+    { orderBy: [{ field: { fieldPath: 'fcmTokens' }, direction: 'ASCENDING' }] },
+    { where: { fieldFilter: { field: { fieldPath: 'pushEnabledAt' }, op: 'GREATER_THAN_OR_EQUAL',
         value: { timestampValue: '2020-01-01T00:00:00Z' } } },
-      orderBy: [{ field: { fieldPath: 'pushEnabledAt' }, direction: 'DESCENDING' }],
-      limit: 500
-    } })
-  });
-  const data = await res.json().catch(() => []);
-  if (!res.ok) { const e = new Error('Firestore token-holders query failed: HTTP ' + res.status); e.status = res.status; throw e; }
-  const docs = [];
-  for (const row of (Array.isArray(data) ? data : [])) {
-    const d = row && row.document;
-    if (d) docs.push(Object.assign({ id: d.name.split('/').pop(), _name: d.name }, decodeFields(d.fields)));
+      orderBy: [{ field: { fieldPath: 'pushEnabledAt' }, direction: 'DESCENDING' }] }
+  ];
+  let docs = [];
+  for (const q of queries) {
+    const res = await fetch(parent + ':runQuery', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ structuredQuery: {
+        from: [{ collectionId }],
+        select: { fields: ['fcmTokens','customerId','uid','linkedCustomerIds','storeId','pushStoreIds'].map(f => ({ fieldPath: f })) },
+        ...q, limit: 500
+      } })
+    });
+    const data = await res.json().catch(() => []);
+    if (!res.ok) { const e = new Error('Firestore token-holders query failed: HTTP ' + res.status); e.status = res.status; throw e; }
+    docs = [];
+    for (const row of (Array.isArray(data) ? data : [])) {
+      const d = row && row.document;
+      if (d) docs.push(Object.assign({ id: d.name.split('/').pop(), _name: d.name }, decodeFields(d.fields)));
+    }
+    if (docs.some(c => Array.isArray(c.fcmTokens) && c.fcmTokens.some(t => typeof t === 'string' && t.length > 20))) break;
   }
   return docs;
 }
