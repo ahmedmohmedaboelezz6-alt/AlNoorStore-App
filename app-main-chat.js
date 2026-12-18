@@ -1755,6 +1755,64 @@ async function noorPushAuthUser(customer){
     }
     return noorAnonSignIn();
 }
+/* v393: أحمد عاوز دايرة حمرا على «سماح» لحد ما العميل يضغطها.
+   نافذة المتصفح الأصلية ما ينفعش يترسم عليها من الصفحة، فأقرب حاجة:
+   دايرة حمرا نابضة وسهم في الصفحة بيشاوروا على مكان ظهور طلب
+   المتصفح فوق، وبيتشالوا فورًا أول ما العميل يضغط سماح أو إلغاء
+   (أو يقفل النافذة)، لأن وعد requestPermission بيخلص وقتها. */
+let noorPushGuideSeq=0;
+function noorPushPromptGuideHide(seq){
+    try{
+        const el=document.getElementById("noorPushPromptGuide");
+        if(el&&(!seq||el.dataset.seq===String(seq)))el.remove();
+    }catch(e){}
+}
+function noorPushPromptGuideShow(){
+    const seq=++noorPushGuideSeq;
+    try{
+        noorPushPromptGuideHide();
+        if(!document.getElementById("noorPushPromptGuideStyle")){
+            const st=document.createElement("style");
+            st.id="noorPushPromptGuideStyle";
+            st.textContent=
+            "#noorPushPromptGuide{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483000;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:8px;font-family:inherit}"+
+            "#noorPushPromptGuide .noor-guide-ring{width:76px;height:76px;border:5px solid #e11d2e;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#e11d2e;font-size:38px;font-weight:900;line-height:1;background:rgba(255,255,255,.82);box-shadow:0 0 0 0 rgba(225,29,46,.55);animation:noorGuidePulse 1s ease-out infinite}"+
+            "#noorPushPromptGuide .noor-guide-arrow{animation:noorGuideBounce .7s ease-in-out infinite alternate}"+
+            "#noorPushPromptGuide .noor-guide-label{background:#e11d2e;color:#fff;font-size:16px;font-weight:800;padding:7px 16px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.35);white-space:nowrap}"+
+            "@keyframes noorGuidePulse{0%{box-shadow:0 0 0 0 rgba(225,29,46,.55)}100%{box-shadow:0 0 0 26px rgba(225,29,46,0)}}"+
+            "@keyframes noorGuideBounce{from{transform:translateY(4px)}to{transform:translateY(-6px)}}"+
+            "@media (min-width:700px){#noorPushPromptGuide{left:96px;transform:none}}"+
+            "@media (prefers-reduced-motion:reduce){#noorPushPromptGuide .noor-guide-ring,#noorPushPromptGuide .noor-guide-arrow{animation:none}}";
+            document.head.appendChild(st);
+        }
+        const el=document.createElement("div");
+        el.id="noorPushPromptGuide";
+        el.dataset.seq=String(seq);
+        el.setAttribute("aria-hidden","true");
+        el.innerHTML='<div class="noor-guide-ring"><span class="noor-guide-arrow">⬆</span></div><div class="noor-guide-label">دوس «سماح» هنا فوق</div>';
+        document.body.appendChild(el);
+        /* أمان: لو المتصفح كتم النافذة وما ظهرتش أصلًا، الدايرة ما تفضلش
+           معلّقة على الشاشة للأبد. */
+        setTimeout(function(){ noorPushPromptGuideHide(seq); },25000);
+    }catch(e){}
+    return seq;
+}
+function noorRequestNotificationPermission(){
+    /* الإذن محسوم قبل كده (سماح/رفض): مفيش نافذة هتظهر، فمفيش دايرة. */
+    if(!("Notification" in window)||Notification.permission!=="default")
+        return Notification.requestPermission();
+    const seq=noorPushPromptGuideShow();
+    let asked;
+    try{ asked=Notification.requestPermission(); }
+    catch(e){ noorPushPromptGuideHide(seq); throw e; }
+    return Promise.resolve(asked).then(function(perm){
+        noorPushPromptGuideHide(seq);
+        return perm;
+    },function(err){
+        noorPushPromptGuideHide(seq);
+        throw err;
+    });
+}
 window.noorEnablePush=function(btn,opts){
     /* v368: سباق فحوصات — إعادة التسجيل الصامتة وزر التفعيل والكارت
        ممكن ينادوا التفعيل في نفس اللحظة، واشتراك يتلغي ويتعمل من
@@ -1784,7 +1842,7 @@ async function noorEnablePushOnce(btn,opts){
            قبل أي جلب إعدادات، عشان نافذة المتصفح نفسها هي اللي تظهر. */
         stage="permission";
         try{localStorage.setItem("noor_push_native_prompt_asked_v1","1");}catch(e){}
-        const perm=await Notification.requestPermission();
+        const perm=await noorRequestNotificationPermission();
         if(perm!=="granted"){
             if(perm==="denied")noorMarkPushPromptState("denied");
             return done(perm==="denied"?noorPushErrorText({code:"messaging/permission-blocked"},"permission"):"لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false,{reason:perm,permission:perm});
@@ -2101,7 +2159,7 @@ function noorFirstInteractionPushPrompt(ev){
             if(label.includes("google"))return; /* ما نعطّلش دخول جوجل بنافذة فوقه */
         }
         localStorage.setItem("noor_push_native_prompt_asked_v1","1");
-        Notification.requestPermission().then(function(perm){
+        noorRequestNotificationPermission().then(function(perm){
             if(perm==="granted"){
                 noorMarkPushPromptState("granted");
                 if(customer&&customer.id)window.noorEnablePush(null);
@@ -2280,7 +2338,7 @@ function noorSetNotificationsOpen(open){
 /* v375: ضغطة الجرس = طلب الإذن جوه نفس الـgesture قبل أي await، وبعدها تفتح اللوحة. */
 window.noorBellTap=function(){
     let asked=null;
-    try{ if(typeof Notification!=="undefined"&&Notification.permission==="default"){ asked=Notification.requestPermission(); } }catch(_){ asked=null; }
+    try{ if(typeof Notification!=="undefined"&&Notification.permission==="default"){ asked=noorRequestNotificationPermission(); } }catch(_){ asked=null; }
     try{ window.toggleNotifications(); }catch(_){}
     if(asked&&typeof asked.then==="function"){
         Promise.resolve(asked).then(function(perm){
