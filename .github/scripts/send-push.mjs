@@ -19,10 +19,10 @@ const STORE_URL = process.env.STORE_URL || 'https://ahmedmohmedaboelezz6-alt.git
    تراقب وتبعت كل PUSH_POLL_SECONDS لحد PUSH_WATCH_SECONDS، والتشغيلة
    المجدولة اللي بعدها بتتزنق وراها (concurrency) فالتغطية شبه متصلة. */
 const WATCH_MS = Math.max(0, Number(process.env.PUSH_WATCH_SECONDS || 0)) * 1000;
-const POLL_MS = Math.max(10, Number(process.env.PUSH_POLL_SECONDS || 30)) * 1000;
+const POLL_MS = Math.max(30, Number(process.env.PUSH_POLL_SECONDS || 60)) * 1000; /* v370: أرضية ٣٠ ثانية لحماية الحصة */
 export function watchPlan(watchSeconds, pollSeconds) {
   const watch = Math.max(0, Number(watchSeconds || 0));
-  const poll = Math.max(10, Number(pollSeconds || 30));
+  const poll = Math.max(30, Number(pollSeconds || 60));
   return { watchSeconds: watch, pollSeconds: poll, polls: watch ? Math.floor(watch / poll) : 0 };
 }
 
@@ -182,7 +182,7 @@ async function fsList(base, token, collection, pageSize) {
     const url = base + '/' + collection + '?pageSize=' + pageSize + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
     const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error('Firestore list ' + collection + ' failed: HTTP ' + res.status + ' ' + JSON.stringify(data).slice(0, 300));
+    if (!res.ok) { const e = new Error('Firestore list ' + collection + ' failed: HTTP ' + res.status); e.status = res.status; throw e; }
     for (const d of (data.documents || [])) docs.push(Object.assign({ id: d.name.split('/').pop(), _name: d.name }, decodeFields(d.fields)));
     pageToken = data.nextPageToken || '';
   } while (pageToken && docs.length < 2000);
@@ -203,7 +203,7 @@ async function fsRecent(base, token, collectionPath, limit) {
     } })
   });
   const data = await res.json().catch(() => []);
-  if (!res.ok) throw new Error('Firestore query ' + collectionPath + ' failed: HTTP ' + res.status);
+  if (!res.ok) { const e = new Error('Firestore query ' + collectionPath + ' failed: HTTP ' + res.status); e.status = res.status; throw e; }
   const docs = [];
   for (const row of (Array.isArray(data) ? data : [])) {
     const d = row && row.document;
@@ -213,7 +213,7 @@ async function fsRecent(base, token, collectionPath, limit) {
 }
 /* استعلام خفيف للمراقبة: الجديد بس من وقت معين، بدل قراءة المجموعة كلها
    كل مرة، عشان ما نخلصش حصة قراءات Firestore المجانية. */
-async function fsSince(base, token, collectionPath, field, sinceMs, limit = 100) {
+async function fsSince(base, token, collectionPath, field, sinceMs, limit = 30) {
   const parts = collectionPath.split('/');
   const collectionId = parts.pop();
   const parent = parts.length ? base + '/' + parts.map(encodeURIComponent).join('/') : base;
@@ -229,7 +229,35 @@ async function fsSince(base, token, collectionPath, field, sinceMs, limit = 100)
     } })
   });
   const data = await res.json().catch(() => []);
-  if (!res.ok) throw new Error('Firestore since-query ' + collectionPath + ' failed: HTTP ' + res.status);
+  if (!res.ok) { const e = new Error('Firestore since-query ' + collectionPath + ' failed: HTTP ' + res.status); e.status = res.status; throw e; }
+  const docs = [];
+  for (const row of (Array.isArray(data) ? data : [])) {
+    const d = row && row.document;
+    if (d) docs.push(Object.assign({ id: d.name.split('/').pop(), _name: d.name }, decodeFields(d.fields)));
+  }
+  return docs;
+}
+/* v370: اللي فعّلوا الإشعارات بس، مش مجموعة العملاء كلها. المسح الشامل
+   كل ٥ دقائق (إشعارات ٢٠٠ + عملاء ٥٠٠ + دردشة ١٠٠ + كل متجر مستقل)
+   كان بيعدي حصة ٥٠ ألف قراءة/يوم لوحده وجاب 429 وقّف الإشعارات. */
+async function fsTokenHolders(base, token, collectionPath) {
+  const parts = collectionPath.split('/');
+  const collectionId = parts.pop();
+  const parent = parts.length ? base + '/' + parts.map(encodeURIComponent).join('/') : base;
+  const res = await fetch(parent + ':runQuery', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: {
+      from: [{ collectionId }],
+      select: { fields: ['fcmTokens','customerId','uid','linkedCustomerIds','storeId','pushStoreIds'].map(f => ({ fieldPath: f })) },
+      where: { fieldFilter: { field: { fieldPath: 'pushEnabledAt' }, op: 'GREATER_THAN_OR_EQUAL',
+        value: { timestampValue: '2020-01-01T00:00:00Z' } } },
+      orderBy: [{ field: { fieldPath: 'pushEnabledAt' }, direction: 'DESCENDING' }],
+      limit: 500
+    } })
+  });
+  const data = await res.json().catch(() => []);
+  if (!res.ok) { const e = new Error('Firestore token-holders query failed: HTTP ' + res.status); e.status = res.status; throw e; }
   const docs = [];
   for (const row of (Array.isArray(data) ? data : [])) {
     const d = row && row.document;
@@ -277,18 +305,18 @@ export async function main(light = false) {
   if (!sa.project_id || !sa.client_email || !sa.private_key) throw new Error('Service account JSON is missing project_id/client_email/private_key');
   const token = await accessToken(sa);
   const base = 'https://firestore.googleapis.com/v1/projects/' + sa.project_id + '/databases/(default)/documents';
-  const since = watchState.lastPollAt ? watchState.lastPollAt - 60000 : Date.now() - 60000;
+  const since = watchState.lastPollAt ? watchState.lastPollAt - 10000 : Date.now() - 60000; /* v370: تداخل ١٠ ثواني بس، مش دقيقة إعادة قراءة */
   watchState.pollCount++;
   /* المتاجر المستقلة والتوكنات الجديدة كل دقيقة، والدردشة/الإعلانات
      الرئيسية كل مرة: توازن بين السرعة وحصة القراءات المجانية. */
-  const deepPoll = !light || watchState.pollCount % 2 === 0;
+  const deepPoll = !light || watchState.pollCount % 3 === 0;
   let notifications = [], customers, stores;
   if (!light) {
     const [rootNotifications, rootCustomers, rootStores, rootChat] = await Promise.all([
-      fsList(base, token, 'notifications', 200),
-      fsList(base, token, 'customers', 500),
+      fsRecent(base, token, 'notifications', 30),
+      fsTokenHolders(base, token, 'customers'),
       fsList(base, token, 'stores', 200).catch(err => { console.log('Stores list skipped: ' + err.message); return []; }),
-      fsRecent(base, token, 'publicChatMessages', 100)
+      fsRecent(base, token, 'publicChatMessages', 15)
         .catch(err => { console.log('Public chat push scan skipped: ' + err.message); return []; })
     ]);
     stores = rootStores;
@@ -299,9 +327,9 @@ export async function main(light = false) {
       if (!store.id || store.id === 'main') continue;
       try {
         const [storeNotifications, storeCustomers, storeChat] = await Promise.all([
-          fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/notifications', 200),
-          fsList(base, token, 'stores/' + encodeURIComponent(store.id) + '/customers', 500),
-          fsRecent(base, token, 'stores/' + encodeURIComponent(store.id) + '/publicChatMessages', 100)
+          fsRecent(base, token, 'stores/' + encodeURIComponent(store.id) + '/notifications', 15),
+          fsTokenHolders(base, token, 'stores/' + encodeURIComponent(store.id) + '/customers'),
+          fsRecent(base, token, 'stores/' + encodeURIComponent(store.id) + '/publicChatMessages', 10)
             .catch(err => { console.log('Store public chat push scan skipped ' + store.id + ': ' + err.message); return []; })
         ]);
         notifications.push(...storeNotifications.map(n => ({ ...n, storeId: store.id })));
@@ -371,7 +399,8 @@ export async function main(light = false) {
       if (!targets.length) {
         /* ما نعلّمهوش اتبعت: العميل ممكن يفعّل الإشعارات بعد الإعلان،
            فيوصله في التشغيل اللي بعده طول ما الإعلان لسه في مهلة الإرسال. */
-        await fsPatch(base, token, n._name, { pushLastResult: kind + ':no-tokens-yet' });
+        if (n.pushLastResult !== kind + ':no-tokens-yet')
+          await fsPatch(base, token, n._name, { pushLastResult: kind + ':no-tokens-yet' });
         if (!watchState.pending.some(x => x._name === n._name)) watchState.pending.push(n);
         continue;
       }
@@ -440,11 +469,21 @@ export async function main(light = false) {
 
 export async function runWatch() {
   const started = Date.now();
-  let result = await main(false);
+  let result;
+  try { result = await main(false); }
+  catch (err) {
+    /* v370: 429 = حصة اليوم خلصت؛ أي محاولة تانية حرق على الفاضي.
+       نوقف بهدوء والتشغيلة الجاية بعد تجديد الحصة تكمل. */
+    if (err && err.status === 429) { console.log('Firestore quota exhausted (429); stopping until quota resets.'); return { skipped: 'quota' }; }
+    throw err;
+  }
   while (WATCH_MS && Date.now() - started + POLL_MS <= WATCH_MS) {
     await new Promise(r => setTimeout(r, POLL_MS));
     try { result = await main(true); }
-    catch (err) { console.log('Push poll skipped: ' + (err && err.message ? err.message : err)); }
+    catch (err) {
+      console.log('Push poll skipped: ' + (err && err.message ? err.message : err));
+      if (err && err.status === 429) break;
+    }
   }
   return result;
 }
