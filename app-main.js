@@ -7268,15 +7268,7 @@ function noorMountMergedChat(host){
 window.openChat = function(){
     if(!noorSettingOn("customerChatEnabled")){toast("دردشة خدمة العملاء متوقفة حاليًا في هذا المتجر","error");return;}
     if(!ensureCustomer()) return;
-    /* v378: من غير جلسة، قراءة المحادثة بترفضها القواعد فبتفتح فاضية —
-       فالعميل يشوف رسائله اختفت بعد أي تحديث للصفحة. نضمن الجلسة قبل الفتح. */
-    try{
-        if(!auth.currentUser && typeof noorEnsureGuestSession==="function" && !window.__noorOpenChatSessionTried){
-            window.__noorOpenChatSessionTried = true;
-            noorEnsureGuestSession().then(function(u){ if(u){ try{ window.openChat(); }catch(_){} } }).catch(function(){});
-            return;
-        }
-    }catch(_){}
+
     if(noorChatPageMode){
         /* رابط ?view=chat: نفس الدردشة المدمجة بصفحة كاملة */
         noorMountMergedChat(document.body);
@@ -7555,18 +7547,7 @@ function subscribeChat(){
     /* v376: بعد إعادة تحميل الصفحة الجلسة المجهولة بتكون لسه ما اتعملتش،
        فاستعلام المحادثة بيرجع فاضي والعميل يحس إن رسائله اتمسحت.
        نضمن الجلسة الأول، وبعدها نعيد الاشتراك مرة واحدة. */
-    try{
-        /* v377: من غير جلسة، القواعد بترفض قراءة المحادثة فبترجع فاضية —
-           فالعميل يشوف رسائله تختفي بعد أي تحديث. نضمن الجلسة الأول. */
-        if(!auth.currentUser && !window.__noorChatSessionTried){
-            window.__noorChatSessionTried = true;
-            noorEnsureGuestSession().then(function(u){
-                if(!u) return;
-                try{ if(chatUnsubscribe){ chatUnsubscribe(); chatUnsubscribe=null; } }catch(_){}
-                try{ subscribeChat(); }catch(_){}
-            }).catch(function(){});
-        }
-    }catch(_){}
+
     if(customer.authProvider!=="anonymous") try{ noorEnsureChatCustomerDoc(customer).catch(function(){}); }catch(_){}
 
     if(chatUnsubscribe)
