@@ -209,6 +209,18 @@ async function noorLinkCustomerUid(){
   }catch(e){ console.warn("noor link uid", e && e.code); return null; }
 }
 window.noorAnonSignIn = noorAnonSignIn;
+/* جلسة مجهولة صامتة قبل أي كتابة من زائر: القواعد بتشترط تسجيل دخول، والمجهول كفاية */
+let noorGuestSessionPromise=null;
+async function noorEnsureGuestSession(){
+  try{
+    if(auth.currentUser) return auth.currentUser;
+    if(!noorGuestSessionPromise){
+      noorGuestSessionPromise=noorAnonSignIn().finally(function(){ noorGuestSessionPromise=null; });
+    }
+    return await noorGuestSessionPromise;
+  }catch(e){ console.warn("noor guest session",e&&e.code); return null; }
+}
+window.noorEnsureGuestSession=noorEnsureGuestSession;
 window.noorLinkCustomerUid = noorLinkCustomerUid;
 const googleProvider = new GoogleAuthProvider();
 
@@ -7462,12 +7474,14 @@ async function sendPublicChatMessage(){
     const text=String(input?.value||"").trim().slice(0,500);
     if(!text) return;
     input.value="";
+    await noorEnsureGuestSession();
     try{const chatRef=await addDoc(collection(db,"publicChatMessages"),{sender:"customer",customerId:customer.id,customerName:customer.name||"عميل",text,senderDeviceHash:await noorPushDeviceHash(),createdAt:serverTimestamp()});noorInstantNotify("chat",chatRef.id);}
     catch(error){console.error(error);toast("تعذر إرسال الرسالة العامة. حاول مرة أخرى بعد شوية.","error");}
 }
 
 window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
     if(!ensureCustomer()||!await verifyCustomerAllowed()) return;
+    await noorEnsureGuestSession();
     const input=document.getElementById("publicRoomInput");
     const text=String(input?.value||"").trim().slice(0,500);
     if(!text) return;
@@ -9491,7 +9505,7 @@ window.handlePublicRoomTyping=function(){if(!customer?.id||!publicChatEnabled)re
 window.setPublicChatReply=function(id){const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===id);if(!m)return;publicChatCurrentReply={messageId:m.id,customerId:m.customerId||"",name:m.sender==="admin"?"إدارة متجر النور":(publicChatProfiles.get(String(m.customerId||""))?.displayName||m.customerName||"عضو"),text:String(m.text||m.attachment?.name||"مرفق").slice(0,120)};const p=document.getElementById("publicChatReplyPreview");if(p)p.hidden=false;document.getElementById("publicChatReplyName").textContent=publicChatCurrentReply.name;document.getElementById("publicChatReplyText").textContent=publicChatCurrentReply.text;document.getElementById("publicRoomInput")?.focus();};
 window.clearPublicChatReply=function(){publicChatCurrentReply=null;const p=document.getElementById("publicChatReplyPreview");if(p)p.hidden=true;};
 window.togglePublicChatReaction=async function(messageId,emoji){if(!ensureCustomer())return;try{const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===messageId);if(!m)return;const rid=encodeURIComponent(messageId)+"__"+encodeURIComponent(customer.id);const ref=doc(db,"publicChatReactions",rid);const old=publicChatReactionRows.find(x=>x.messageId===messageId&&x.customerId===customer.id);if(old?.emoji===emoji){await deleteDoc(ref);return;}await setDoc(ref,{messageId,customerId:customer.id,customerName:customer.name||"عضو",emoji,updatedAt:serverTimestamp()},{merge:true});if(m.customerId&&m.customerId!==customer.id)await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:m.customerId,type:"reaction",text:`${customer.name||"عضو"} تفاعل ${emoji} مع رسالتك`,messageId,read:false,createdAt:serverTimestamp()});}catch(e){console.error(e);toast("تعذر تسجيل التفاعل. حاول مرة أخرى بعد شوية.","error");}};
-window.reportPublicChatMessage=async function(messageId){if(!ensureCustomer())return;const reason=prompt("ما سبب الإبلاغ عن هذه الرسالة؟\nمثال: إساءة، إعلان مزعج، محتوى غير مناسب");if(reason===null)return;const clean=String(reason).trim().slice(0,240);if(!clean)return toast("اكتب سبب الإبلاغ","error");const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===messageId);try{await addDoc(collection(db,"publicChatReports"),{messageId,reporterId:customer.id,reporterName:customer.name||"عضو",targetCustomerId:m?.customerId||"",targetName:m?.customerName||"الإدارة",reason:clean,status:"open",createdAt:serverTimestamp()});toast("تم إرسال البلاغ للإدارة للمراجعة");}catch(e){console.error(e);toast("تعذر إرسال البلاغ. حاول مرة أخرى بعد شوية.","error");}};
+window.reportPublicChatMessage=async function(messageId){if(!ensureCustomer())return;await noorEnsureGuestSession();const reason=prompt("ما سبب الإبلاغ عن هذه الرسالة؟\nمثال: إساءة، إعلان مزعج، محتوى غير مناسب");if(reason===null)return;const clean=String(reason).trim().slice(0,240);if(!clean)return toast("اكتب سبب الإبلاغ","error");const m=(window.__noorPublicChatLatestMessages||[]).find(x=>x.id===messageId);try{await addDoc(collection(db,"publicChatReports"),{messageId,reporterId:customer.id,reporterName:customer.name||"عضو",targetCustomerId:m?.customerId||"",targetName:m?.customerName||"الإدارة",reason:clean,status:"open",createdAt:serverTimestamp()});toast("تم إرسال البلاغ للإدارة للمراجعة");}catch(e){console.error(e);toast("تعذر إرسال البلاغ. حاول مرة أخرى بعد شوية.","error");}};
 window.filterPublicChatMessages=function(value){window.__noorPublicChatFilter=String(value||"").trim().toLowerCase();renderPublicChatMessages(window.__noorPublicChatLatestMessages||[]);};
 window.scrollToPinnedPublicMessage=function(){const id=publicChatPinnedMessage?.messageId;if(!id)return;document.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({behavior:"smooth",block:"center"});};
 window.togglePublicChatNotifications=function(){publicChatNotificationsOpen=!publicChatNotificationsOpen;const p=document.getElementById("publicChatNotificationsPanel");if(p)p.hidden=!publicChatNotificationsOpen;};
@@ -9506,7 +9520,7 @@ async function noorUploadPublicChatFile(file,ownerId){const safeName=String(file
 function noorPublicChatCheckSpam(text){const now=Date.now();if(now-publicChatLastSentAt<1700)return "انتظر قليلًا قبل إرسال رسالة أخرى";let history=[];try{history=JSON.parse(localStorage.getItem(storeLocalKey("noor_public_chat_rate_")+customer.id)||"[]");}catch(e){}history=history.filter(t=>now-t<60000);if(history.length>=6)return "أرسلت رسائل كثيرة خلال دقيقة. حاول بعد قليل";if(text&&history.length&&localStorage.getItem(storeLocalKey("noor_public_chat_last_text"))==text)return "لا ترسل الرسالة نفسها عدة مرات";history.push(now);localStorage.setItem(storeLocalKey("noor_public_chat_rate_")+customer.id,JSON.stringify(history));if(text)localStorage.setItem(storeLocalKey("noor_public_chat_last_text"),text);publicChatLastSentAt=now;return "";}
 async function noorPublicChatCheckModeration(){if(!customer?.id)return "سجل دخولك أولًا";const snap=await getDoc(doc(db,"publicChatModeration",customer.id));const d=snap.exists()?snap.data():{};publicChatModerationState=d;if(d.blocked===true)return "تم منعك من استخدام المحادثة العامة";const until=d.mutedUntil?.toDate?d.mutedUntil.toDate().getTime():Number(d.mutedUntil||0);if(until>Date.now())return `أنت مكتوم حتى ${new Date(until).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}`;return "";}
 window.sendPublicRoomMessage=async function(){if(!noorFeatureOn("publicChat")){ try{toast("المحادثة العامة اتقفلت. استخدم مساعد المتجر.","error");}catch(_){} return;}
-    if(!ensureCustomer()||!await verifyCustomerAllowed())return;if(!publicChatEnabled)return toast("المحادثة العامة متوقفة حاليًا","error");
+    if(!ensureCustomer()||!await verifyCustomerAllowed())return;await noorEnsureGuestSession();if(!publicChatEnabled)return toast("المحادثة العامة متوقفة حاليًا","error");
     const input=document.getElementById("publicRoomInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatPendingFile;if(!text&&!file)return;
     try{const settings=await getDoc(doc(db,"settings","store"));if(settings.exists()&&settings.data().publicChatEnabled===false){publicChatEnabled=false;updatePublicChatAvailability();return toast("المحادثة متوقفة من الإدارة","error");}
         const mod=await noorPublicChatCheckModeration();if(mod)return toast(mod,"error");const spam=noorPublicChatCheckSpam(text);if(spam)return toast(spam,"error");
