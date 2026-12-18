@@ -3576,7 +3576,7 @@ function noorWeightFor(id){ try{ const w=window.__noorWeights||{}; return w[Stri
 function noorWeightLabel(grams){ const g=Number(grams)||0; if(!(g>0)) return ''; return (g%1000===0)?((g/1000)+' كجم'):(g+' جم'); }
 function noorWeightPrice(id){ const w=noorWeightFor(id); if(!w) return null; const p=Math.round((Number(w.grams)/1000)*Number(w.kiloPrice)*100)/100; return p>0?p:null; }
 
-function noorDiscountedPrice(id,price){ try{ let m=window.__noorOfferDiscounts||null; if(!m){ const f=window.noorOfferDiscountMap; if(typeof f==='function'){ try{ m=f(); }catch(_){ m=null; } } } if(!m) return null; const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); /* v382: خصم بيوصّل السعر لصفر أو أقل = مفيش خصم، مش سعر صفر */ if(!(out>0)) return null; if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
+function noorDiscountedPrice(id,price){ try{ let m=window.__noorOfferDiscounts||null; if(!m){ const f=window.noorOfferDiscountMap; if(typeof f==='function'){ try{ m=f(); }catch(_){ m=null; } } } if(!m) return null; const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
 
 /* تسريع المنتجات: تطبيع وفهرس بحث وفهرس بالمعرف مرة واحدة لكل نسخة كتالوج،
    بدل إعادة تطبيع كل المنتجات مع كل بحث/رسم/تحديث أزرار. لا حذف لأي ميزة. */
@@ -4335,7 +4335,7 @@ function noorNavRenderAccount(){
   sectionMap.wallet=pick("noorAccountWallet")||walletBox; sectionMap.payments=pick("noorAccountPayments"); sectionMap.warranty=pick("noorAccountWarranty"); sectionMap.gift=pick("noorAccountGift"); sectionMap.security=pick("noorAccountSecurity")+signOutBox; sectionMap.qr=pick("noorAccountQr");
   const titles={tracking:"تتبع الطلب",orders:"الطلبيات",returns:"الإرجاع",points:"رصيد النقاط",wallet:"رصيد حسابي",favorites:"المفضلة",account:"حسابك",addresses:"العناوين",payments:"عمليات الدفع",warranty:"مطالبات الضمان",gift:"بطاقة الهدايا",notifications:"التنبيهات",security:"إعدادات الأمان",qr:"كود QR"};
   if(noorAccountView==="home"||!sectionMap[noorAccountView]){
-    host.innerHTML=`<div class="noor-account-layout noor-account-home"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><p class="noor-nav-note">اختر قسمًا وكل قسم هيفتح في صفحة لوحده.</p>${walletBox}${pointsBox}${signedOutBox}</main></div>`;
+    host.innerHTML=`<div class="noor-account-layout noor-account-home"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><h2 class="noor-account-title">حسابي</h2><p class="noor-nav-note">اختر قسمًا وكل قسم هيفتح في صفحة لوحده.</p>${walletBox}${pointsBox}${signedOutBox}</main></div>`;
   }else{
     host.innerHTML=`<div class="noor-account-layout noor-account-section"><aside class="noor-account-side">${head}${noorAccountMenu()}</aside><main class="noor-account-main"><button type="button" class="noor-account-back" data-noor-account-go="home">← رجوع لحسابي</button><h2 class="noor-account-title">${titles[noorAccountView]||"حسابي"}</h2>${sectionMap[noorAccountView]}${signedOutBox}</main></div>`;
   }
