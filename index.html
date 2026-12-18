@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v374";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v385";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -46,27 +46,12 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
-<script>
-/* الالتقاط بيحصل بدري عشان زرار التثبيت في الهيدر يلاقي الحدث دايمًا */
-window.__noorInstallPrompt = null;
-window.__noorInstalled = false;
-window.addEventListener('beforeinstallprompt', function (event) {
-    event.preventDefault();
-    window.__noorInstallPrompt = event;
-    window.dispatchEvent(new Event('noor:install-ready'));
-});
-window.addEventListener('appinstalled', function () {
-    window.__noorInstalled = true;
-    window.__noorInstallPrompt = null;
-    window.dispatchEvent(new Event('noor:installed'));
-});
-</script>
 
 <title>متجر النور | أدوات منزلية وكهربائية في المحلة الكبرى</title>
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=380">
+<link rel="modulepreload" href="./app-main.js?v=385">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3763,10 +3748,6 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
             <i class="fa-regular fa-user" aria-hidden="true"></i>
         </button>
 
-        <button class="install-app-btn" id="installAppBtn" type="button" onclick="installNoorApp()" title="إضافة متجر النور إلى الشاشة الرئيسية">
-            <i class="fa-solid fa-download"></i>
-            <span>تثبيت التطبيق</span>
-        </button>
 
     </div>
 
@@ -3791,9 +3772,6 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
         <i class="fa-solid fa-headset"></i>
         اتكلم معانا
       </button>
-    </div>
-    <div id="noorPushHome" hidden style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px">
-      <button type="button" id="noorPushHomeBtn" class="secondary-btn" onclick="noorPushHomeEnable(this)"><i class="fa-solid fa-bell"></i> تفعيل الإشعارات</button>
     </div>
     <div class="hero-stats">
       <div class="hero-stat"><strong>دفع عند الاستلام</strong><span>أو فودافون كاش</span></div>
@@ -4084,7 +4062,6 @@ function noorApplyBanner(value, size){
         <strong class="notification-panel-title"><span class="notification-panel-icon"><i class="fa-solid fa-bell"></i></span> الإشعارات</strong>
         <div class="notification-panel-actions">
             <button class="close-btn noor-sound-toggle" type="button" aria-label="كتم أصوات التنبيه" aria-pressed="true" title="كتم أصوات التنبيه" onclick="noorToggleSounds()"><i class="fa-solid fa-volume-high"></i></button>
-            <button class="notification-mark-all" type="button" onclick="noorEnablePush(this)" title="إشعارات تصل لجهازك حتى والمتجر مقفول"><i class="fa-solid fa-bell"></i> تفعيل إشعارات الجهاز</button>
             <button class="notification-mark-all" id="markAllNotifications" type="button" onclick="markAllNotificationsRead()" hidden><i class="fa-solid fa-check-double"></i> تعليم الكل كمقروء</button>
             <button class="close-btn notification-panel-close" type="button" aria-label="إغلاق الإشعارات" onclick="toggleNotifications()"><i class="fa-solid fa-xmark"></i></button>
         </div>
@@ -4749,7 +4726,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=380"></script>
+<script type="module" src="./app-main.js?v=385"></script>
 
 
 <style id="noor-preview-theme">

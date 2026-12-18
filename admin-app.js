@@ -8290,36 +8290,41 @@ const auth = getAuth(app);
     async function noorCreateJoinRequest(reqId,payload){
         const reqRef=firestoreDoc(db,'storeJoinRequests',reqId);
         const metaRef=firestoreDoc(db,'storeJoinRequestsMeta','pending');
-        let limited=false;
-        /* اقرأ العدّاد الأول: لو وصل 8 مفيش داعي نحاول أصلاً */
-        try{
-            const m=await getDoc(metaRef);
-            const c=m.exists()?(Number((m.data()||{}).count)||0):0;
-            if(c>=8) return true;
-        }catch(_){}
+        /* v385: كان الإرسال بيبلع أي خطأ ويرجع «اتبعت» حتى لو الطلب
+           ما اتحفظش أصلًا، فصاحب اللوحة ما يشوفش حاجة. دلوقتي:
+           نتحقق إن المستند اتكتب فعلًا، وأي فشل يظهر بنصه الحقيقي،
+           وطلب مرفوض قبل كده يتعاد فتحه بدل ما يفضل مقفول للأبد. */
+        let existing=null;
+        try{ const s=await getDoc(reqRef); existing=s.exists()?s.data():null; }catch(_){}
+        if(existing && existing.status==='pending') return false;
+        if(existing && existing.status==='approved') return false;
+        let limited=false, wrote=false, lastErr=null;
         try{
             await runTransaction(db, async tx=>{
+                const reqSnap=await tx.get(reqRef);
+                if(reqSnap.exists() && (reqSnap.data()||{}).status==='pending'){ wrote=true; return; }
                 const metaSnap=await tx.get(metaRef);
                 const count=metaSnap.exists()?(Number((metaSnap.data()||{}).count)||0):0;
                 if(count>=8){ limited=true; return; }
-                const reqSnap=await tx.get(reqRef);
-                if(reqSnap.exists()) return;
                 tx.set(reqRef,payload);
                 tx.set(metaRef,{count:count+1,updatedAt:serverTimestamp()},{merge:true});
+                wrote=true;
             });
         }catch(txErr){
-            limited=false;
-            try{
-                const m2=await getDoc(metaRef);
-                const c2=m2.exists()?(Number((m2.data()||{}).count)||0):0;
-                if(c2>=8) return true;
-            }catch(_){}
-            try{
-                const s=await getDoc(reqRef);
-                if(!s.exists()) await setDoc(reqRef,payload);
-            }catch(_){}
+            lastErr=txErr;
+            try{ await setDoc(reqRef,payload); wrote=true; lastErr=null; }
+            catch(e2){ lastErr=e2; }
         }
-        return limited;
+        if(limited) return true;
+        if(!wrote) throw lastErr||new Error('تعذر حفظ طلب الانضمام');
+        try{
+            const check=await getDoc(reqRef);
+            if(!check.exists() || (check.data()||{}).status!=='pending')
+                throw new Error('الطلب ما اتسجلش، جرّب تاني');
+        }catch(e){
+            if(e && /ما اتسجلش/.test(e.message||'')) throw e;
+        }
+        return false;
     }
     /* موافقة/رفض: الحالة والعدّاد في عملية واحدة، عشان كل رد يفضّي مكان بالظبط */
     window.noorJoinSetStatus=async function(reqId,status,extra){
@@ -8362,7 +8367,7 @@ const auth = getAuth(app);
             const reqRef=firestoreDoc(db,'storeJoinRequests','auto_'+uid);
             let existing=null;
             try{ const s=await getDoc(reqRef); existing=s.exists()?s.data():null; }catch(_){ existing=null; }
-            if(existing) return;                                    /* مفيش تكرار */
+            if(existing && existing.status!=='rejected') return;      /* مفيش تكرار، والمرفوض يتعاد */
             const limited=await noorCreateJoinRequest('auto_'+uid,{
                 uid:uid,
                 email:String(user.email||''),
@@ -8940,7 +8945,7 @@ window.noorSetStoreOwner=async function(storeId){
   function mount(){
     const page=document.getElementById('page-stores');
     if(!page) return;
-    if(document.getElementById('noorJoinPanel')) return;
+    if(document.getElementById('noorJoinPanel')){ subscribe(); return; }
     const panel=document.createElement('div');
     panel.id='noorJoinPanel';
     panel.className='panel';
@@ -8951,6 +8956,24 @@ window.noorSetStoreOwner=async function(storeId){
       +'<div class="panel-body"><div id="noorJoinList" style="font-size:12.5px">جاري التحميل...</div></div>';
     page.insertBefore(panel,page.firstChild);
     load();
+    subscribe();
+  }
+  /* v385: القائمة كانت بتتحمّل مرة واحدة عند التركيب، ولو فشلت
+     (قبل اكتمال الدخول مثلًا) تفضل فاضية للأبد. دلوقتي تحديث حي
+     بـonSnapshot + إعادة محاولة عند الخطأ، فأي طلب جديد يظهر فورًا. */
+  let unsub=null, retryTimer=0;
+  function subscribe(){
+    if(unsub) return;
+    try{
+      unsub=onSnapshot(query(collection(db,'storeJoinRequests'),where('status','==','pending')),
+        function(){ load(); },
+        function(e){
+          unsub=null;
+          const list=document.getElementById('noorJoinList');
+          if(list) list.textContent='تعذر تحميل الطلبات: '+((e&&e.code)||(e&&e.message)||'')+' — بنعيد المحاولة...';
+          clearTimeout(retryTimer); retryTimer=setTimeout(subscribe,5000);
+        });
+    }catch(e){ clearTimeout(retryTimer); retryTimer=setTimeout(subscribe,5000); }
   }
   async function load(){
     const list=document.getElementById('noorJoinList');

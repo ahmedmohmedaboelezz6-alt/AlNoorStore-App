@@ -46,21 +46,6 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
-<script>
-/* الالتقاط بيحصل بدري عشان زرار التثبيت في الهيدر يلاقي الحدث دايمًا */
-window.__noorInstallPrompt = null;
-window.__noorInstalled = false;
-window.addEventListener('beforeinstallprompt', function (event) {
-    event.preventDefault();
-    window.__noorInstallPrompt = event;
-    window.dispatchEvent(new Event('noor:install-ready'));
-});
-window.addEventListener('appinstalled', function () {
-    window.__noorInstalled = true;
-    window.__noorInstallPrompt = null;
-    window.dispatchEvent(new Event('noor:installed'));
-});
-</script>
 
 <title>متجر النور | أدوات منزلية وكهربائية في المحلة الكبرى</title>
 
@@ -3786,11 +3771,6 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
             <i class="fa-regular fa-user" aria-hidden="true"></i>
         </button>
 
-        <button class="install-app-btn" id="installAppBtn" type="button" onclick="installNoorApp()" title="إضافة متجر النور إلى الشاشة الرئيسية">
-            <i class="fa-solid fa-download"></i>
-            <span>تثبيت التطبيق</span>
-        </button>
-
     </div>
 
 </nav>
@@ -3814,9 +3794,6 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
         <i class="fa-solid fa-headset"></i>
         اتكلم معانا
       </button>
-    </div>
-    <div id="noorPushHome" hidden style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px">
-      <button type="button" id="noorPushHomeBtn" class="secondary-btn" onclick="noorPushHomeEnable(this)"><i class="fa-solid fa-bell"></i> تفعيل الإشعارات</button>
     </div>
     <div class="hero-stats">
       <div class="hero-stat"><strong>دفع عند الاستلام</strong><span>أو فودافون كاش</span></div>
@@ -4107,7 +4084,6 @@ function noorApplyBanner(value, size){
         <strong class="notification-panel-title"><span class="notification-panel-icon"><i class="fa-solid fa-bell"></i></span> الإشعارات</strong>
         <div class="notification-panel-actions">
             <button class="close-btn noor-sound-toggle" type="button" aria-label="كتم أصوات التنبيه" aria-pressed="true" title="كتم أصوات التنبيه" onclick="noorToggleSounds()"><i class="fa-solid fa-volume-high"></i></button>
-            <button class="notification-mark-all" type="button" onclick="noorEnablePush(this)" title="إشعارات تصل لجهازك حتى والمتجر مقفول"><i class="fa-solid fa-bell"></i> تفعيل إشعارات الجهاز</button>
             <button class="notification-mark-all" id="markAllNotifications" type="button" onclick="markAllNotificationsRead()" hidden><i class="fa-solid fa-check-double"></i> تعليم الكل كمقروء</button>
             <button class="close-btn notification-panel-close" type="button" aria-label="إغلاق الإشعارات" onclick="toggleNotifications()"><i class="fa-solid fa-xmark"></i></button>
         </div>

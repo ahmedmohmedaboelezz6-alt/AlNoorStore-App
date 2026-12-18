@@ -1768,7 +1768,7 @@ window.noorEnablePush=function(btn,opts){
 };
 async function noorEnablePushOnce(btn,opts){
     const silent=!!(opts&&opts.silent);
-    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent&&msg)toast(msg,ok?"success":"error"); const result=Object.assign({ok:!!ok,message:msg||""},extra||{}); if(!ok&&result.permission==="granted")noorMarkPushError(result); try{noorSyncPushHome();}catch(e){} return result; };
+    const done=function(msg,ok,extra){ try{ if(btn){btn.disabled=false;} }catch(e){} if(!silent&&msg)toast(msg,ok?"success":"error"); const result=Object.assign({ok:!!ok,message:msg||""},extra||{}); if(!ok&&result.permission==="granted")noorMarkPushError(result);  return result; };
     let stage="start";
     try{
         if(btn) btn.disabled=true;
@@ -1830,7 +1830,7 @@ async function noorEnablePushOnce(btn,opts){
         stage="save";
         const user=await noorPushAuthUser(customer);
         if(!user)
-            return done(window.__noorAnonAuthError?noorPushErrorText(window.__noorAnonAuthError,"auth"):"إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش فما اتحفظش جهازك. حدّث الصفحة وجرّب تفعيل الإشعارات تاني",false,{reason:"auth-not-ready",permission:"granted"});
+            return done(window.__noorAnonAuthError?noorPushErrorText(window.__noorAnonAuthError,"auth"):"إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش فما اتحفظش جهازك. حدّث الصفحة وهتتسجل تلقائيًا",false,{reason:"auth-not-ready",permission:"granted"});
         const cached=(window.__noorCustomerDoc&&Array.isArray(window.__noorCustomerDoc.fcmTokens))?window.__noorCustomerDoc.fcmTokens.filter(function(t){return typeof t==="string"&&t.length>10;}):[];
         /* v360: الحفظ من الكاش بس كان بيطرد أجهزة تانية لنفس العميل:
            جهاز يفعّل فيكتب قائمته القديمة فوق توكن جهاز تاني، فالتاني
@@ -1949,7 +1949,7 @@ async function noorEnablePushOnce(btn,opts){
         window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{fcmTokens:tokens});
         noorMarkPushPromptState("granted");
         noorMarkPushVerified();
-        try{noorSyncPushHome();}catch(e){}
+        
         try{const gate=document.getElementById("noorPushGate");if(gate)gate.remove();document.body.classList.remove("noor-push-gate-open");}catch(e){}
         if(mod.onMessage&&!window.__noorPushMessageBound){
             window.__noorPushMessageBound=true;
@@ -2013,9 +2013,9 @@ function noorMaybeShowPushPrompt(){
     try{
         /* v374: أحمد شال كارت الإشعارات خالص (الاختياري والإجباري).
            اللي فاضل: طلب المتصفح الأصلي مرة واحدة عند أول تفاعل
-           (v372)، وزر التفعيل الاختياري في الرئيسية، وإعادة التسجيل
+           (v372)، وإعادة التسجيل
            الصامتة للي وافق قبل كده عشان توكنه يفضل شغال. */
-        const old=document.getElementById("noorPushGate"); if(old)old.remove();
+        const old=document.getElementById("noorPushGate"); if(old)old.remove(); const oldInstall=document.getElementById("noorInstallCard"); if(oldInstall)oldInstall.remove();
         document.body.classList.remove("noor-push-gate-open");
         const supported=("Notification" in window)&&("serviceWorker" in navigator)&&("PushManager" in window)&&window.isSecureContext;
         if(!supported||Notification.permission!=="granted")return;
@@ -2035,49 +2035,9 @@ function noorMaybeShowPushPrompt(){
     }catch(e){}
 }
 window.noorMaybeShowPushPrompt=noorMaybeShowPushPrompt;
-/* v347: زر تفعيل الإشعارات ظاهر بره في الشاشة الرئيسية للي لسه ما فعّلش،
-   حتى لو قفل البطاقة المنبثقة، وبيختفي بس لما الإذن يتوافق عليه فعلًا.
-   الزر اللي جوه صفحة الإشعارات زي ما هو. */
-function noorSyncPushHome(){
-    try{
-        const box=document.getElementById("noorPushHome");
-        if(!box)return;
-        const supported=("Notification" in window)&&("serviceWorker" in navigator);
-        const granted=supported&&Notification.permission==="granted";
-        const lastError=granted?noorPushLastError():null;
-        /* v368: الإذن ممنوح واتحقق قبل كده على الجهاز = مفعّل ثابت،
-           الصندوق يختفي وما يرجعش مع تبديل هوية أو متجر. لو الإذن
-           ممنوح بس حفظ التوكن فاشل فعلًا، الصندوق يفضل ظاهر بسبب
-           الفشل الحقيقي وزر إعادة محاولة، وإعادة التسجيل الصامتة
-           شغالة في الخلفية لحد ما تصلّحه لوحدها. */
-        /* فشل عابر (نت قطع لحظة) ما يقلبش الحالة قدام العميل: السبب
-           يبان بس لو الفشل استمر بعد دورة إعادة محاولة كاملة. */
-        const persistentError=lastError&&(Date.now()-Number(lastError.firstAt||lastError.at||0))>90000;
-        box.hidden=!supported||(granted&&!persistentError);
-        const btn=document.getElementById("noorPushHomeBtn");
-        if(btn&&supported&&Notification.permission==="denied")btn.innerHTML='<i class="fa-solid fa-bell"></i> تفعيل الإشعارات';
-        let note=document.getElementById("noorPushHomeError");
-        if(granted&&lastError&&lastError.message&&!box.hidden){
-            if(!note){
-                note=document.createElement("span");
-                note.id="noorPushHomeError";
-                note.setAttribute("role","alert");
-                note.style.cssText="flex-basis:100%;font-size:13px;line-height:1.8;color:#fecaca";
-                box.appendChild(note);
-            }
-            note.textContent=lastError.message+" — بنحاول نصلّحها تلقائيًا، أو دوس تفعيل الإشعارات.";
-            note.hidden=false;
-        }else if(note)note.hidden=true;
-    }catch(e){}
-}
-window.noorSyncPushHome=noorSyncPushHome;
-window.noorPushHomeEnable=async function(btn){
-    const r=await window.noorEnablePush(btn);
-    if(r&&r.ok){const card=document.getElementById("noorPushGate");if(card)card.remove();document.body.classList.remove("noor-push-gate-open");}
-    noorSyncPushHome();
-};
-noorSyncPushHome();
-document.addEventListener("visibilitychange",function(){ if(!document.hidden)noorSyncPushHome(); });
+/* v385: أحمد شال أي زر تفعيل إشعارات اختياري. اللي فاضل بس:
+   طلب المتصفح الأصلي مرة واحدة عند أول تفاعل، وإعادة التسجيل
+   الصامتة للي وافق قبل كده. */
 try{
     if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",function(event){
         if(event.data&&event.data.type==="noor-push-subscription-changed")noorSchedulePushPrompt(300,true);
@@ -2094,7 +2054,7 @@ function noorFirstInteractionPushPrompt(ev){
         if(localStorage.getItem("noor_push_native_prompt_asked_v1"))return;
         const t=ev&&ev.target;
         if(t&&t.closest){
-            if(t.closest("#noorInstallCard,#noorPushHome"))return;
+            
             if(t.closest("input,textarea,select"))return;
             const btn=t.closest("button,a,[role='button']");
             const label=String((btn&&(btn.id+" "+btn.className))||"").toLowerCase();
@@ -2109,8 +2069,7 @@ function noorFirstInteractionPushPrompt(ev){
             }else if(perm==="denied"){
                 noorMarkPushPromptState("denied");
             }
-            /* perm==="default" يعني قفل نافذة المتصفح: اتطلب مرة وخلاص،
-               وزر التفعيل في الرئيسية يفضل متاح اختياريًا. */
+            /* perm==="default" يعني قفل نافذة المتصفح: اتطلب مرة وخلاص. */
         }).catch(function(){
             /* الطلب ما ظهرش أصلًا (خطأ قبل العرض): نمسح العلامة عشان
                أول تفاعل جاي يحاول، بدل ما تضيع الفرصة الوحيدة. */
@@ -9863,205 +9822,7 @@ setTimeout(function(){
 init();
 
 
-/* ================= PWA INSTALL EXPERIENCE ================= */
-const noorInstallButton = document.getElementById("installAppBtn");
-
-function isIOSDevice(){
-    return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-}
-function isStandaloneApp(){
-    try{
-        return window.matchMedia("(display-mode: standalone)").matches ||
-            window.matchMedia("(display-mode: fullscreen)").matches ||
-            window.matchMedia("(display-mode: minimal-ui)").matches ||
-            navigator.standalone === true;
-    }catch(error){ return false; }
-}
-function updateInstallButton(){
-    if(!noorInstallButton) return;
-    // Already running as the installed app (or just installed): nothing left to install.
-    if(isStandaloneApp() || window.__noorInstalled){
-        noorInstallButton.hidden = true;
-        return;
-    }
-    noorInstallButton.hidden = false;
-    noorInstallButton.setAttribute("aria-label","إضافة متجر النور إلى الشاشة الرئيسية");
-}
-window.installNoorApp = async function(){
-    const prompt = window.__noorInstallPrompt;
-    if(prompt){
-        window.__noorInstallPrompt = null; // a captured prompt can be used only once
-        try{
-            prompt.prompt();
-            const choice = await prompt.userChoice;
-            if(choice && choice.outcome === "accepted"){
-                toast("تم بدء تثبيت متجر النور على جهازك");
-            }
-        }catch(error){ console.warn("PWA install prompt result:", error); }
-        updateInstallButton();
-        return;
-    }
-    if(isStandaloneApp()){ updateInstallButton(); return; }
-    if(isIOSDevice()){
-        toast('لإضافة المتجر على iPhone: اضغط مشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية».',"notification");
-    }else{
-        toast('من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية» إذا كان الخيار متاحًا.',"notification");
-    }
-};
-window.addEventListener("noor:install-ready", updateInstallButton);
-window.addEventListener("noor:installed", ()=>{
-    updateInstallButton();
-    toast("تم تثبيت متجر النور بنجاح");
-});
-try{ window.matchMedia("(display-mode: standalone)").addEventListener("change", updateInstallButton); }catch(error){}
-updateInstallButton();
-/* v362: شاشة تثبيت المتجر على الشاشة الرئيسية أول ما العميل يدخل.
-   زر التثبيت بينادي نافذة المتصفح الحقيقية (beforeinstallprompt) لما
-   تتوفر؛ ولو ما اتوفرتش (آيفون/متصفح مش داعم) بيظهر إرشاد الإضافة
-   للشاشة الرئيسية + زرار تنزيل التطبيق. X بيقفل ويدخّل المتجر، وبعد
-   القفل أو التثبيت ما تظهرش تاني، ولو مفتوح من الشاشة الرئيسية أصلًا
-   (standalone) ما تظهرش خالص. */
-const NOOR_INSTALL_CARD_KEY="noor_install_card_state_v1";
-function noorInstallCardState(){
-    try{ return String(localStorage.getItem(NOOR_INSTALL_CARD_KEY)||""); }catch(e){ return ""; }
-}
-function noorMarkInstallCard(state){
-    try{ localStorage.setItem(NOOR_INSTALL_CARD_KEY,String(state||"")); }catch(e){}
-}
-function noorInstallCardDecision(d){
-    d=d||{};
-    if(d.standalone||d.installed||d.state==="installed")return "installed";
-    if(d.state==="dismissed"||d.state==="app-download")return "closed";
-    if(!d.mobile)return "closed";
-    if(!d.entered||d.blocked)return "wait";
-    return "show";
-}
-window.__noorInstallTest={decision:noorInstallCardDecision,state:noorInstallCardState};
-let noorInstallCardTimer=0, noorInstallCardTries=0, noorInstallRelatedChecked=false;
-function noorScheduleInstallCard(delay){
-    if(noorInstallCardTimer)return;
-    noorInstallCardTimer=setTimeout(function(){
-        noorInstallCardTimer=0;
-        noorMaybeShowInstallCard();
-    },Math.max(0,Number(delay)||0));
-}
-window.noorScheduleInstallCard=noorScheduleInstallCard;
-async function noorMaybeShowInstallCard(){
-    try{
-        if(document.getElementById("noorInstallCard"))return;
-        /* لو المتجر مثبّت أصلًا على الجهاز، المتصفح يقدر يقولنا حتى لو
-           العميل فاتح من اللينك مش من الأيقونة. */
-        if(!noorInstallRelatedChecked&&navigator.getInstalledRelatedApps){
-            noorInstallRelatedChecked=true;
-            try{
-                const apps=await navigator.getInstalledRelatedApps();
-                if(apps&&apps.length){ noorMarkInstallCard("installed"); window.__noorInstalled=true; updateInstallButton(); return; }
-            }catch(e){}
-        }
-        const mobile=(navigator.maxTouchPoints>0&&window.innerWidth<=900)||isIOSDevice();
-        const entered=(typeof noorPushPromptEntered==="function")?noorPushPromptEntered():true;
-        const blocked=!!document.getElementById("noorPushGate");
-        const decision=noorInstallCardDecision({
-            standalone:isStandaloneApp(),
-            installed:!!window.__noorInstalled,
-            state:noorInstallCardState(),
-            mobile:mobile, entered:entered, blocked:blocked
-        });
-        if(decision==="installed"){ noorMarkInstallCard("installed"); return; }
-        if(decision==="closed")return;
-        if(decision==="wait"){
-            noorInstallCardTries++;
-            if(noorInstallCardTries<=240)noorScheduleInstallCard(700);
-            return;
-        }
-        noorInstallCardTries=0;
-        const storeName=String((storeSettings&&storeSettings.name)||"متجر النور").trim()||"متجر النور";
-        const hasPrompt=!!window.__noorInstallPrompt;
-        const ios=isIOSDevice();
-        const guide=hasPrompt
-            ?"دوس «تثبيت» وهيظهر لك طلب المتصفح نفسه، وبعدها أيقونة المتجر تبقى على شاشة تليفونك وتفتحه بضغطة واحدة."
-            :(ios
-                ?"على آيفون: دوس زر المشاركة في Safari تحت، واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة»."
-                :"من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». أو نزّل تطبيق المتجر من الزرار اللي تحت.");
-        const card=document.createElement("div");
-        card.id="noorInstallCard";
-        card.setAttribute("role","dialog");
-        card.setAttribute("aria-modal","false");
-        card.setAttribute("aria-label","تثبيت "+storeName+" على الشاشة الرئيسية");
-        card.style.cssText="position:fixed;inset:0;z-index:32000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,14,.72);color:#f8fafc;font-family:inherit";
-        card.innerHTML='<div style="position:relative;width:100%;max-width:430px;background:#101722;border:1px solid rgba(249,115,22,.6);border-radius:22px;padding:26px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center">'
-            +'<button type="button" id="noorInstallCardClose" aria-label="إغلاق ودخول المتجر" style="position:absolute;top:10px;inset-inline-end:10px;width:38px;height:38px;border:1px solid rgba(248,250,252,.25);border-radius:50%;background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size:18px;font-weight:900;line-height:1;cursor:pointer">✕</button>'
-            +'<img src="./icon-192.png" alt="" width="84" height="84" style="border-radius:22px;margin-bottom:14px;box-shadow:0 12px 34px rgba(0,0,0,.5)">'
-            +'<strong style="display:block;font-size:22px;margin:0 0 10px">ثبّت '+escapeHTML(storeName)+' على شاشتك الرئيسية</strong>'
-            +'<span style="display:block;font-size:15px;line-height:1.9;color:#cbd5e1">'+guide+'</span>'
-            +'<button type="button" id="noorInstallCardYes" style="width:100%;margin-top:20px;border:0;border-radius:14px;padding:15px;font:inherit;font-size:17px;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">📲 تثبيت على الشاشة الرئيسية</button>'
-            +'<a id="noorInstallCardApp" href="'+NOOR_APP_DOWNLOAD_URL+'" style="display:block;width:100%;box-sizing:border-box;margin-top:12px;border:1px solid rgba(249,115,22,.7);border-radius:14px;padding:14px;font-size:16px;font-weight:900;color:#fdba74;text-decoration:none;background:rgba(249,115,22,.10)">📱 تنزيل التطبيق</a>'
-            +'<button type="button" id="noorInstallCardSkip" style="width:100%;margin-top:10px;border:0;background:transparent;color:#94a3b8;font:inherit;font-size:14px;font-weight:800;padding:8px;cursor:pointer">مش دلوقتي، دخّلني المتجر</button></div>';
-        document.body.appendChild(card);
-        const closeCard=function(state){
-            noorMarkInstallCard(state||"dismissed");
-            card.remove();
-            try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(500,true); }catch(e){}
-        };
-        document.getElementById("noorInstallCardClose").onclick=function(){ closeCard("dismissed"); };
-        document.getElementById("noorInstallCardSkip").onclick=function(){ closeCard("dismissed"); };
-        document.getElementById("noorInstallCardApp").addEventListener("click",function(){ closeCard("app-download"); });
-        card.onclick=function(ev){ if(ev.target===card)closeCard("dismissed"); };
-        const yesBtn=document.getElementById("noorInstallCardYes");
-        try{yesBtn.focus();}catch(e){}
-        yesBtn.onclick=async function(){
-            const prompt=window.__noorInstallPrompt;
-            if(prompt){
-                /* نافذة التثبيت الحقيقية من المتصفح نفسه */
-                window.__noorInstallPrompt=null;
-                yesBtn.disabled=true; yesBtn.textContent="جاري التثبيت…";
-                try{
-                    prompt.prompt();
-                    const choice=await prompt.userChoice;
-                    if(choice&&choice.outcome==="accepted"){
-                        noorMarkInstallCard("installed");
-                        card.remove();
-                        toast("تم بدء تثبيت "+storeName+" على جهازك");
-                        try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(600,true); }catch(e){}
-                        return;
-                    }
-                    closeCard("dismissed");
-                    return;
-                }catch(e){
-                    /* v365: فشل نافذة التثبيت ما يبقاش صامت؛ الإرشاد اليدوي يظهر */
-                    yesBtn.disabled=false; yesBtn.textContent="📲 تثبيت على الشاشة الرئيسية";
-                    toast(ios
-                        ?'دوس زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».'
-                        :'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، أو نزّل التطبيق.',"notification");
-                    return;
-                }
-            }
-            /* مفيش نافذة متصفح متاحة: الإرشاد اللي في الكارت هو الطريق،
-               وزر تنزيل التطبيق بديل جاهز. الكارت يفضل لحد ما العميل يقفله. */
-            toast(ios
-                ?'دوس زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».'
-                :'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، أو نزّل التطبيق.',"notification");
-        };
-    }catch(e){}
-}
-window.noorMaybeShowInstallCard=noorMaybeShowInstallCard;
-window.addEventListener("noor:install-ready",function(){
-    /* الحدث وصل والكارت مفتوح بالإرشاد: حدّثه عشان الزرار يبقى تثبيت حقيقي */
-    const card=document.getElementById("noorInstallCard");
-    if(card){ card.remove(); noorScheduleInstallCard(60); }
-    else noorScheduleInstallCard(200);
-});
-window.addEventListener("noor:installed",function(){
-    noorMarkInstallCard("installed");
-    const card=document.getElementById("noorInstallCard");
-    if(card)card.remove();
-});
-document.addEventListener("visibilitychange",function(){
-    if(!document.hidden)noorScheduleInstallCard(250);
-});
-noorScheduleInstallCard(250);
-
+/* v375: أحمد شال تثبيت المتجر (الكارت والزر) خالص. */
 
 
 // تسجيل Service Worker للكاش في الزيارات القادمة، على HTTPS أو localhost فقط.
