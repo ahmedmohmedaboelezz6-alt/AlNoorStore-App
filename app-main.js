@@ -1770,6 +1770,7 @@ async function noorEnablePushOnce(btn,opts){
         /* v358: طلب إذن المتصفح الأصلي أول حاجة بعد ضغطة العميل مباشرة،
            قبل أي جلب إعدادات، عشان نافذة المتصفح نفسها هي اللي تظهر. */
         stage="permission";
+        try{localStorage.setItem("noor_push_native_prompt_asked_v1","1");}catch(e){}
         const perm=await Notification.requestPermission();
         if(perm!=="granted"){
             if(perm==="denied")noorMarkPushPromptState("denied");
@@ -2118,6 +2119,47 @@ try{
         if(event.data&&event.data.type==="noor-push-subscription-changed")noorSchedulePushPrompt(300,true);
     });
 }catch(e){}
+/* v372: أحمد عاوز طلب المتصفح الأصلي (سماح/إلغاء) أول ما العميل يفتح
+   اللينك. المتصفحات بتمنع طلبه عند التحميل من غير تفاعل، فأقرب شكل
+   مسموح: أول دوسة/لمسة للعميل في المتجر تطلّعه مرة واحدة بس، وبعدها
+   ما يتكررش أبدًا على الجهاز ده. الكارت الاختياري والـX زي ما هما. */
+function noorFirstInteractionPushPrompt(ev){
+    try{
+        if(!window.isSecureContext||!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
+        if(Notification.permission!=="default")return;
+        if(noorPushPromptState())return; /* قفل الكارت/فعّل/اترفض قبل كده: ما نطلبش تاني */
+        if(localStorage.getItem("noor_push_native_prompt_asked_v1"))return;
+        const t=ev&&ev.target;
+        if(t&&t.closest){
+            if(t.closest("#noorPushGate,#noorInstallCard"))return;
+            if(t.closest("input,textarea,select"))return;
+            const btn=t.closest("button,a,[role='button']");
+            const label=String((btn&&(btn.id+" "+btn.className))||"").toLowerCase();
+            if(label.includes("google"))return; /* ما نعطّلش دخول جوجل بنافذة فوقه */
+        }
+        localStorage.setItem("noor_push_native_prompt_asked_v1","1");
+        Notification.requestPermission().then(function(perm){
+            if(perm==="granted"){
+                noorMarkPushPromptState("granted");
+                if(customer&&customer.id)window.noorEnablePush(null);
+                else noorSchedulePushPrompt(600,true);
+            }else if(perm==="denied"){
+                noorMarkPushPromptState("denied");
+                noorSchedulePushPrompt(600,true);
+            }
+            /* perm==="default" يعني قفل نافذة المتصفح: اتطلب مرة وخلاص،
+               والكارت الاختياري يفضل متاح بعد الدخول زي ما هو. */
+        }).catch(function(){
+            /* الطلب ما ظهرش أصلًا (خطأ قبل العرض): نمسح العلامة عشان
+               أول تفاعل جاي يحاول، بدل ما تضيع الفرصة الوحيدة. */
+            try{localStorage.removeItem("noor_push_native_prompt_asked_v1");}catch(e){}
+        });
+    }catch(e){}
+}
+document.addEventListener("click",noorFirstInteractionPushPrompt,true);
+document.addEventListener("keydown",function(ev){
+    if(ev.key==="Enter"||ev.key===" ")noorFirstInteractionPushPrompt(ev);
+},true);
 noorSchedulePushPrompt(350);
 document.addEventListener("visibilitychange",function(){
     if(!document.hidden)noorSchedulePushPrompt(250,true);
