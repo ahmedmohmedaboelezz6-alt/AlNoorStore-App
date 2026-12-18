@@ -312,8 +312,11 @@ function noorInstantNotify(kind,id,storeId,attempt){
         .then(r=>r.json().catch(()=>({}))).then(res=>{
             /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
             const done=(Number(res&&res.sent||0)>0&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
-            if(!done&&tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
-        }).catch(()=>{ fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},keepalive:true,body:noorPushBody}).catch(()=>{}); if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]); });
+            /* v370: 429 حصة خلصت — إعادة سريعة حرق على الفاضي؛ محاولة
+               واحدة بعد ١٠ دقائق والاحتياطي يكمل. غير كده ٤ محاولات بس. */
+            if(res&&res.quota){ if(tries===0)setTimeout(()=>noorInstantNotify(kind,id,storeId,99),600000); }
+            else if(!done&&tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[3000,15000,60000,180000][tries]);
+        }).catch(()=>{ fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},keepalive:true,body:noorPushBody}).catch(()=>{}); if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[3000,15000,60000,180000][tries]); });
     }catch(_){}
 }
 function storeLocalKey(key){return activeStoreId === "main" ? key : `${key}__${activeStoreId}`;}

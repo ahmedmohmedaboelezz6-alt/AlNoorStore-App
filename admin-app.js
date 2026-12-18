@@ -199,8 +199,11 @@ function noorInstantNotify(kind,id,storeId,attempt){
             const sent=Number(res&&res.sent||0)>0;
             /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
             const done=(sent&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
-            if(!done&&tries<7)
-                setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
+            /* v370: 429 حصة خلصت — محاولة واحدة بعد ١٠ دقائق بس،
+               وغير كده ٤ محاولات متباعدة بدل ٧ بتحرق قراءات. */
+            if(res&&(res.quota||res._http===429)){ if(tries===0)setTimeout(()=>noorInstantNotify(kind,id,storeId,99),600000); }
+            else if(!done&&tries<4)
+                setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[3000,15000,60000,180000][tries]);
             return res;
         }).catch(async err=>{
             if(noorPushTimer)clearTimeout(noorPushTimer);
@@ -209,10 +212,10 @@ function noorInstantNotify(kind,id,storeId,attempt){
                الإرسال no-cors: الـWorker بيشتغل ويبعت حتى لو الرد
                opaque ومش عارفين نقرأ عدد الأجهزة، ومنع التكرار عنده. */
             try{await fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:noorPushBody});
-                if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[5000,10000,20000,45000,75000,120000,120000][tries]);
+                if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[15000,60000,180000,180000][tries]);
                 return {opaque:true};
             }catch(_){}
-            if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
+            if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[3000,15000,60000,180000][tries]);
             return {error:String(err?.name||"fetch")+" "+String(err?.message||err||"")};
         });
     }catch(_){ return Promise.resolve(null); }
