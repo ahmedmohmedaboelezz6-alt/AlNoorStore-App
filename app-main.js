@@ -9236,6 +9236,28 @@ async function compressImageToWebP(file,maxSide=1280,quality=0.76){
 }
 
 /* تصغير الصورة قبل الحفظ: مستند فايرستور محدود بحجم 1 ميجابايت، وصورة الموبايل أكبر من ذلك */
+/* v374: صورة الشات بتتحفظ base64 جوه مستند الرسالة (مفيش Storage على الخطة المجانية).
+   فبنصغّرها لآخر حد مقبول للشات: أطول ضلع ١٠٠٠px، جودة ٠.٧، وسقف صارم ١٢٠ كيلوبايت.
+   ده يخلي الرسالة خفيفة على حصة القراءة ويبان زي الفل على التليفون. */
+const NOOR_CHAT_PHOTO_MAX_BYTES = 120 * 1024;
+const NOOR_CHAT_PHOTO_B64_MAX = Math.floor(NOOR_CHAT_PHOTO_MAX_BYTES * 1.37);
+async function noorChatPhotoDataUrl(file){
+  let canvas = await noorShrinkImage(file, 1000);
+  const sides = [1000, 820, 680, 560, 460];
+  const qualities = [0.7, 0.62, 0.54, 0.46, 0.38, 0.3];
+  let best = "";
+  for (const side of sides) {
+    if (side !== 1000) canvas = await noorShrinkImage(file, side);
+    for (const q of qualities) {
+      const dataUrl = canvas.toDataURL("image/jpeg", q);
+      best = dataUrl;
+      if (dataUrl.length <= NOOR_CHAT_PHOTO_B64_MAX) return dataUrl;
+    }
+  }
+  const err = new Error("PHOTO_TOO_LARGE");
+  err.lastLength = best ? best.length : 0;
+  throw err;
+}
 function noorShrinkImage(file, maxSide){
     return new Promise((resolve,reject)=>{
         const url=URL.createObjectURL(file);
@@ -9274,19 +9296,7 @@ window.handleImageUpload = async function(event){
     toast("جاري تجهيز الصورة...", "notification");
 
     try{
-        const canvas=await noorShrinkImage(file, 1000);
-        // نقلل الجودة لحد ما تناسب حد المستند (1MB) بهامش أمان
-        let dataUrl=canvas.toDataURL("image/jpeg", 0.72);
-        const attempts=[0.72,0.6,0.5,0.42,0.35];
-        for(const q of attempts){
-            dataUrl=canvas.toDataURL("image/jpeg", q);
-            if(dataUrl.length<=700000) break;
-        }
-        if(dataUrl.length>700000){
-            toast("الصورة كبيرة جدًا حتى بعد التصغير. جرّب صورة أصغر.","error");
-            event.target.value="";
-            return;
-        }
+        const dataUrl=await noorChatPhotoDataUrl(file);
         await saveMessageToFirestore({
             mediaUrl: dataUrl,
             type: "image",
@@ -11327,19 +11337,10 @@ window.noorInlineChatImage=async function(ev){
   tmp.innerHTML='<div class="noor-ic-bubble mine noor-ic-pending">جاري إرسال الصورة...</div>';
   if(list){ list.appendChild(tmp); list.scrollTop=list.scrollHeight; }
   try{
-    const canvas=await noorShrinkImage(file,1000);
-    let dataUrl=canvas.toDataURL("image/jpeg",0.72);
-    for(const q of [0.72,0.6,0.5,0.42,0.35]){ dataUrl=canvas.toDataURL("image/jpeg",q); if(dataUrl.length<=700000) break; }
-    let imageUrl="";
-    try{
-      const blob=await new Promise(function(res){ canvas.toBlob(res,"image/jpeg",0.82); });
-      const path="chatImages/"+cust.id+"/"+Date.now()+".jpg";
-      const up=await noorStorageUpload(path,blob,{contentType:"image/jpeg"});
-      imageUrl=up.url;
-    }catch(e){
-      console.warn("chat image storage upload failed, inline fallback:",e&&e.code,e&&e.message);
-    }
-    await saveMessageToFirestore({type:"image",text:"[صورة]",imageUrl:imageUrl||"",mediaUrl:imageUrl?"":dataUrl});
+    /* v374: مفيش محاولة Storage خالص — بتفشل دايمًا على الخطة المجانية وبتضيّع وقت.
+       صورة واحدة مضغوطة، وبس. */
+    const dataUrl=await noorChatPhotoDataUrl(file);
+    await saveMessageToFirestore({type:"image",text:"[صورة]",imageUrl:"",mediaUrl:dataUrl});
     try{ await window.noorInlineChatRefresh(); }catch(_){}
     toast("تم إرسال الصورة");
     /* تحليل محلي + مطابقة بصرية بمنتجات المتجر الحالي ورد المساعد بصدق */
