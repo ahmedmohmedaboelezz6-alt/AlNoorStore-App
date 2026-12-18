@@ -1695,7 +1695,7 @@ function noorPushErrorText(error,stage){
     if(/operation-not-allowed|admin-restricted-operation/.test(both))
         return "تسجيل الزائر مش مفعّل في Firebase Authentication، فمش قادرين نحفظ جهازك. لازم Anonymous sign-in يتفعّل من الإدارة"+suffix;
     if(/PERMISSION_DENIED|permission-denied|permission_denied|insufficient permissions/.test(code+" "+msg)&&stage==="save")
-        return "الإذن اتوافق عليه، بس حفظ جهازك اترفض من قواعد Firebase. لازم قاعدة fcmTokens تتنشر في Firestore الأول"+suffix;
+        return "الإذن اتوافق عليه، بس حفظ جهازك اترفض من قواعد Firebase حتى بعد إعادة المحاولة من غير الحقول الجديدة. لازم قواعد fcmTokens المحدثة تتنشر في Firestore"+suffix;
     if(/invalid-vapid|vapid.*invalid|applicationserverkey|application server key/.test(both))
         return "مفتاح إشعارات الجهاز المحفوظ في الإدارة مش سليم. انسخه من جديد من Firebase Cloud Messaging ← Web Push certificates"+suffix;
     if(/permission-blocked|permission.*denied|notallowederror/.test(both))
@@ -1866,14 +1866,55 @@ async function noorEnablePushOnce(btn,opts){
                 storeId:targetStore,
                 authProvider:provider
             };
-            if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
-                const prefix=targetStore==="main"?"":("stores/"+encodeURIComponent(targetStore)+"/");
-                await noorRestPatchCustomer(docId,{...identity,fcmTokens:tokens,pushEnabledAt:new Date(),pushEnabledAtMs:Date.now(),hasPushToken:true},await user.getIdToken(),prefix);
-            }else if(targetStore==="main"){
-                await setDoc(firestoreDoc(db,"customers",docId),{...identity,fcmTokens:tokens,pushEnabledAt:serverTimestamp(),pushEnabledAtMs:Date.now(),hasPushToken:true},{merge:true});
-            }else{
-                await setDoc(doc(db,"customers",docId),{...identity,fcmTokens:tokens,pushEnabledAt:serverTimestamp(),pushEnabledAtMs:Date.now(),hasPushToken:true},{merge:true});
+            /* v373: صورة حية — الإذن اتوافق عليه وحفظ الجهاز اترفض
+               PERMISSION_DENIED. القواعد المنشورة أقدم من حقول v371
+               (hasPushToken/pushEnabledAtMs) وربط v363
+               (linkedCustomerIds) وحدّها ٥ توكنات بينما الدمج بيحتفظ
+               بـ٨، فأي حقل جديد يوقع الحفظ كله والجهاز ما يتسجلش.
+               نعيد المحاولة متدرجين من غير الحقول الجديدة لحد ما
+               الحفظ ينجح بشكل تقبله القواعد القديمة؛ التوكن نفسه
+               هو الأساس وسلسلة استعلامات v371 بتلاقيه بـfcmTokens
+               حتى من غير العلامات الجديدة. إعادة المحاولة عند رفض
+               القواعد بس، مش عند قطع النت. */
+            const writePushDoc=async function(payload){
+                const body=Object.assign({},payload,{pushEnabledAt:null});
+                if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+                    const prefix=targetStore==="main"?"":("stores/"+encodeURIComponent(targetStore)+"/");
+                    body.pushEnabledAt=new Date();
+                    await noorRestPatchCustomer(docId,body,await user.getIdToken(),prefix);
+                }else if(targetStore==="main"){
+                    body.pushEnabledAt=serverTimestamp();
+                    await setDoc(firestoreDoc(db,"customers",docId),body,{merge:true});
+                }else{
+                    body.pushEnabledAt=serverTimestamp();
+                    await setDoc(doc(db,"customers",docId),body,{merge:true});
+                }
+            };
+            const identityNoLink=Object.assign({},identity);
+            delete identityNoLink.linkedCustomerIds;
+            const cappedTokens=tokens.slice(-5);
+            const attempts=[
+                {...identity,fcmTokens:tokens,pushEnabledAtMs:Date.now(),hasPushToken:true},
+                {...identity,fcmTokens:tokens},
+                {...identityNoLink,fcmTokens:cappedTokens},
+                {...identityNoLink,customerId:docId,fcmTokens:cappedTokens},
+                {fcmTokens:cappedTokens}
+            ];
+            let lastSaveError=null;
+            for(let i=0;i<attempts.length;i++){
+                try{
+                    await writePushDoc(attempts[i]);
+                    tokens=attempts[i].fcmTokens;
+                    lastSaveError=null;
+                    break;
+                }catch(writeError){
+                    lastSaveError=writeError;
+                    const denied=/PERMISSION_DENIED|permission-denied|permission_denied|insufficient permissions/i
+                        .test(String((writeError&&writeError.code)||"")+" "+String((writeError&&writeError.message)||""));
+                    if(!denied||i===attempts.length-1)throw writeError;
+                }
             }
+            if(lastSaveError)throw lastSaveError;
         };
         try{
             await savePushDoc(customer.id);
