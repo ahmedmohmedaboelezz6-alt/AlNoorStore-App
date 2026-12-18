@@ -6839,10 +6839,22 @@ async function saveWheelSettingsOnly(){
             if(wheelErr){ toast(wheelErr,"error"); document.getElementById("wheelPrizes")?.focus(); return; }
         }
         const data={wheelEnabled:document.getElementById("wheelEnabled").value==="true",wheelRegistrationOpen:document.getElementById("wheelEnabled").value==="true",wheelShowNames:document.getElementById("wheelShowNames").value==="true",wheelMaxEntries:Math.max(0,Number(document.getElementById("wheelMaxEntries").value)||0),wheelEndsAt:document.getElementById("wheelEndsAt").value?new Date(document.getElementById("wheelEndsAt").value).getTime():null,wheelPrizes:parseWheelPrizes(),wheelGiftImage:storeSettings.wheelGiftImage||"",updatedAt:serverTimestamp()};
-        await setDoc(doc(db,"settings","store"),data,{merge:true});storeSettings={...storeSettings,...data};toast("تم حفظ إعدادات عجلة الحظ");
+        await setDoc(doc(db,"settings","store"),data,{merge:true});const verify=await getDoc(doc(db,"settings","store"));if(!verify.exists()||verify.data().wheelEnabled!==data.wheelEnabled)throw new Error("الحفظ ما اتأكدش");storeSettings={...storeSettings,...data};toast(data.wheelEnabled?"تم حفظ إعدادات عجلة الحظ وهي ظاهرة في المتجر":"تم حفظ إعدادات عجلة الحظ وهي مخفية من المتجر");
     }catch(e){console.error(e);toast("تعذر حفظ إعدادات العجلة","error");}
 }
 window.saveWheelSettingsOnly=saveWheelSettingsOnly;
+/* v388: تغيير إظهار/إخفاء العجلة يتحفظ فورًا ويتأكد منه، من غير ما يستنى زرار الحفظ */
+document.getElementById("wheelEnabled")?.addEventListener("change",async e=>{
+    const wanted=e.target.value==="true";
+    try{
+        const data={wheelEnabled:wanted,wheelRegistrationOpen:wanted,updatedAt:serverTimestamp()};
+        await setDoc(doc(db,"settings","store"),data,{merge:true});
+        const verify=await getDoc(doc(db,"settings","store"));
+        if(!verify.exists()||verify.data().wheelEnabled!==wanted)throw new Error("الحفظ ما اتأكدش");
+        storeSettings={...storeSettings,...data};
+        toast(wanted?"عجلة الحظ ظهرت في المتجر":"عجلة الحظ اتخفت من المتجر");
+    }catch(err){console.error(err);e.target.value=String(!wanted);toast("تعذر حفظ ظهور العجلة: "+String(err?.code||err?.message||err),"error");}
+});
 function renderWheelAdminCount(){
     const el=document.getElementById("wheelAdminCount");if(el)el.textContent=String(storeSettings.wheelEntriesCount||0);
     const result=document.getElementById("wheelAdminResult");if(result&&storeSettings.wheelWinner)result.textContent=`الفائز: ${storeSettings.wheelWinner.name||"مشارك"} — ${storeSettings.wheelWinner.prize||""}`;

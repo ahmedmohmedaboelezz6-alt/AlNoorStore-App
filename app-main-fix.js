@@ -9713,7 +9713,11 @@ function drawNoorWheel(){
 function updateNoorWheelUI(){
   if(!noorFeatureOn("wheel")){ try{ const w=document.getElementById("noorWheelSection"); if(w) w.remove(); }catch(_){} return; }
     const section=document.getElementById("noorWheelSection");if(!section)return;
-    section.hidden=!(noorWheelSettings.wheelEnabled===true || !!noorWheelSettings.wheelWinner);
+    /* v388: الإخفاء من اللوحة يخفي فعلًا حتى لو فيه فائز قديم */
+    const wheelVisible=noorWheelSettings.wheelEnabled===true;
+    section.hidden=!wheelVisible;
+    section.style.display=wheelVisible?"":"none";
+    if(!wheelVisible)return;
     const gift=document.getElementById("noorWheelGift"),img=document.getElementById("noorWheelGiftImg");
     if(noorWheelSettings.wheelGiftImage&&img){img.src=noorWheelSettings.wheelGiftImage;gift.style.display="block";}else if(gift)gift.style.display="none";
     const status=document.getElementById("noorWheelStatus"),btn=document.getElementById("noorWheelJoinBtn"),msg=document.getElementById("noorWheelEntryMessage"),open=noorWheelIsOpen();
