@@ -209,6 +209,19 @@ async function noorLinkCustomerUid(){
   }catch(e){ console.warn("noor link uid", e && e.code); return null; }
 }
 window.noorAnonSignIn = noorAnonSignIn;
+/* v377: جلسة مجهولة صامتة. لازم قبل أي قراءة أو كتابة للعميل الزائر،
+   لأن القواعد بتشترط تسجيل دخول — ومن غيرها المحادثة بترجع فاضية. */
+let noorGuestSessionPromise=null;
+async function noorEnsureGuestSession(){
+  try{
+    if(auth.currentUser) return auth.currentUser;
+    if(!noorGuestSessionPromise){
+      noorGuestSessionPromise=noorAnonSignIn().finally(function(){ noorGuestSessionPromise=null; });
+    }
+    return await noorGuestSessionPromise;
+  }catch(e){ console.warn("noor guest session", e&&e.code); return null; }
+}
+window.noorEnsureGuestSession=noorEnsureGuestSession;
 window.noorLinkCustomerUid = noorLinkCustomerUid;
 const googleProvider = new GoogleAuthProvider();
 
@@ -1975,8 +1988,8 @@ async function noorEnablePushOnce(btn,opts){
     }
 };
 window.__noorPushTest={presenceFresh:noorAdminPresenceFresh,typingCheck:noorAdminTypingCheck,promptDecision:noorPushPromptDecision,promptState:noorPushPromptState,vapidValid:noorPushVapidValid,errorText:noorPushErrorText};
-/* v348: بعد المقدمة وبوابة الدخول، تشغيل الإشعارات إجباري قبل دخول
-   المتجر. إذن المتصفح نفسه ما يتطلبش غير بضغطة «تشغيل الإشعارات». */
+/* v374: مفيش كارت إشعارات. طلب المتصفح الأصلي مرة واحدة عند أول
+   تفاعل، وإعادة تسجيل صامتة للي وافق. */
 let noorPushPromptTimer=0;
 let noorPushPromptTries=0;
 function noorPushPromptEntered(){
@@ -1987,9 +2000,40 @@ function noorPushPromptEntered(){
         return true;
     }catch(e){ return false; }
 }
-function noorSchedulePushPrompt(delay,resetTries){ /* v374: مفيش كارت إشعارات ولا جدولة تلقائية */ return; }
+function noorSchedulePushPrompt(delay,resetTries){
+    if(resetTries)noorPushPromptTries=0;
+    if(noorPushPromptTimer)return;
+    noorPushPromptTimer=setTimeout(function(){
+        noorPushPromptTimer=0;
+        noorMaybeShowPushPrompt();
+    },Math.max(0,Number(delay)||0));
+}
 window.noorSchedulePushPrompt=noorSchedulePushPrompt;
-function noorMaybeShowPushPrompt(){ /* v374: مفيش مودال إشعارات */ return; }
+function noorMaybeShowPushPrompt(){
+    try{
+        /* v374: أحمد شال كارت الإشعارات خالص (الاختياري والإجباري).
+           اللي فاضل: طلب المتصفح الأصلي مرة واحدة عند أول تفاعل
+           (v372)، وزر التفعيل الاختياري في الرئيسية، وإعادة التسجيل
+           الصامتة للي وافق قبل كده عشان توكنه يفضل شغال. */
+        const old=document.getElementById("noorPushGate"); if(old)old.remove();
+        document.body.classList.remove("noor-push-gate-open");
+        const supported=("Notification" in window)&&("serviceWorker" in navigator)&&("PushManager" in window)&&window.isSecureContext;
+        if(!supported||Notification.permission!=="granted")return;
+        noorMarkPushPromptState("granted");
+        if(!customer||!customer.id){ noorSchedulePushPrompt(3000); return; }
+        if(!window.__noorPushRefreshing){
+            window.__noorPushRefreshing=true;
+            window.noorEnablePush(null,{silent:true}).then(function(r){
+                window.__noorPushRefreshing=false;
+                if(r&&r.ok){window.__noorPushRefreshFails=0;return;}
+                noorMarkPushError(r);
+                window.__noorPushRefreshFails=(window.__noorPushRefreshFails||0)+1;
+                if(window.__noorPushRefreshFails<=3)noorSchedulePushPrompt(4000*window.__noorPushRefreshFails,true);
+                else noorSchedulePushPrompt(60000,true);
+            }).catch(function(){window.__noorPushRefreshing=false;noorSchedulePushPrompt(60000,true);});
+        }
+    }catch(e){}
+}
 window.noorMaybeShowPushPrompt=noorMaybeShowPushPrompt;
 /* v347: زر تفعيل الإشعارات ظاهر بره في الشاشة الرئيسية للي لسه ما فعّلش،
    حتى لو قفل البطاقة المنبثقة، وبيختفي بس لما الإذن يتوافق عليه فعلًا.
@@ -2042,16 +2086,15 @@ try{
 /* v372: أحمد عاوز طلب المتصفح الأصلي (سماح/إلغاء) أول ما العميل يفتح
    اللينك. المتصفحات بتمنع طلبه عند التحميل من غير تفاعل، فأقرب شكل
    مسموح: أول دوسة/لمسة للعميل في المتجر تطلّعه مرة واحدة بس، وبعدها
-   ما يتكررش أبدًا على الجهاز ده. الكارت الاختياري والـX زي ما هما. */
+   ما يتكررش أبدًا على الجهاز ده. v374: الكارت اتشال خالص بأمر أحمد. */
 function noorFirstInteractionPushPrompt(ev){
     try{
         if(!window.isSecureContext||!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
         if(Notification.permission!=="default")return;
-        if(noorPushPromptState())return; /* قفل الكارت/فعّل/اترفض قبل كده: ما نطلبش تاني */
         if(localStorage.getItem("noor_push_native_prompt_asked_v1"))return;
         const t=ev&&ev.target;
         if(t&&t.closest){
-            if(t.closest("#noorPushGate,#noorInstallCard"))return;
+            if(t.closest("#noorInstallCard,#noorPushHome"))return;
             if(t.closest("input,textarea,select"))return;
             const btn=t.closest("button,a,[role='button']");
             const label=String((btn&&(btn.id+" "+btn.className))||"").toLowerCase();
@@ -2065,10 +2108,9 @@ function noorFirstInteractionPushPrompt(ev){
                 else noorSchedulePushPrompt(600,true);
             }else if(perm==="denied"){
                 noorMarkPushPromptState("denied");
-                noorSchedulePushPrompt(600,true);
             }
             /* perm==="default" يعني قفل نافذة المتصفح: اتطلب مرة وخلاص،
-               والكارت الاختياري يفضل متاح بعد الدخول زي ما هو. */
+               وزر التفعيل في الرئيسية يفضل متاح اختياريًا. */
         }).catch(function(){
             /* الطلب ما ظهرش أصلًا (خطأ قبل العرض): نمسح العلامة عشان
                أول تفاعل جاي يحاول، بدل ما تضيع الفرصة الوحيدة. */
@@ -2235,7 +2277,7 @@ function noorSetNotificationsOpen(open){
         }
     }
 }
-/* v374: ضغطة الجرس = طلب الإذن جوه نفس الـgesture قبل أي await، وبعدها تفتح اللوحة. */
+/* v375: ضغطة الجرس = طلب الإذن جوه نفس الـgesture قبل أي await، وبعدها تفتح اللوحة. */
 window.noorBellTap=function(){
     let asked=null;
     try{ if(typeof Notification!=="undefined"&&Notification.permission==="default"){ asked=Notification.requestPermission(); } }catch(_){ asked=null; }
@@ -2247,6 +2289,68 @@ window.noorBellTap=function(){
             try{ if(window.noorEnablePush) window.noorEnablePush(null,{silent:true}); }catch(_){}
         }).catch(function(){});
     }
+};
+/* v381: تفاعلات واتساب-ستايل بتتحفظ في مستند الرسالة نفسه (reactions array). */
+const NOOR_CHAT_REACTION_CAP = 45;
+function noorChatReactionRows(message){
+  try{
+    const arr = Array.isArray(message && message.reactions) ? message.reactions : [];
+    return arr.filter(function(r){ return r && r.emoji; }).map(function(r){
+      return {id:String(r.id||""), emoji:String(r.emoji).slice(0,8), name:String(r.name||"").slice(0,40)};
+    });
+  }catch(e){ return []; }
+}
+function noorChatReactionBadgeHTML(message){
+  const rows = noorChatReactionRows(message);
+  if(!rows.length || !message || !message.id) return "";
+  const myId = String((typeof customer!=="undefined" && customer && customer.id) || "");
+  const groups = new Map();
+  rows.forEach(function(r){
+    const g = groups.get(r.emoji) || {emoji:r.emoji, count:0, mine:false};
+    g.count++;
+    if(myId && r.id===myId) g.mine = true;
+    groups.set(r.emoji, g);
+  });
+  const mid = encodeURIComponent(String(message.id));
+  const buttons = [...groups.values()].map(function(g){
+    const emojiArg = g.emoji.replace(/\\/g,"").replace(/'/g,"");
+    return '<button type="button" class="noor-chat-reaction'+(g.mine?" mine":"")+'" onclick="noorSetChatReaction(decodeURIComponent(\''+mid+'\'),\''+emojiArg+'\')" aria-label="تفاعل '+escapeHTML(g.emoji)+'">'+escapeHTML(g.emoji)+'<span>'+g.count+'</span></button>';
+  }).join("");
+  return '<div class="noor-chat-reactions">'+buttons+'</div>';
+}
+window.noorSetChatReaction = async function(id, emoji){
+  try{
+    const msg = (window.__noorChatMsgs||[]).find(function(m){ return String(m.id)===String(id); });
+    if(!msg || typeof customer==="undefined" || !customer || !customer.id) return;
+    const mineId = String(customer.id);
+    const current = noorChatReactionRows(msg);
+    const mine = current.find(function(r){ return r.id===mineId; });
+    let rows = current.filter(function(r){ return r.id!==mineId; });
+    if(!(mine && mine.emoji===emoji)){
+      rows.push({id:mineId, emoji:String(emoji).slice(0,8), name:String(customer.name||"عميل").slice(0,40)});
+    }
+    rows = rows.slice(-NOOR_CHAT_REACTION_CAP);
+    try{ await updateDoc(doc(db,"customers",customer.id,"messages",String(id)), { reactions: rows }); }
+    catch(e){ console.warn("reaction save failed", e&&(e.code||e.message)); try{ toast("تعذر حفظ التفاعل. حاول مرة أخرى.","error"); }catch(_){} return; }
+    msg.reactions = rows;
+    try{ renderMessages(window.__noorChatMsgs||[]); }catch(_){}
+  }catch(e){ console.warn("reaction", e); }
+};
+window.noorWaReact = function(id){
+  try{
+    const old = document.getElementById("noorReactionPicker");
+    if(old) old.remove();
+    const pick = document.createElement("div");
+    pick.id = "noorReactionPicker";
+    pick.className = "noor-reaction-picker";
+    const set = ["❤️","👍","😂","😮","😢","🙏","🔥","✅"];
+    pick.innerHTML = set.map(function(e){
+      return '<button type="button" onclick="noorSetChatReaction(decodeURIComponent(\''+encodeURIComponent(String(id))+'\'),\''+e+'\');document.getElementById(\'noorReactionPicker\')?.remove()">'+e+'</button>';
+    }).join("");
+    document.body.appendChild(pick);
+    const close = function(ev){ if(ev && pick.contains(ev.target)) return; pick.remove(); document.removeEventListener("click", close, true); };
+    setTimeout(function(){ document.addEventListener("click", close, true); }, 0);
+  }catch(e){ console.warn("reaction picker", e); }
 };
 window.toggleNotifications=function(){
     if(!ensureCustomer()) return;
@@ -7211,6 +7315,27 @@ window.noorDetachMergedChat=noorDetachMergedChat;
 function noorMountMergedChat(host){
     const win=document.getElementById("chatWindow");
     if(!win||!host) return false;
+    /* v380: القواعد بترفض قراءة customers/{id}/messages من غير جلسة،
+       فالمحادثة كانت بتفتح فاضية والعميل ما يشوفش ردود المتجر خالص.
+       نضمن جلسة الزائر مرة واحدة قبل أي اشتراك أو تحميل. */
+    try{
+        if(!auth.currentUser && typeof noorEnsureGuestSession==="function"){
+            if(!window.__noorChatSessionPromise){
+                window.__noorChatSessionPromise = noorEnsureGuestSession().then(function(u){
+                    window.__noorChatSessionPromise = null;
+                    if(u){ try{ noorCustomerChatLoaded = false; noorMountMergedChat(host); }catch(_){} }
+                    else {
+                        try{
+                            const box=document.getElementById("chatMessages");
+                            if(box) box.innerHTML='<div class="notification-empty">تعذر فتح المحادثة دلوقتي. حدّث الصفحة وجرّب تاني.</div>';
+                        }catch(_){}
+                    }
+                    return u;
+                }).catch(function(){ window.__noorChatSessionPromise = null; return null; });
+            }
+            return true;
+        }
+    }catch(_){}
     host.appendChild(win);
     win.classList.add("open","noor-chat-fullpage");
     win.classList.remove("chat-public-mode");
@@ -7226,6 +7351,7 @@ function noorMountMergedChat(host){
 window.openChat = function(){
     if(!noorSettingOn("customerChatEnabled")){toast("دردشة خدمة العملاء متوقفة حاليًا في هذا المتجر","error");return;}
     if(!ensureCustomer()) return;
+
     if(noorChatPageMode){
         /* رابط ?view=chat: نفس الدردشة المدمجة بصفحة كاملة */
         noorMountMergedChat(document.body);
@@ -7501,6 +7627,10 @@ window.sendPublicRoomMessage = async function(){if(!noorFeatureOn("publicChat"))
 function subscribeChat(){
 
     if(!customer) return;
+    /* v376: بعد إعادة تحميل الصفحة الجلسة المجهولة بتكون لسه ما اتعملتش،
+       فاستعلام المحادثة بيرجع فاضي والعميل يحس إن رسائله اتمسحت.
+       نضمن الجلسة الأول، وبعدها نعيد الاشتراك مرة واحدة. */
+
     if(customer.authProvider!=="anonymous") try{ noorEnsureChatCustomerDoc(customer).catch(function(){}); }catch(_){}
 
     if(chatUnsubscribe)
@@ -8348,75 +8478,17 @@ function noorWaRenderQuoteBar(){
 }
 window.noorWaClearReply = function(){ window.__noorWaReplyTo=null; noorWaRenderQuoteBar(); };
 const NOOR_WA_REACTIONS=["❤️","👍","😂","😍","🙏","🔥"];
-/* v376: تفاعلات واتساب-ستايل بتتحفظ في مستند الرسالة نفسها (reactions array).
-   القواعد تسمح بتعديل حقل reactions بس على رسالة العميل نفسه، وسقف ٥٠ عنصر. */
-const NOOR_CHAT_REACTION_CAP = 45;
-function noorChatReactionRows(message){
+window.noorWaReact = async function(id){
+  const m=(window.__noorChatMsgs||[]).find(x=>String(x.id)===String(id));
+  if(!m) return;
+  const current=m.customerReaction||noorWaLocalReaction(id);
+  const next=current ? "" : "❤️";
+  /* محلي أولًا حتى يظهر فورًا، ثم محاولة الحفظ في نفس مستند الرسالة بتدهور آمن */
+  try{ const all=noorWaLocalReactions(); if(next) all[String(id)]=next; else delete all[String(id)]; localStorage.setItem("noor_chat_reactions",JSON.stringify(all)); }catch(e){}
+  try{ renderMessages(window.__noorChatMsgs||[]); }catch(e){}
   try{
-    const arr = Array.isArray(message && message.reactions) ? message.reactions : [];
-    return arr.filter(function(r){ return r && r.emoji; }).map(function(r){
-      return {id:String(r.id||""), emoji:String(r.emoji).slice(0,8), name:String(r.name||"").slice(0,40)};
-    });
-  }catch(e){ return []; }
-}
-function noorChatReactionBadgeHTML(message){
-  const rows = noorChatReactionRows(message);
-  if(!rows.length || !message || !message.id) return "";
-  const myId = String((typeof customer!=="undefined" && customer && customer.id) || "");
-  const groups = new Map();
-  rows.forEach(function(r){
-    const g = groups.get(r.emoji) || {emoji:r.emoji, count:0, mine:false};
-    g.count++;
-    if(myId && r.id===myId) g.mine = true;
-    groups.set(r.emoji, g);
-  });
-  const mid = encodeURIComponent(String(message.id));
-  const buttons = [...groups.values()].map(function(g){
-    const emojiArg = g.emoji.replace(/\\/g,"").replace(/'/g,"");
-    return '<button type="button" class="noor-chat-reaction'+(g.mine?" mine":"")+'" onclick="noorSetChatReaction(decodeURIComponent(\''+mid+'\'),\''+emojiArg+'\')" aria-label="تفاعل '+escapeHTML(g.emoji)+'">'+escapeHTML(g.emoji)+'<span>'+g.count+'</span></button>';
-  }).join("");
-  return '<div class="noor-chat-reactions">'+buttons+'</div>';
-}
-window.noorSetChatReaction = async function(id, emoji){
-  try{
-    const msg = (window.__noorChatMsgs||[]).find(function(m){ return String(m.id)===String(id); });
-    if(!msg || typeof customer==="undefined" || !customer || !customer.id) return;
-    const mineId = String(customer.id);
-    const current = noorChatReactionRows(msg);
-    const mine = current.find(function(r){ return r.id===mineId; });
-    let rows = current.filter(function(r){ return r.id!==mineId; });
-    /* نفس الإيموجي تاني = إزالة (زي واتساب) */
-    if(!(mine && mine.emoji===emoji)){
-      rows.push({id:mineId, emoji:String(emoji).slice(0,8), name:String(customer.name||"عميل").slice(0,40)});
-    }
-    rows = rows.slice(-NOOR_CHAT_REACTION_CAP);
-    try{
-      await updateDoc(doc(db,"customers",customer.id,"messages",String(id)), { reactions: rows });
-    }catch(e){
-      console.warn("reaction save failed", e&&(e.code||e.message));
-      try{ toast("تعذر حفظ التفاعل. حاول مرة أخرى.","error"); }catch(_){}
-      return;
-    }
-    msg.reactions = rows;
-    try{ renderMessages(window.__noorChatMsgs||[]); }catch(_){}
-  }catch(e){ console.warn("reaction", e); }
-};
-window.noorWaReact = function(id){
-  /* منتقي إيموجي صغير جنب الرسالة */
-  try{
-    const old = document.getElementById("noorReactionPicker");
-    if(old) old.remove();
-    const pick = document.createElement("div");
-    pick.id = "noorReactionPicker";
-    pick.className = "noor-reaction-picker";
-    const set = ["❤️","👍","😂","😮","😢","🙏","🔥","✅"];
-    pick.innerHTML = set.map(function(e){
-      return '<button type="button" onclick="noorSetChatReaction(decodeURIComponent(\''+encodeURIComponent(String(id))+'\'),\''+e+'\');document.getElementById(\'noorReactionPicker\')?.remove()">'+e+'</button>';
-    }).join("");
-    document.body.appendChild(pick);
-    const close = function(ev){ if(ev && pick.contains(ev.target)) return; pick.remove(); document.removeEventListener("click", close, true); };
-    setTimeout(function(){ document.addEventListener("click", close, true); }, 0);
-  }catch(e){ console.warn("reaction picker", e); }
+    if(customer && customer.id) await updateDoc(doc(db,"customers",customer.id,"messages",String(id)),{customerReaction:next});
+  }catch(e){ /* القواعد قد ترفض تعديل رسالة الإدارة: التفاعل يبقى ظاهرًا عند العميل فقط */ }
 };
 const NOOR_WA_EMOJIS=["😀","😄","😂","😍","🥰","😎","🤔","😅","🙏","👍","👏","🔥","❤️","🎉","✨","💡","🛒","🏠","🍳","☕","📦","🚚","💰","✅","❌","⏰","📍","📞","👋","🌙","⭐","💯"];
 window.noorToggleEmojiPicker = function(){
@@ -9293,9 +9365,8 @@ async function compressImageToWebP(file,maxSide=1280,quality=0.76){
 }
 
 /* تصغير الصورة قبل الحفظ: مستند فايرستور محدود بحجم 1 ميجابايت، وصورة الموبايل أكبر من ذلك */
-/* v374: صورة الشات بتتحفظ base64 جوه مستند الرسالة (مفيش Storage على الخطة المجانية).
-   فبنصغّرها لآخر حد مقبول للشات: أطول ضلع ١٠٠٠px، جودة ٠.٧، وسقف صارم ١٢٠ كيلوبايت.
-   ده يخلي الرسالة خفيفة على حصة القراءة ويبان زي الفل على التليفون. */
+/* v375: صورة الشات بتتحفظ base64 جوه مستند الرسالة (مفيش Storage على الخطة المجانية).
+   بنصغّرها لآخر حد مقبول: أطول ضلع ١٠٠٠px، جودة ٠.٧، وسقف صارم ١٢٠ كيلوبايت. */
 const NOOR_CHAT_PHOTO_MAX_BYTES = 120 * 1024;
 const NOOR_CHAT_PHOTO_B64_MAX = Math.floor(NOOR_CHAT_PHOTO_MAX_BYTES * 1.37);
 async function noorChatPhotoDataUrl(file){
@@ -11394,8 +11465,6 @@ window.noorInlineChatImage=async function(ev){
   tmp.innerHTML='<div class="noor-ic-bubble mine noor-ic-pending">جاري إرسال الصورة...</div>';
   if(list){ list.appendChild(tmp); list.scrollTop=list.scrollHeight; }
   try{
-    /* v374: مفيش محاولة Storage خالص — بتفشل دايمًا على الخطة المجانية وبتضيّع وقت.
-       صورة واحدة مضغوطة، وبس. */
     const dataUrl=await noorChatPhotoDataUrl(file);
     await saveMessageToFirestore({type:"image",text:"[صورة]",imageUrl:"",mediaUrl:dataUrl});
     try{ await window.noorInlineChatRefresh(); }catch(_){}
