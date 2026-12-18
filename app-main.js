@@ -305,13 +305,15 @@ function noorInstantNotify(kind,id,storeId,attempt){
     try{
         if(!id||activeStoreId==="invalid")return;
         const tries=Number(attempt||0);
-        fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,
-            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeStoreId||"main")})})
+        /* v369: simple request من غير preflight، وno-cors احتياطي لو الرد من غير CORS */
+        const noorPushBody=JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeStoreId||"main")});
+        fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},keepalive:true,
+            body:noorPushBody})
         .then(r=>r.json().catch(()=>({}))).then(res=>{
             /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
             const done=(Number(res&&res.sent||0)>0&&Number(res&&res.failed||0)===0)||(res&&res.skipped==="already sent");
             if(!done&&tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
-        }).catch(()=>{ if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]); });
+        }).catch(()=>{ fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},keepalive:true,body:noorPushBody}).catch(()=>{}); if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]); });
     }catch(_){}
 }
 function storeLocalKey(key){return activeStoreId === "main" ? key : `${key}__${activeStoreId}`;}

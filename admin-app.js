@@ -189,8 +189,12 @@ function noorInstantNotify(kind,id,storeId,attempt){
            السبب الحقيقي (مفيش توكنات/محجوز/خطأ HTTP/CORS) بدل «بيتحاول». */
         const noorPushCtl=(typeof AbortController!=="undefined")?new AbortController():null;
         const noorPushTimer=noorPushCtl?setTimeout(()=>{try{noorPushCtl.abort();}catch(_){}},15000):null;
-        return fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"application/json"},keepalive:true,signal:noorPushCtl?noorPushCtl.signal:undefined,
-            body:JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")})})
+        /* v369: text/plain يخلي الطلب simple من غير preflight OPTIONS،
+           فلو CORS الـWorker المنشور اتكسر في تعديل، النداء يوصل برضه.
+           وkeepalive مع AbortSignal كان بيوقع fetch في متصفحات. */
+        const noorPushBody=JSON.stringify({kind:kind==="chat"?"chat":"notification",id:String(id),storeId:String(storeId||activeAdminStoreId||"main")});
+        return fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},signal:noorPushCtl?noorPushCtl.signal:undefined,
+            body:noorPushBody})
         .then(async r=>{if(noorPushTimer)clearTimeout(noorPushTimer);const res=await r.json().catch(()=>({}));return Object.assign({_http:r.status},res);}).then(res=>{
             const sent=Number(res&&res.sent||0)>0;
             /* v360: نجاح جزئي مش «خلص»: اللي فشل يتعاد له لوحده */
@@ -198,7 +202,16 @@ function noorInstantNotify(kind,id,storeId,attempt){
             if(!done&&tries<7)
                 setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
             return res;
-        }).catch(err=>{
+        }).catch(async err=>{
+            if(noorPushTimer)clearTimeout(noorPushTimer);
+            /* v369: Failed to fetch ممكن يكون رد من غير CORS (خطأ داخلي
+               في الـWorker) — الطلب نفسه ممكن يكون وصل أو لا. نعيد
+               الإرسال no-cors: الـWorker بيشتغل ويبعت حتى لو الرد
+               opaque ومش عارفين نقرأ عدد الأجهزة، ومنع التكرار عنده. */
+            try{await fetch(NOOR_INSTANT_PUSH_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:noorPushBody});
+                if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[5000,10000,20000,45000,75000,120000,120000][tries]);
+                return {opaque:true};
+            }catch(_){}
             if(tries<7)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000,45000,75000,120000][tries]);
             return {error:String(err?.name||"fetch")+" "+String(err?.message||err||"")};
         });
@@ -7367,6 +7380,38 @@ window.togglePublicChatMemberVerification=async function(customerId,badgeStyle="
 /* v367: التعيين القديم لـrenderAdminPublicChat كان بيغطي التعريف الأغنى
    وبيستخدم profile غير معرّفة، فأول رسالة عميل ترمي ReferenceError
    جوه مستمع اللقطة والقائمة تفضل «جاري تحميل 0» من غير أي خطأ باين. */
+/* v369: الدوال الأربع دي كانت مستدعاة في العرض ومش معرّفة أصلًا،
+   فأول سطر في renderAdminPublicChat كان بيرمي ReferenceError والقائمة
+   تفضل «جاري تحميل 0» مهما وصلت لقطات — ده سبب الصفر بعد v367. */
+function v13UpdateAdminChatStats(messages){
+    const rows=Array.isArray(messages)?messages:[];
+    const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=String(v);};
+    set("adminChatMessagesStat",rows.filter(m=>m&&m.deleted!==true).length);
+    set("adminChatOnlineStat",Number(publicChatAdminOnlineCount||0));
+    set("adminChatReportsStat",(Array.isArray(publicChatAdminReports)?publicChatAdminReports:[]).filter(r=>r&&r.status!=="closed").length);
+    set("adminChatMembersStat",new Set(rows.map(m=>String(m?.customerId||m?.customerName||"")).filter(Boolean)).size);
+}
+function v13FilterAdminMessages(messages){
+    const rows=Array.isArray(messages)?messages:[];
+    const q=String(document.getElementById("adminPublicChatSearch")?.value||"").trim().toLowerCase();
+    if(!q)return rows;
+    return rows.filter(m=>[m?.text,m?.customerName,m?.senderName,m?.customerId].some(v=>String(v||"").toLowerCase().includes(q)));
+}
+function v13AdminChatAttachmentMarkup(attachment){
+    const url=String(attachment?.url||"");
+    if(!url||!/^https:\/\//i.test(url))return "";
+    const name=escapeHTML(attachment?.name||"مرفق");
+    if(String(attachment?.type||"").startsWith("image/"))
+        return `<div class="public-chat-attachment"><a href="${escapeHTML(url)}" target="_blank" rel="noopener"><img src="${escapeHTML(url)}" alt="${name}" loading="lazy" style="max-width:220px;max-height:220px;border-radius:12px"></a></div>`;
+    return `<div class="public-chat-attachment"><a href="${escapeHTML(url)}" target="_blank" rel="noopener">📎 ${name}</a></div>`;
+}
+function v13AdminReactionMarkup(messageId){
+    const rows=(Array.isArray(publicChatAdminReactionRows)?publicChatAdminReactionRows:[]).filter(r=>String(r?.messageId||"")===String(messageId||"")&&r?.emoji);
+    if(!rows.length)return "";
+    const counts=new Map();
+    for(const r of rows)counts.set(String(r.emoji),(counts.get(String(r.emoji))||0)+1);
+    return `<div class="public-chat-reactions">${[...counts.entries()].map(([e,n])=>`<span>${escapeHTML(e)} ${n}</span>`).join(" ")}</div>`;
+}
 function renderAdminPublicChat(messages){
     window.__noorAdminPublicChatLatestMessages=messages;const el=document.getElementById("adminPublicChatMessages");if(!el)return;v13UpdateAdminChatStats(messages);const shown=v13FilterAdminMessages((Array.isArray(messages)?messages:[]).filter(m=>m && m.deleted!==true));
     if(!shown.length){el.innerHTML='<div class="empty">لا توجد رسائل مطابقة.</div>';return;}
@@ -7387,7 +7432,7 @@ window.handleAdminPublicChatFile=function(file){if(!file)return;if(!ADMIN_PUBLIC
 async function v13UploadAdminChatFile(file){const name=String(file.name||"file").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const ref=adminStorageRef(`publicChatAttachments/admin/admin_${Date.now()}_${name}`);const snap=await uploadBytes(ref,file,{contentType:file.type,customMetadata:{ownerId:"admin_store"}});return {url:await getDownloadURL(snap.ref),name:file.name,type:file.type,size:file.size,path:snap.ref.fullPath};}
 window.adminPublicChatTyping=function(){if(!window.__noorAdminIsTyping){window.__noorAdminIsTyping=true;setDoc(doc(db,"publicChatPresence","admin_store"),{customerId:"admin_store",name:"الإدارة",isOnline:true,isTyping:true,lastSeen:serverTimestamp(),typingAt:serverTimestamp()},{merge:true}).catch(()=>{});}clearTimeout(window.__noorAdminTypingTimer);window.__noorAdminTypingTimer=setTimeout(()=>{window.__noorAdminIsTyping=false;setDoc(doc(db,"publicChatPresence","admin_store"),{isTyping:false,lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});},2500);};
 window.adminPublicChatKey=function(event){if(event.key==="Enter"){event.preventDefault();window.sendAdminPublicChatMessage();}};
-window.sendAdminPublicChatMessage=async function(){const input=document.getElementById("adminPublicChatInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatAdminPendingFile;if(!text&&!file)return;try{let attachment=null;if(file)attachment=await v13UploadAdminChatFile(file);const reply=publicChatAdminReplyTo?{...publicChatAdminReplyTo}:null;const featured=document.getElementById("adminPublicChatFeatured")?.checked===true;const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp(),createdAtMs:Date.now()});const pushResult=noorInstantNotify("chat",ref.id);try{const rows=(window.__noorAdminPublicChatLatestMessages||[]).filter(m=>String(m.id)!==String(ref.id));rows.push({id:ref.id,sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,createdAt:Date.now(),createdAtMs:Date.now()});renderAdminPublicChat(rows);}catch(_){}Promise.resolve(pushResult).then(res=>{const sent=Number(res&&res.sent||0);if(sent>0)toast("وصل الإشعار بره التليفون لـ "+sent+" جهاز 🔔");else{const why=res?(res.skipped||res.error||(res.claimed?"محجوز لإرسال تاني":"")||(Number(res.failed||0)>0?"فشل الإرسال لـ "+res.failed+" جهاز":"")||("HTTP "+(res._http||"?"))):"مفيش رد";toast("الرسالة اتبعتت، والإشعار ما وصلش لسه: "+why+" — بيتحاول تاني في الخلفية","error");}}).catch(()=>{});if(reply?.customerId&&reply.customerId!=="admin_store")await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"admin_reply",text:"ردّت إدارة متجر النور على رسالتك",messageId:ref.id,read:false,createdAt:serverTimestamp()});input.value="";if(document.getElementById("adminPublicChatFeatured"))document.getElementById("adminPublicChatFeatured").checked=false;publicChatAdminPendingFile=null;const fi=document.getElementById("adminPublicChatFile");if(fi)fi.value="";const pv=document.getElementById("adminPublicChatFilePreview");if(pv){pv.hidden=true;pv.textContent="";}clearAdminPublicChatReply();toast("تم إرسال الرسالة العامة");}catch(e){console.error(e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في Firebase Storage":"تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase","error");}};
+window.sendAdminPublicChatMessage=async function(){const input=document.getElementById("adminPublicChatInput");const text=String(input?.value||"").trim().slice(0,500);const file=publicChatAdminPendingFile;if(!text&&!file)return;try{let attachment=null;if(file)attachment=await v13UploadAdminChatFile(file);const reply=publicChatAdminReplyTo?{...publicChatAdminReplyTo}:null;const featured=document.getElementById("adminPublicChatFeatured")?.checked===true;const ref=await addDoc(collection(db,"publicChatMessages"),{sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp(),createdAtMs:Date.now()});const pushResult=noorInstantNotify("chat",ref.id);try{const rows=(window.__noorAdminPublicChatLatestMessages||[]).filter(m=>String(m.id)!==String(ref.id));rows.push({id:ref.id,sender:"admin",senderRole:"admin",adminVerified:true,adminBadgeStyle:publicChatAdminBadgeStyle,customerName:"إدارة متجر النور",text,attachment,replyTo:reply,featured,createdAt:Date.now(),createdAtMs:Date.now()});renderAdminPublicChat(rows);}catch(_){}Promise.resolve(pushResult).then(res=>{const sent=Number(res&&res.sent||0);if(sent>0)toast("وصل الإشعار بره التليفون لـ "+sent+" جهاز 🔔");else if(res&&res.opaque)toast("الإشعار اتبعت لخادم الإشعارات وبيتوصل للأجهزة 🔔");else{const why=res?(res.skipped||res.error||(res.claimed?"محجوز لإرسال تاني":"")||(Number(res.failed||0)>0?"فشل الإرسال لـ "+res.failed+" جهاز":"")||("HTTP "+(res._http||"?"))):"مفيش رد";toast("الرسالة اتبعتت، والإشعار ما وصلش لسه: "+why+" — بيتحاول تاني في الخلفية","error");}}).catch(()=>{});if(reply?.customerId&&reply.customerId!=="admin_store")await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:reply.customerId,type:"admin_reply",text:"ردّت إدارة متجر النور على رسالتك",messageId:ref.id,read:false,createdAt:serverTimestamp()});input.value="";if(document.getElementById("adminPublicChatFeatured"))document.getElementById("adminPublicChatFeatured").checked=false;publicChatAdminPendingFile=null;const fi=document.getElementById("adminPublicChatFile");if(fi)fi.value="";const pv=document.getElementById("adminPublicChatFilePreview");if(pv){pv.hidden=true;pv.textContent="";}clearAdminPublicChatReply();toast("تم إرسال الرسالة العامة");}catch(e){console.error(e);toast(e?.code==="storage/unauthorized"?"رفع الملفات غير مفعّل في Firebase Storage":"تعذر إرسال الرسالة العامة. راجع صلاحيات Firebase","error");}};
 window.adminResolvePublicChatReport=async function(id){try{await updateDoc(doc(db,"publicChatReports",id),{status:"closed",closedAt:serverTimestamp()});toast("تم إغلاق البلاغ");}catch(e){toast("تعذر تحديث البلاغ","error");}};
 window.adminDeleteReportedPublicMessage=async function(id,messageId,source){if(!confirm("حذف الرسالة المُبلّغ عنها؟"))return;try{try{window.noorDeleteFly(source);}catch(_){}await noorAdminHardOrSoftDelete(doc(db,"publicChatMessages",String(messageId)),"admin");await updateDoc(doc(db,"publicChatReports",id),{status:"closed",action:"message_deleted",closedAt:serverTimestamp()});toast("تم حذف الرسالة وإغلاق البلاغ");}catch(e){console.error(e);toast(noorAdminDeleteErrorText(e),"error");}};
 window.adminMutePublicChatMember=async function(customerId,minutes=10){const n=Math.max(1,Math.min(10080,Number(minutes)||10));try{const until=new Date(Date.now()+n*60000);await setDoc(doc(db,"publicChatModeration",customerId),{customerId,mutedUntil:until,updatedAt:serverTimestamp(),reason:`كتم لمدة ${n} دقيقة`},{merge:true});toast(`تم كتم العضو لمدة ${n} دقيقة`);loadAdminPublicChatModeration();}catch(e){console.error(e);toast("تعذر كتم العضو","error");}};
