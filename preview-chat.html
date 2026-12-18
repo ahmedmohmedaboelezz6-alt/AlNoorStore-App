@@ -51,7 +51,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main-chat.js?v=381">
+<link rel="modulepreload" href="./app-main-chat.js?v=390">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4734,7 +4734,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main-chat.js?v=381"></script>
+<script type="module" src="./app-main-chat.js?v=390"></script>
 
 
 <style id="noor-preview-theme">
@@ -6038,8 +6038,8 @@ html.noor-vintro-on body{overflow:hidden}
     if(window.__noorVIntroInit) return; window.__noorVIntroInit=true;
     /* كل متجر له أنيميشن خاص بيه؛ المتاجر اللي مش في القايمة بتفتح على طول من غير أنيميشن */
     var __INTROS={
-      main:{video:'intro-v3.mp4',logo:'intro-logo.webp',key:'noor_vintro',cls:'',btn:'ابدأ أنيميشن متجر النور',alt:'متجر النور'},
-      '9Q2OIXrELhYVD6LfvooU':{video:'docen/intro-docen.mp4',logo:'docen/intro-docen-logo.webp',key:'docen_vintro',cls:'noor-vintro--docen',btn:'ابدأ إنترو DOCEN',alt:'DOCEN'}
+      main:{video:'intro-v3.mp4?v=390',logo:'intro-logo.webp?v=390',key:'noor_vintro',cls:'',btn:'ابدأ أنيميشن متجر النور',alt:'متجر النور'},
+      '9Q2OIXrELhYVD6LfvooU':{video:'docen/intro-docen.mp4?v=390',logo:'docen/intro-docen-logo.webp?v=390',key:'docen_vintro',cls:'noor-vintro--docen',btn:'ابدأ إنترو DOCEN',alt:'DOCEN'}
     };
     var __CFG=null;
     try{
@@ -6055,7 +6055,7 @@ html.noor-vintro-on body{overflow:hidden}
       if(__icfg && (__icfg.enabled===false || __icfg.source==='none')) return;
       if(__icfg && __icfg.source==='custom' && (__icfg.url || __icfg.videoId)){
         if(!__CFG) __CFG={video:'',logo:'intro-logo.webp',key:'noor_vintro_'+__sid,cls:'',btn:'ابدأ المقدمة',alt:'المتجر'};
-        __CFG=Object.assign({},__CFG,{video:String(__icfg.url||''),customId:String(__icfg.videoId||''),customMime:String(__icfg.mime||'video/mp4')});
+        __CFG=Object.assign({},__CFG,{video:String(__icfg.url||''),customId:String(__icfg.videoId||''),customMime:String(__icfg.mime||'video/mp4'),customVersion:Number(__icfg.version||0)});
       }
     }catch(_){}
     if(!__CFG) return;
@@ -6074,9 +6074,20 @@ html.noor-vintro-on body{overflow:hidden}
       sessionStorage.removeItem(VK+'_done');
       if(__force) sessionStorage.removeItem(VK+'_force');
     }catch(_){}
+    var DEFAULT_VIDEO=(__INTROS[__sid]&&__INTROS[__sid].video)||'';
     var VIDEO=__CFG.video, LOGO=__CFG.logo;
     window.__noorIntroCustomId=__CFG.customId||'';
-    window.__noorIntroSetVideo=function(url){ try{ if(url && !startedRef()) VIDEO=url; }catch(_){} };
+    window.__noorIntroCfgVersion=Number(__CFG.customVersion||0);
+    /* v390: أحدث إعدادات من Firebase بتتطبق على الشاشة وهي واقفة،
+       فالتليفون اللي عنده إعداد قديم محفوظ ما يشغّلش الأنيميشن القديم. */
+    window.__noorIntroSetVideo=function(url,meta){ try{
+      if(!url || startedRef()) return;
+      if(meta && meta.videoId && window.__noorIntroCustomId && String(meta.videoId)!==String(window.__noorIntroCustomId)) return;
+      VIDEO=url;
+      var v=document.getElementById('noorVIntroVideo');
+      if(v && !window.__noorIntroPressed){ try{ v.src=url; v.preload='auto'; v.load(); }catch(_){} }
+    }catch(_){} };
+    window.__noorIntroApplyCfg=function(cfg){ try{ window.__noorIntroPendingCfg=cfg; }catch(_){} };
     function startedRef(){ return !!window.__noorIntroStarted; }
     function boot(){
       try{
@@ -6084,13 +6095,13 @@ html.noor-vintro-on body{overflow:hidden}
         var host=document.createElement('div'); host.id='noorVIntro';
         if(__CFG.cls) host.className=__CFG.cls;
         var __conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection||null;
-        var __slow=!!(__conn && (__conn.saveData===true || /(^|-)2g$|slow-2g/.test(String(__conn.effectiveType||'')) || /(^|-)3g$/.test(String(__conn.effectiveType||''))));
+        var __slow=!!(__conn && (__conn.saveData===true || /(^|-)2g$|slow-2g/.test(String(__conn.effectiveType||'')))); /* v386: 3G مش بطيء للمقدمة، الفيديو بيتحمّل عند الضغط بس */
         if(/[?&]vintro=fast/.test(location.search)) __slow=false;   // للتجربة: نجرّب مسار النت السريع
         window.__noorIntroSlow=__slow;
-        host.innerHTML=(__slow ? '' : '<video id="noorVIntroVideo" playsinline webkit-playsinline preload="none"></video>')
-          + '<div class="noor-vintro-start"><img class="noor-vintro-logo" decoding="async" fetchpriority="low" src="'+LOGO+'" alt="'+__CFG.alt+'"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">'+__CFG.btn+'</button></div>'
+        host.innerHTML='<video id="noorVIntroVideo" playsinline webkit-playsinline preload="none"></video>'
+          + '<div class="noor-vintro-start"><img class="noor-vintro-logo" decoding="async" fetchpriority="high" src="'+LOGO+'" alt="'+__CFG.alt+'"><button type="button" class="noor-vintro-btn" id="noorVIntroBtn">'+__CFG.btn+'</button></div>'
           +'<button type="button" class="noor-vintro-skip" id="noorVIntroSkip">تخطي</button>'
-          +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img decoding="async" fetchpriority="low" src="'+LOGO+'" alt=""></div>';
+          +'<div class="noor-vintro-brand" id="noorVIntroBrand"><img decoding="async" fetchpriority="high" src="'+LOGO+'" alt=""></div>';
         window.__noorIntroRunning=true;
         document.documentElement.classList.add('noor-vintro-on');
         host.style.setProperty('display','flex','important');
@@ -6107,6 +6118,45 @@ html.noor-vintro-on body{overflow:hidden}
         var vid=host.querySelector('#noorVIntroVideo'), startBox=host.querySelector('.noor-vintro-start');
         var brand=host.querySelector('#noorVIntroBrand'), btn=host.querySelector('#noorVIntroBtn'), skip=host.querySelector('#noorVIntroSkip');
         var shown=false, closing=false, started=false, pressed=false, resumes=0, watchTimer=null;
+        /* v390 سرعة: الفيديو الافتراضي بيتحمّل في الخلفية وزر البدء ظاهر،
+           فالدوسة تشغّل فورًا. على نت ضعيف/Data Saver مفيش تحميل مسبق. */
+        function preloadVideo(){
+          try{
+            if(!vid || __slow || !VIDEO) return;
+            if(vid.getAttribute('src')!==VIDEO) vid.src=VIDEO;
+            vid.preload='auto'; vid.load();
+          }catch(_){}
+        }
+        if(VIDEO && !window.__noorIntroCustomId) preloadVideo();
+        /* الفيديو المرفوع محفوظ على الجهاز برقم نسخته: الزيارة اللي بعدها
+           تشغّله فورًا من غير ما تجيب أجزاءه من Firebase تاني. */
+        if(window.__noorIntroCustomId && !VIDEO && window.caches){
+          try{
+            caches.open('noor-intro-video-v1').then(function(c){
+              return c.match('./intro-custom/'+encodeURIComponent(window.__noorIntroCustomId)+'?v='+Number(window.__noorIntroCfgVersion||0));
+            }).then(function(r){ return r?r.blob():null; }).then(function(b){
+              if(b && b.size && !started && !pressed) window.__noorIntroSetVideo(URL.createObjectURL(b),{videoId:window.__noorIntroCustomId});
+            }).catch(function(){});
+          }catch(_){}
+        }
+        window.__noorIntroApplyCfg=function(cfg){
+          try{
+            if(!cfg || started) return;
+            window.__noorIntroCfgVersion=Number(cfg.version||0);
+            if(cfg.enabled===false || cfg.source==='none'){ if(!pressed) openStore('intro-off'); return; }
+            if(cfg.source==='custom' && (cfg.videoId || cfg.url)){
+              var changed=String(cfg.videoId||'')!==String(window.__noorIntroCustomId||'');
+              window.__noorIntroCustomId=String(cfg.videoId||'');
+              if(cfg.url){ VIDEO=String(cfg.url); if(!pressed) preloadVideo(); }
+              else if(changed){ VIDEO=''; try{ vid.removeAttribute('src'); vid.load(); }catch(_){} }
+            }else{
+              window.__noorIntroCustomId='';
+              VIDEO=DEFAULT_VIDEO;
+              if(!pressed) preloadVideo();
+            }
+          }catch(_){}
+        };
+        if(window.__noorIntroPendingCfg){ var __pc=window.__noorIntroPendingCfg; window.__noorIntroPendingCfg=null; window.__noorIntroApplyCfg(__pc); }
         var ILOG=[]; window.__noorIntroLog=ILOG;
         function LOG(ev,extra){ try{ ILOG.push({ms:Math.round(performance.now()), t:vid?Math.round((vid.currentTime||0)*100)/100:null, ev:ev, x:extra===undefined?null:extra}); if(ILOG.length>200) ILOG.shift(); }catch(_){} }
         /* قاعدة واحدة: المتجر ما يتقفلش بسبب الأنيميشن. أي فشل = المتجر يفتح لوحده على طول */
@@ -6124,7 +6174,7 @@ html.noor-vintro-on body{overflow:hidden}
           try{ window.__noorIntroRunning=false; }catch(_){}
           try{ if(window.noorStartLoginAnimation) window.noorStartLoginAnimation(false); }catch(_){}
           try{ sessionStorage.setItem(VK+'_done','1'); }catch(_){}
-          try{ if(window.__noorPendingSwReload){ window.__noorPendingSwReload=false; setTimeout(function(){ location.reload(); },900); } }catch(_){}
+          try{ if(window.__noorPendingSwReload){ window.__noorPendingSwReload=false; var __lr=Number(sessionStorage.getItem('noor_sw_reload_at')||0); if(Date.now()-__lr>15000){ sessionStorage.setItem('noor_sw_reload_at',String(Date.now())); setTimeout(function(){ location.reload(); },900); } } }catch(_){}
           try{ if(vid) vid.pause(); }catch(_){}
           try{ host.classList.add('noor-vintro-out'); }catch(_){}
           setTimeout(function(){ try{ if(host.parentNode) host.parentNode.removeChild(host); }catch(_){}; try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 620);
@@ -6132,33 +6182,65 @@ html.noor-vintro-on body{overflow:hidden}
         function openStore(why){ try{ LOG('open-store', why||null); }catch(_){} if(closing) return; try{ done(); }catch(_){ hardClose(); } }
         window.__noorIntroEscape=function(){ openStore('escape'); };
         function clearWatch(){ try{ if(watchTimer){ clearTimeout(watchTimer); watchTimer=null; } }catch(_){} }
+        var watchDeadline=0, watchProgress=-1;
+        function introProgress(){
+          try{
+            var b=0;
+            if(vid && vid.buffered && vid.buffered.length) b=vid.buffered.end(vid.buffered.length-1);
+            return (vid?vid.currentTime||0:0)+b;
+          }catch(_){ return 0; }
+        }
+        /* v390: مفيش تخطي لوحده طول ما التحميل بيتحرك. الحارس بيفتح
+           المتجر بس لو مفيش أي تقدم خالص لمدة طويلة، وتخطي ظاهر دايمًا. */
         function armWatch(ms){
           clearWatch();
+          if(!watchDeadline) watchDeadline=Date.now()+30000;
+          watchProgress=introProgress();
           watchTimer=setTimeout(function(){
             try{
               if(closing) return;
-              if(started && vid && !vid.paused && vid.currentTime>0.12) return;
+              if(started && vid && !vid.paused && vid.currentTime>0.12){ watchDeadline=0; return; }
+              var p=introProgress();
+              if(p>watchProgress+0.05){ watchDeadline=Date.now()+30000; armWatch(6000); return; }
+              if(Date.now()<watchDeadline){ armWatch(6000); return; }
               openStore('watchdog');
             }catch(_){ hardClose(); }
-          }, ms||3000);
+          }, ms||6000);
         }
         skip.addEventListener('click', function(){ openStore('skip'); });
         btn.addEventListener('click', async function(){
           if(closing) return;
-          /* الضغطة التانية ما تعيدش الأنيميشن — بتفتح المتجر */
-          if(pressed || started){ openStore('second-tap'); return; }
-          pressed=true;
-          btn.textContent='جاري التحضير…';   /* الزرار يفضل شغال عشان الضغطة التانية تفتح المتجر */
+          /* v390: الدوسة التانية بالغلط ما تتخطاش الأنيميشن؛ التخطي من زرار تخطي بس */
+          if(pressed || started) return;
+          pressed=true; window.__noorIntroPressed=true;
+          btn.textContent='جاري التحضير…';
+          /* أحدث إعدادات لسه ما وصلتش؟ نستنى لحظة قصيرة عشان ما نشغّلش
+             أنيميشن قديم محفوظ على التليفون، وبعدها نكمّل باللي عندنا. */
+          if(!window.__noorSettingsGot && navigator.onLine && !__slow){
+            try{ await Promise.race([
+              new Promise(function(res){ var t=setInterval(function(){ if(window.__noorSettingsGot||closing){ clearInterval(t); res(); } },80); }),
+              new Promise(function(res){ setTimeout(res,1200); })
+            ]); }catch(_){}
+            if(closing) return;
+          }
           /* فيديو مرفوع من الإدارة ومخزن مجزأ: بنجيبه بس لما العميل يضغط،
              فالنت الضعيف ما يدفعش تمنه لو تخطى. ضغطة تانية تفتح المتجر. */
-          if(!VIDEO && window.__noorIntroVideoPromise){
+          /* دايمًا نطلب من أحدث دالة جلب (بتعرف أحدث فيديو)، مش وعد قديم */
+          for(var __try=0;__try<2;__try++){
+            var __wantId=String(window.__noorIntroCustomId||'');
+            var __customP=window.__noorIntroFetchCustom?window.__noorIntroFetchCustom():(__wantId?window.__noorIntroVideoPromise:null);
+            if(!__wantId || !__customP || /^blob:/.test(VIDEO||'')) break;
             try{
               btn.textContent='جاري تحضير الفيديو…';
-              VIDEO=await Promise.race([window.__noorIntroVideoPromise,new Promise(function(res){setTimeout(function(){res('');},20000);})]);
+              var __got=await Promise.race([__customP,new Promise(function(res){setTimeout(function(){res('');},20000);})]);
               if(closing) return;
-            }catch(_){ VIDEO=''; }
+              if(__got && String(window.__noorIntroCustomId||'')===__wantId){ VIDEO=__got; break; }
+              if(String(window.__noorIntroCustomId||'')===__wantId) break; /* فشل المرفوع: نكمّل بالافتراضي */
+              VIDEO=''; /* الإعداد اتغير أثناء التحضير: نجيب الأحدث */
+            }catch(_){ break; }
           }
-          armWatch(3000);
+          if(!VIDEO) VIDEO=DEFAULT_VIDEO;
+          armWatch(6000);
           try{
             if(!vid){ openStore('no-video'); return; }
             if(!vid.getAttribute('src')) vid.setAttribute('src',VIDEO);
@@ -6169,7 +6251,7 @@ html.noor-vintro-on body{overflow:hidden}
               var p2=null;
               try{ p2=vid.play(); }catch(_){ openStore('play-threw'); return; }
               if(p2 && typeof p2.catch==='function') p2.catch(function(){
-                if(!muted){ try{ vid.muted=true; }catch(_){} armWatch(3000); tryPlay(true); }
+                if(!muted){ try{ vid.muted=true; }catch(_){} armWatch(6000); tryPlay(true); }
                 else { openStore('play-rejected'); }
               });
             }
@@ -6181,8 +6263,22 @@ html.noor-vintro-on body{overflow:hidden}
           vid.addEventListener('timeupdate', function(){
             if(!shown && vid.duration && vid.currentTime >= Math.max(0, vid.duration-0.55)){ shown=true; try{ brand.classList.add('show'); }catch(_){} }
           });
-          vid.addEventListener('error', function(){ openStore('video-error'); });
-          vid.addEventListener('stalled', function(){ if(!started) armWatch(3000); });
+          var __errFallbacks=0;
+          vid.addEventListener('error', function(){
+            /* خطأ في المرفوع/المحفوظ: نجرّب الافتراضي بدل تخطي الأنيميشن */
+            try{
+              if(closing || !pressed) return;
+              if(__errFallbacks<1 && DEFAULT_VIDEO && VIDEO!==DEFAULT_VIDEO){
+                __errFallbacks++; VIDEO=DEFAULT_VIDEO; vid.src=VIDEO; vid.load();
+                var p3=vid.play(); if(p3&&p3.catch) p3.catch(function(){});
+                armWatch(6000); return;
+              }
+            }catch(_){}
+            openStore('video-error');
+          });
+          /* التوقف المؤقت للتحميل ما يتخطاش: نستنى ونحاول نكمّل */
+          vid.addEventListener('stalled', function(){ LOG('stalled'); if(started && vid.paused){ try{ vid.play().catch(function(){}); }catch(_){} } });
+          vid.addEventListener('waiting', function(){ LOG('waiting'); });
           vid.addEventListener('ended', function(){
             clearWatch();
             if(!shown){ shown=true; try{ brand.classList.add('show'); }catch(_){} }
@@ -6203,7 +6299,7 @@ html.noor-vintro-on body{overflow:hidden}
           }catch(_){ clearInterval(__watch); }
         },1200);
         /* نت بطيء أو Data Saver: البوستر بس، ومن غير أي طلب للفيديو */
-        if(__slow){ LOG('skip-slow'); setTimeout(function(){ openStore('slow-net'); }, 900); return; }
+        /* v386: النت الضعيف ما يلغي المقدمة؛ مفيش بايت بيتحمّل غير عند ضغط بدء، وتخطي ظاهر دايمًا */
         /* شبكة أمان: لو الشاشة اتشالت بأي طريقة، نشيل قفل السكرول */
         setTimeout(function(){ try{ if(!document.getElementById('noorVIntro')) document.documentElement.classList.remove('noor-vintro-on'); }catch(_){} }, 5000);
       }catch(_){ try{ document.documentElement.classList.remove('noor-vintro-on'); }catch(__){}

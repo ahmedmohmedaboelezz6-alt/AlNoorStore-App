@@ -2908,8 +2908,10 @@ async function noorLoadStoreDocSettings(){
         if(!snap||!snap.exists()) return;
         const d=snap.data()||{};
         const extra=(d.settings&&typeof d.settings==="object")?d.settings:null;
+        window.__noorSettingsGot=true;
         if(!extra) return;
         storeSettings={...storeSettings,...extra};
+        try{ noorSyncIntroVideo(extra,sid); }catch(_){}
         try{ applyStoreVisibility(); }catch(_){}
         try{ noorApplyFeatureSwitches(); }catch(_){}
         try{ noorApplyUiVisibility(); }catch(_){}
@@ -2921,24 +2923,55 @@ window.noorLoadStoreDocSettings=noorLoadStoreDocSettings;
 /* فيديو مقدمة المتجر من الإدارة: الإعدادات تتخزن محليًا للفتح الجاي،
    والفيديو المجزأ ما يتجابش غير لو شاشة المقدمة ظاهرة فعلًا والنت مش ضعيف. */
 let noorIntroVideoPromiseFor="";
-function noorSyncIntroVideo(data){
+async function noorFetchIntroVideo(cfg){
+    try{
+        /* v390: نسخة محفوظة على الجهاز بنفس رقم النسخة = تشغيل فوري */
+        const cacheKey="./intro-custom/"+encodeURIComponent(cfg.videoId)+"?v="+Number(cfg.version||0);
+        try{
+            if(window.caches){
+                const cache=await caches.open("noor-intro-video-v1");
+                const hit=await cache.match(cacheKey);
+                if(hit){ const b=await hit.blob(); if(b&&b.size){ const u=URL.createObjectURL(b); try{ if(window.__noorIntroSetVideo) window.__noorIntroSetVideo(u,{videoId:cfg.videoId}); }catch(_){} return u; } }
+            }
+        }catch(_){}
+        try{ await noorAnonSignIn(); }catch(_){}
+        const snap=await getDocs(query(collection(db,"storeIntroVideo",cfg.videoId,"chunks"),orderBy("index")));
+        const parts=snap.docs.map(d=>d.data()).sort((a,b)=>Number(a.index)-Number(b.index));
+        if(!parts.length) return "";
+        const bin=parts.map(part=>{const s=atob(String(part.data||""));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;});
+        const blob=new Blob(bin,{type:cfg.mime||"video/mp4"});
+        const url=URL.createObjectURL(blob);
+        try{ if(window.__noorIntroSetVideo) window.__noorIntroSetVideo(url,{videoId:cfg.videoId}); }catch(_){}
+        /* نحفظه للزيارة الجاية ونمسح النسخ القديمة، فما يظهرش أنيميشن قديم */
+        try{
+            if(window.caches){
+                const cache=await caches.open("noor-intro-video-v1");
+                await cache.put(cacheKey,new Response(blob,{headers:{"Content-Type":cfg.mime||"video/mp4"}}));
+                const keys=await cache.keys();
+                await Promise.all(keys.filter(k=>!k.url.endsWith(cacheKey.slice(1))).map(k=>cache.delete(k)));
+            }
+        }catch(_){}
+        return url;
+    }catch(e){ console.warn("intro video fetch",e&&e.code); return ""; }
+}
+function noorSyncIntroVideo(data,sid){
     try{
         const cfg={enabled:data.introVideoEnabled!==false,source:String(data.introVideoSource||"default"),videoId:String(data.introVideoId||""),url:String(data.introVideoUrl||""),mime:String(data.introVideoMime||"video/mp4"),version:Number(data.introVideoUpdatedAt||0)};
-        try{ localStorage.setItem("noor_intro_video_cfg_"+String(activeStoreId||"main"),JSON.stringify(cfg)); }catch(_){}
+        try{ localStorage.setItem("noor_intro_video_cfg_"+String(sid||activeStoreId||"main"),JSON.stringify(cfg)); }catch(_){}
+        /* v390: أحدث إعداد يتطبق على شاشة المقدمة الواقفة فورًا (جديد/افتراضي/إيقاف) */
+        try{ if(window.__noorIntroApplyCfg) window.__noorIntroApplyCfg(cfg); }catch(_){}
         if(cfg.source!=="custom"||!cfg.videoId||cfg.url) return;
+        /* v386: على النت الضعيف ما بنجيبش الفيديو مقدمًا، بس بنسجّل
+           دالة تجيبه أول ما العميل يضغط بدء، فالمقدمة ما تختفيش. */
+        window.__noorIntroFetchCustom=function(){
+            if(noorIntroVideoPromiseFor===cfg.videoId&&window.__noorIntroVideoPromise) return window.__noorIntroVideoPromise;
+            noorIntroVideoPromiseFor=cfg.videoId;
+            window.__noorIntroVideoPromise=noorFetchIntroVideo(cfg);
+            return window.__noorIntroVideoPromise;
+        };
         if(window.__noorIntroSlow) return;
         if(!document.getElementById("noorVIntro")&&!window.__noorIntroCustomId) return;
-        if(noorIntroVideoPromiseFor===cfg.videoId&&window.__noorIntroVideoPromise) return;
-        noorIntroVideoPromiseFor=cfg.videoId;
-        window.__noorIntroVideoPromise=(async()=>{
-            const snap=await getDocs(query(collection(db,"storeIntroVideo",cfg.videoId,"chunks"),orderBy("index")));
-            const parts=snap.docs.map(d=>d.data()).sort((a,b)=>Number(a.index)-Number(b.index));
-            if(!parts.length) return "";
-            const bin=parts.map(part=>{const s=atob(String(part.data||""));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;});
-            const url=URL.createObjectURL(new Blob(bin,{type:cfg.mime||"video/mp4"}));
-            try{ if(window.__noorIntroSetVideo) window.__noorIntroSetVideo(url); }catch(_){}
-            return url;
-        })().catch(()=> "");
+        window.__noorIntroFetchCustom();
     }catch(_){}
 }
 window.noorSyncIntroVideo=noorSyncIntroVideo;
@@ -2973,7 +3006,7 @@ function subscribeStoreSettings(){
             try{ window.__noorStoreSettingsCache=data; if(data.chatPresence) window.__noorAdminPresence=data.chatPresence; noorRenderChatChrome(); }catch(e){}
             try{ window.__noorStoresPromoSettings=data; if(typeof noorMaybeShowStoresPromo==="function") noorMaybeShowStoresPromo(); }catch(_){}
             try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(250,true); }catch(_){}
-            try{ noorSyncIntroVideo(data); }catch(_){}
+            try{ if(activeStoreId==="main") noorSyncIntroVideo(data,"main"); }catch(_){}
             storeSettings={...storeSettings,...data};
             try{ noorApplyStoreAccent(); }catch(_){}
             try{ createCategories(); }catch(_){}
@@ -8440,7 +8473,7 @@ window.noorChatImgFail = function(img){
 })();
 window.noorPlayIntro = function(){
   try{
-    Object.keys(localStorage).forEach(k=>{ if(/intro/i.test(k)) localStorage.removeItem(k); });
+    Object.keys(localStorage).forEach(k=>{ if(/vintro/i.test(k)) localStorage.removeItem(k); }); /* v390: إعداد الفيديو المرفوع ما يتمسحش، وإلا الإعادة تشغّل القديم */
     /* بوابة الأنيميشن بتقرا من sessionStorage، فمسح localStorage لوحده كان بيرجّع صفحة بدون أنيميشن */
     /* كل متجر له مفاتيح أنيميشن خاصة بيه (noor_ / docen_) — بنمسحها كلها ونعلّم إعادة التشغيل */
     try{
@@ -10168,6 +10201,7 @@ if("serviceWorker" in navigator && (location.protocol==="https:" || location.hos
     });
     navigator.serviceWorker.addEventListener("controllerchange", ()=>{
         noorSwPendingReload = true;
+        try{ if(window.__noorIntroRunning) window.__noorPendingSwReload=true; }catch(_){}
         setTimeout(noorSwTakeUpdate, 5000);
     });
     const registerNoorWorker = () => navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(registration=>{
