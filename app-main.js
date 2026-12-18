@@ -7253,6 +7253,27 @@ window.noorDetachMergedChat=noorDetachMergedChat;
 function noorMountMergedChat(host){
     const win=document.getElementById("chatWindow");
     if(!win||!host) return false;
+    /* v380: القواعد بترفض قراءة customers/{id}/messages من غير جلسة،
+       فالمحادثة كانت بتفتح فاضية والعميل ما يشوفش ردود المتجر خالص.
+       نضمن جلسة الزائر مرة واحدة قبل أي اشتراك أو تحميل. */
+    try{
+        if(!auth.currentUser && typeof noorEnsureGuestSession==="function"){
+            if(!window.__noorChatSessionPromise){
+                window.__noorChatSessionPromise = noorEnsureGuestSession().then(function(u){
+                    window.__noorChatSessionPromise = null;
+                    if(u){ try{ noorCustomerChatLoaded = false; noorMountMergedChat(host); }catch(_){} }
+                    else {
+                        try{
+                            const box=document.getElementById("chatMessages");
+                            if(box) box.innerHTML='<div class="notification-empty">تعذر فتح المحادثة دلوقتي. حدّث الصفحة وجرّب تاني.</div>';
+                        }catch(_){}
+                    }
+                    return u;
+                }).catch(function(){ window.__noorChatSessionPromise = null; return null; });
+            }
+            return true;
+        }
+    }catch(_){}
     host.appendChild(win);
     win.classList.add("open","noor-chat-fullpage");
     win.classList.remove("chat-public-mode");
