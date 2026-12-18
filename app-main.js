@@ -7729,8 +7729,7 @@ function renderMergedChatMessages(){
         const copyBtn=(message.type==="text"&&message.text)?`<button type="button" class="noor-msg-copy" title="نسخ" onclick="noorCopyMsg(this)" data-copy="${escapeHTML(message.text)}"><i class="fa-regular fa-copy"></i></button>`:"";
         const midArg=encodeURIComponent(String(message.id||""));
         const waActions=(!message._local&&message.id)?`<div class="noor-wa-actions"><button type="button" onclick="noorWaReply(decodeURIComponent('${midArg}'))">↩ رد</button><button type="button" onclick="noorWaReact(decodeURIComponent('${midArg}'))" aria-label="تفاعل">❤️</button></div>`:"";
-        const reaction=message.customerReaction||noorWaLocalReaction(message.id);
-        const reactionBadge=reaction?`<span class="noor-wa-reaction">${escapeHTML(reaction)}</span>`:"";
+        const reactionBadge=noorChatReactionBadgeHTML(message);
         const assistantReaction=isUser?noorAssistantReactionFor(message):"";
         const assistantReactionBadge=assistantReaction?`<span class="noor-wa-reaction assistant-reaction" title="تفاعل المساعد" aria-label="تفاعل المساعد ${escapeHTML(assistantReaction)}">${escapeHTML(assistantReaction)}</span>`:"";
         const cls=isUser?"user":(kind==="assistant"?"admin assistant":"admin store");
@@ -8349,17 +8348,75 @@ function noorWaRenderQuoteBar(){
 }
 window.noorWaClearReply = function(){ window.__noorWaReplyTo=null; noorWaRenderQuoteBar(); };
 const NOOR_WA_REACTIONS=["❤️","👍","😂","😍","🙏","🔥"];
-window.noorWaReact = async function(id){
-  const m=(window.__noorChatMsgs||[]).find(x=>String(x.id)===String(id));
-  if(!m) return;
-  const current=m.customerReaction||noorWaLocalReaction(id);
-  const next=current ? "" : "❤️";
-  /* محلي أولًا حتى يظهر فورًا، ثم محاولة الحفظ في نفس مستند الرسالة بتدهور آمن */
-  try{ const all=noorWaLocalReactions(); if(next) all[String(id)]=next; else delete all[String(id)]; localStorage.setItem("noor_chat_reactions",JSON.stringify(all)); }catch(e){}
-  try{ renderMessages(window.__noorChatMsgs||[]); }catch(e){}
+/* v376: تفاعلات واتساب-ستايل بتتحفظ في مستند الرسالة نفسها (reactions array).
+   القواعد تسمح بتعديل حقل reactions بس على رسالة العميل نفسه، وسقف ٥٠ عنصر. */
+const NOOR_CHAT_REACTION_CAP = 45;
+function noorChatReactionRows(message){
   try{
-    if(customer && customer.id) await updateDoc(doc(db,"customers",customer.id,"messages",String(id)),{customerReaction:next});
-  }catch(e){ /* القواعد قد ترفض تعديل رسالة الإدارة: التفاعل يبقى ظاهرًا عند العميل فقط */ }
+    const arr = Array.isArray(message && message.reactions) ? message.reactions : [];
+    return arr.filter(function(r){ return r && r.emoji; }).map(function(r){
+      return {id:String(r.id||""), emoji:String(r.emoji).slice(0,8), name:String(r.name||"").slice(0,40)};
+    });
+  }catch(e){ return []; }
+}
+function noorChatReactionBadgeHTML(message){
+  const rows = noorChatReactionRows(message);
+  if(!rows.length || !message || !message.id) return "";
+  const myId = String((typeof customer!=="undefined" && customer && customer.id) || "");
+  const groups = new Map();
+  rows.forEach(function(r){
+    const g = groups.get(r.emoji) || {emoji:r.emoji, count:0, mine:false};
+    g.count++;
+    if(myId && r.id===myId) g.mine = true;
+    groups.set(r.emoji, g);
+  });
+  const mid = encodeURIComponent(String(message.id));
+  const buttons = [...groups.values()].map(function(g){
+    const emojiArg = g.emoji.replace(/\\/g,"").replace(/'/g,"");
+    return '<button type="button" class="noor-chat-reaction'+(g.mine?" mine":"")+'" onclick="noorSetChatReaction(decodeURIComponent(\''+mid+'\'),\''+emojiArg+'\')" aria-label="تفاعل '+escapeHTML(g.emoji)+'">'+escapeHTML(g.emoji)+'<span>'+g.count+'</span></button>';
+  }).join("");
+  return '<div class="noor-chat-reactions">'+buttons+'</div>';
+}
+window.noorSetChatReaction = async function(id, emoji){
+  try{
+    const msg = (window.__noorChatMsgs||[]).find(function(m){ return String(m.id)===String(id); });
+    if(!msg || typeof customer==="undefined" || !customer || !customer.id) return;
+    const mineId = String(customer.id);
+    const current = noorChatReactionRows(msg);
+    const mine = current.find(function(r){ return r.id===mineId; });
+    let rows = current.filter(function(r){ return r.id!==mineId; });
+    /* نفس الإيموجي تاني = إزالة (زي واتساب) */
+    if(!(mine && mine.emoji===emoji)){
+      rows.push({id:mineId, emoji:String(emoji).slice(0,8), name:String(customer.name||"عميل").slice(0,40)});
+    }
+    rows = rows.slice(-NOOR_CHAT_REACTION_CAP);
+    try{
+      await updateDoc(doc(db,"customers",customer.id,"messages",String(id)), { reactions: rows });
+    }catch(e){
+      console.warn("reaction save failed", e&&(e.code||e.message));
+      try{ toast("تعذر حفظ التفاعل. حاول مرة أخرى.","error"); }catch(_){}
+      return;
+    }
+    msg.reactions = rows;
+    try{ renderMessages(window.__noorChatMsgs||[]); }catch(_){}
+  }catch(e){ console.warn("reaction", e); }
+};
+window.noorWaReact = function(id){
+  /* منتقي إيموجي صغير جنب الرسالة */
+  try{
+    const old = document.getElementById("noorReactionPicker");
+    if(old) old.remove();
+    const pick = document.createElement("div");
+    pick.id = "noorReactionPicker";
+    pick.className = "noor-reaction-picker";
+    const set = ["❤️","👍","😂","😮","😢","🙏","🔥","✅"];
+    pick.innerHTML = set.map(function(e){
+      return '<button type="button" onclick="noorSetChatReaction(decodeURIComponent(\''+encodeURIComponent(String(id))+'\'),\''+e+'\');document.getElementById(\'noorReactionPicker\')?.remove()">'+e+'</button>';
+    }).join("");
+    document.body.appendChild(pick);
+    const close = function(ev){ if(ev && pick.contains(ev.target)) return; pick.remove(); document.removeEventListener("click", close, true); };
+    setTimeout(function(){ document.addEventListener("click", close, true); }, 0);
+  }catch(e){ console.warn("reaction picker", e); }
 };
 const NOOR_WA_EMOJIS=["😀","😄","😂","😍","🥰","😎","🤔","😅","🙏","👍","👏","🔥","❤️","🎉","✨","💡","🛒","🏠","🍳","☕","📦","🚚","💰","✅","❌","⏰","📍","📞","👋","🌙","⭐","💯"];
 window.noorToggleEmojiPicker = function(){
