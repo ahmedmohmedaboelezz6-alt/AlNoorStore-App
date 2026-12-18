@@ -5,7 +5,7 @@ name: إرسال إشعارات Push
 # من غير السر، التشغيل يعدّي بهدوء من غير إرسال.
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -34,8 +34,9 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           DRY_RUN: ${{ inputs.dry_run || false }}
-          # مراقبة وإرسال كل ٣٠ ثانية لحد قبل الجدولة اللي بعدها،
-          # بدل انتظار ٥ دقائق كاملة بين كل إرسال والتاني.
-          PUSH_WATCH_SECONDS: "270"
-          PUSH_POLL_SECONDS: "30"
+          # v370: مراقبة كل ٦٠ ثانية لحد قبل الجدولة اللي بعدها (١٠ دقائق).
+          # الفوري من Cloudflare هو الأساسي؛ ده احتياطي، والمسح الشامل
+          # كل ٥ دقائق حرق حصة قراءات Firestore وجاب 429.
+          PUSH_WATCH_SECONDS: "540"
+          PUSH_POLL_SECONDS: "60"
         run: node .github/scripts/send-push.mjs
