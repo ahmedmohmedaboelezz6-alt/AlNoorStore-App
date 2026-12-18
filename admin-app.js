@@ -180,8 +180,18 @@ function noorInstantNotify(kind,id,storeId,attempt){
             const done=sent||(res&&res.skipped==="already sent");
             if(!done&&tries<4)
                 setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
-        }).catch(()=>{
+            /* v361: ما نسيبش الإرسال الفاشل يبان كأنه نجح. لو الـWorker رد بخطأ
+               أو sent=0 بعد آخر محاولة، نقولها للإدارة صريحة. */
+            else if(!done){
+                try{
+                    const why=(res&&(res.error||res.reason||res.skipped))||("sent="+Number(res&&res.sent||0));
+                    toast("الإشعار اتحفظ، بس ما وصلش لأي جهاز: "+String(why).slice(0,90),"error");
+                    console.warn("push not delivered",res);
+                }catch(_){}
+            }
+        }).catch((err)=>{
             if(tries<4)setTimeout(()=>noorInstantNotify(kind,id,storeId,tries+1),[2000,5000,10000,20000][tries]);
+            else { try{ toast("الإشعار اتحفظ، بس إرسال الـPush فشل: "+String((err&&err.message)||err).slice(0,80),"error"); }catch(_){} }
         });
     }catch(_){}
 }
