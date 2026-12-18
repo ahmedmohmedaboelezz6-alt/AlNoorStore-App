@@ -3576,7 +3576,7 @@ function noorWeightFor(id){ try{ const w=window.__noorWeights||{}; return w[Stri
 function noorWeightLabel(grams){ const g=Number(grams)||0; if(!(g>0)) return ''; return (g%1000===0)?((g/1000)+' كجم'):(g+' جم'); }
 function noorWeightPrice(id){ const w=noorWeightFor(id); if(!w) return null; const p=Math.round((Number(w.grams)/1000)*Number(w.kiloPrice)*100)/100; return p>0?p:null; }
 
-function noorDiscountedPrice(id,price){ try{ let m=window.__noorOfferDiscounts||null; if(!m){ const f=window.noorOfferDiscountMap; if(typeof f==='function'){ try{ m=f(); }catch(_){ m=null; } } } if(!m) return null; const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
+function noorDiscountedPrice(id,price){ try{ let m=window.__noorOfferDiscounts||null; if(!m){ const f=window.noorOfferDiscountMap; if(typeof f==='function'){ try{ m=f(); }catch(_){ m=null; } } } if(!m) return null; const d=m[String(id)]; if(!d) return null; const base=Number(price)||0; if(base<=0) return null; let out = d.type==='percent' ? base*(1-d.value/100) : base-d.value; out=Math.max(0,Math.round(out*100)/100); /* v382: خصم بيوصّل السعر لصفر أو أقل = مفيش خصم، مش سعر صفر */ if(!(out>0)) return null; if(!(out<base)) return null; return {price:out,old:base}; }catch(_){ return null; } }
 
 /* تسريع المنتجات: تطبيع وفهرس بحث وفهرس بالمعرف مرة واحدة لكل نسخة كتالوج،
    بدل إعادة تطبيع كل المنتجات مع كل بحث/رسم/تحديث أزرار. لا حذف لأي ميزة. */
