@@ -6578,7 +6578,7 @@ window.loadStoreSettings = async function loadStoreSettings(){
             document.getElementById("storeName").value = storeSettings.name || "متجر النور";
             document.getElementById("storeSubtitle").value = storeSettings.subtitle || "أدوات منزلية فاخرة";
             document.getElementById("storeVerified").checked = storeSettings.verifiedBadge === true;
-            document.getElementById("adminPagePin").value = "";
+            if(document.getElementById("adminPagePin")) document.getElementById("adminPagePin").value = "";
             if(document.getElementById("adminPagePinConfirm")) document.getElementById("adminPagePinConfirm").value = "";
             if(document.getElementById("adminPagePinEnabled")) document.getElementById("adminPagePinEnabled").checked = false;
             document.getElementById("showClosedMessage").checked = storeSettings.showClosedMessage !== false;
