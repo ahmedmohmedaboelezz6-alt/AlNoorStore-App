@@ -2815,24 +2815,34 @@ window.noorLoadStoreDocSettings=noorLoadStoreDocSettings;
 /* فيديو مقدمة المتجر من الإدارة: الإعدادات تتخزن محليًا للفتح الجاي،
    والفيديو المجزأ ما يتجابش غير لو شاشة المقدمة ظاهرة فعلًا والنت مش ضعيف. */
 let noorIntroVideoPromiseFor="";
+async function noorFetchIntroVideo(cfg){
+    try{
+        try{ await noorAnonSignIn(); }catch(_){}
+        const snap=await getDocs(query(collection(db,"storeIntroVideo",cfg.videoId,"chunks"),orderBy("index")));
+        const parts=snap.docs.map(d=>d.data()).sort((a,b)=>Number(a.index)-Number(b.index));
+        if(!parts.length) return "";
+        const bin=parts.map(part=>{const s=atob(String(part.data||""));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;});
+        const url=URL.createObjectURL(new Blob(bin,{type:cfg.mime||"video/mp4"}));
+        try{ if(window.__noorIntroSetVideo) window.__noorIntroSetVideo(url); }catch(_){}
+        return url;
+    }catch(e){ console.warn("intro video fetch",e&&e.code); return ""; }
+}
 function noorSyncIntroVideo(data){
     try{
         const cfg={enabled:data.introVideoEnabled!==false,source:String(data.introVideoSource||"default"),videoId:String(data.introVideoId||""),url:String(data.introVideoUrl||""),mime:String(data.introVideoMime||"video/mp4"),version:Number(data.introVideoUpdatedAt||0)};
         try{ localStorage.setItem("noor_intro_video_cfg_"+String(activeStoreId||"main"),JSON.stringify(cfg)); }catch(_){}
         if(cfg.source!=="custom"||!cfg.videoId||cfg.url) return;
+        /* v386: على النت الضعيف ما بنجيبش الفيديو مقدمًا، بس بنسجّل
+           دالة تجيبه أول ما العميل يضغط بدء، فالمقدمة ما تختفيش. */
+        window.__noorIntroFetchCustom=function(){
+            if(noorIntroVideoPromiseFor===cfg.videoId&&window.__noorIntroVideoPromise) return window.__noorIntroVideoPromise;
+            noorIntroVideoPromiseFor=cfg.videoId;
+            window.__noorIntroVideoPromise=noorFetchIntroVideo(cfg);
+            return window.__noorIntroVideoPromise;
+        };
         if(window.__noorIntroSlow) return;
         if(!document.getElementById("noorVIntro")&&!window.__noorIntroCustomId) return;
-        if(noorIntroVideoPromiseFor===cfg.videoId&&window.__noorIntroVideoPromise) return;
-        noorIntroVideoPromiseFor=cfg.videoId;
-        window.__noorIntroVideoPromise=(async()=>{
-            const snap=await getDocs(query(collection(db,"storeIntroVideo",cfg.videoId,"chunks"),orderBy("index")));
-            const parts=snap.docs.map(d=>d.data()).sort((a,b)=>Number(a.index)-Number(b.index));
-            if(!parts.length) return "";
-            const bin=parts.map(part=>{const s=atob(String(part.data||""));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;});
-            const url=URL.createObjectURL(new Blob(bin,{type:cfg.mime||"video/mp4"}));
-            try{ if(window.__noorIntroSetVideo) window.__noorIntroSetVideo(url); }catch(_){}
-            return url;
-        })().catch(()=> "");
+        window.__noorIntroFetchCustom();
     }catch(_){}
 }
 window.noorSyncIntroVideo=noorSyncIntroVideo;

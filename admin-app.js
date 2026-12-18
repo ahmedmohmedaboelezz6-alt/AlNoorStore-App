@@ -6696,6 +6696,11 @@ window.uploadStoreIntroVideo=async function(){
             await setDoc(doc(db,"storeIntroVideo",videoId,"chunks",String(i)),{index:i,data:String(dataUrl).split(",")[1]||""});
         }
         await noorApplyIntroSettings("custom",videoId,{introVideoName:String(file.name||"").slice(0,160),introVideoMime:file.type||"video/mp4",introVideoSize:file.size});
+        /* v386: تحقق فعلي إن الإعداد والأجزاء اتحفظوا قبل ما نقول اترفع */
+        const verifySettings=await getDoc(doc(db,"settings","store"));
+        const verifyChunks=await getDocs(collection(db,"storeIntroVideo",videoId,"chunks"));
+        if(!verifySettings.exists()||String(verifySettings.data().introVideoId||"")!==videoId||verifyChunks.size!==chunkCount)
+            throw new Error("الرفع ما اتأكدش: الإعدادات="+String(verifySettings.exists()&&verifySettings.data().introVideoId||"فاضية")+" والأجزاء="+verifyChunks.size+"/"+chunkCount);
         if(input)input.value="";
         if(oldId&&oldId!==videoId){try{await noorDeleteIntroVideo(oldId);}catch(_){}}
         toast("اترفع الفيديو وبقى مقدمة المتجر عند العملاء 🎬");
@@ -6703,8 +6708,29 @@ window.uploadStoreIntroVideo=async function(){
         console.error("Upload intro video",err);
         try{await noorDeleteIntroVideo(videoId);}catch(_){}
         renderStoreIntroAdmin();
-        toast("تعذر رفع الفيديو. لو الرسالة عن الصلاحيات، قواعد Firebase لسه محتاجة تفعيل مجموعة storeIntroVideo","error");
+        const why=String(err?.code||err?.message||err||"");
+        renderStoreIntroAdmin("فشل رفع الفيديو: "+why+(String(why).includes("permission")?" — قواعد Firebase محتاجة تفعيل مجموعة storeIntroVideo (النص في docs/store-intro-video-rules.txt)":""));
+        toast("تعذر رفع الفيديو: "+why,"error");
     }
+};
+window.previewStoreIntroVideo=async function(){
+    const box=document.getElementById("introVideoPreview");if(!box)return;
+    const src=String(storeSettings.introVideoSource||"default");
+    if(src==="none"){box.innerHTML="مفيش فيديو مقدمة حاليًا";return;}
+    if(src!=="custom"||!storeSettings.introVideoId){
+        const def=activeAdminStoreId==="main"?"intro-v3.mp4":"";
+        box.innerHTML=def?`<video controls playsinline preload="metadata" src="${def}" style="width:100%;max-height:320px;border-radius:14px;background:#000"></video>`:"الفيديو الحالي: الافتراضي بتاع المتجر ده";
+        return;
+    }
+    box.textContent="بنجهّز المعاينة…";
+    try{
+        const snap=await getDocs(collection(db,"storeIntroVideo",String(storeSettings.introVideoId),"chunks"));
+        const parts=snap.docs.map(d=>d.data()).sort((a,b)=>Number(a.index)-Number(b.index));
+        if(!parts.length){box.textContent="⚠️ الفيديو المرفوع مش موجود في Firebase (مفيش أجزاء) — ارفعه تاني";return;}
+        const bin=parts.map(part=>{const s=atob(String(part.data||""));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;});
+        const url=URL.createObjectURL(new Blob(bin,{type:storeSettings.introVideoMime||"video/mp4"}));
+        box.innerHTML=`<video controls playsinline preload="metadata" src="${url}" style="width:100%;max-height:320px;border-radius:14px;background:#000"></video>`;
+    }catch(e){box.textContent="تعذر تحميل المعاينة: "+String(e?.code||e?.message||e);}
 };
 window.removeStoreIntroVideo=async function(){
     if(!confirm("تشيل فيديو المقدمة من عند العملاء خالص؟"))return;
@@ -7297,6 +7323,15 @@ function setPublicChatAdminState(enabled){
     if(input)input.placeholder=publicChatAdminEnabled?"اكتب رسالة تظهر لكل العملاء...":"المحادثة متوقفة؛ شغّلها لإرسال رسالة عامة";
     const setting=document.getElementById("storePublicChatEnabled");if(setting)setting.value=String(publicChatAdminEnabled);
 }
+/* v386: زر إيقاف/تشغيل المحادثة العامة كان بينادي دالة مش موجودة */
+window.togglePublicChatFromAdmin=async function(){
+    const next=!publicChatAdminEnabled;
+    try{
+        await setDoc(doc(db,"settings","store"),{publicChatEnabled:next,updatedAt:serverTimestamp()},{merge:true});
+        setPublicChatAdminState(next);
+        toast(next?"اتشغّلت المحادثة العامة":"اتوقفت المحادثة العامة");
+    }catch(e){console.error(e);toast("تعذر تغيير حالة المحادثة العامة: "+String(e?.code||e?.message||e),"error");}
+};
 /* v367: كان فيه تعريفان لـinitPublicChatAdmin؛ التعيين القديم كان بيغطي
    تعريف v366 (function declaration بتترفع وبعدين التعيين يكتب فوقها)
    فإصلاح التحميل الفوري والـwatchdog عمره ما اشتغل. اتشال التعيين
