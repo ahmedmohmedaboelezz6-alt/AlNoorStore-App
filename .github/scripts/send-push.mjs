@@ -253,8 +253,14 @@ async function fsTokenHolders(base, token, collectionPath) {
         value: { timestampValue: '2020-01-01T00:00:00Z' } } },
       orderBy: [{ field: { fieldPath: 'pushEnabledAt' }, direction: 'DESCENDING' }] }
   ];
+  /* v400: نفس إصلاح الـWorker — دمج الاستعلامين الأول والتاني بدل
+     الوقوف عند أول نتيجة، عشان أجهزة الحفظ الاحتياطي من غير
+     hasPushToken ما تقعش من الإرسال للكل. */
+  const byName = new Map();
   let docs = [];
-  for (const q of queries) {
+  for (let qi = 0; qi < queries.length; qi++) {
+    const q = queries[qi];
+    if (qi === 2 && [...byName.values()].some(c => Array.isArray(c.fcmTokens) && c.fcmTokens.some(t => typeof t === 'string' && t.length > 20))) break;
     const res = await fetch(parent + ':runQuery', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
@@ -271,9 +277,9 @@ async function fsTokenHolders(base, token, collectionPath) {
       const d = row && row.document;
       if (d) docs.push(Object.assign({ id: d.name.split('/').pop(), _name: d.name }, decodeFields(d.fields)));
     }
-    if (docs.some(c => Array.isArray(c.fcmTokens) && c.fcmTokens.some(t => typeof t === 'string' && t.length > 20))) break;
+    for (const c of docs) if (!byName.has(c._name)) byName.set(c._name, c);
   }
-  return docs;
+  return [...byName.values()];
 }
 async function fsPatch(base, token, docName, fields) {
   if (DRY_RUN) return;
