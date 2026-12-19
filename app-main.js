@@ -2146,26 +2146,27 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* v394: إعلان اختياري لتثبيت المتجر من المتصفح (أحمد طلبه تاني
-   2026-12-19 بعد ما كان شاله). بيظهر مرة واحدة بعد دخول العميل،
-   في كل المتاجر لأنها كلها نفس الصفحة، ويتقفل بـ✕ أو «مش دلوقتي»
-   وما يظهرش تاني. زر التثبيت بينادي نافذة المتصفح الحقيقية
-   (beforeinstallprompt) لو متاحة؛ على آيفون بيشرح إضافة سفاري
-   للشاشة الرئيسية. لو المتجر مثبّت/مفتوح standalone ما يظهرش. */
-const NOOR_INSTALL_AD_KEY="noor_install_ad_state_v3";
-function noorInstallAdState(){ try{return String(localStorage.getItem(NOOR_INSTALL_AD_KEY)||"");}catch(e){return "";} }
-function noorMarkInstallAd(st){ try{localStorage.setItem(NOOR_INSTALL_AD_KEY,String(st||""));}catch(e){} }
+   2026-12-19 بعد ما كان شاله). v396 بأمر أحمد: بيظهر كل مرة
+   العميل يفتح اللينك، في كل المتاجر لأنها كلها نفس الصفحة،
+   ويتقفل بـ✕ أو «مش دلوقتي» للفتحة دي بس، والفتحة اللي بعدها
+   يظهر تاني. القفل في الذاكرة بس، مش محفوظ على الجهاز. زر
+   التثبيت بينادي نافذة المتصفح الحقيقية (beforeinstallprompt)
+   لو متاحة؛ على آيفون بيشرح إضافة سفاري للشاشة الرئيسية.
+   لو المتجر مفتوح من أيقونته standalone ما يظهرش. */
+let noorInstallAdClosedThisOpen=false;
+function noorInstallAdState(){ return noorInstallAdClosedThisOpen?"dismissed":""; }
+function noorMarkInstallAd(st){ if(st==="dismissed"||st==="installed")noorInstallAdClosedThisOpen=true; }
 function noorIsIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1); }
 function noorIsStandalone(){ try{return window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;}catch(e){return false;} }
 function noorInstallAdDecision(d){
     d=d||{};
-    if(d.standalone||d.installed||d.state==="installed")return "installed";
+    if(d.standalone)return "installed";
     if(d.state==="dismissed")return "closed";
-    if(!d.mobile&&!d.hasPrompt)return "closed";
-    if(!d.entered||d.blocked)return "wait";
+    if(d.blocked)return "wait";
     return "show";
 }
 window.__noorInstallTest={decision:noorInstallAdDecision,state:noorInstallAdState};
-let noorInstallAdTimer=0,noorInstallAdTries=0,noorInstallAdChecked=false;
+let noorInstallAdTimer=0,noorInstallAdTries=0;
 function noorScheduleInstallAd(delay){
     if(noorInstallAdTimer)return;
     noorInstallAdTimer=setTimeout(function(){noorInstallAdTimer=0;noorMaybeShowInstallAd();},Math.max(0,Number(delay)||0));
@@ -2174,19 +2175,13 @@ window.noorScheduleInstallAd=noorScheduleInstallAd;
 async function noorMaybeShowInstallAd(){
     try{
         if(document.getElementById("noorInstallCard"))return;
-        if(!noorInstallAdChecked&&navigator.getInstalledRelatedApps){
-            noorInstallAdChecked=true;
-            try{const apps=await navigator.getInstalledRelatedApps();if(apps&&apps.length){noorMarkInstallAd("installed");window.__noorInstalled=true;return;}}catch(e){}
-        }
         const promo=document.getElementById("noorStoresPromo");
         const blocked=!!document.getElementById("noorPushGate")||!!(promo&&!promo.hidden&&promo.offsetParent!==null);
         const decision=noorInstallAdDecision({
-            standalone:noorIsStandalone(),installed:!!window.__noorInstalled,
-            state:noorInstallAdState(),hasPrompt:!!window.__noorInstallPrompt,
-            mobile:(navigator.maxTouchPoints>0&&window.innerWidth<=900)||noorIsIOS(),
-            entered:noorPushPromptEntered(),blocked:blocked
+            standalone:noorIsStandalone(),
+            state:noorInstallAdState(),blocked:blocked
         });
-        if(decision==="installed"){noorMarkInstallAd("installed");return;}
+        if(decision==="installed")return;
         if(decision==="closed")return;
         if(decision==="wait"){noorInstallAdTries++;if(noorInstallAdTries<=240)noorScheduleInstallAd(800);return;}
         noorInstallAdTries=0;
@@ -2201,7 +2196,7 @@ async function noorMaybeShowInstallAd(){
         card.id="noorInstallCard";
         card.setAttribute("role","dialog");
         card.setAttribute("aria-label","تثبيت "+storeName+" على الشاشة الرئيسية");
-        card.style.cssText="position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:32000;max-width:430px;margin:0 auto;background:#101722;border:1px solid rgba(249,115,22,.65);border-radius:20px;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.6);color:#f8fafc;font-family:inherit;text-align:center";
+        card.style.cssText="position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483700;max-width:430px;margin:0 auto;background:#101722;border:1px solid rgba(249,115,22,.65);border-radius:20px;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.6);color:#f8fafc;font-family:inherit;text-align:center";
         card.innerHTML='<button type="button" id="noorInstallCardClose" aria-label="إغلاق" style="position:absolute;top:8px;inset-inline-end:8px;width:34px;height:34px;border:1px solid rgba(248,250,252,.25);border-radius:50%;background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size:16px;font-weight:900;line-height:1;cursor:pointer">✕</button>'
             +'<img src="./icon-192.png" alt="" width="64" height="64" style="border-radius:18px;margin-bottom:10px;box-shadow:0 10px 28px rgba(0,0,0,.5)">'
             +'<strong style="display:block;font-size:19px;margin:0 0 8px">ثبّت '+escapeHTML(storeName)+' على شاشتك الرئيسية</strong>'
