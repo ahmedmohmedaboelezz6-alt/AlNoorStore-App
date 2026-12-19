@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v396";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v397";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -56,7 +56,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=396">
+<link rel="modulepreload" href="./app-main.js?v=397">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4731,7 +4731,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=396"></script>
+<script type="module" src="./app-main.js?v=397"></script>
 
 
 <style id="noor-preview-theme">
@@ -5881,10 +5881,10 @@ body.preview-mode .store-status-badge{ display:none !important; }
   function sync(){
     var chip=document.getElementById("noorFreshChip");
     if(!chip) return;
-    var cards=document.querySelectorAll(".product-card").length;
+    var grid=document.getElementById("productsGrid");var cards=grid?grid.getElementsByClassName("product-card").length:0;
     chip.hidden = !(window.__noorStale===true && cards>0);
   }
-  var t=setInterval(sync,600);
+  var t=setInterval(sync,1500);
   setTimeout(function(){ clearInterval(t); sync(); },30000);
   sync();
 })();
@@ -6309,8 +6309,8 @@ html.noor-vintro-on body{overflow:hidden}
 })();
 </script>
 <script>/* الغرفة العامة مقفولة: مفيش كلام عميل ولا رقم ولا عنوان في مكان أي زائر يقرأه */
-(function(){function kill(){document.querySelectorAll('.public-chat-dock,.public-chat-widget,#publicChatPage').forEach(function(n){n.remove();});}
-function boot(){kill();try{new MutationObserver(kill).observe(document.documentElement,{childList:true,subtree:true});}catch(_){}}
+(function(){var SEL='.public-chat-dock,.public-chat-widget,#publicChatPage';function kill(root){if(root&&root.nodeType===1){if(root.matches&&root.matches(SEL)){root.remove();return;}if(root.querySelectorAll)root.querySelectorAll(SEL).forEach(function(n){n.remove();});return;}document.querySelectorAll(SEL).forEach(function(n){n.remove();});}
+function boot(){kill();try{new MutationObserver(function(recs){recs.forEach(function(r){r.addedNodes.forEach(kill);});}).observe(document.documentElement,{childList:true,subtree:true});}catch(_){}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();})();
 </script>
 <style id="noor-warm-light-motion-v230">

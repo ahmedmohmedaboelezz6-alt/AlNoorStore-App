@@ -2183,7 +2183,7 @@ async function noorMaybeShowInstallAd(){
         });
         if(decision==="installed")return;
         if(decision==="closed")return;
-        if(decision==="wait"){noorInstallAdTries++;if(noorInstallAdTries<=240)noorScheduleInstallAd(800);return;}
+        if(decision==="wait"){noorInstallAdTries++;if(noorInstallAdTries<=60)noorScheduleInstallAd(2000);return;}
         noorInstallAdTries=0;
         const storeName=String((activeStoreId!=="main"&&storeSettings&&storeSettings.name)||"متجر النور").trim()||"متجر النور";
         const ios=noorIsIOS(),hasPrompt=!!window.__noorInstallPrompt;
@@ -2777,7 +2777,7 @@ function noorApplyTenantBranding(){
     setTimeout(noorTenantTextSweep, 7000);
     try{
       if(!window.__noorTenantSweepObs){
-        window.__noorTenantSweepObs=new MutationObserver(function(){ if(window.__noorSweepBusy) return; window.__noorSweepBusy=true; setTimeout(function(){ window.__noorSweepBusy=false; noorTenantTextSweep(); }, 400); });
+        window.__noorTenantSweepObs=new MutationObserver(function(recs){ var hit=false; for(var i=0;i<recs.length&&!hit;i++){ var ns=recs[i].addedNodes; for(var j=0;j<ns.length;j++){ if(String(ns[j].textContent||"").indexOf("متجر النور")>=0){hit=true;break;} } } if(!hit||window.__noorSweepBusy) return; window.__noorSweepBusy=true; setTimeout(function(){ window.__noorSweepBusy=false; noorTenantTextSweep(); }, 800); });
         window.__noorTenantSweepObs.observe(document.body,{childList:true,subtree:true});
       }
     }catch(_){}
@@ -3662,7 +3662,7 @@ async function noorLoadProductsPage(){
         noorProductsLoading = false;
         if(!noorProductsQuiet && !noorProductsDone && !noorAutoRestScheduled){
             noorAutoRestScheduled = true;
-            setTimeout(function(){ noorAutoLoadRest(); }, noorIsLowNet()?2500:50);
+            var __autoDelay=noorIsLowNet()?6000:3000; setTimeout(function(){ if(window.requestIdleCallback) requestIdleCallback(function(){ noorAutoLoadRest(); },{timeout:4000}); else noorAutoLoadRest(); },__autoDelay);
         }
     }
 }
@@ -3691,6 +3691,7 @@ async function noorAutoLoadRest(){
         while(!noorProductsDone){
             const before = noorRestPageToken;
             await noorLoadProductsPage();
+            await new Promise(function(r){ setTimeout(r,30); });
             if(noorRestPageToken === before) break;
         }
     }catch(_){}
@@ -8675,7 +8676,7 @@ window.noorOpenChatProduct = function(id){
   try{
     onSnapshot(noorCfgRefIndex(), snap=>{ noorChatCfgApply(snap.exists()?snap.data():{}); }, ()=>{ noorChatCfgApply({}); });
   }catch(e){ noorChatCfgApply({}); }
-  setInterval(()=>{ try{ noorRenderChatChrome(); }catch(e){} }, 3000);
+  setInterval(()=>{ if(document.hidden) return; try{ noorRenderChatChrome(); }catch(e){} }, 10000);
 })();
 
 function subscribeNoorAutoAnswer(){
@@ -12401,7 +12402,10 @@ setInterval(function(){
 },8000);
 (function noorServiceChatWatch(){
   try{
-    const mo=new MutationObserver(function(){
+    const mo=new MutationObserver(function(recs){
+      var relevant=false;
+      for(var i=0;i<recs.length&&!relevant;i++){ var ns=recs[i].addedNodes; for(var j=0;j<ns.length;j++){ var n=ns[j]; if(n&&n.nodeType===1&&(n.id==="chatWindow"||n.id==="noorServicePage"||n.id==="noorServiceChatHost"||(n.querySelector&&n.querySelector("#chatWindow,#noorServiceChatHost")))){relevant=true;break;} } }
+      if(!relevant) return;
       const page=document.getElementById("noorServicePage");
       if(!page||!page.classList.contains("open")) return;
       const host=document.getElementById("noorServiceChatHost");
@@ -12695,13 +12699,19 @@ try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handle
     register(document);
 
     /* عناصر تُبنى لاحقًا من Firebase (إعلانات/أقسام) تدخل نفس الحركة */
-    var pending = false;
-    new MutationObserver(function(){
-      if(pending) return;
-      pending = true;
+    var pendingRoots = [];
+    new MutationObserver(function(recs){
+      recs.forEach(function(r){ r.addedNodes.forEach(function(n){ if(n&&n.nodeType===1) pendingRoots.push(n); }); });
+      if(pendingRoots.length===0 || pendingRoots.__scheduled) return;
+      pendingRoots.__scheduled = true;
       requestAnimationFrame(function(){
-        pending = false;
-        register(document);
+        var roots = pendingRoots; pendingRoots = [];
+        roots.forEach(function(root){
+          if(root.matches && root.matches(SELECTOR) && !root.dataset.noorReveal){
+            root.dataset.noorReveal = "1"; root.classList.add("noor-reveal"); observer.observe(root);
+          }
+          register(root);
+        });
       });
     }).observe(document.body, {childList:true, subtree:true});
   }catch(e){ /* الحركة تحسين بصري فقط؛ أي خطأ هنا لا يجب أن يعطّل المتجر */ }
@@ -12878,10 +12888,20 @@ try { noorWatchGatewayReturn(); } catch(e) { console.warn("Gateway return handle
       $$('a[target="_blank"]',root).forEach(function(a){a.rel="noopener noreferrer"});
     };
     enhanceDynamic(document);
-    var pending=false;
-    new MutationObserver(function(){
-      if(pending)return;pending=true;
-      requestAnimationFrame(function(){pending=false;enhanceDynamic(document);syncCats()});
+    var pendingRoots=[];
+    new MutationObserver(function(recs){
+      var catsTouched=false;
+      recs.forEach(function(r){
+        if(r.target&&r.target.id==="categories"){catsTouched=true;pendingRoots.__cats=true;}
+        r.addedNodes.forEach(function(n){ if(n&&n.nodeType===1)pendingRoots.push(n); });
+      });
+      if(!pendingRoots.length&&!catsTouched)return;
+      if(pendingRoots.__scheduled)return;pendingRoots.__scheduled=true;
+      requestAnimationFrame(function(){
+        var roots=pendingRoots;pendingRoots=[];
+        roots.forEach(function(root){enhanceDynamic(root);});
+        if(catsTouched||roots.__cats)syncCats();
+      });
     }).observe(document.body,{childList:true,subtree:true});
   }catch(e){/* لمسات واجهة فقط؛ لا تعطل المتجر أبدًا */}
 })();
