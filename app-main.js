@@ -1927,6 +1927,16 @@ async function noorEnablePushOnce(btn,opts){
                 token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
             }
         }
+        /* v406: تجديد قسري رجّع نفس التوكن = الاشتراك القديم لسه عايش.
+           نلغي اشتراك المتصفح نفسه ونطلب توكن جديد، وإلا «التجديد»
+           يبقى حفظ نفس الرقم المكسور تاني. */
+        if(opts&&opts.forceRefresh&&previousToken&&token===previousToken){
+            try{
+                const sub=reg.pushManager?await reg.pushManager.getSubscription():null;
+                if(sub)await sub.unsubscribe();
+            }catch(e){}
+            token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
+        }
         if(!token) return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
         try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
         stage="save";
@@ -2192,9 +2202,32 @@ function noorMaybeShowPushPrompt(){
         if(!customer||!customer.id){ noorSchedulePushPrompt(3000); return; }
         if(!window.__noorPushRefreshing){
             window.__noorPushRefreshing=true;
-            window.noorEnablePush(null,{silent:true}).then(function(r){
+            /* v406: الإشعارات كانت بتوصل التليفونات وبعدين وقفت عند
+               أحمد وصاحبه رغم الإذن مفعّل، والكمبيوتر بيوصله. الاشتراك
+               القديم على التليفون ممكن يفضل «ناجح» عند FCM وما يعرضش،
+               وإعادة التسجيل العادية بترجع نفس التوكن. التجديد القسري
+               كان مربوط بدوسة الجرس بس، فاللي ما داسش فضل مكسور.
+               دلوقتي أول فتح بعد كل نسخة جديدة بيجدّد الاشتراك تلقائيًا
+               مرة واحدة (من غير إشعار تجربة مفاجئ)، والعلامة بتتحط
+               بعد نجاح الحفظ بس، فالفشل يتعاد في الفتحة الجاية. */
+            let forceRefresh=false;
+            try{
+                const build=String(window.NOOR_BUILD||"");
+                const lastTry=Number(localStorage.getItem("noor_push_force_refresh_try_at")||0);
+                forceRefresh=!!build&&localStorage.getItem("noor_push_force_refresh_build")!==build
+                    &&Date.now()-lastTry>600000;
+                if(forceRefresh)localStorage.setItem("noor_push_force_refresh_try_at",String(Date.now()));
+            }catch(e){}
+            window.noorEnablePush(null,{silent:true,forceRefresh:forceRefresh}).then(function(r){
                 window.__noorPushRefreshing=false;
-                if(r&&r.ok){window.__noorPushRefreshFails=0;return;}
+                if(r&&r.ok){
+                    window.__noorPushRefreshFails=0;
+                    if(forceRefresh){try{
+                        localStorage.setItem("noor_push_force_refresh_build",String(window.NOOR_BUILD||""));
+                        localStorage.setItem("noor_push_force_refresh_at",String(Date.now()));
+                    }catch(e){}}
+                    return;
+                }
                 noorMarkPushError(r);
                 window.__noorPushRefreshFails=(window.__noorPushRefreshFails||0)+1;
                 if(window.__noorPushRefreshFails<=3)noorSchedulePushPrompt(4000*window.__noorPushRefreshFails,true);
@@ -2541,10 +2574,14 @@ window.noorBellTap=function(){
         if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&window.noorEnablePush){
             /* التجديد القسري وإشعار التجربة مرة كل يوم بس، مش كل دوسة جرس */
             let forceRefresh=true;
-            try{ forceRefresh=Date.now()-Number(localStorage.getItem("noor_push_force_refresh_at")||0)>86400000; }catch(_){}
+            try{ forceRefresh=Date.now()-Number(localStorage.getItem("noor_push_force_refresh_at")||0)>86400000
+                ||localStorage.getItem("noor_push_force_refresh_build")!==String(window.NOOR_BUILD||""); }catch(_){}
             window.noorEnablePush(null,{silent:true,forceRefresh:forceRefresh,verifyDisplay:forceRefresh}).then(function(r){
                 try{
-                    if(r&&r.ok&&forceRefresh)localStorage.setItem("noor_push_force_refresh_at",String(Date.now()));
+                    if(r&&r.ok&&forceRefresh){
+                        localStorage.setItem("noor_push_force_refresh_at",String(Date.now()));
+                        localStorage.setItem("noor_push_force_refresh_build",String(window.NOOR_BUILD||""));
+                    }
                     toast((r&&r.message)||(r&&r.ok?"جهازك متسجل للإشعارات 🔔":"تسجيل جهازك للإشعارات ما كملش"),r&&r.ok?"success":"error");
                 }catch(_){}
             }).catch(function(){});
