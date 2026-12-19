@@ -8377,10 +8377,10 @@ const auth = getAuth(app);
         if(code==='auth/network-request-failed') return 'الشبكة وقعت. جرب تاني.';
         return 'تعذر تسجيل الدخول: '+(code||((e&&e.message)||''));
     }
-    function showSignIn(){
+    function showSignIn(msg){
         mount();
         q('noorGateErr').textContent='';
-        q('noorGateMsg').textContent='سجّل الدخول للمتابعة.';
+        q('noorGateMsg').textContent=msg||'سجّل الدخول للمتابعة.';
         q('noorGateBtn').innerHTML=
            '<form id="noorGateEmailForm" autocomplete="on" style="margin:0">'
           +'<input id="noorGateEmail" type="email" inputmode="email" autocomplete="username" placeholder="البريد الإلكتروني" spellcheck="false">'
@@ -8455,7 +8455,13 @@ const auth = getAuth(app);
         }catch(_){ /* القواعد ممكن ترفض التسجيل الذاتي؛ الدخول مش واقف عليه */ }
     }
     onAuthStateChanged(auth, async user=>{
-        if(!user){ showSignIn(); return; }
+        /* v410: جلسة الزائر المجهولة من المتجر مش تسجيل دخول؛ كانت
+           بتعدّي البوابة وتقفل كل حاجة بصلاحيات مرفوضة. */
+        if(!user||user.isAnonymous){
+            try{ sessionStorage.removeItem('noorGateReady'); }catch(_){}
+            showSignIn(user?'أنت داخل كزائر، وده ما ينفعش للوحة التحكم. سجّل دخولك بجوجل أو بالبريد عشان تقدر تشتغل.':undefined);
+            return;
+        }
         if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
             window.__noorStoreStaffMode=true;
         await noorRegisterPanelAccount(user);
@@ -8580,20 +8586,20 @@ const auth = getAuth(app);
             msg('تعذر الحفظ: '+(code||((e&&e.message)||'')),'#fca5a5');
         }
     }
-    function open(){ ensure(); if(!auth.currentUser){ return; } renderReady(); el('noorPwWrap').style.display='flex'; }
+    function open(){ ensure(); if(!auth.currentUser||auth.currentUser.isAnonymous){ return; } renderReady(); el('noorPwWrap').style.display='flex'; }
     function refresh(){
         ensure();
         const u=auth.currentUser;
         const launch=el('noorPwLauncher');
         if(!launch) return;
-        if(u&&!hasPassword(u)){ launch.style.display='block'; launch.textContent='🔑 اعمل كلمة مرور'; }
-        else if(u&&hasPassword(u)){ launch.style.display='block'; launch.textContent='🔑 تغيير كلمة المرور'; }
+        if(u&&!u.isAnonymous&&!hasPassword(u)){ launch.style.display='block'; launch.textContent='🔑 اعمل كلمة مرور'; }
+        else if(u&&!u.isAnonymous&&hasPassword(u)){ launch.style.display='block'; launch.textContent='🔑 تغيير كلمة المرور'; }
         else { launch.style.display='none'; }
     }
     window.noorOpenPasswordSetup=open;
     onAuthStateChanged(auth,user=>{
         refresh();
-        if(!user) { close(); return; }
+        if(!user||user.isAnonymous) { close(); return; }
         if(!hasPassword(user)){
             let seen=false; try{ seen=sessionStorage.getItem('noorPwCardShown')==='1'; }catch(_){}
             if(!seen){ try{ sessionStorage.setItem('noorPwCardShown','1'); }catch(_){} setTimeout(open,1500); }

@@ -81,7 +81,7 @@ window.signIn = async function () {
 };
 
 onAuthStateChanged(auth, async user => {
-  if (!user) { showSplash("سجّل الدخول بحساب المتجر عشان تدخل اللوحة.", true, true); return; }
+  if (!user || user.isAnonymous) { showSplash("سجّل الدخول بحساب المتجر عشان تدخل اللوحة.", true, true); return; }
   showSplash("بنتأكد من صلاحيتك...", false, false);
   const avatar = $("userAvatar");
   avatar.innerHTML = user.photoURL ? `<img src="${esc(user.photoURL)}" alt="">` : '<i class="fa-solid fa-user"></i>';
