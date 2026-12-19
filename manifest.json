@@ -1,17 +1,13 @@
 {
-  "id": "./index.html?store=main",
+  "id": "./",
   "name": "متجر النور — أدوات كهرباء ومنزلية",
   "short_name": "متجر النور",
   "description": "متجر النور للأدوات الكهربائية والمنزلية. تسوّق، تابع طلبك، وتواصل مع المتجر.",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "./index.html?store=main",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": [
-    "standalone",
-    "minimal-ui"
-  ],
   "orientation": "portrait",
   "background_color": "#080b12",
   "theme_color": "#8c1c1c",
@@ -45,26 +41,10 @@
       "purpose": "maskable"
     }
   ],
-  "screenshots": [
-    {
-      "src": "./screenshot-home.png",
-      "sizes": "540x1169",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "واجهة متجر النور"
-    },
-    {
-      "src": "./screenshot-products.png",
-      "sizes": "540x1169",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "المنتجات والأقسام"
-    }
-  ],
   "shortcuts": [
     {
       "name": "المنتجات",
-      "url": "./index.html?store=main#productsSection",
+      "url": "./index.html#productsSection",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -75,7 +55,7 @@
     },
     {
       "name": "تتبع الطلب",
-      "url": "./index.html?store=main#orderTrackingSection",
+      "url": "./index.html#orderTrackingSection",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -86,7 +66,7 @@
     },
     {
       "name": "خدمة العملاء",
-      "url": "./index.html?store=main&view=chat",
+      "url": "./index.html?view=chat",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -94,24 +74,6 @@
           "type": "image/png"
         }
       ]
-    }
-  ],
-  "launch_handler": {
-    "client_mode": "focus-existing"
-  },
-  "share_target": {
-    "action": "./index.html?store=main",
-    "method": "GET",
-    "params": {
-      "title": "title",
-      "text": "text",
-      "url": "url"
-    }
-  },
-  "related_applications": [
-    {
-      "platform": "webapp",
-      "url": "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/manifest.json"
     }
   ]
 }

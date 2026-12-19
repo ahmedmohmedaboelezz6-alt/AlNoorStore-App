@@ -2151,7 +2151,7 @@ document.addEventListener("visibilitychange",function(){
    وما يظهرش تاني. زر التثبيت بينادي نافذة المتصفح الحقيقية
    (beforeinstallprompt) لو متاحة؛ على آيفون بيشرح إضافة سفاري
    للشاشة الرئيسية. لو المتجر مثبّت/مفتوح standalone ما يظهرش. */
-const NOOR_INSTALL_AD_KEY="noor_install_ad_state_v2";
+const NOOR_INSTALL_AD_KEY="noor_install_ad_state_v3";
 function noorInstallAdState(){ try{return String(localStorage.getItem(NOOR_INSTALL_AD_KEY)||"");}catch(e){return "";} }
 function noorMarkInstallAd(st){ try{localStorage.setItem(NOOR_INSTALL_AD_KEY,String(st||""));}catch(e){} }
 function noorIsIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1); }
