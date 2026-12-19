@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v398";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v399";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -7053,13 +7053,15 @@ body.season-theme-ramadan .season-theme-badge,body.season-theme-eid .season-them
   });
 })();
 </script>
-<style id="noor-scroll-fix-v398">
-/* v398: النزول لتحت ما يقفش — overflow-x:hidden على body كان بيكسب على إصلاح clip وبيحوّل body لحاوية تمرير في بعض المتصفحات/WebViews */
-html:not([data-noor-gate]):not(.noor-vintro-on){overflow-x:clip!important;overflow-y:auto!important}
-html:not([data-noor-gate]):not(.noor-vintro-on) body:not(.noor-notifications-open){overflow-x:clip!important;overflow-y:visible!important;touch-action:pan-x pan-y;overscroll-behavior-y:auto}
-@supports not (overflow:clip){html:not([data-noor-gate]):not(.noor-vintro-on),html:not([data-noor-gate]):not(.noor-vintro-on) body:not(.noor-notifications-open){overflow-x:hidden!important}}
+<style id="noor-scroll-fix-v399">
+/* v399: الجزء اليمين ما يبوظش — الصفحة ما تتسحبش بالعرض ولا يظهر شريط فاضي/ظل سلة على اليمين، والنزول لتحت يفضل شغال */
+html:not([data-noor-gate]):not(.noor-vintro-on){overflow-x:hidden!important;overflow-x:clip!important;overflow-y:auto!important;overscroll-behavior-x:none}
+html:not([data-noor-gate]):not(.noor-vintro-on) body:not(.noor-notifications-open){overflow-x:hidden!important;overflow-x:clip!important;overflow-y:visible!important;max-width:100%;touch-action:pan-y;overscroll-behavior-x:none;overscroll-behavior-y:auto}
+/* السلة المقفولة بره الشاشة على اليمين: اخفيها وظلها تمامًا لحد ما تتفتح */
+.cart:not(.open){visibility:hidden!important;box-shadow:none!important;pointer-events:none!important;transition:right .45s var(--noor-ease),visibility 0s .45s}
+.cart.open{visibility:visible;transition:right .45s var(--noor-ease),visibility 0s}
 /* السحبة العمودية فوق صف منتجات/إعلانات أفقي تمرّر الصفحة، والأفقية تحرّك الصف */
-.ads-container,#productsGrid.products-grid,.cart-empty-suggestion-grid,.noor-quick-chips,.categories,.category-row,.chips-row{touch-action:pan-x pan-y!important;overscroll-behavior-y:auto!important;-webkit-overflow-scrolling:touch}
+.ads-container,#productsGrid.products-grid,.cart-empty-suggestion-grid,.noor-quick-chips,.categories,.category-row,.chips-row{max-width:100%;touch-action:pan-x pan-y!important;overscroll-behavior-y:auto!important;-webkit-overflow-scrolling:touch}
 /* طبقات مقفولة ما تستقبلش لمس ولا تحبس السحبة */
 .modal:not(.show),.loader.hide,.noor-stores-promo[hidden]{pointer-events:none!important}
 </style>
