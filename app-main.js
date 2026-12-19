@@ -2110,14 +2110,11 @@ async function noorEnablePushOnce(btn,opts){
                             const title=rawTitle.includes("متجر النور")?rawTitle:"متجر النور • "+rawTitle;
                             const tag=d.tag||d.notificationId||("noor-"+Date.now());
                             try{
+                                /* v408: حد أدنى مضمون زي عامل الخدمة */
                                 await reg.showNotification(title,{
                                     body:n.body||d.body||"عندك إشعار جديد من متجر النور",
-                                    icon:d.icon||"./notification-icon-192.png",
-                                    badge:"./notification-badge.png",
-                                    dir:"rtl",lang:"ar",silent:false,
-                                    vibrate:[300,100,300,100,300],
+                                    icon:"./notification-icon-192.png",
                                     tag:tag,
-                                    renotify:true,
                                     data:{url:d.url||"./index.html"}
                                 });
                             }catch(_){
@@ -2142,11 +2139,7 @@ async function noorEnablePushOnce(btn,opts){
                 await reg.showNotification("متجر النور • تجربة إشعارات",{
                     body:"لو شفت الإشعار ده بره المتجر، جهازك جاهز يستقبل إشعاراتنا 🔔",
                     icon:"./notification-icon-192.png",
-                    badge:"./notification-badge.png",
-                    dir:"rtl",lang:"ar",silent:false,
-                    vibrate:[300,100,300],
                     tag:"noor-display-test-"+Date.now(),
-                    renotify:true,
                     data:{url:"./index.html"}
                 });
             }catch(displayError){
@@ -2210,14 +2203,12 @@ function noorMaybeShowPushPrompt(){
                دلوقتي أول فتح بعد كل نسخة جديدة بيجدّد الاشتراك تلقائيًا
                مرة واحدة (من غير إشعار تجربة مفاجئ)، والعلامة بتتحط
                بعد نجاح الحفظ بس، فالفشل يتعاد في الفتحة الجاية. */
-            let forceRefresh=false;
-            try{
-                const build=String(window.NOOR_BUILD||"");
-                const lastTry=Number(localStorage.getItem("noor_push_force_refresh_try_at")||0);
-                forceRefresh=!!build&&localStorage.getItem("noor_push_force_refresh_build")!==build
-                    &&Date.now()-lastTry>600000;
-                if(forceRefresh)localStorage.setItem("noor_push_force_refresh_try_at",String(Date.now()));
-            }catch(e){}
+            /* v408: مفيش حذف اشتراك تلقائي مع كل نسخة جديدة. النسخ
+               بتتنشر كذا مرة في اليوم، وفتحة قصيرة تتقفل في نص
+               التجديد كانت ممكن تسيب الجهاز من غير اشتراك رغم إن
+               الإذن مفعّل والجرس أخضر. الفتح يعيد التسجيل العادي
+               بس، والحذف/التجديد القسري لدوسة الجرس اليدوية. */
+            const forceRefresh=false;
             window.noorEnablePush(null,{silent:true,forceRefresh:forceRefresh}).then(function(r){
                 window.__noorPushRefreshing=false;
                 if(r&&r.ok){
@@ -2572,11 +2563,11 @@ window.noorBellTap=function(){
        نظام تجريبي، وبتقول النتيجة على طول. */
     try{
         if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&window.noorEnablePush){
-            /* التجديد القسري وإشعار التجربة مرة كل يوم بس، مش كل دوسة جرس */
-            let forceRefresh=true;
-            try{ forceRefresh=Date.now()-Number(localStorage.getItem("noor_push_force_refresh_at")||0)>86400000
-                ||localStorage.getItem("noor_push_force_refresh_build")!==String(window.NOOR_BUILD||""); }catch(_){}
-            window.noorEnablePush(null,{silent:true,forceRefresh:forceRefresh,verifyDisplay:forceRefresh}).then(function(r){
+            /* v408: دوسة الجرس إصلاح يدوي صريح، فتجدّد وتثبت العرض
+               كل مرة. بوابة «مرة كل يوم/كل نسخة» كانت بتخلي الدوسة
+               ما تعملش حاجة وما تقولش رسالة، فالمكسور يفضل مكسور. */
+            const forceRefresh=true;
+            window.noorEnablePush(null,{silent:true,forceRefresh:true,verifyDisplay:true}).then(function(r){
                 try{
                     if(r&&r.ok&&forceRefresh){
                         localStorage.setItem("noor_push_force_refresh_at",String(Date.now()));

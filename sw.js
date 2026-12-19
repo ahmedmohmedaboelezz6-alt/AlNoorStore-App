@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v407";
+const VERSION = "noor-v408";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -72,41 +72,26 @@ self.addEventListener("push", event => {
     const d = data.data || (data.webpush && data.webpush.data) || {};
     const rawTitle = String(n.title || d.title || data.title || "متجر النور").trim();
     const title = rawTitle.includes("متجر النور") ? rawTitle : "متجر النور • " + rawTitle;
-    /* v406: خيارات عرض مضمونة بس. الصورة الكبيرة والصوت والأزرار
-       كانت ممكن تترفض في متصفحات تليفون وتدخلنا في مسار الاحتياطي؛
-       الأساس اللي لازم يوصل: عنوان ونص وأيقونة واهتزاز ووسم فريد. */
+    /* v408: الإشعارات بتوصل جوه المتجر ومش بره التليفون رغم الإذن
+       مفعّل. عرض غني (اهتزاز/شارة/اتجاه/وقت/renotify) ممكن يترفض
+       أو يتبلع بصمت في متصفحات أندرويد (سامسونج خصوصًا) فيبان إن
+       الإرسال نجح ومفيش حاجة ظهرت. نعرض بالحد الأدنى المضمون أولًا،
+       وبعدين نتأكد إن الإشعار موجود فعلًا في قائمة إشعارات النظام،
+       ولو مش موجود نعيد العرض بأبسط شكل. */
     const options = {
         body: n.body || d.body || data.body || "عندك إشعار جديد من متجر النور",
-        icon: d.icon || n.icon || "./notification-icon-192.png",
-        badge: "./notification-badge.png",
-        dir: "rtl",
-        lang: "ar",
-        vibrate: [300, 100, 300, 100, 300],
-        timestamp: Date.now(),
-        silent: false,
-        requireInteraction: false,
+        icon: "./notification-icon-192.png",
         tag: d.tag || d.notificationId || n.tag || ("noor-" + Date.now()),
-        renotify: true,
         data: { url: d.url || "./index.html" }
     };
-    /* v360/v404: لو متصفح تليفون رفض خيار من خيارات العرض
-       (صوت/صورة/أزرار/اهتزاز)، الإشعار ما يضيعش: نعرضه بالحد
-       الأدنى المضمون، وبعده العنوان والنص بس. النداء جوه async
-       عشان حتى الرفض المتزامن يتلقط وما يوقعش حدث الـpush كله. */
     event.waitUntil((async () => {
+        try { await self.registration.showNotification(title, options); } catch (_) {}
         try {
-            await self.registration.showNotification(title, options);
+            const shown = await self.registration.getNotifications({ tag: options.tag });
+            if (!shown || !shown.length)
+                await self.registration.showNotification(title, { body: options.body, tag: options.tag, data: options.data });
         } catch (_) {
-            try {
-                await self.registration.showNotification(title, {
-                    body: options.body,
-                    icon: "./notification-icon-192.png",
-                    tag: options.tag,
-                    data: options.data
-                });
-            } catch (__) {
-                await self.registration.showNotification(title, { body: options.body });
-            }
+            try { await self.registration.showNotification(title, { body: options.body }); } catch (__) {}
         }
     })());
 });
