@@ -2073,7 +2073,7 @@ function noorMaybeShowPushPrompt(){
            اللي فاضل: طلب المتصفح الأصلي مرة واحدة عند أول تفاعل
            (v372)، وإعادة التسجيل
            الصامتة للي وافق قبل كده عشان توكنه يفضل شغال. */
-        const old=document.getElementById("noorPushGate"); if(old)old.remove(); const oldInstall=document.getElementById("noorInstallCard"); if(oldInstall)oldInstall.remove();
+        const old=document.getElementById("noorPushGate"); if(old)old.remove();
         document.body.classList.remove("noor-push-gate-open");
         const supported=("Notification" in window)&&("serviceWorker" in navigator)&&("PushManager" in window)&&window.isSecureContext;
         if(!supported||Notification.permission!=="granted")return;
@@ -2114,6 +2114,7 @@ function noorFirstInteractionPushPrompt(ev){
         if(t&&t.closest){
             
             if(t.closest("input,textarea,select"))return;
+            if(t.closest("#noorInstallCard"))return; /* دوسة إعلان التثبيت ما تطلّعش طلب إشعارات فوقه */
             const btn=t.closest("button,a,[role='button']");
             const label=String((btn&&(btn.id+" "+btn.className))||"").toLowerCase();
             if(label.includes("google"))return; /* ما نعطّلش دخول جوجل بنافذة فوقه */
@@ -2143,6 +2144,108 @@ noorSchedulePushPrompt(350);
 document.addEventListener("visibilitychange",function(){
     if(!document.hidden)noorSchedulePushPrompt(250,true);
 });
+
+/* v394: إعلان اختياري لتثبيت المتجر من المتصفح (أحمد طلبه تاني
+   2026-12-19 بعد ما كان شاله). بيظهر مرة واحدة بعد دخول العميل،
+   في كل المتاجر لأنها كلها نفس الصفحة، ويتقفل بـ✕ أو «مش دلوقتي»
+   وما يظهرش تاني. زر التثبيت بينادي نافذة المتصفح الحقيقية
+   (beforeinstallprompt) لو متاحة؛ على آيفون بيشرح إضافة سفاري
+   للشاشة الرئيسية. لو المتجر مثبّت/مفتوح standalone ما يظهرش. */
+const NOOR_INSTALL_AD_KEY="noor_install_ad_state_v2";
+function noorInstallAdState(){ try{return String(localStorage.getItem(NOOR_INSTALL_AD_KEY)||"");}catch(e){return "";} }
+function noorMarkInstallAd(st){ try{localStorage.setItem(NOOR_INSTALL_AD_KEY,String(st||""));}catch(e){} }
+function noorIsIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1); }
+function noorIsStandalone(){ try{return window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;}catch(e){return false;} }
+function noorInstallAdDecision(d){
+    d=d||{};
+    if(d.standalone||d.installed||d.state==="installed")return "installed";
+    if(d.state==="dismissed")return "closed";
+    if(!d.mobile&&!d.hasPrompt)return "closed";
+    if(!d.entered||d.blocked)return "wait";
+    return "show";
+}
+window.__noorInstallTest={decision:noorInstallAdDecision,state:noorInstallAdState};
+let noorInstallAdTimer=0,noorInstallAdTries=0,noorInstallAdChecked=false;
+function noorScheduleInstallAd(delay){
+    if(noorInstallAdTimer)return;
+    noorInstallAdTimer=setTimeout(function(){noorInstallAdTimer=0;noorMaybeShowInstallAd();},Math.max(0,Number(delay)||0));
+}
+window.noorScheduleInstallAd=noorScheduleInstallAd;
+async function noorMaybeShowInstallAd(){
+    try{
+        if(document.getElementById("noorInstallCard"))return;
+        if(!noorInstallAdChecked&&navigator.getInstalledRelatedApps){
+            noorInstallAdChecked=true;
+            try{const apps=await navigator.getInstalledRelatedApps();if(apps&&apps.length){noorMarkInstallAd("installed");window.__noorInstalled=true;return;}}catch(e){}
+        }
+        const promo=document.getElementById("noorStoresPromo");
+        const blocked=!!document.getElementById("noorPushGate")||!!(promo&&!promo.hidden&&promo.offsetParent!==null);
+        const decision=noorInstallAdDecision({
+            standalone:noorIsStandalone(),installed:!!window.__noorInstalled,
+            state:noorInstallAdState(),hasPrompt:!!window.__noorInstallPrompt,
+            mobile:(navigator.maxTouchPoints>0&&window.innerWidth<=900)||noorIsIOS(),
+            entered:noorPushPromptEntered(),blocked:blocked
+        });
+        if(decision==="installed"){noorMarkInstallAd("installed");return;}
+        if(decision==="closed")return;
+        if(decision==="wait"){noorInstallAdTries++;if(noorInstallAdTries<=240)noorScheduleInstallAd(800);return;}
+        noorInstallAdTries=0;
+        const storeName=String((activeStoreId!=="main"&&storeSettings&&storeSettings.name)||"متجر النور").trim()||"متجر النور";
+        const ios=noorIsIOS(),hasPrompt=!!window.__noorInstallPrompt;
+        const guide=hasPrompt
+            ?"دوس «تثبيت» وهيظهر لك طلب المتصفح نفسه، وبعدها أيقونة المتجر تبقى على شاشة تليفونك وتوصلك الإشعارات بره التليفون."
+            :(ios
+                ?"على آيفون: دوس زر المشاركة في Safari تحت، واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة». كده الإشعارات توصلك بره التليفون."
+                :"من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».");
+        const card=document.createElement("div");
+        card.id="noorInstallCard";
+        card.setAttribute("role","dialog");
+        card.setAttribute("aria-label","تثبيت "+storeName+" على الشاشة الرئيسية");
+        card.style.cssText="position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:32000;max-width:430px;margin:0 auto;background:#101722;border:1px solid rgba(249,115,22,.65);border-radius:20px;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.6);color:#f8fafc;font-family:inherit;text-align:center";
+        card.innerHTML='<button type="button" id="noorInstallCardClose" aria-label="إغلاق" style="position:absolute;top:8px;inset-inline-end:8px;width:34px;height:34px;border:1px solid rgba(248,250,252,.25);border-radius:50%;background:rgba(248,250,252,.08);color:#f8fafc;font:inherit;font-size:16px;font-weight:900;line-height:1;cursor:pointer">✕</button>'
+            +'<img src="./icon-192.png" alt="" width="64" height="64" style="border-radius:18px;margin-bottom:10px;box-shadow:0 10px 28px rgba(0,0,0,.5)">'
+            +'<strong style="display:block;font-size:19px;margin:0 0 8px">ثبّت '+escapeHTML(storeName)+' على شاشتك الرئيسية</strong>'
+            +'<span style="display:block;font-size:14px;line-height:1.85;color:#cbd5e1">'+guide+'</span>'
+            +'<button type="button" id="noorInstallCardYes" style="width:100%;margin-top:16px;border:0;border-radius:14px;padding:14px;font:inherit;font-size:16px;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">📲 تثبيت على الشاشة الرئيسية</button>'
+            +'<button type="button" id="noorInstallCardSkip" style="width:100%;margin-top:8px;border:0;background:transparent;color:#94a3b8;font:inherit;font-size:14px;font-weight:800;padding:8px;cursor:pointer">مش دلوقتي</button>';
+        document.body.appendChild(card);
+        const closeCard=function(st){noorMarkInstallAd(st||"dismissed");card.remove();};
+        document.getElementById("noorInstallCardClose").onclick=function(){closeCard("dismissed");};
+        document.getElementById("noorInstallCardSkip").onclick=function(){closeCard("dismissed");};
+        const yesBtn=document.getElementById("noorInstallCardYes");
+        yesBtn.onclick=async function(){
+            const prompt=window.__noorInstallPrompt;
+            if(prompt){
+                window.__noorInstallPrompt=null;
+                yesBtn.disabled=true;yesBtn.textContent="جاري التثبيت…";
+                try{
+                    prompt.prompt();
+                    const choice=await prompt.userChoice;
+                    if(choice&&choice.outcome==="accepted"){closeCard("installed");toast("تم بدء تثبيت "+storeName+" على جهازك");return;}
+                    closeCard("dismissed");return;
+                }catch(e){
+                    yesBtn.disabled=false;yesBtn.textContent="📲 تثبيت على الشاشة الرئيسية";
+                    toast(ios?'دوس زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».':'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',"notification");
+                    return;
+                }
+            }
+            toast(ios?'دوس زر المشاركة في Safari تحت، ثم «إضافة إلى الشاشة الرئيسية»، ثم «إضافة».':'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',"notification");
+        };
+    }catch(e){}
+}
+window.noorMaybeShowInstallAd=noorMaybeShowInstallAd;
+window.addEventListener("noor:install-ready",function(){
+    const card=document.getElementById("noorInstallCard");
+    if(card){card.remove();noorScheduleInstallAd(60);}
+    else noorScheduleInstallAd(300);
+});
+window.addEventListener("noor:installed",function(){
+    noorMarkInstallAd("installed");
+    const card=document.getElementById("noorInstallCard");
+    if(card)card.remove();
+});
+document.addEventListener("visibilitychange",function(){if(!document.hidden)noorScheduleInstallAd(400);});
+noorScheduleInstallAd(1500);
 
 
 /* تذكير إشعار غير مقروء: مرة واحدة بعد مهلة يحددها صاحب المتجر عند الإرسال */
