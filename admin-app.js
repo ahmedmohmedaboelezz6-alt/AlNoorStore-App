@@ -188,7 +188,8 @@ function noorInstantNotify(kind,id,storeId,attempt){
         /* v367: مهلة صريحة ورد الـWorker يرجع بحالته، عشان اللوحة تقول
            السبب الحقيقي (مفيش توكنات/محجوز/خطأ HTTP/CORS) بدل «بيتحاول». */
         const noorPushCtl=(typeof AbortController!=="undefined")?new AbortController():null;
-        const noorPushTimer=noorPushCtl?setTimeout(()=>{try{noorPushCtl.abort();}catch(_){}},15000):null;
+        /* v400: ١٥ ثانية كانت بتقطع النداء والـWorker لسه بيجهز (OAuth+استعلامات)، فالإشعار يضيع بصمت. */
+        const noorPushTimer=noorPushCtl?setTimeout(()=>{try{noorPushCtl.abort();}catch(_){}},40000):null;
         /* v369: text/plain يخلي الطلب simple من غير preflight OPTIONS،
            فلو CORS الـWorker المنشور اتكسر في تعديل، النداء يوصل برضه.
            وkeepalive مع AbortSignal كان بيوقع fetch في متصفحات. */
@@ -248,6 +249,21 @@ async function noorPushToAll(title,message,type,extra){
              title:title||"إشعار جديد",message:String(message||"").slice(0,300),
              type:type||"general"},extra||{}));
     }catch(e){console.warn("All push notification",e);return null;}
+}
+/* v400: اللوحة كانت بتقول «تم الإرسال» من غير ما تستنى نتيجة
+   الـWorker، فأحمد ما يعرفش وصل لكام جهاز ولا وقف ليه. دلوقتي
+   نتيجة الإرسال الحقيقية بتتقال زي ما هي. */
+function noorPushResultText(res){
+    if(!res)return "اتحفظ الإشعار، ونتيجة الإرسال لبره التليفون لسه مش مؤكدة";
+    if(res.quota||res._http===429)return "اتحفظ الإشعار، بس حصة Firestore خلصت النهارده فمش هيوصل بره التليفون غير لما تتجدد";
+    const sent=Number(res.sent||0), failed=Number(res.failed||0);
+    if(sent>0)return "وصل الإشعار بره التليفون لـ "+sent+" جهاز 🔔"+(failed?" (وفشل "+failed+" وهيتعاد لهم)":"");
+    if(res.skipped==="no tokens yet")return "اتحفظ الإشعار بس ما وصلش بره: مفيش أجهزة مسجلة إشعارات في المتجر ده لسه";
+    if(res.skipped==="claimed")return "الإشعار بيتبعت دلوقتي وبيتعاد تلقائيًا لحد ما يوصل";
+    if(res.skipped==="already sent")return "الإشعار ده اتبعت قبل كده";
+    if(res.opaque)return "اتحفظ الإشعار واتنادى مرسِل الإشعارات، وعدد الأجهزة مش باين من الرد";
+    if(res.error)return "اتحفظ الإشعار بس مرسِل الإشعارات ما ردش ("+String(res.error).slice(0,80)+") وبيتعاد تلقائيًا";
+    return "اتحفظ الإشعار، ولسه بيتحاول يتبعت بره التليفون";
 }
 function adminStoreLocalKey(key){ return activeAdminStoreId === "main" ? key : `${key}__${activeAdminStoreId}`; }
 function adminStoragePath(path){
@@ -5517,15 +5533,15 @@ function initNotificationScope(){
 async function sendNotificationToEveryStore(title,message,type,targetType,remindAfterMinutes){
     const rows = activeManagedStoreRows();
     const mainRef=await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,null,remindAfterMinutes));
-    noorInstantNotify("notification",mainRef.id,"main");
+    const results=[await noorInstantNotify("notification",mainRef.id,"main")];
     for(const row of rows){
         const rowRef=await addDoc(
             firestoreCollection(db,"stores",String(row.id),"notifications"),
             notificationPayload(title,message,type,targetType,String(row.id),remindAfterMinutes)
         );
-        noorInstantNotify("notification",rowRef.id,String(row.id));
+        results.push(await noorInstantNotify("notification",rowRef.id,String(row.id)));
     }
-    return rows.length + 1;
+    return {stores:rows.length + 1, results};
 }
 
 function noorYoutubeId(url){
@@ -5677,7 +5693,7 @@ document
                     return;
                 }
 
-                await addCustomerNotification(
+                const customerResult = await addCustomerNotification(
                     customerId,
                     title,
                     message,
@@ -5685,7 +5701,7 @@ document
                     remindAfterMinutes
                 );
 
-                toast("تم إرسال الإشعار للعميل مباشرة 🔔");
+                toast(noorPushResultText(customerResult));
 
             }else{
 
@@ -5696,19 +5712,21 @@ document
 
                 if(notificationScope==="all" && activeAdminStoreId==="main"){
 
-                    const sent = await sendNotificationToEveryStore(
+                    const every = await sendNotificationToEveryStore(
                         title,
                         message,
                         type,
                         targetType,
                         remindAfterMinutes
                     );
-
-                    toast("تم إرسال الإشعار إلى " + sent + " متجر 🔔");
+                    const devices = (every.results||[]).reduce((a,r)=>a+Number(r&&r.sent||0),0);
+                    toast(devices>0
+                        ? "وصل الإشعار بره التليفون لـ " + devices + " جهاز في " + every.stores + " متجر 🔔"
+                        : noorPushResultText((every.results||[])[0]));
 
                 }else{
 
-                    await sendNotificationToAll(
+                    const allResult = await sendNotificationToAll(
                         title,
                         message,
                         type,
@@ -5716,11 +5734,7 @@ document
                         remindAfterMinutes
                     );
 
-                    toast(
-                        targetType==="announcement"
-                        ? "تم نشر الإشعار العام في المتجر 🔔"
-                        : "تم إرسال الإشعار لجميع العملاء مباشرة 🔔"
-                    );
+                    toast(noorPushResultText(allResult));
 
                 }
 
@@ -5779,8 +5793,7 @@ async function addCustomerNotification(
             createdAtMs:Date.now()
         }
     );
-    noorInstantNotify("notification",notifRef.id);
-    return notifRef;
+    return noorInstantNotify("notification",notifRef.id);
 }
 
 
@@ -5811,11 +5824,13 @@ async function sendNotificationToAll(
             readByCustomer:false,
             createdBy:"admin",
             storeId:String(activeAdminStoreId||"main"),
-            createdAt:serverTimestamp()
+            /* v400: كان ناقص createdAtMs والصوت عن باقي مسارات الإرسال */
+            createdAt:serverTimestamp(),
+            createdAtMs:Date.now(),
+            sound:"notification-sound.wav"
         }
     );
-    noorInstantNotify("notification",notifRef.id);
-    return notifRef;
+    return noorInstantNotify("notification",notifRef.id);
 }
 
 
