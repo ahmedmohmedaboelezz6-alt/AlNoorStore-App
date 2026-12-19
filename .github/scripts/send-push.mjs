@@ -303,14 +303,9 @@ async function sendFcm(projectId, token, deviceToken, title, body, data) {
        الإشعار بتخلي متصفح التليفون يعاملها كإشعار نظام حقيقي. */
     body: JSON.stringify({ message: {
       token: deviceToken,
-      notification: { title, body },
       data: Object.fromEntries(Object.entries({ ...data, title, body }).map(([k, v]) => [k, String(v ?? '')])),
       webpush: {
         headers: { Urgency: 'high', TTL: '86400' },
-        notification: { title, body, icon: STORE_URL + '/notification-icon-192.png',
-          badge: STORE_URL + '/notification-badge.png', dir: 'rtl', lang: 'ar',
-          tag: String(data.tag || data.notificationId || ''), renotify: true,
-          vibrate: [300, 100, 300, 100, 300] },
         fcm_options: { link: STORE_URL }
       }
     } })
