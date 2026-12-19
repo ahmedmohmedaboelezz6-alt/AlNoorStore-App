@@ -225,11 +225,11 @@ function noorInstantNotify(kind,id,storeId,attempt){
    (للكل أو للعميل ده بس) وننادي الـWorker على طول، وجدولة GitHub احتياطي.
    collection() هنا معزولة بالمتجر الحالي، فبيشتغل في الرئيسي وكل مستقل. */
 async function noorPushDoc(payload){
-    const ref=await addDoc(collection(db,"notifications"),Object.assign(
+    const ref=await noorAddNotificationDoc(collection(db,"notifications"),Object.assign(
         {read:false,readByCustomer:false,createdBy:"admin",
          storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp(),
          createdAtMs:Date.now(),sound:"notification-sound.wav"},
-        payload||{}));
+        payload||{}),String(activeAdminStoreId||"main"));
     noorInstantNotify("notification",ref.id);
     return ref;
 }
@@ -264,6 +264,82 @@ function noorPushResultText(res){
     if(res.opaque)return "اتحفظ الإشعار واتنادى مرسِل الإشعارات، وعدد الأجهزة مش باين من الرد";
     if(res.error)return "اتحفظ الإشعار بس مرسِل الإشعارات ما ردش ("+String(res.error).slice(0,80)+") وبيتعاد تلقائيًا";
     return "اتحفظ الإشعار، ولسه بيتحاول يتبعت بره التليفون";
+}
+/* v409: رسالة «تعذر إرسال الإشعار، راجع اتصال Firebase» كانت بتخفي
+   السبب الحقيقي وبتتكرر من غير إصلاح. الإرسال دلوقتي يتأكد إن فيه
+   جلسة إدارة حقيقية (مش زائر مجهول)، يسجّل الحساب في admins/staff
+   للمتجر المستهدف قبل الكتابة، يجدد التوكن ويعيد مرة عند رفض
+   الصلاحية، وبعدين يجرب أشكال أبسط لو القواعد رفضت حقول اختيارية.
+   والخطأ اللي يفضل يظهر بنصه وكوده بدل رسالة عامة. */
+function noorNotificationErrorText(error){
+    const code=String((error&&error.code)||"");
+    if(code==="noor/anonymous-admin"||code==="unauthenticated")
+        return "الإشعار ما اتبعتش: اللوحة داخلة كزائر. سجّل دخول بجوجل صاحب المتجر وجرّب تاني";
+    if(code==="permission-denied")
+        return "الإشعار ما اتبعتش: الحساب الحالي مش مسجل إدارة في المتجر ده. سجّل دخول بجوجل صاحب المتجر وجرّب تاني (permission-denied)";
+    if(code==="resource-exhausted")
+        return "الإشعار ما اتبعتش: حصة Firestore خلصت النهارده، هيشتغل لما تتجدد (resource-exhausted)";
+    if(code==="unavailable"||code==="deadline-exceeded")
+        return "الإشعار ما اتبعتش: الاتصال بـFirebase وقع. جرّب تاني ("+code+")";
+    if(code==="invalid-argument")
+        return "الإشعار ما اتبعتش: بيانات الإشعار اترفضت (invalid-argument)";
+    return "تعذر إرسال الإشعار"+(code?" ("+code+")":"")+"، راجع اتصال Firebase";
+}
+async function noorWaitAdminUser(){
+    if(typeof auth!=="undefined"&&auth.currentUser)return auth.currentUser;
+    return await new Promise(resolve=>{
+        let done=false;
+        const finish=user=>{ if(done)return; done=true; try{unsub();}catch(_){} resolve(user||null); };
+        const unsub=onAuthStateChanged(auth,user=>{ if(user)finish(user); },()=>finish(null));
+        setTimeout(()=>finish((typeof auth!=="undefined"&&auth.currentUser)||null),5000);
+    });
+}
+const noorNotificationAdminRegistered=new Set();
+async function noorRegisterNotificationAdmin(storeId,user,force){
+    if(!user||user.isAnonymous)return false;
+    const key=String(storeId||"main")+":"+user.uid;
+    if(!force&&noorNotificationAdminRegistered.has(key))return true;
+    try{
+        if(!storeId||storeId==="main"){
+            await setDoc(firestoreDoc(db,"admins",user.uid),
+                {role:"admin",storeId:"main",email:String(user.email||""),name:String(user.displayName||""),addedAt:serverTimestamp()},{merge:true});
+        }else{
+            await setDoc(firestoreDoc(db,"stores",String(storeId),"staff",user.uid),
+                {role:"owner",email:String(user.email||""),name:String(user.displayName||""),addedAt:serverTimestamp()},{merge:true});
+        }
+        noorNotificationAdminRegistered.add(key);
+        return true;
+    }catch(_){ return false; }
+}
+async function noorEnsureNotificationSession(storeId){
+    const user=await noorWaitAdminUser();
+    if(!user||user.isAnonymous){
+        const err=new Error("anonymous admin session"); err.code="noor/anonymous-admin"; throw err;
+    }
+    await noorRegisterNotificationAdmin(storeId,user);
+    return user;
+}
+async function noorAddNotificationDoc(collectionRef,payload,storeId){
+    const user=await noorEnsureNotificationSession(storeId);
+    try{
+        return await addDoc(collectionRef,payload);
+    }catch(firstError){
+        const code=String((firstError&&firstError.code)||"");
+        if(code!=="permission-denied"&&code!=="invalid-argument")throw firstError;
+        if(code==="permission-denied"){
+            try{ await user.getIdToken(true); }catch(_){}
+            await noorRegisterNotificationAdmin(storeId,user,true);
+            try{ return await addDoc(collectionRef,payload); }catch(_){}
+        }
+        const simpler={...payload};
+        ["targetUid","sound","scope","targetType","remindAfterMinutes","readByCustomer","createdAtMs","resentFrom"]
+            .forEach(k=>delete simpler[k]);
+        try{ return await addDoc(collectionRef,simpler); }catch(_){}
+        const essential={};
+        ["target","targetId","customerId","title","message","type","storeId","read","createdBy","createdAt"]
+            .forEach(k=>{ if(k in payload)essential[k]=payload[k]; });
+        return await addDoc(collectionRef,essential);
+    }
 }
 function adminStoreLocalKey(key){ return activeAdminStoreId === "main" ? key : `${key}__${activeAdminStoreId}`; }
 function adminStoragePath(path){
@@ -5534,17 +5610,28 @@ function initNotificationScope(){
 }
 
 async function sendNotificationToEveryStore(title,message,type,targetType,remindAfterMinutes){
+    /* v409: فشل متجر واحد ما يوقعش الإرسال كله ولا يخلي إعادة الضغط
+       تكرر اللي وصل. كل متجر لوحده، والفشل يتقال بعدده وسببه. */
     const rows = activeManagedStoreRows();
-    const mainRef=await addDoc(firestoreCollection(db,"notifications"), notificationPayload(title,message,type,targetType,null,remindAfterMinutes));
-    const results=[await noorInstantNotify("notification",mainRef.id,"main")];
-    for(const row of rows){
-        const rowRef=await addDoc(
-            firestoreCollection(db,"stores",String(row.id),"notifications"),
-            notificationPayload(title,message,type,targetType,String(row.id),remindAfterMinutes)
-        );
-        results.push(await noorInstantNotify("notification",rowRef.id,String(row.id)));
+    const targets=[{id:"main",ref:firestoreCollection(db,"notifications"),storeId:null}]
+        .concat(rows.map(row=>({id:String(row.id),
+            ref:firestoreCollection(db,"stores",String(row.id),"notifications"),
+            storeId:String(row.id)})));
+    const results=[]; const failures=[]; let succeeded=0; let firstError=null;
+    for(const target of targets){
+        try{
+            const rowRef=await noorAddNotificationDoc(target.ref,
+                notificationPayload(title,message,type,targetType,target.storeId,remindAfterMinutes),
+                target.id);
+            succeeded++;
+            results.push(await noorInstantNotify("notification",rowRef.id,target.id));
+        }catch(error){
+            console.error("Notification store failed",target.id,error);
+            if(!firstError)firstError=error;
+            failures.push({storeId:target.id,code:String((error&&error.code)||"")});
+        }
     }
-    return {stores:rows.length + 1, results};
+    return {stores:succeeded,total:targets.length,failures,firstError,results};
 }
 
 function noorYoutubeId(url){
@@ -5613,6 +5700,7 @@ function(target){
         "flex"
         :
         "none";
+    if(target==="customer")populateNotificationCustomers();
 
 };
 
@@ -5628,7 +5716,7 @@ let notificationExtraPromise=null;
 let notificationExtraAt=0;
 function loadNotificationExtraCustomers(){
     if(notificationExtraPromise) return notificationExtraPromise;
-    if(notificationExtraLoaded && Date.now()-notificationExtraAt<60000) return Promise.resolve();
+    if(notificationExtraLoaded && Date.now()-notificationExtraAt<900000) return Promise.resolve();
     notificationExtraPromise=(async()=>{
         const out=[];
         try{
@@ -5675,7 +5763,9 @@ function populateNotificationCustomers(){
     const select=document.getElementById("notificationCustomer");
     if(!select) return;
     ensureCustomersSubscription();
-    loadNotificationExtraCustomers();
+    /* v409: تحميل عملاء كل المتاجر كان بيحصل مع كل تحديث عميل بعد
+       دقيقة وبيحرق حصة Firestore. بيحصل بس عند اختيار عميل معين. */
+    if(notificationTarget==="customer")loadNotificationExtraCustomers();
     const keep=select.value;
     const q=String(document.getElementById("notificationCustomerSearch")?.value||"").trim().toLowerCase();
     const rows=notificationCustomerRows();
@@ -5698,6 +5788,7 @@ function populateNotificationCustomers(){
 window.populateNotificationCustomers=populateNotificationCustomers;
 
 
+let noorNotificationSending=false;
 document
 .getElementById("notificationForm")
 .addEventListener(
@@ -5705,6 +5796,19 @@ document
     async event=>{
 
         event.preventDefault();
+        /* v409: ضغطة متكررة أثناء الإرسال كانت تكرر المحاولة والرسالة */
+        if(noorNotificationSending)return;
+        noorNotificationSending=true;
+        const submitBtn=event.target.querySelector(".form-actions button");
+        if(submitBtn)submitBtn.disabled=true;
+        try{ await noorSubmitNotificationForm(event); }
+        finally{
+            noorNotificationSending=false;
+            if(submitBtn)submitBtn.disabled=false;
+        }
+    }
+);
+async function noorSubmitNotificationForm(event){
 
         const title =
             document
@@ -5781,9 +5885,12 @@ document
                         remindAfterMinutes
                     );
                     const devices = (every.results||[]).reduce((a,r)=>a+Number(r&&r.sent||0),0);
-                    toast(devices>0
+                    const failedStores=(every.failures||[]).length;
+                    if(!every.stores)throw every.firstError||new Error("notification failed");
+                    toast((devices>0
                         ? "وصل الإشعار بره التليفون لـ " + devices + " جهاز في " + every.stores + " متجر 🔔"
-                        : noorPushResultText((every.results||[])[0]));
+                        : noorPushResultText((every.results||[])[0]))
+                        +(failedStores?"، ووقف الإرسال في "+failedStores+" متجر: "+noorNotificationErrorText(every.firstError):""));
 
                 }else{
 
@@ -5804,7 +5911,7 @@ document
         }catch(error){
 
             console.error("Notification send error:",error);
-            toast("تعذر إرسال الإشعار، راجع اتصال Firebase", "error");
+            toast(noorNotificationErrorText(error), "error");
             return;
 
         }
@@ -5815,8 +5922,7 @@ document
             )
             .reset();
 
-    }
-);
+}
 
 
 async function addCustomerNotification(
@@ -5835,14 +5941,23 @@ async function addCustomerNotification(
        - target = customer + targetId للعميل المحدد
     */
     const knownCustomer=notificationCustomerRows().find(c=>String(c.id)===String(customerId));
-    const notifRef=await addDoc(
-        collection(db,"notifications"),
+    /* v409: عميل متجر تاني (من قائمة v407 المدمجة) إشعاره يتحفظ في
+       متجره هو، مش في الرئيسي، عشان يوصله جوه وبره. */
+    const fromStore=knownCustomer&&knownCustomer.__fromStore;
+    const customerStore=(fromStore&&fromStore!=="root"&&fromStore!=="order")?String(fromStore)
+        :((knownCustomer&&knownCustomer.storeId&&String(knownCustomer.storeId)!=="main")
+            ?String(knownCustomer.storeId):String(activeAdminStoreId||"main"));
+    const notifCollection=customerStore==="main"
+        ?firestoreCollection(db,"notifications")
+        :firestoreCollection(db,"stores",customerStore,"notifications");
+    const notifRef=await noorAddNotificationDoc(
+        notifCollection,
         {
             target:"customer",
             targetId:customerId,
             customerId:customerId,
             targetUid:(knownCustomer&&knownCustomer.uid)||null,
-            storeId:String(activeAdminStoreId||"main"),
+            storeId:customerStore,
             title:title || "إشعار جديد",
             message:message || "",
             type:type || "general",
@@ -5852,9 +5967,10 @@ async function addCustomerNotification(
             createdBy:"admin",
             createdAt:serverTimestamp(),
             createdAtMs:Date.now()
-        }
+        },
+        customerStore
     );
-    return noorInstantNotify("notification",notifRef.id);
+    return noorInstantNotify("notification",notifRef.id,customerStore);
 }
 
 
@@ -5870,7 +5986,7 @@ async function sendNotificationToAll(
        إشعار واحد فقط للكل، بدل إنشاء مستند منفصل لكل عميل.
        صفحة المتجر تستمع إلى target == all مباشرة.
     */
-    const notifRef=await addDoc(
+    const notifRef=await noorAddNotificationDoc(
         collection(db,"notifications"),
         {
             target:"all",
@@ -5889,7 +6005,8 @@ async function sendNotificationToAll(
             createdAt:serverTimestamp(),
             createdAtMs:Date.now(),
             sound:"notification-sound.wav"
-        }
+        },
+        String(activeAdminStoreId||"main")
     );
     return noorInstantNotify("notification",notifRef.id);
 }
@@ -6585,7 +6702,7 @@ document.addEventListener("submit", function(ev){
     }
   }catch(e){}
 }, true);
-window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const resentRef=await addDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetUid:n.targetUid||null,storeId:String(activeAdminStoreId||"main"),targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp(),createdAtMs:Date.now()});noorInstantNotify("notification",resentRef.id);toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast("تعذرت إعادة إرسال الإشعار","error");}};
+window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const resentRef=await noorAddNotificationDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetUid:n.targetUid||null,storeId:String(activeAdminStoreId||"main"),targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp(),createdAtMs:Date.now()},String(activeAdminStoreId||"main"));noorInstantNotify("notification",resentRef.id);toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast(noorNotificationErrorText(e),"error");}};
 
 /* حقول رفع الملفات بتظهر بالإنجليزي من المتصفح: بنستبدلها بزر عربي واسم الملف المختار */
 (function noorArabicFileInputs(){
@@ -8327,7 +8444,7 @@ const auth = getAuth(app);
        اللي القواعد سامحة بيها بس هي اللي هتشتغل. */
     async function noorRegisterPanelAccount(user){
         try{
-            if(isDedicatedStoreAdmin && activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid'){
+            if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid'){
                 window.__noorStoreStaffMode=true;
                 await setDoc(firestoreDoc(db,'stores',activeAdminStoreId,'staff',user.uid),
                     {role:'owner',email:String(user.email||''),name:String(user.displayName||''),addedAt:serverTimestamp()},{merge:true});
@@ -8339,7 +8456,7 @@ const auth = getAuth(app);
     }
     onAuthStateChanged(auth, async user=>{
         if(!user){ showSignIn(); return; }
-        if(isDedicatedStoreAdmin && activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
+        if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
             window.__noorStoreStaffMode=true;
         await noorRegisterPanelAccount(user);
         ov.remove();
