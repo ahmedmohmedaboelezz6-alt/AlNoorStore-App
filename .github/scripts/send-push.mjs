@@ -297,12 +297,22 @@ async function sendFcm(projectId, token, deviceToken, title, body, data) {
   const res = await fetch('https://fcm.googleapis.com/v1/projects/' + projectId + '/messages:send', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    /* data-only: عامل الخدمة في المتجر هو اللي يعرض الإشعار مرة واحدة،
-       فما يحصلش عرض مزدوج من FCM ومن العامل معًا. */
+    /* v406: حمولة إشعار صريحة + data. الإرسال data-only كان بيعدي
+       على الكمبيوتر والتليفونات وقفت تعرضه؛ عامل الخدمة بتاعنا هو
+       اللي يعرض مرة واحدة بالوسم الفريد، فمفيش عرض مزدوج، وحمولة
+       الإشعار بتخلي متصفح التليفون يعاملها كإشعار نظام حقيقي. */
     body: JSON.stringify({ message: {
       token: deviceToken,
+      notification: { title, body },
       data: Object.fromEntries(Object.entries({ ...data, title, body }).map(([k, v]) => [k, String(v ?? '')])),
-      webpush: { headers: { Urgency: 'high', TTL: '86400' }, fcm_options: { link: STORE_URL } }
+      webpush: {
+        headers: { Urgency: 'high', TTL: '86400' },
+        notification: { title, body, icon: STORE_URL + '/notification-icon-192.png',
+          badge: STORE_URL + '/notification-badge.png', dir: 'rtl', lang: 'ar',
+          tag: String(data.tag || data.notificationId || ''), renotify: true,
+          vibrate: [300, 100, 300, 100, 300] },
+        fcm_options: { link: STORE_URL }
+      }
     } })
   });
   const text = await res.text();
