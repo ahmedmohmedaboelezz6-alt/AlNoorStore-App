@@ -1707,6 +1707,8 @@ function noorPushErrorText(error,stage){
     const suffix=code?" ("+code+")":"";
     if(/operation-not-allowed|admin-restricted-operation/.test(both))
         return "تسجيل الزائر مش مفعّل في Firebase Authentication، فمش قادرين نحفظ جهازك. لازم Anonymous sign-in يتفعّل من الإدارة"+suffix;
+    if(/push-save-not-verified/.test(code+" "+msg))
+        return "الإذن مفعّل، بس توكن جهازك ما اتأكدش في مستند العميل اللي الإشعارات بتتبعت منه. دوس الجرس تاني بعد تحديث الصفحة"+suffix;
     if(/PERMISSION_DENIED|permission-denied|permission_denied|insufficient permissions/.test(code+" "+msg)&&stage==="save")
         return "الإذن اتوافق عليه، بس حفظ جهازك اترفض من قواعد Firebase حتى بعد إعادة المحاولة من غير الحقول الجديدة. لازم قواعد fcmTokens المحدثة تتنشر في Firestore"+suffix;
     if(/invalid-vapid|vapid.*invalid|applicationserverkey|application server key/.test(both))
@@ -1725,9 +1727,25 @@ function noorPushErrorText(error,stage){
         return "تعذر تسجيل جهازك عند خدمة الإشعارات. جرّب تاني"+suffix;
     return "تعذر تفعيل إشعارات الجهاز"+suffix;
 }
-async function noorPushRegistration(){
+async function noorPushRegistration(forceUpdate){
     let reg=await navigator.serviceWorker.getRegistration("./");
     if(!reg)reg=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+    /* v404: دوسة الجرس إصلاح يدوي، فما تربطش التوكن الجديد بعامل
+       خدمة قديم لسه مستني التفعيل على التليفون. */
+    if(forceUpdate){
+        try{ await reg.update(); }catch(e){}
+        const waiting=reg.waiting||reg.installing;
+        if(waiting&&waiting.state!=="activated"){
+            try{ waiting.postMessage({type:"SKIP_WAITING"}); }catch(e){}
+            await new Promise(function(resolve){
+                const timer=setTimeout(resolve,3000);
+                waiting.addEventListener("statechange",function(){
+                    if(waiting.state==="activated"||waiting.state==="redundant"){clearTimeout(timer);resolve();}
+                });
+            });
+            reg=await navigator.serviceWorker.getRegistration("./")||reg;
+        }
+    }
     if(reg.active)return reg;
     const worker=reg.installing||reg.waiting;
     if(worker){
@@ -1746,13 +1764,17 @@ async function noorPushRegistration(){
 }
 async function noorPushAuthUser(customer){
     try{ await auth.authStateReady(); }catch(e){}
-    if(auth.currentUser)return auth.currentUser;
     if(customer&&customer.authProvider==="google"){
-        /* هوية جوجل المحلية بترجع فورًا، وجلسة Firebase ممكن تتأخر ثواني.
-           من غير انتظارها كتابة التوكن بتترفض كأن العميل مش مسجل. */
-        for(let i=0;i<25&&!auth.currentUser;i++)await new Promise(r=>setTimeout(r,200));
-        return auth.currentUser;
+        /* هوية جوجل المحلية بترجع فورًا، وجلسة Firebase ممكن تتأخر ثواني،
+           وجلسة زائر صامتة ممكن تسبقها. من غير انتظار جلسة جوجل نفسها
+           كتابة التوكن على مستند google_<uid> بتترفض كأن العميل مش مسجل،
+           وده يبان على التليفون بس لو جلسة الكمبيوتر سليمة. لو جلسة جوجل
+           ما رجعتش، بنرجع الزائر عشان الحفظ الاحتياطي في مستنده يشتغل. */
+        for(let i=0;i<15&&(!auth.currentUser||auth.currentUser.isAnonymous);i++)
+            await new Promise(r=>setTimeout(r,200));
+        if(auth.currentUser)return auth.currentUser;
     }
+    if(auth.currentUser)return auth.currentUser;
     return noorAnonSignIn();
 }
 /* v393: أحمد عاوز دايرة حمرا على «سماح» لحد ما العميل يضغطها.
@@ -1816,8 +1838,15 @@ function noorRequestNotificationPermission(){
 window.noorEnablePush=function(btn,opts){
     /* v368: سباق فحوصات — إعادة التسجيل الصامتة وزر التفعيل والكارت
        ممكن ينادوا التفعيل في نفس اللحظة، واشتراك يتلغي ويتعمل من
-       نداءين متوازيين فيبوّظوا بعض. نداء واحد شغال والباقي يستنى نتيجته. */
-    if(window.__noorPushEnabling)return window.__noorPushEnabling;
+       نداءين متوازيين فيبوّظوا بعض. نداء واحد شغال والباقي يستنى نتيجته.
+       v404: الإصلاح اليدوي من الجرس ما يركبش على إعادة تسجيل صامتة
+       شغالة بنفس التوكن القديم؛ يستناها تخلص وبعدين يجدّد فعلًا. */
+    if(window.__noorPushEnabling){
+        if(!(opts&&opts.forceRefresh))return window.__noorPushEnabling;
+        return window.__noorPushEnabling.catch(function(){}).then(function(){
+            return window.noorEnablePush(btn,opts);
+        });
+    }
     const run=noorEnablePushOnce(btn,opts);
     window.__noorPushEnabling=run;
     const clear=function(){ if(window.__noorPushEnabling===run)window.__noorPushEnabling=null; };
@@ -1861,7 +1890,23 @@ async function noorEnablePushOnce(btn,opts){
         if(mod.isSupported && !(await mod.isSupported()))
             return done(noorPushErrorText({code:"messaging/unsupported-browser"},"support"),false,{reason:"unsupported",permission:"granted"});
         const messaging=mod.getMessaging(app);
-        const reg=await noorPushRegistration();
+        const reg=await noorPushRegistration(!!(opts&&opts.forceRefresh));
+        let previousToken="";
+        try{ previousToken=String(localStorage.getItem("noor_fcm_token")||""); }catch(e){}
+        /* v404: إعادة التسجيل العادية بترجع نفس التوكن من كاش Firebase،
+           فلو اشتراك التليفون نفسه علّق/قدم، دوسة الجرس كانت بتحفظ نفس
+           التوكن تاني وFCM يقول «اتبعت» والتليفون ما يعرضش. الإصلاح
+           اليدوي يلغي الاشتراك القديم ويعمل توكن جديد من الصفر. */
+        if(opts&&opts.forceRefresh){
+            let deleted=false;
+            try{ deleted=!!(mod.deleteToken&&await mod.deleteToken(messaging)); }catch(e){}
+            if(!deleted){
+                try{
+                    const oldSub=reg.pushManager?await reg.pushManager.getSubscription():null;
+                    if(oldSub)await oldSub.unsubscribe();
+                }catch(e){}
+            }
+        }
         let token="";
         try{
             token=await mod.getToken(messaging,{vapidKey:vapid,serviceWorkerRegistration:reg});
@@ -1883,8 +1928,7 @@ async function noorEnablePushOnce(btn,opts){
             }
         }
         if(!token) return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
-        let previousToken="";
-        try{ previousToken=String(localStorage.getItem("noor_fcm_token")||""); localStorage.setItem("noor_fcm_token",token); }catch(e){}
+        try{ localStorage.setItem("noor_fcm_token",token); }catch(e){}
         stage="save";
         const user=await noorPushAuthUser(customer);
         if(!user)
@@ -1906,13 +1950,16 @@ async function noorEnablePushOnce(btn,opts){
                 .filter(function(t){return typeof t==="string"&&t.length>10&&t!==previousToken&&t!==token;});
             return [...new Set(all),token].slice(-8);
         };
-        const readExistingTokens=async function(docId,storeId){
+        const readExistingTokens=async function(docId,storeId,throwOnError){
             try{
                 if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
                     const prefix=storeId==="main"?"":("stores/"+encodeURIComponent(storeId)+"/");
                     const url=NOOR_REST_BASE+"/"+prefix+"customers/"+encodeURIComponent(docId)+"?key="+encodeURIComponent(firebaseConfig.apiKey);
                     const r=await fetch(url,{headers:{"Authorization":"Bearer "+await user.getIdToken()}});
-                    if(!r.ok)return {tokens:[],linked:[]};
+                    if(!r.ok){
+                        if(throwOnError&&r.status!==404)throw new Error("push-save-verify-http-"+r.status);
+                        return {tokens:[],linked:[]};
+                    }
                     const j=await r.json();
                     const vals=j&&j.fields&&j.fields.fcmTokens&&j.fields.fcmTokens.arrayValue&&j.fields.fcmTokens.arrayValue.values;
                     const linked=j&&j.fields&&j.fields.linkedCustomerIds&&j.fields.linkedCustomerIds.arrayValue&&j.fields.linkedCustomerIds.arrayValue.values;
@@ -1925,7 +1972,10 @@ async function noorEnablePushOnce(btn,opts){
                 const data=snap&&snap.exists()?snap.data():{};
                 return {tokens:Array.isArray(data.fcmTokens)?data.fcmTokens:[],
                         linked:Array.isArray(data.linkedCustomerIds)?data.linkedCustomerIds:[]};
-            }catch(e){ return {tokens:[],linked:[]}; }
+            }catch(e){
+                if(throwOnError)throw e;
+                return {tokens:[],linked:[]};
+            }
         };
         const provider=user.isAnonymous?"anonymous":(customer.authProvider==="google"?"google":(customer.authProvider||"google"));
         let tokens=mergeTokens([]);
@@ -1994,7 +2044,19 @@ async function noorEnablePushOnce(btn,opts){
                 }
             }
             if(lastSaveError)throw lastSaveError;
+            /* v404: «اتحفظ» لازم تتأكد بقراءة المستند نفسه. قبل كده أي
+               كتابة عدّت كانت بتتحسب تسجيل ناجح، ولو التوكن مش موجود
+               فعلًا في المستند اللي المرسِل بيقراه الإشعار يروح لأجهزة
+               تانية والتليفون ده لا، من غير أي رسالة تقول السبب. */
+            const verified=await readExistingTokens(docId,targetStore,true);
+            if(!verified.tokens.includes(token)){
+                const verifyError=new Error("push-save-not-verified");
+                verifyError.code="push-save-not-verified";
+                throw verifyError;
+            }
+            return {docId:docId,storeId:targetStore};
         };
+        let mainSaved=activeStoreId==="main";
         try{
             await savePushDoc(customer.id);
         }catch(saveError){
@@ -2009,8 +2071,11 @@ async function noorEnablePushOnce(btn,opts){
         /* فعّل من متجر مستقل؟ سجّل نفس الجهاز في المتجر الرئيسي كمان،
            وإلا إشعارات الرئيسي ما توصلهوش رغم إنه مفعّل. best effort. */
         if(activeStoreId!=="main"){
-            try{ await savePushDoc(customer.id,"main"); }
-            catch(_){ try{ await savePushDoc(user.isAnonymous?user.uid:("google_"+user.uid),"main"); }catch(__){} }
+            try{ await savePushDoc(customer.id,"main"); mainSaved=true; }
+            catch(_){
+                try{ await savePushDoc(user.isAnonymous?user.uid:("google_"+user.uid),"main"); mainSaved=true; }
+                catch(__){ mainSaved=false; }
+            }
         }
         window.__noorCustomerDoc=Object.assign({},window.__noorCustomerDoc||{},{fcmTokens:tokens});
         noorMarkPushPromptState("granted");
@@ -2030,24 +2095,62 @@ async function noorEnablePushOnce(btn,opts){
                        سايب المتجر مفتوح في الخلفية ما يشوفش إشعار بره.
                        نعرض إشعار نظام بنفس الوسم فما يتكررش. */
                     if("serviceWorker" in navigator&&Notification.permission==="granted"){
-                        navigator.serviceWorker.ready.then(function(reg){
+                        navigator.serviceWorker.ready.then(async function(reg){
                             const rawTitle=String(n.title||d.title||"متجر النور");
-                            return reg.showNotification(rawTitle.includes("متجر النور")?rawTitle:"متجر النور • "+rawTitle,{
-                                body:n.body||d.body||"عندك إشعار جديد من متجر النور",
-                                icon:d.icon||"./notification-icon-192.png",
-                                badge:"./notification-badge.png",
-                                dir:"rtl",lang:"ar",silent:false,
-                                vibrate:[300,100,300,100,300],
-                                tag:d.tag||d.notificationId||undefined,
-                                renotify:true,
-                                data:{url:d.url||"./index.html"}
-                            });
+                            const title=rawTitle.includes("متجر النور")?rawTitle:"متجر النور • "+rawTitle;
+                            const tag=d.tag||d.notificationId||("noor-"+Date.now());
+                            try{
+                                await reg.showNotification(title,{
+                                    body:n.body||d.body||"عندك إشعار جديد من متجر النور",
+                                    icon:d.icon||"./notification-icon-192.png",
+                                    badge:"./notification-badge.png",
+                                    dir:"rtl",lang:"ar",silent:false,
+                                    vibrate:[300,100,300,100,300],
+                                    tag:tag,
+                                    renotify:true,
+                                    data:{url:d.url||"./index.html"}
+                                });
+                            }catch(_){
+                                /* متصفح تليفون رفض خيار عرض: الحد الأدنى بدل الضياع */
+                                await reg.showNotification(title,{
+                                    body:n.body||d.body||"عندك إشعار جديد من متجر النور",
+                                    icon:"./notification-icon-192.png",
+                                    tag:tag,
+                                    data:{url:d.url||"./index.html"}
+                                });
+                            }
                         }).catch(function(){});
                     }
                 }catch(e){}
             });
         }
-        return done("اتفعّلت إشعارات الجهاز على تليفونك 🔔",true,{permission:"granted"});
+        /* v404: دوسة الجرس لازم تثبت العرض نفسه، مش التسجيل بس. لو
+           إشعار النظام التجريبي اترفض، المشكلة في إذن التليفون/المتصفح
+           أو قناة الإشعارات، مش في التوكن ولا في الإرسال. */
+        if(opts&&opts.verifyDisplay){
+            try{
+                await reg.showNotification("متجر النور • تجربة إشعارات",{
+                    body:"لو شفت الإشعار ده بره المتجر، جهازك جاهز يستقبل إشعاراتنا 🔔",
+                    icon:"./notification-icon-192.png",
+                    badge:"./notification-badge.png",
+                    dir:"rtl",lang:"ar",silent:false,
+                    vibrate:[300,100,300],
+                    tag:"noor-display-test-"+Date.now(),
+                    renotify:true,
+                    data:{url:"./index.html"}
+                });
+            }catch(displayError){
+                return done("جهازك اتسجل، بس التليفون أو المتصفح منع عرض الإشعار. فعّل إشعارات المتصفح والمتجر من إعدادات التليفون",false,{
+                    reason:"display-blocked",code:String((displayError&&displayError.name)||""),
+                    permission:"granted",registered:true,mainSaved:mainSaved
+                });
+            }
+            return done(mainSaved
+                ?"جهازك اتسجل واتبعت إشعار تجربة لشريط التليفون 🔔"
+                :"جهازك اتسجل في المتجر ده واتبعت إشعار تجربة، بس حفظه في المتجر الرئيسي ما كملش",
+                true,{permission:"granted",registered:true,displayTest:"sent",mainSaved:mainSaved});
+        }
+        return done("اتفعّلت إشعارات الجهاز على تليفونك 🔔",true,{permission:"granted",registered:true,mainSaved:mainSaved});
     }catch(e){
         console.warn("push enable",stage,e);
         return done(noorPushErrorText(e,stage),false,{reason:stage,code:String((e&&e.code)||""),permission:("Notification" in window?Notification.permission:"")});
@@ -2428,7 +2531,27 @@ window.noorBellTap=function(){
        قبل كده الضغطة ما كانتش بتعمل حاجة لو الإذن محسوم، فجهاز
        توكنه وقع من المستند (قص القائمة/حفظ قديم) ما كانش له أي
        إصلاح يدوي غير انتظار إعادة التسجيل الصامتة. */
-    try{ if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&window.noorEnablePush) window.noorEnablePush(null,{silent:true}); }catch(_){}
+    /* v404: إعادة التسجيل اليدوية ما تبقاش صامتة. تجربة ٢٠ ديسمبر:
+       اللوحة قالت ٩ أجهزة وأحمد قال مفيش جهاز وصله، وضغطة الجرس
+       الصامتة ما كانتش بتقول التسجيل نجح ولا وقع وليه، فمفيش دليل
+       نفرّق بيه بين «التوكن مش محفوظ» و«وصل وما اتعرضش». دلوقتي
+       الضغطة بتجدّد الاشتراك، تتأكد إن التوكن اتحفظ، وتبعت إشعار
+       نظام تجريبي، وبتقول النتيجة على طول. */
+    try{
+        if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&window.noorEnablePush){
+            /* التجديد القسري وإشعار التجربة مرة كل يوم بس، مش كل دوسة جرس */
+            let forceRefresh=true;
+            try{ forceRefresh=Date.now()-Number(localStorage.getItem("noor_push_force_refresh_at")||0)>86400000; }catch(_){}
+            window.noorEnablePush(null,{silent:true,forceRefresh:forceRefresh,verifyDisplay:forceRefresh}).then(function(r){
+                try{
+                    if(r&&r.ok&&forceRefresh)localStorage.setItem("noor_push_force_refresh_at",String(Date.now()));
+                    toast((r&&r.message)||(r&&r.ok?"جهازك متسجل للإشعارات 🔔":"تسجيل جهازك للإشعارات ما كملش"),r&&r.ok?"success":"error");
+                }catch(_){}
+            }).catch(function(){});
+        }else if(typeof Notification!=="undefined"&&Notification.permission==="denied"){
+            try{ toast("إشعارات المتجر مقفولة من إعدادات المتصفح ده","error"); }catch(_){}
+        }
+    }catch(_){}
     try{ window.toggleNotifications(); }catch(_){}
     if(asked&&typeof asked.then==="function"){
         Promise.resolve(asked).then(function(perm){

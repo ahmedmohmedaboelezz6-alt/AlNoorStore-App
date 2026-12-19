@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v403";
+const VERSION = "noor-v404";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -92,20 +92,32 @@ self.addEventListener("push", event => {
         ].slice(0, Math.max(0, maxActions)),
         /* الوسم فريد لكل رسالة/إعلان، فكل جديد يظهر وينبّه من جديد،
            ونفس الرسالة لو وصلت مرتين تستبدل نفسها بدل ما تتكرر. */
-        tag: d.tag || d.notificationId || undefined,
+        /* renotify من غير tag بيوقع showNotification في كروم،
+           فالوسم لازم يبقى موجود دايمًا حتى لو الرسالة جت من غيره. */
+        tag: d.tag || d.notificationId || ("noor-" + Date.now()),
         renotify: true,
         data: { url: d.url || "./index.html" }
     };
-    /* v360: لو متصفح رفض خيار من خيارات العرض (صوت/صورة/أزرار)،
-       الإشعار ما يضيعش: نعرضه بالحد الأدنى المضمون. */
-    event.waitUntil(self.registration.showNotification(title, options).catch(() =>
-        self.registration.showNotification(title, {
-            body: options.body,
-            icon: "./notification-icon-192.png",
-            tag: options.tag,
-            renotify: true,
-            data: options.data
-        }).catch(() => undefined)));
+    /* v360/v404: لو متصفح تليفون رفض خيار من خيارات العرض
+       (صوت/صورة/أزرار/اهتزاز)، الإشعار ما يضيعش: نعرضه بالحد
+       الأدنى المضمون، وبعده العنوان والنص بس. النداء جوه async
+       عشان حتى الرفض المتزامن يتلقط وما يوقعش حدث الـpush كله. */
+    event.waitUntil((async () => {
+        try {
+            await self.registration.showNotification(title, options);
+        } catch (_) {
+            try {
+                await self.registration.showNotification(title, {
+                    body: options.body,
+                    icon: "./notification-icon-192.png",
+                    tag: options.tag,
+                    data: options.data
+                });
+            } catch (__) {
+                await self.registration.showNotification(title, { body: options.body });
+            }
+        }
+    })());
 });
 /* الاشتراك اتغير/انتهى من المتصفح: نعيد الاشتراك بنفس المفتاح ونبلّغ
    أي صفحة مفتوحة تعيد تسجيل الجهاز، بدل ما الإشعارات تقف بصمت. */
