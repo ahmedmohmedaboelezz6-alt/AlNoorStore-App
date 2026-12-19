@@ -1895,9 +1895,16 @@ async function noorEnablePushOnce(btn,opts){
            يبقى «مشترك» وما يوصلهوش حاجة. نقرأ المستند طازة وقت الحفظ
            وندمج، وتوكن الجهاز ده لو اتغير نشيل القديم بس. */
         const mergeTokens=function(existing){
-            const all=[...(Array.isArray(existing)?existing:[]),...cached,token]
-                .filter(function(t){return typeof t==="string"&&t.length>10&&t!==previousToken||t===token;});
-            return [...new Set(all)].slice(-8);
+            /* v403: تجربة ٢٠ ديسمبر وصلت ٩ أجهزة وأحمد قال ما وصلتوش.
+               التوكن الحالي كان بيحتفظ بمكانه القديم في القائمة (Set
+               بيخلي أول ظهور)، فلو المستند اتراكم عليه توكنات أجهزة/
+               متصفحات كتير من التجارب، slice(-8) — وslice(-5) في
+               الحفظ الاحتياطي — كانوا بيوقعوا توكن الجهاز ده نفسه
+               من الحفظ رغم إن الإذن مفعّل، فيبقى «مشترك» وما يوصلهوش
+               حاجة. التوكن الحالي يروح آخر القائمة دايمًا قبل القص. */
+            const all=[...(Array.isArray(existing)?existing:[]),...cached]
+                .filter(function(t){return typeof t==="string"&&t.length>10&&t!==previousToken&&t!==token;});
+            return [...new Set(all),token].slice(-8);
         };
         const readExistingTokens=async function(docId,storeId){
             try{
@@ -1963,7 +1970,8 @@ async function noorEnablePushOnce(btn,opts){
             };
             const identityNoLink=Object.assign({},identity);
             delete identityNoLink.linkedCustomerIds;
-            const cappedTokens=tokens.slice(-5);
+            /* v403: القص الاحتياطي ما يوقعش توكن الجهاز الحالي أبدًا */
+            const cappedTokens=[...tokens.filter(function(t){return t!==token;}),token].slice(-5);
             const attempts=[
                 {...identity,fcmTokens:tokens,pushEnabledAtMs:Date.now(),hasPushToken:true},
                 {...identity,fcmTokens:tokens},
@@ -2416,6 +2424,11 @@ function noorSetNotificationsOpen(open){
 window.noorBellTap=function(){
     let asked=null;
     try{ if(typeof Notification!=="undefined"&&Notification.permission==="default"){ asked=noorRequestNotificationPermission(); } }catch(_){ asked=null; }
+    /* v403: الإذن مفعّل أصلًا؟ ضغطة الجرس تعيد تسجيل الجهاز فورًا.
+       قبل كده الضغطة ما كانتش بتعمل حاجة لو الإذن محسوم، فجهاز
+       توكنه وقع من المستند (قص القائمة/حفظ قديم) ما كانش له أي
+       إصلاح يدوي غير انتظار إعادة التسجيل الصامتة. */
+    try{ if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&window.noorEnablePush) window.noorEnablePush(null,{silent:true}); }catch(_){}
     try{ window.toggleNotifications(); }catch(_){}
     if(asked&&typeof asked.then==="function"){
         Promise.resolve(asked).then(function(perm){
