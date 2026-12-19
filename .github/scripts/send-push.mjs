@@ -103,8 +103,10 @@ export function tokensFor(n, customers) {
     /* رسالة لعميل معين توصل لتوكنه في أي متجر اتحفظ فيه؛ عزل المتاجر
        يفضل للإعلانات والدردشة العامة بس. */
     if (!isCustomer) {
+      /* v404: مجموعة المستند هي مصدر الحقيقة لمتجره. حقل pushStoreIds
+         قديم/ناقص كان ممكن يستبعد جهازًا مستنده موجود فعلًا في متجر
+         الإرسال، فيوصل الإشعار لأجهزة تانية والتليفون ده لا. */
       const docStore = c._collectionStoreId || c.storeId;
-      if (n.storeId && Array.isArray(c.pushStoreIds) && c.pushStoreIds.length && !c.pushStoreIds.map(String).includes(String(n.storeId))) continue;
       if (n.storeId && docStore && String(docStore) !== String(n.storeId)) continue;
     }
     for (const token of (Array.isArray(c.fcmTokens) ? c.fcmTokens : [])) {
