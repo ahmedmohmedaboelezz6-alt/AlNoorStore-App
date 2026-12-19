@@ -2242,6 +2242,22 @@ window.addEventListener("noor:installed",function(){
 document.addEventListener("visibilitychange",function(){if(!document.hidden)noorScheduleInstallAd(400);});
 noorScheduleInstallAd(1500);
 
+/* v398: تنظيف أي قفل تمرير قديم فضل بعد ما طبقته قفلت، عشان النزول ما يقفش */
+function noorClearStaleScrollLocks(){
+    try{
+        if(!document.getElementById("noorVIntro")) document.documentElement.classList.remove("noor-vintro-on");
+        const panel=document.getElementById("notificationPanel");
+        if(!panel||!panel.classList.contains("show")) document.body.classList.remove("noor-notifications-open");
+        const promo=document.getElementById("noorStoresPromo");
+        const promoOpen=!!(promo&&!promo.hidden&&promo.classList.contains("open"));
+        const modalOpen=!!document.querySelector(".modal.show,.cart-drawer.open,.chat-window.open,.noor-ic-sheet.open,#checkoutModal.show");
+        if(!promoOpen&&!modalOpen&&!document.documentElement.hasAttribute("data-noor-gate")&&document.body.style.overflow==="hidden") document.body.style.overflow="";
+    }catch(_){}
+}
+window.noorClearStaleScrollLocks=noorClearStaleScrollLocks;
+document.addEventListener("touchstart",noorClearStaleScrollLocks,{passive:true,capture:true});
+[400,1500,3500].forEach(function(ms){setTimeout(noorClearStaleScrollLocks,ms);});
+
 
 /* تذكير إشعار غير مقروء: مرة واحدة بعد مهلة يحددها صاحب المتجر عند الإرسال */
 const NOOR_REMINDER_DONE_KEY="noor_notification_reminded_v1";
