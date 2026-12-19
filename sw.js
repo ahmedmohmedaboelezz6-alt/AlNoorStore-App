@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v404";
+const VERSION = "noor-v406";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -66,35 +66,26 @@ self.addEventListener("push", event => {
     try { data = event.data ? event.data.json() : {}; } catch (_) {
         try { data = { notification: { title: "متجر النور", body: event.data ? event.data.text() : "" } }; } catch (__) {}
     }
-    const n = data.notification || {};
-    const d = data.data || {};
-    /* v349: شكل الإشعار بره التليفون زي التطبيقات الملونة: اسم واضح
-       «متجر النور» في العنوان، لوجو حقيقي، صورة كبيرة، شارة، اهتزاز،
-       وأزرار فتح/إغلاق لو الجهاز يدعمها. */
-    const rawTitle = String(n.title || d.title || "متجر النور").trim();
+    /* v406: اقرأ كل أشكال حمولة FCM (notification / data / webpush)
+       عشان اختلاف شكل الإرسال ما يضيّعش العنوان والنص على التليفون. */
+    const n = data.notification || (data.webpush && data.webpush.notification) || {};
+    const d = data.data || (data.webpush && data.webpush.data) || {};
+    const rawTitle = String(n.title || d.title || data.title || "متجر النور").trim();
     const title = rawTitle.includes("متجر النور") ? rawTitle : "متجر النور • " + rawTitle;
-    const maxActions = (self.registration && self.registration.maxActions) || 0;
+    /* v406: خيارات عرض مضمونة بس. الصورة الكبيرة والصوت والأزرار
+       كانت ممكن تترفض في متصفحات تليفون وتدخلنا في مسار الاحتياطي؛
+       الأساس اللي لازم يوصل: عنوان ونص وأيقونة واهتزاز ووسم فريد. */
     const options = {
-        body: n.body || d.body || "عندك إشعار جديد من متجر النور",
-        icon: d.icon || "./notification-icon-192.png",
+        body: n.body || d.body || data.body || "عندك إشعار جديد من متجر النور",
+        icon: d.icon || n.icon || "./notification-icon-192.png",
         badge: "./notification-badge.png",
-        image: d.image || "./og-logo.jpg",
         dir: "rtl",
         lang: "ar",
         vibrate: [300, 100, 300, 100, 300],
-        sound: d.sound || "./notification-sound.wav",
         timestamp: Date.now(),
         silent: false,
         requireInteraction: false,
-        actions: [
-            { action: "open", title: "فتح المتجر" },
-            { action: "close", title: "إغلاق" }
-        ].slice(0, Math.max(0, maxActions)),
-        /* الوسم فريد لكل رسالة/إعلان، فكل جديد يظهر وينبّه من جديد،
-           ونفس الرسالة لو وصلت مرتين تستبدل نفسها بدل ما تتكرر. */
-        /* renotify من غير tag بيوقع showNotification في كروم،
-           فالوسم لازم يبقى موجود دايمًا حتى لو الرسالة جت من غيره. */
-        tag: d.tag || d.notificationId || ("noor-" + Date.now()),
+        tag: d.tag || d.notificationId || n.tag || ("noor-" + Date.now()),
         renotify: true,
         data: { url: d.url || "./index.html" }
     };
