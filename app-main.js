@@ -2380,7 +2380,11 @@ function updateNotificationBadge(){
         el.classList.toggle("notification-pulse",unreadNotifications>0);
     }
     const bell=document.getElementById("notificationBellBtn");
-    if(bell) bell.setAttribute("aria-label",unreadNotifications?("الإشعارات، "+unreadNotifications+" غير مقروء"):"الإشعارات");
+    if(bell){
+        bell.setAttribute("aria-label",unreadNotifications?("الإشعارات، "+unreadNotifications+" غير مقروء"):"الإشعارات");
+        /* v402: الجرس ينوّر أخضر طول ما إشعارات الجهاز مفعّلة */
+        try{ bell.classList.toggle("noor-push-on",typeof Notification!=="undefined"&&Notification.permission==="granted"); }catch(_){}
+    }
     const markAll=document.getElementById("markAllNotifications");
     if(markAll) markAll.hidden = unreadNotifications === 0;
 }
@@ -2416,6 +2420,7 @@ window.noorBellTap=function(){
     if(asked&&typeof asked.then==="function"){
         Promise.resolve(asked).then(function(perm){
             if(perm!=="granted")return;
+            try{ document.getElementById("notificationBellBtn")?.classList.add("noor-push-on"); }catch(_){}
             try{ toast("تم تشغيل إشعارات المتجر 🔔"); }catch(_){}
             try{ if(window.noorEnablePush) window.noorEnablePush(null,{silent:true}); }catch(_){}
         }).catch(function(){});

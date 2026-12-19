@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<script>window.NOOR_BUILD="noor-v401";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v402";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#8c1c1c">
@@ -56,7 +56,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=401">
+<link rel="modulepreload" href="./app-main.js?v=402">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4731,7 +4731,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=401"></script>
+<script type="module" src="./app-main.js?v=402"></script>
 
 
 <style id="noor-preview-theme">
@@ -7064,6 +7064,18 @@ html:not([data-noor-gate]):not(.noor-vintro-on) body:not(.noor-notifications-ope
 .ads-container,#productsGrid.products-grid,.cart-empty-suggestion-grid,.noor-quick-chips,.categories,.category-row,.chips-row{max-width:100%;touch-action:pan-x pan-y!important;overscroll-behavior-y:auto!important;-webkit-overflow-scrolling:touch}
 /* طبقات مقفولة ما تستقبلش لمس ولا تحبس السحبة */
 .modal:not(.show),.loader.hide,.noor-stores-promo[hidden]{pointer-events:none!important}
+</style>
+<style id="noor-notifications-green-v402">
+/* v402: الإشعارات تنوّر أخضر زي ما أحمد متعود، مش أحمر */
+.notification-bell-btn.noor-push-on,.notification-bell-btn[aria-expanded="true"],.notification-bell-btn:hover{background:linear-gradient(145deg,#15803d,#22c55e)!important;border-color:#15803d!important;color:#fff!important;box-shadow:0 8px 20px rgba(34,197,94,.38)}
+.notification-bell-btn.noor-push-on i,.notification-bell-btn[aria-expanded="true"] i,.notification-bell-btn:hover i{color:#fff!important}
+.notification-panel-icon{background:linear-gradient(145deg,#15803d,#22c55e)!important;color:#fff!important;box-shadow:0 8px 18px rgba(34,197,94,.35)!important}
+.notification-count{background:linear-gradient(145deg,#15803d,#22c55e)!important}
+.notification-count.notification-pulse{animation:noorNotifPulseGreen 2.2s ease-in-out infinite}
+@keyframes noorNotifPulseGreen{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.45)}55%{box-shadow:0 0 0 6px rgba(34,197,94,0)}}
+.unread-dot{background:radial-gradient(circle at 35% 35%,#86efac,#22c55e)!important;box-shadow:0 0 0 3px rgba(34,197,94,.18),0 0 10px rgba(34,197,94,.65)!important}
+.toast.notification{background:linear-gradient(150deg,#14532d,#15803d 55%,#22c55e)!important}
+.toast.notification .toast-icon{color:#dcfce7;background:rgba(187,247,208,.22)}
 </style>
 </body>
 </html>
