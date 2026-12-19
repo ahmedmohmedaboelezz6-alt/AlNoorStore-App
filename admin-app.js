@@ -2025,6 +2025,9 @@ function subscribeCustomers(){
 
         },
         err=>{
+            /* v407: فشل الاشتراك مرة (قبل اكتمال الدخول مثلًا) ما يقفلش
+               القائمة للأبد؛ نسمح بإعادة المحاولة عند فتح الإشعارات تاني */
+            customersSubscriptionStarted=false;
             window.__noorCustomersErr = String(err && err.code || err) + " :: " + String(err && err.message || "");
             console.error("noor customers snapshot", err);
             const box = document.getElementById("chatCustomersList");
@@ -5614,22 +5617,80 @@ function(target){
 };
 
 
+/* v407: عملاء مسجلين ما كانوش بيظهروا في اختيار الإشعارات لأن القائمة
+   كانت بتقرأ مصدر واحد بس (مجموعة عملاء المتجر الحالي)، بينما التسجيل
+   متوزع: عميل الاسم بيتحفظ في مجموعة العملاء العامة بحقل storeId،
+   وعميل جوجل في مجموعة متجره، واللي طلب ومستنده ما اتكتبش موجود في
+   الطلبات. بنجمع المصادر دي كلها في قائمة الاختيار من غير تكرار. */
+let notificationExtraCustomers=[];
+let notificationExtraLoaded=false;
+let notificationExtraPromise=null;
+let notificationExtraAt=0;
+function loadNotificationExtraCustomers(){
+    if(notificationExtraPromise) return notificationExtraPromise;
+    if(notificationExtraLoaded && Date.now()-notificationExtraAt<60000) return Promise.resolve();
+    notificationExtraPromise=(async()=>{
+        const out=[];
+        try{
+            if(activeAdminStoreId==="main"){
+                const storesSnap=await getDocs(firestoreCollection(db,"stores"));
+                await Promise.all(storesSnap.docs.map(async storeDoc=>{
+                    try{
+                        const snap=await getDocs(firestoreCollection(db,"stores",storeDoc.id,"customers"));
+                        const storeName=(storeDoc.data()||{}).name||storeDoc.id;
+                        snap.docs.forEach(d=>out.push({id:d.id,...d.data(),__storeName:storeName,__fromStore:storeDoc.id}));
+                    }catch(_){}
+                }));
+            }else{
+                const snap=await getDocs(query(firestoreCollection(db,"customers"),where("storeId","==",String(activeAdminStoreId))));
+                snap.docs.forEach(d=>out.push({id:d.id,...d.data(),__fromStore:"root"}));
+            }
+        }catch(e){ console.warn("Notification extra customers",e); }
+        notificationExtraCustomers=out;
+        notificationExtraLoaded=true;
+        notificationExtraAt=Date.now();
+    })().finally(()=>{ notificationExtraPromise=null; populateNotificationCustomers(); });
+    return notificationExtraPromise;
+}
+function notificationCustomerRows(){
+    const map=new Map();
+    const add=(c,extra)=>{
+        if(!c||!c.id) return;
+        const id=String(c.id);
+        if(!map.has(id)){ map.set(id,{...c,id}); return; }
+        const prev=map.get(id);
+        ["name","customerName","displayName","phone","customerPhone","mobile","email","uid","__storeName"].forEach(k=>{
+            if(!prev[k]&&c[k]) prev[k]=c[k];
+        });
+        if(extra&&!prev.__fromStore) prev.__fromStore=c.__fromStore;
+    };
+    (customers||[]).forEach(c=>add(c,false));
+    (notificationExtraCustomers||[]).forEach(c=>add(c,true));
+    (orders||[]).forEach(o=>{
+        if(o&&o.customerId) add({id:o.customerId,name:o.customerName||o.name||"",phone:o.customerPhone||o.phone||"",__fromStore:"order"},true);
+    });
+    return [...map.values()];
+}
 function populateNotificationCustomers(){
     const select=document.getElementById("notificationCustomer");
     if(!select) return;
     ensureCustomersSubscription();
+    loadNotificationExtraCustomers();
     const keep=select.value;
     const q=String(document.getElementById("notificationCustomerSearch")?.value||"").trim().toLowerCase();
-    const list=(customers||[]).filter(c=>!q||[c.name,c.customerName,c.displayName,c.phone,c.id].some(v=>String(v||"").toLowerCase().includes(q)))
+    const rows=notificationCustomerRows();
+    const list=rows.filter(c=>!q||[c.name,c.customerName,c.displayName,c.phone,c.customerPhone,c.mobile,c.email,c.id,c.__storeName].some(v=>String(v||"").toLowerCase().includes(q)))
         .slice().sort((a,b)=>String(a.name||a.customerName||a.displayName||"").localeCompare(String(b.name||b.customerName||b.displayName||""),"ar"));
     select.innerHTML="";
     const head=document.createElement("option"); head.value="";
-    head.textContent=!customersLoaded?"جاري تحميل العملاء…":(list.length?"اختر العميل ("+list.length+")":"لا يوجد عملاء مطابقون");
+    head.textContent=(!customersLoaded&&!notificationExtraLoaded&&!rows.length)?"جاري تحميل العملاء…":(list.length?"اختر العميل ("+list.length+")":"لا يوجد عملاء مطابقون");
     select.appendChild(head);
     list.forEach(c=>{
         const option=document.createElement("option");
         option.value=c.id;
-        option.textContent=(c.name||c.customerName||c.displayName||"عميل")+(c.phone?" — "+c.phone:"");
+        const phone=c.phone||c.customerPhone||c.mobile||"";
+        const storeLabel=c.__storeName?(" — "+c.__storeName):((c.storeId&&String(c.storeId)!==String(activeAdminStoreId))?(" — متجر: "+c.storeId):"");
+        option.textContent=(c.name||c.customerName||c.displayName||"عميل")+(phone?" — "+phone:"")+storeLabel;
         select.appendChild(option);
     });
     if(keep && list.some(c=>String(c.id)===String(keep))) select.value=keep;
@@ -5773,7 +5834,7 @@ async function addCustomerNotification(
        - target = all للإشعار العام
        - target = customer + targetId للعميل المحدد
     */
-    const knownCustomer=(customers||[]).find(c=>String(c.id)===String(customerId));
+    const knownCustomer=notificationCustomerRows().find(c=>String(c.id)===String(customerId));
     const notifRef=await addDoc(
         collection(db,"notifications"),
         {
