@@ -4360,7 +4360,7 @@ function noorAccountExtraSections(){
   return `<section class="noor-account-card" id="noorAccountWallet"><h3>رصيد حسابي</h3><div class="noor-wallet-balance"><span>الرصيد المتاح للشراء</span><strong>${money(balance)}</strong></div><p class="noor-nav-note">تقدر تستخدم الرصيد كله أو جزء منه من السلة قبل إتمام الطلب، وبيتخصم من الإجمالي تلقائيًا.</p><h4>عمليات الرصيد</h4><div id="noorWalletHistory">${noorWalletHistoryHtml()}</div><button type="button" class="noor-nav-primary" data-noor-account-go="openCart">استخدم رصيدي في السلة</button></section>
   <section class="noor-account-card" id="noorAccountPayments"><h3>عمليات الدفع</h3><p class="noor-nav-note">رصيد حسابك الحالي ${money(balance)}. الدفع عند الاستلام وفودافون كاش وإنستاباي متاحين حسب اختيارك وقت الطلب، وتقدر تخصم الرصيد من السلة. مفيش بطاقة بنكية محفوظة في حسابك.</p><button type="button" class="noor-nav-primary" data-noor-account-go="orders">افتح طلباتي ومدفوعاتها</button></section>
   <section class="noor-account-card" id="noorAccountWarranty"><h3>مطالبات الضمان</h3><p class="noor-nav-note">لو منتج فيه مشكلة كلّم خدمة العملاء برقم الطلب وهنساعدك في الضمان أو الإرجاع حسب حالة المنتج.</p><button type="button" class="noor-nav-primary" data-noor-account-go="service">خدمة العملاء</button></section>
-  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اختار بطاقة هدايا واطلبها من هنا، وطلبك هيوصل للإدارة في المتجر بحالة انتظار الدفع. بعد ما تدفع والإدارة تأكد الدفع، هتتفعّل على حسب اختيارك: قيمتها تتضاف لرصيد حسابك أو يتصدر لك كود بطاقة، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${noorGiftOffers().map((o,i)=>`<button type="button" data-noor-gift-offer="${i}" onclick="noorSelectGiftCard(${i})">${escapeHTML(o.title||("بطاقة "+money(o.value)))}<br><small>قيمتها ${money(o.value)} · سعرها ${money(o.price||o.value)}</small></button>`).join("")}</div><div class="noor-gift-order"><div class="noor-nav-note" id="noorGiftOrderSummary">اختر بطاقة الأول عشان تطلبها.</div><label class="noor-gift-redeem">طريقة الدفع<select id="noorGiftPaymentMethod" aria-label="طريقة الدفع"><option value="vodafone_cash" selected>فودافون كاش</option><option value="instapay">إنستاباي</option><option value="cash_at_store">كاش في المحل</option><option value="bank_transfer">تحويل بنكي / محفظة</option></select></label><label class="noor-gift-redeem">بعد تأكيد الدفع<select id="noorGiftFulfillment" aria-label="بعد تأكيد الدفع"><option value="wallet" selected>ضيف قيمتها لرصيد حسابي</option><option value="code">اصدر لي كود بطاقة هدايا</option></select></label><label class="noor-gift-redeem">رقم موبايلك<input id="noorGiftOrderPhone" type="tel" dir="ltr" autocomplete="tel" value="${escapeHTML((customer&&customer.phone)||"")}" placeholder="01xxxxxxxxx"></label><label class="noor-gift-redeem">ملحوظة للإدارة (اختياري)<input id="noorGiftOrderNote" type="text" maxlength="180" placeholder="مثال: حوّلت من رقم كذا"></label><button type="button" class="noor-nav-primary" id="noorGiftOrderSubmit" onclick="noorSubmitGiftOrder()">اطلب بطاقة الهدايا</button><button type="button" class="noor-nav-primary" onclick="noorBuyGiftCardSelected()">أو اطلب على واتساب</button></div><h4>طلبات بطاقات الهدايا بتاعتي</h4><div id="noorMyGiftOrders"><div class="noor-nav-note">جاري تحميل طلباتك…</div></div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
+  <section class="noor-account-card" id="noorAccountGift"><h3>بطاقة الهدايا</h3><p class="noor-nav-note">اختار بطاقة هدايا واطلبها من هنا، وطلبك هيوصل للإدارة في المتجر بحالة انتظار الدفع. بعد ما تدفع والإدارة تأكد الدفع، هتتفعّل على حسب اختيارك: قيمتها تتضاف لرصيد حسابك أو يتصدر لك كود بطاقة، زي بطاقة ١٠٠٠ جنيه تبقى ١٠٠٠ جنيه في حسابك.</p><div class="noor-gift-amounts">${noorGiftOffers().map((o,i)=>`<button type="button" data-noor-gift-offer="${i}" onclick="noorSelectGiftCard(${i})">${escapeHTML(o.title||("بطاقة "+money(o.value)))}<br><small>قيمتها ${money(o.value)} · سعرها ${money(o.price||o.value)}</small></button>`).join("")}</div><div class="noor-gift-order"><div class="noor-nav-note" id="noorGiftOrderSummary">اختر بطاقة الأول عشان تطلبها.</div><label class="noor-gift-redeem">طريقة الدفع<select id="noorGiftPaymentMethod" aria-label="طريقة الدفع"><option value="vodafone_cash" selected>فودافون كاش</option><option value="instapay">إنستاباي</option><option value="cash_at_store">كاش في المحل</option><option value="bank_transfer">تحويل بنكي / محفظة</option></select></label><label class="noor-gift-redeem">بعد تأكيد الدفع<select id="noorGiftFulfillment" aria-label="بعد تأكيد الدفع"><option value="wallet" selected>ضيف قيمتها لرصيد حسابي</option><option value="code">اصدر لي كود بطاقة هدايا</option></select></label><label class="noor-gift-redeem">رقم موبايلك<input id="noorGiftOrderPhone" type="tel" dir="ltr" autocomplete="tel" value="${escapeHTML((customer&&customer.phone)||"")}" placeholder="01xxxxxxxxx"></label><label class="noor-gift-redeem">ملحوظة للإدارة (اختياري)<input id="noorGiftOrderNote" type="text" maxlength="180" placeholder="مثال: حوّلت من رقم كذا"></label><button type="button" class="noor-nav-primary" id="noorGiftOrderSubmit" onclick="noorSubmitGiftOrder()">اطلب بطاقة الهدايا</button></div><h4>طلبات بطاقات الهدايا بتاعتي</h4><div id="noorMyGiftOrders"><div class="noor-nav-note">جاري تحميل طلباتك…</div></div><label class="noor-gift-redeem">كود بطاقة الهدايا<input id="noorGiftCardCode" type="text" dir="ltr" autocomplete="off" placeholder="NOOR-GIFT-XXXX"></label><button type="button" class="noor-nav-primary" onclick="noorRedeemGiftCard()">استرداد البطاقة وإضافة الرصيد</button><div class="noor-nav-note" id="noorGiftCardStatus" aria-live="polite"></div><button type="button" class="noor-nav-primary" data-noor-account-go="share">مشاركة قائمة هداياي</button></section>
   <section class="noor-account-card" id="noorAccountSecurity"><h3>إعدادات الأمان</h3><p class="noor-nav-note">دخولك باسمك أو بجوجل، ومبنطلبش كلمة سرك في الدردشة أبدًا. أكواد بطاقات الهدايا سرية ومتشاركهاش مع حد. تسجيل الخروج تحت في آخر الصفحة.</p><button type="button" class="noor-nav-primary" data-noor-account-go="account">افتح حسابك وعدّل اسمك</button></section>
   <section class="noor-account-card" id="noorAccountQr"><h3>كود QR</h3><p class="noor-nav-note">شارك رابط المتجر مع اللي تحب، أو انسخه وابعهته.</p><button type="button" class="noor-nav-primary" data-noor-account-go="copyStore">نسخ رابط المتجر</button></section>`;
 }
@@ -4417,19 +4417,36 @@ window.noorSubmitGiftOrder=async function(){
   const btn=document.getElementById("noorGiftOrderSubmit");
   if(btn){ btn.disabled=true; btn.textContent="جاري إرسال الطلب…"; }
   try{
-    await addDoc(collection(db,"giftCardOrders"),{
+    /* v401: الطلب جوه المتجر بس. نضمن جلسة (زائر/جوجل) قبل الكتابة لأن
+       القواعد بتشترط تسجيل دخول، ولو القواعد القديمة رفضت حقول جديدة
+       بنعيد بأشكال أبسط بدل ما نقول للعميل اطلب على واتساب. */
+    let authUser=null;
+    try{ authUser=await noorEnsureGuestSession(); }catch(_){}
+    try{ await noorLinkCustomerUid(); }catch(_){}
+    const base={
       customerId:customer.id,customerName:customer.name||"",customerPhone:phone,customerEmail:customer.email||"",
       offerId:offer.id||"",offerTitle:offer.title||"بطاقة هدايا",value:Math.round(Number(offer.value)*100)/100,price:Math.round(Number(offer.price||offer.value)*100)/100,
       paymentMethod,fulfillment,status:"pending_payment",paymentStatus:"unpaid",storeId:activeStoreId,note,
-      createdAt:serverTimestamp(),updatedAt:serverTimestamp()
-    });
+      uid:(authUser&&authUser.uid)||customer.uid||"",createdAt:serverTimestamp(),updatedAt:serverTimestamp()
+    };
+    const shapes=[base,
+      {...base,note:"",customerEmail:"",offerId:""},
+      {customerId:base.customerId,customerName:base.customerName,customerPhone:base.customerPhone,offerTitle:base.offerTitle,value:base.value,price:base.price,paymentMethod,fulfillment,status:"pending_payment",paymentStatus:"unpaid",storeId:activeStoreId,createdAt:serverTimestamp()},
+      {customerId:(authUser&&authUser.uid)||base.customerId,customerName:base.customerName,customerPhone:base.customerPhone,offerTitle:base.offerTitle,value:base.value,price:base.price,paymentMethod,fulfillment,status:"pending_payment",paymentStatus:"unpaid",createdAt:serverTimestamp()}
+    ];
+    let lastErr=null,sent=false;
+    for(const shape of shapes){
+      try{ await addDoc(collection(db,"giftCardOrders"),shape); sent=true; break; }
+      catch(e){ lastErr=e; if(!/permission|PERMISSION_DENIED/i.test(String((e&&e.code)||"")+" "+String((e&&e.message)||""))) throw e; }
+    }
+    if(!sent) throw lastErr||new Error("GIFT_ORDER_FAILED");
     toast("وصل طلب بطاقة الهدايا للإدارة 🎁 ادفع، وبعد تأكيد الدفع هتتفعّل على حسب اختيارك");
     const summary=document.getElementById("noorGiftOrderSummary");
     if(summary) summary.textContent="تم إرسال طلبك للإدارة بحالة انتظار الدفع. بعد الدفع وتأكيده هيتم التفعيل.";
     await window.noorLoadMyGiftOrders();
   }catch(error){
     console.error("Gift card order:",error);
-    toast("تعذر إرسال طلب بطاقة الهدايا دلوقتي. جرّب تاني أو اطلب على واتساب","error");
+    toast("تعذر إرسال طلب بطاقة الهدايا دلوقتي. طلبك لسه مكتوب هنا، دوس اطلب بطاقة الهدايا تاني","error");
   }finally{ if(btn){ btn.disabled=false; btn.textContent="اطلب بطاقة الهدايا"; } }
 };
 window.noorRedeemGiftCard=async function(){
