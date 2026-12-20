@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v413";
+const VERSION = "noor-v414";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -60,54 +60,9 @@ self.addEventListener("install", event => {
     );
 });
 
-/* إشعارات Push (FCM): تظهر حتى والمتجر مقفول، والضغط عليها يفتح المتجر */
-self.addEventListener("push", event => {
-    let data = {};
-    try { data = event.data ? event.data.json() : {}; } catch (_) {
-        try { data = { notification: { title: "متجر النور", body: event.data ? event.data.text() : "" } }; } catch (__) {}
-    }
-    /* v406: اقرأ كل أشكال حمولة FCM (notification / data / webpush)
-       عشان اختلاف شكل الإرسال ما يضيّعش العنوان والنص على التليفون. */
-    const n = data.notification || (data.webpush && data.webpush.notification) || {};
-    const d = data.data || (data.webpush && data.webpush.data) || {};
-    const rawTitle = String(n.title || d.title || data.title || "متجر النور").trim();
-    const title = rawTitle.includes("متجر النور") ? rawTitle : "متجر النور • " + rawTitle;
-    /* v408: الإشعارات بتوصل جوه المتجر ومش بره التليفون رغم الإذن
-       مفعّل. عرض غني (اهتزاز/شارة/اتجاه/وقت/renotify) ممكن يترفض
-       أو يتبلع بصمت في متصفحات أندرويد (سامسونج خصوصًا) فيبان إن
-       الإرسال نجح ومفيش حاجة ظهرت. نعرض بالحد الأدنى المضمون أولًا،
-       وبعدين نتأكد إن الإشعار موجود فعلًا في قائمة إشعارات النظام،
-       ولو مش موجود نعيد العرض بأبسط شكل. */
-    const options = {
-        body: n.body || d.body || data.body || "عندك إشعار جديد من متجر النور",
-        icon: "./notification-icon-192.png",
-        tag: d.tag || d.notificationId || n.tag || ("noor-" + Date.now()),
-        data: { url: d.url || "./index.html" }
-    };
-    event.waitUntil((async () => {
-        try { await self.registration.showNotification(title, options); } catch (_) {}
-        try {
-            const shown = await self.registration.getNotifications({ tag: options.tag });
-            if (!shown || !shown.length)
-                await self.registration.showNotification(title, { body: options.body, tag: options.tag, data: options.data });
-        } catch (_) {
-            try { await self.registration.showNotification(title, { body: options.body }); } catch (__) {}
-        }
-    })());
-});
-/* الاشتراك اتغير/انتهى من المتصفح: نعيد الاشتراك بنفس المفتاح ونبلّغ
-   أي صفحة مفتوحة تعيد تسجيل الجهاز، بدل ما الإشعارات تقف بصمت. */
-self.addEventListener("pushsubscriptionchange", event => {
-    event.waitUntil((async () => {
-        try {
-            const opts = event.oldSubscription && event.oldSubscription.options;
-            if (opts && opts.applicationServerKey)
-                await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: opts.applicationServerKey });
-        } catch (_) {}
-        const list = await clients.matchAll({ type: "window", includeUncontrolled: true }).catch(() => []);
-        for (const c of list) { try { c.postMessage({ type: "noor-push-subscription-changed" }); } catch (_) {} }
-    })());
-});
+/* v414: إشعارات Push اتنقلت لعامل خدمة Firebase القياسي
+   (firebase-messaging-sw.js). عامل الخدمة ده للكاش وفتح
+   المتجر بس، ومفيش معالج push هنا تاني. */
 self.addEventListener("notificationclick", event => {
     event.notification.close();
     if (event.action === "close") return;
