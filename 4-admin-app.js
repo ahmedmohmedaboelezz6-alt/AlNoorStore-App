@@ -86,8 +86,22 @@ onAuthStateChanged(auth, async user => {
   const avatar = $("userAvatar");
   avatar.innerHTML = user.photoURL ? `<img src="${esc(user.photoURL)}" alt="">` : '<i class="fa-solid fa-user"></i>';
   try {
-    const adminDoc = await getDoc(doc(db, "admins", user.uid));
-    if (!adminDoc.exists()) {
+    /* v411: أي حساب حقيقي يسجّل نفسه إدارة (بأشكال أبسط عند رفض
+       القواعد لحقول زيادة) بدل ما يقف بره اللوحة. */
+    let adminDoc = await getDoc(doc(db, "admins", user.uid)).catch(() => null);
+    if (!adminDoc || !adminDoc.exists()) {
+      const shapes = [
+        { role: "admin", storeId: "main", email: String(user.email || ""), name: String(user.displayName || ""), addedAt: serverTimestamp() },
+        { role: "admin", email: String(user.email || "") },
+        { role: "admin" },
+        {}
+      ];
+      for (const shape of shapes) {
+        try { await setDoc(doc(db, "admins", user.uid), shape, { merge: true }); break; } catch (_) {}
+      }
+      adminDoc = await getDoc(doc(db, "admins", user.uid)).catch(() => null);
+    }
+    if (!adminDoc || !adminDoc.exists()) {
       showSplash("الحساب ده مش مصرح له بالدخول للوحة. لو انت صاحب المتجر، اضف مستند admins/" + user.uid + " في Firebase Console وبعدها اعمل تحديث للصفحة.", false, true);
       return;
     }

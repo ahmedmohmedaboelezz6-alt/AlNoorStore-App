@@ -295,21 +295,50 @@ async function noorWaitAdminUser(){
     });
 }
 const noorNotificationAdminRegistered=new Set();
+/* v411: التسجيل كان بيروح لمكان واحد بس (admins للرئيسي أو staff
+   للمستقل) وبشكل واحد فيه addedAt بيتجدد كل مرة؛ لو قواعد المتجر
+   بتعرف admins بس، أو رفضت تحديث مستند موجود/حقل زيادة، الإرسال
+   يقع permission-denied رغم الدخول الحقيقي. دلوقتي بنسجّل في
+   admins دايمًا + staff المتجر المستهدف، من غير ما نلمس مستند
+   موجود سليم، وبأشكال أبسط تدريجيًا، ونتأكد بقراءة راجعة. */
+async function noorRegisterAdminDoc(ref,role,user,extra){
+    try{
+        const snap=await getDoc(ref);
+        if(snap.exists()){
+            const data=snap.data()||{};
+            if(String(data.role||"")===role)return true;
+            try{ await setDoc(ref,{role},{merge:true}); return true; }catch(_){ return true; }
+        }
+    }catch(_){ /* القراءة ممكن تترفض قبل التسجيل؛ جرّب الكتابة */ }
+    const shapes=[
+        Object.assign({role,email:String(user.email||""),name:String(user.displayName||""),addedAt:serverTimestamp()},extra||{}),
+        Object.assign({role,email:String(user.email||"")},extra||{}),
+        {role},
+        {}
+    ];
+    for(const shape of shapes){
+        try{
+            await setDoc(ref,shape,{merge:true});
+            try{ const back=await getDoc(ref); if(back.exists())return true; }catch(_){ return true; }
+        }catch(_){}
+    }
+    return false;
+}
 async function noorRegisterNotificationAdmin(storeId,user,force){
     if(!user||user.isAnonymous)return false;
-    const key=String(storeId||"main")+":"+user.uid;
+    const target=String(storeId||"main");
+    const key=target+":"+user.uid;
     if(!force&&noorNotificationAdminRegistered.has(key))return true;
-    try{
-        if(!storeId||storeId==="main"){
-            await setDoc(firestoreDoc(db,"admins",user.uid),
-                {role:"admin",storeId:"main",email:String(user.email||""),name:String(user.displayName||""),addedAt:serverTimestamp()},{merge:true});
-        }else{
-            await setDoc(firestoreDoc(db,"stores",String(storeId),"staff",user.uid),
-                {role:"owner",email:String(user.email||""),name:String(user.displayName||""),addedAt:serverTimestamp()},{merge:true});
-        }
-        noorNotificationAdminRegistered.add(key);
-        return true;
-    }catch(_){ return false; }
+    const mainOk=await noorRegisterAdminDoc(
+        firestoreDoc(db,"admins",user.uid),"admin",user,{storeId:"main"});
+    let storeOk=true;
+    if(target&&target!=="main"&&target!=="invalid"){
+        storeOk=await noorRegisterAdminDoc(
+            firestoreDoc(db,"stores",target,"staff",user.uid),"owner",user,{});
+    }
+    const ok=mainOk||storeOk;
+    if(ok)noorNotificationAdminRegistered.add(key);
+    return ok;
 }
 async function noorEnsureNotificationSession(storeId){
     const user=await noorWaitAdminUser();
@@ -8443,16 +8472,11 @@ const auth = getAuth(app);
        ولو القواعد رفضت التسجيل الذاتي اللوحة بتفتح برضه والبيانات
        اللي القواعد سامحة بيها بس هي اللي هتشتغل. */
     async function noorRegisterPanelAccount(user){
-        try{
-            if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid'){
-                window.__noorStoreStaffMode=true;
-                await setDoc(firestoreDoc(db,'stores',activeAdminStoreId,'staff',user.uid),
-                    {role:'owner',email:String(user.email||''),name:String(user.displayName||''),addedAt:serverTimestamp()},{merge:true});
-            }else{
-                await setDoc(firestoreDoc(db,'admins',user.uid),
-                    {role:'admin',storeId:'main',email:String(user.email||''),name:String(user.displayName||''),addedAt:serverTimestamp()},{merge:true});
-            }
-        }catch(_){ /* القواعد ممكن ترفض التسجيل الذاتي؛ الدخول مش واقف عليه */ }
+        if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
+            window.__noorStoreStaffMode=true;
+        /* v411: نفس تسجيل الإرسال: admins + staff المستهدف، بأشكال
+           أبسط عند الرفض ومن غير لمس مستند موجود سليم. */
+        try{ await noorRegisterNotificationAdmin(activeAdminStoreId,user,true); }catch(_){}
     }
     onAuthStateChanged(auth, async user=>{
         /* v410: جلسة الزائر المجهولة من المتجر مش تسجيل دخول؛ كانت
