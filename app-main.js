@@ -1571,18 +1571,19 @@ function noorAdminTypingCheck(data){
         }
     }catch(e){}
 }
-/* ===== v414: إشعارات Push من الصفر =====
-   النظام القديم اتمسح كله بأمر أحمد: اشتراك مربوط بعامل خدمة
-   المتجر المخصوص (sw.js) + حالات/علامات/تجديدات متراكمة،
-   والإشعارات وقفت على كل التليفونات رغم إن الإرسال ناجح
-   والكمبيوتر بيستقبل. الجديد هو الطريق القياسي بتاع Firebase
-   نفسه: getToken من غير عامل خدمة مخصوص، فالمتصفح يسجّل
-   firebase-messaging-sw.js في نطاقه القياسي ويعمل اشتراكًا
-   جديدًا نضيفًا، وهو اللي يعرض الإشعار بره التليفون.
-   مفيش حذف اشتراكات ولا تجديد قسري ولا مفاتيح من الإعدادات:
-   مفتاح VAPID العام واحد ثابت هنا، والتوكن يتحفظ في مستند
-   العميل بشكل واحد بسيط، والإرسال data-only من الـWorker
-   وGitHub زي ما هو. */
+/* ===== إشعارات Push (v418: العرض والتسجيل على عامل المتجر) =====
+   v414 مسحت النظام القديم ونقلت التسجيل لعامل Firebase
+   في نطاق فرعي، فالتوكنات القديمة فضلت توصل لعامل
+   المتجر اللي ما عادش عنده معالج عرض، والإرسال يقول
+   ناجح والتليفونات ما يظهرش عليها حاجة. v418 رجّعت
+   التسجيل والعرض لعامل المتجر الرئيسي (اللي اشتغل
+   لحد ١٨ ديسمبر) مع إبقاء عامل Firebase للتوكنات اللي
+   اتسجلت في نطاقه، ومنع تكرار بالوسم بين العاملين.
+   مفيش حذف اشتراكات ولا تجديد قسري ولا مفاتيح من
+   الإعدادات: مفتاح VAPID العام واحد ثابت هنا، والتوكن
+   يتحفظ في مستند العميل مع علامة hasPushToken وحقول
+   الربط (وبشكل بسيط احتياطي لو القواعد رفضت)،
+   والإرسال data-only من الـWorker وGitHub زي ما هو. */
 const NOOR_PUSH_VAPID_KEY="BOvK2oexjxBtndV92C7K8Ftr2kzt5BAZwrMfy3aIJV4W3dgyLXmZKblTXEcLWS0foJiiX133qwjQpVUJyqucus8";
 async function noorPushDeviceHash(){
     try{
@@ -1685,40 +1686,55 @@ async function noorEnablePushOnce(btn,opts){
         if(mod.isSupported&&!(await mod.isSupported()))
             return done("المتصفح ده لا يدعم إشعارات الجهاز",false,{reason:"unsupported",permission:"granted"});
         const messaging=mod.getMessaging(app);
-        /* v417: المتجر على مسار فرعي في GitHub Pages
-           (/AlNoorStore-App/)، وFirebase من غير تسجيل صريح
-           بيدوّر على firebase-messaging-sw.js في جذر الدومين
-           فيلاقي 404 ويقع بـfailed-service-worker-registration.
-           v416 سجّلت بمسار نسبي "./" من عنوان الصفحة، وده
-           بيتحل غلط لو اللينك اتفتح من غير شرطة أخيرة أو
-           بشكل مختلف، فالخطأ فضل عند أحمد. الجديد: العنوان
-           بيتبني من مكان ملف app-main.js نفسه (import.meta.url)
-           فدايمًا جوه مجلد المتجر مهما كان شكل اللينك، وبنستنى
-           التفعيل فعليًا، ولو التسجيل أو getToken وقع بنشيل
-           التسجيل القديم المعلّق ونسجّل من جديد ونحاول تاني. */
-        const pushSwUrl=new URL("./firebase-messaging-sw.js?v=417",import.meta.url).href;
-        const pushScope=new URL("./firebase-cloud-messaging-push-scope",import.meta.url).href;
+        /* v418: التسجيل رجع لعامل المتجر الرئيسي (sw.js،
+           نطاق ./) اللي كان بيعرض الإشعارات بره التليفونات
+           فعلًا لحد ١٨ ديسمبر. v414 نقلته لعامل Firebase في
+           نطاق فرعي وشالت معالج العرض من sw.js، فاللي ما
+           أعادش التسجيل فضل توكنه القديم يتبعت له ويوصل
+           لعامل ما بيعرضش، واللي أعاد التسجيل وقع في
+           failed-service-worker-registration لحد v417.
+           العناوين بتتبني من مكان app-main.js نفسه فدايمًا
+           جوه مجلد المتجر. لو تسجيل العامل الرئيسي وقع
+           لأي سبب، بنرجع لعامل Firebase بتاع v417 كبديل،
+           ومعالج العرض موجود في العاملين. ملحوظة SDK:
+           تبديل نطاق التسجيل بيحذف توكن النطاق اللي قبله
+           عند FCM، فالتوكن السابق يتشال من القائمة وقت
+           الحفظ زي ما هو، والميت بيتنضف من المرسِل. */
         const waitPushActive=async function(reg){
             for(let i=0;i<50&&reg&&!reg.active;i++)
                 await new Promise(function(r){ setTimeout(r,200); });
             return reg;
         };
-        const registerPushSw=async function(fresh){
+        const registerMainSw=async function(){
+            const reg=await navigator.serviceWorker.register(
+                new URL("./sw.js",import.meta.url).href,
+                {scope:new URL("./",import.meta.url).href,updateViaCache:"none"});
+            try{ await reg.update(); }catch(e){}
+            return waitPushActive(reg);
+        };
+        const registerFirebaseSw=async function(fresh){
+            const pushScope=new URL("./firebase-cloud-messaging-push-scope",import.meta.url).href;
             if(fresh){
                 const stale=await navigator.serviceWorker.getRegistration(pushScope).catch(function(){ return null; });
                 if(stale)await stale.unregister().catch(function(){});
             }
             const reg=await navigator.serviceWorker.register(
-                pushSwUrl,{scope:pushScope,updateViaCache:"none"});
+                new URL("./firebase-messaging-sw.js?v=418",import.meta.url).href,
+                {scope:pushScope,updateViaCache:"none"});
             return waitPushActive(reg);
         };
         let token="";
         try{
-            const pushReg=await registerPushSw(false);
-            token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
-        }catch(firstError){
-            const pushReg=await registerPushSw(true);
-            token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
+            const mainReg=await registerMainSw();
+            token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:mainReg});
+        }catch(mainError){
+            try{
+                const pushReg=await registerFirebaseSw(false);
+                token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
+            }catch(firstError){
+                const pushReg=await registerFirebaseSw(true);
+                token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
+            }
         }
         if(!token)return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
         const previousToken=String(localStorage.getItem("noor_fcm_token")||"");
@@ -1730,12 +1746,39 @@ async function noorEnablePushOnce(btn,opts){
             const existing=(snap&&snap.exists()&&Array.isArray(snap.data().fcmTokens))?snap.data().fcmTokens:[];
             const tokens=[...new Set(existing.filter(function(t){
                 return typeof t==="string"&&t.length>10&&t!==token&&t!==previousToken;
-            })),token].slice(-5);
-            if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
-                const prefix=storeId==="main"?"":("stores/"+encodeURIComponent(storeId)+"/");
-                await noorRestPatchCustomer(docId,{fcmTokens:tokens,pushEnabledAt:new Date()},await user.getIdToken(),prefix);
-            }else{
-                await setDoc(ref,{fcmTokens:tokens,pushEnabledAt:serverTimestamp()},{merge:true});
+            })),token].slice(-8);
+            /* v418: الحفظ البسيط بتاع v414 شال hasPushToken
+               وحقول الربط، فالمرسِل كان بيلقط الجهاز من
+               استعلام تاني أضعف، والإشعار لعميل معين ممكن
+               ما يلاقيش هويته. الشكل الكامل الأول، ولو
+               القواعد رفضت حقلًا زيادة نرجع للبسيط بدل ما
+               الحفظ كله يقع. */
+            const ownDocId=user.isAnonymous?user.uid:("google_"+user.uid);
+            const linked=[...new Set([
+                ...(snap&&snap.exists()&&Array.isArray(snap.data().linkedCustomerIds)?snap.data().linkedCustomerIds:[]),
+                customer.id,ownDocId,docId
+            ].filter(Boolean).map(String))];
+            const writeDoc=async function(fields){
+                if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+                    const prefix=storeId==="main"?"":("stores/"+encodeURIComponent(storeId)+"/");
+                    await noorRestPatchCustomer(docId,fields,await user.getIdToken(),prefix);
+                }else{
+                    await setDoc(ref,fields,{merge:true});
+                }
+            };
+            try{
+                await writeDoc({
+                    fcmTokens:tokens,hasPushToken:true,
+                    pushEnabledAt:user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp(),
+                    pushEnabledAtMs:Date.now(),
+                    customerId:String(customer.id),uid:user.uid,
+                    linkedCustomerIds:linked
+                });
+            }catch(fullSaveError){
+                await writeDoc({
+                    fcmTokens:tokens,
+                    pushEnabledAt:user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp()
+                });
             }
             const verify=await getDoc(ref);
             const saved=(verify&&verify.exists()&&Array.isArray(verify.data().fcmTokens))?verify.data().fcmTokens:[];
@@ -1747,7 +1790,22 @@ async function noorEnablePushOnce(btn,opts){
             localStorage.getItem("noor_push_saved_mark_v414")===savedMark&&
             Date.now()-lastSaved<12*3600*1000;
         let mainSaved=activeStoreId==="main";
-        if(!alreadySaved){
+        /* v418: علامة «اتحفظ» المحلية كانت بتخلي إعادة
+           التسجيل الصامتة ودوسة الجرس يتخطوا الحفظ ١٢
+           ساعة حتى لو التوكن اتشال من المستند أو اتحفظ
+           في مستند بديل، فيبان الجهاز متسجل والإرسال ما
+           يلاقيهوش. دلوقتي بنتحقق من المستند نفسه ونصلّح
+           لو التوكن مش فيه. */
+        let needsSave=!alreadySaved;
+        if(alreadySaved){
+            try{
+                const checkRef=activeStoreId==="main"?firestoreDoc(db,"customers",customer.id):firestoreDoc(db,"stores",activeStoreId,"customers",customer.id);
+                const checkSnap=await getDoc(checkRef);
+                const checkTokens=(checkSnap&&checkSnap.exists()&&Array.isArray(checkSnap.data().fcmTokens))?checkSnap.data().fcmTokens:[];
+                if(!checkTokens.includes(token))needsSave=true;
+            }catch(e){ needsSave=true; }
+        }
+        if(needsSave){
             try{ await saveDoc(customer.id,activeStoreId); }
             catch(saveError){
                 const ownDocId=user.isAnonymous?user.uid:("google_"+user.uid);
@@ -1767,14 +1825,12 @@ async function noorEnablePushOnce(btn,opts){
                 localStorage.setItem("noor_push_saved_at_v414",String(Date.now()));
             }catch(e){}
         }
-        /* ترحيل مرة واحدة: الاشتراك القديم المربوط بعامل خدمة
-           المتجر (sw.js) يتلغي بعد ما الجديد اتحفظ، عشان ما
-           يفضلش اشتراكين على الجهاز والإرسال يروح لميت منهم. */
+        /* v418: تنضيف مفاتيح النظام القديم بس. ممنوع إلغاء
+           أي اشتراك هنا: اشتراك عامل المتجر هو الأساسي
+           دلوقتي، وإلغاؤه بعد الحفظ كان هيقتل الإشعارات
+           على أي تليفون ما عدّاش بترحيل v414. */
         try{
             if(!localStorage.getItem("noor_push_v414_migrated")){
-                const oldReg=await navigator.serviceWorker.getRegistration("./");
-                const oldSub=oldReg&&oldReg.pushManager?await oldReg.pushManager.getSubscription():null;
-                if(oldSub)await oldSub.unsubscribe();
                 ["noor_push_prompt_state_v1","noor_push_prompt_state_v2","noor_push_prompt_dismissed",
                  "noor_push_enabled_verified_v1","noor_push_last_error_v1","noor_fcm_vapid_key",
                  "noor_push_force_refresh_build","noor_push_force_refresh_at"]
@@ -1826,7 +1882,7 @@ async function noorEnablePushOnce(btn,opts){
 }
 /* إعادة تسجيل صامتة للي وافق قبل كده، بحد أقصى مرة كل ١٠ دقائق
    في الفتحة الواحدة، عشان التوكن يفضل مربوط بالهوية الحالية. */
-let noorPushRefreshTimer=0,noorPushRefreshLast=0;
+let noorPushRefreshTimer=0,noorPushRefreshLast=0,noorPushRefreshRetries=0;
 function noorSchedulePushPrompt(delay){
     if(noorPushRefreshTimer)return;
     noorPushRefreshTimer=setTimeout(function(){
@@ -1836,7 +1892,24 @@ function noorSchedulePushPrompt(delay){
             if(!customer||!customer.id){ noorSchedulePushPrompt(3000); return; }
             if(Date.now()-noorPushRefreshLast<10*60*1000)return;
             noorPushRefreshLast=Date.now();
-            window.noorEnablePush(null,{silent:true}).catch(function(){});
+            window.noorEnablePush(null,{silent:true}).then(function(r){
+                /* v418: فشل صامت ما يقفلش المحاولة ١٠ دقائق؛
+                   إعادة بعد ٢٠ ثانية، والنجاح بس هو اللي
+                   يثبّت مهلة العشر دقائق. */
+                if(r&&r.ok){ noorPushRefreshRetries=0; return; }
+                if(r&&(r.reason==="denied"||r.reason==="unsupported"||r.reason==="no-customer"))return;
+                if(noorPushRefreshRetries<5){
+                    noorPushRefreshRetries++;
+                    noorPushRefreshLast=0;
+                    noorSchedulePushPrompt(20000);
+                }
+            }).catch(function(){
+                if(noorPushRefreshRetries<5){
+                    noorPushRefreshRetries++;
+                    noorPushRefreshLast=0;
+                    noorSchedulePushPrompt(20000);
+                }
+            });
         }catch(e){}
     },Math.max(0,Number(delay)||0));
 }

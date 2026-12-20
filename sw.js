@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v417";
+const VERSION = "noor-v418";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -60,9 +60,80 @@ self.addEventListener("install", event => {
     );
 });
 
-/* v414: إشعارات Push اتنقلت لعامل خدمة Firebase القياسي
-   (firebase-messaging-sw.js). عامل الخدمة ده للكاش وفتح
-   المتجر بس، ومفيش معالج push هنا تاني. */
+/* v418: معالج Push رجع هنا. ده العامل اللي كان بيعرض
+   الإشعارات بره التليفونات فعلًا لحد ١٨ ديسمبر، وv414
+   شالت المعالج ونقلت التسجيل لعامل Firebase في نطاق
+   فرعي، فالتوكنات القديمة اللي لسه في قاعدة البيانات
+   فضلت تستقبل Push على عامل ما بيعرضش حاجة، والإرسال
+   يقول «وصل ٩ أجهزة» والتليفونات ما يظهرش عليها شيء.
+   دلوقتي الجيلين عايشين: توكن قديم يعرض من هنا، وتوكن
+   v414–v417 يعرض من firebase-messaging-sw.js، ومنع
+   التكرار بالوسم في كاش مشترك بين العاملين. */
+async function noorPushAlreadyShown(tag) {
+    try {
+        const cache = await caches.open("noor-push-dedupe-v1");
+        const key = new Request(new URL("./__noor_push_seen__/" + encodeURIComponent(tag), self.location.href).href);
+        const seen = await cache.match(key);
+        if (seen) return true;
+        await cache.put(key, new Response(String(Date.now())));
+        const keys = await cache.keys();
+        if (keys.length > 80) await Promise.all(keys.slice(0, keys.length - 80).map(k => cache.delete(k)));
+    } catch (_) {}
+    return false;
+}
+async function noorShowPush(title, body, tag, url) {
+    if (await noorPushAlreadyShown(tag)) return;
+    const icon = new URL("./notification-icon-192.png", self.location.href).href;
+    const badge = new URL("./notification-badge.png", self.location.href).href;
+    const fullTitle = title.includes("متجر النور") ? title : "متجر النور • " + title;
+    try {
+        await self.registration.showNotification(fullTitle, {
+            body: body, icon: icon, badge: badge, tag: tag,
+            renotify: false, vibrate: [300, 100, 300],
+            data: { url: url }
+        });
+    } catch (_) {
+        /* سامسونج ممكن يرفض خيارات العرض الغنية بصمت:
+           أبسط شكل مضمون، وبعده العنوان والنص بس. */
+        try {
+            await self.registration.showNotification(fullTitle, {
+                body: body, icon: icon, tag: tag, data: { url: url }
+            });
+        } catch (__) {
+            await self.registration.showNotification(fullTitle, { body: body });
+        }
+    }
+}
+self.addEventListener("push", event => {
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch (_) {
+        try { data = { data: { body: event.data ? event.data.text() : "" } }; } catch (__) {}
+    }
+    const n = data.notification || (data.webpush && data.webpush.notification) || {};
+    const d = data.data || (data.webpush && data.webpush.data) || {};
+    const title = String(d.title || n.title || "متجر النور");
+    const body = String(d.body || n.body || "عندك إشعار جديد من متجر النور");
+    const tag = String(d.tag || d.notificationId || n.tag || ("noor-" + Date.now()));
+    const url = String(d.url || (data.fcmOptions && data.fcmOptions.link) || "./index.html");
+    event.waitUntil(noorShowPush(title, body, tag, url));
+});
+self.addEventListener("pushsubscriptionchange", event => {
+    /* الاشتراك اتجدد من المتصفح: اشترك بنفس المفتاح،
+       والصفحة هتعيد التسجيل والحفظ أول ما تفتح. */
+    const opts = event.oldSubscription && event.oldSubscription.options;
+    event.waitUntil((async () => {
+        try {
+            if (opts && opts.applicationServerKey)
+                await self.registration.pushManager.subscribe({
+                    userVisibleOnly: true, applicationServerKey: opts.applicationServerKey
+                });
+        } catch (_) {}
+        try {
+            const list = await clients.matchAll({ type: "window", includeUncontrolled: true });
+            for (const c of list) { try { c.postMessage({ type: "noor-push-subscription-changed" }); } catch (_) {} }
+        } catch (_) {}
+    })());
+});
 self.addEventListener("notificationclick", event => {
     event.notification.close();
     if (event.action === "close") return;
@@ -85,7 +156,7 @@ self.addEventListener("activate", event => {
             try { await self.registration.navigationPreload.enable(); } catch (_) {}
         }
         await caches.keys()
-            .then(keys => Promise.all(keys.filter(key => key.indexOf(VERSION) !== 0).map(key => caches.delete(key))))
+            .then(keys => Promise.all(keys.filter(key => key.indexOf(VERSION) !== 0 && key !== "noor-push-dedupe-v1").map(key => caches.delete(key))))
             .then(() => self.clients.claim());
     })());
 });

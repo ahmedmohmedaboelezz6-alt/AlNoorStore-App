@@ -1,7 +1,9 @@
-/* متجر النور — عامل خدمة إشعارات Firebase القياسي (v417).
-   ده الملف اللي Firebase نفسه بيسجّله لما العميل يفعّل
-   الإشعارات، وهو اللي بيستلم Push ويعرضه بره التليفون
-   والمتجر مقفول. مفيش أي منطق تاني هنا عن قصد. */
+/* متجر النور — عامل خدمة إشعارات Firebase القياسي (v418).
+   بيخدم التوكنات اللي اتسجلت في نطاقه الفرعي في
+   v414–v417. التسجيل الجديد رجع لعامل المتجر الرئيسي
+   (sw.js) اللي كان بيعرض على التليفونات لحد ١٨ ديسمبر،
+   والجيلين عايشين مع منع تكرار بالوسم في كاش مشترك،
+   فالإشعار يظهر مرة واحدة مهما كان التوكن اللي وصله. */
 importScripts("https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging-compat.js");
 
@@ -17,19 +19,47 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+async function noorPushAlreadyShown(tag) {
+    try {
+        const cache = await caches.open("noor-push-dedupe-v1");
+        const key = new Request(new URL("./__noor_push_seen__/" + encodeURIComponent(tag), self.location.href).href);
+        const seen = await cache.match(key);
+        if (seen) return true;
+        await cache.put(key, new Response(String(Date.now())));
+        const keys = await cache.keys();
+        if (keys.length > 80) await Promise.all(keys.slice(0, keys.length - 80).map(k => cache.delete(k)));
+    } catch (_) {}
+    return false;
+}
+
 messaging.onBackgroundMessage(function (payload) {
     const d = (payload && payload.data) || {};
-    const rawTitle = String(d.title || "متجر النور").trim();
+    const n = (payload && payload.notification) || {};
+    const rawTitle = String(d.title || n.title || "متجر النور").trim();
     const title = rawTitle.includes("متجر النور") ? rawTitle : "متجر النور • " + rawTitle;
-    return self.registration.showNotification(title, {
-        body: d.body || "عندك إشعار جديد من متجر النور",
-        icon: "./notification-icon-192.png",
-        badge: "./notification-badge.png",
-        tag: d.tag || d.notificationId || ("noor-" + Date.now()),
-        renotify: true,
-        vibrate: [300, 100, 300],
-        data: { url: d.url || "./index.html" }
-    });
+    const body = String(d.body || n.body || "عندك إشعار جديد من متجر النور");
+    const tag = String(d.tag || d.notificationId || n.tag || ("noor-" + Date.now()));
+    const url = String(d.url || "./index.html");
+    const icon = new URL("./notification-icon-192.png", self.location.href).href;
+    const badge = new URL("./notification-badge.png", self.location.href).href;
+    return (async function () {
+        if (await noorPushAlreadyShown(tag)) return;
+        try {
+            await self.registration.showNotification(title, {
+                body: body, icon: icon, badge: badge, tag: tag,
+                renotify: false, vibrate: [300, 100, 300],
+                data: { url: url }
+            });
+        } catch (_) {
+            try {
+                await self.registration.showNotification(title, {
+                    body: body, icon: icon, tag: tag, data: { url: url }
+                });
+            } catch (__) {
+                await self.registration.showNotification(title, { body: body });
+            }
+        }
+    })();
 });
 
 self.addEventListener("notificationclick", function (event) {
