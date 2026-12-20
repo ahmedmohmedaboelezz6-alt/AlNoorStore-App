@@ -23,13 +23,18 @@ async function noorPushAlreadyShown(tag) {
     try {
         const cache = await caches.open("noor-push-dedupe-v1");
         const key = new Request(new URL("./__noor_push_seen__/" + encodeURIComponent(tag), self.location.href).href);
-        const seen = await cache.match(key);
-        if (seen) return true;
+        return !!(await cache.match(key));
+    } catch (_) {}
+    return false;
+}
+async function noorPushMarkShown(tag) {
+    try {
+        const cache = await caches.open("noor-push-dedupe-v1");
+        const key = new Request(new URL("./__noor_push_seen__/" + encodeURIComponent(tag), self.location.href).href);
         await cache.put(key, new Response(String(Date.now())));
         const keys = await cache.keys();
         if (keys.length > 80) await Promise.all(keys.slice(0, keys.length - 80).map(k => cache.delete(k)));
     } catch (_) {}
-    return false;
 }
 
 messaging.onBackgroundMessage(function (payload) {
@@ -44,21 +49,28 @@ messaging.onBackgroundMessage(function (payload) {
     const badge = new URL("./notification-badge.png", self.location.href).href;
     return (async function () {
         if (await noorPushAlreadyShown(tag)) return;
+        let shown = false;
         try {
             await self.registration.showNotification(title, {
                 body: body, icon: icon, badge: badge, tag: tag,
                 renotify: false, vibrate: [300, 100, 300],
                 data: { url: url }
             });
+            shown = true;
         } catch (_) {
             try {
                 await self.registration.showNotification(title, {
                     body: body, icon: icon, tag: tag, data: { url: url }
                 });
+                shown = true;
             } catch (__) {
-                await self.registration.showNotification(title, { body: body });
+                try {
+                    await self.registration.showNotification(title, { body: body });
+                    shown = true;
+                } catch (___) { shown = false; }
             }
         }
+        if (shown) await noorPushMarkShown(tag);
     })();
 });
 
