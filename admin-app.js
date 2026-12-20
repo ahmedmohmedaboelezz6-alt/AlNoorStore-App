@@ -78,6 +78,9 @@ try {
 }
 
 const noorAdminChatStorage = getStorage(app);
+/* v415: auth من بدري عشان تحميل اللوحة يستنى الجلسة والتسجيل،
+   بدل ما المستمعات تبدأ قبل الدخول وتفضل صفر/جاري التحميل. */
+const auth = getAuth(app);
 
 /* ===== أنيميشن مسح الرسالة المتطاير زي تليجرام ===== */
 window.noorDeleteFly = function(source){
@@ -340,8 +343,43 @@ async function noorRegisterNotificationAdmin(storeId,user,force){
     if(ok)noorNotificationAdminRegistered.add(key);
     return ok;
 }
+let noorAdminSessionPromise=null;
+function noorAdminSessionReady(force){
+    if(noorAdminSessionPromise && !force) return noorAdminSessionPromise;
+    noorAdminSessionPromise=(async()=>{
+        /* v415: ما نعملش جلسة زائر قبل ما Firebase يخلص استرجاع
+           جلسة موجودة؛ الدخول المجهول المبكر كان ممكن يبدّل جلسة
+           أحمد الحقيقية وبعدها قواعد البيانات ترفض تحميل اللوحة. */
+        let authReady=true;
+        try{
+            if(auth && typeof auth.authStateReady==="function"){
+                authReady=await Promise.race([
+                    auth.authStateReady().then(()=>true),
+                    new Promise(r=>setTimeout(()=>r(false),8000))
+                ]);
+            }
+        }catch(_){}
+        let user=auth.currentUser||null;
+        if(!user && authReady){
+            try{ user=(await signInAnonymously(auth)).user; }catch(_){}
+        }
+        let registered=false;
+        if(user){
+            try{
+                registered=await Promise.race([
+                    noorRegisterNotificationAdmin(activeAdminStoreId,user,true),
+                    new Promise(r=>setTimeout(()=>r(false),6000))
+                ]);
+            }catch(_){}
+        }
+        return {user,registered,authReady};
+    })();
+    return noorAdminSessionPromise;
+}
+window.__noorAdminSessionReady=noorAdminSessionReady();
 async function noorEnsureNotificationSession(storeId){
-    let user=await noorWaitAdminUser();
+    const session=await noorAdminSessionReady();
+    let user=(session&&session.user)||auth.currentUser||await noorWaitAdminUser();
     if(!user){
         try{ user=(await signInAnonymously(auth)).user; }catch(_){}
     }
@@ -517,8 +555,21 @@ let isRecording = false;
 // لا نحمّل أقسام الإدارة غير الضرورية عند فتح الصفحة الرئيسية.
 const lazySectionsLoaded = { products:false, ads:false, coupons:false, notifications:false, settings:false, chat:false, orders:false, customers:false, installments:false, quotes:false };
 let productsLoaded = false;
+let ordersLoaded = false;
 let customersLoaded = false;
 let customersSubscriptionStarted = false;
+let productsUnsubscribe = null;
+let ordersUnsubscribe = null;
+let customersUnsubscribe = null;
+const noorCoreRetry = {products:0,orders:0,customers:0};
+function noorScheduleCoreRetry(kind,fn){
+    const attempt=++noorCoreRetry[kind];
+    if(attempt>12) return;
+    setTimeout(async()=>{
+        try{ await noorAdminSessionReady(true); }catch(_){}
+        try{ fn(); }catch(e){ console.warn("core retry",kind,e); }
+    },Math.min(30000,1500*attempt));
+}
 
 
 /* ================= HELPERS ================= */
@@ -1095,10 +1146,11 @@ window.closeModal = function(id){
 /* ================= PRODUCTS ================= */
 
 function subscribeProducts(){
-
-    onSnapshot(
+    if(productsUnsubscribe) return;
+    productsUnsubscribe=onSnapshot(
         collection(db,"products"),
         snapshot=>{
+            noorCoreRetry.products=0;
 
             products =
                 snapshot.docs.map(
@@ -1113,6 +1165,15 @@ function subscribeProducts(){
             updateStats();
             renderLowStockAlerts();
 
+        },
+        err=>{
+            productsUnsubscribe=null;
+            lazySectionsLoaded.products=false;
+            console.error("noor products snapshot",err);
+            noorScheduleCoreRetry("products",()=>{
+                lazySectionsLoaded.products=true;
+                subscribeProducts();
+            });
         }
     );
 
@@ -1610,10 +1671,12 @@ window.renderProductsTable = renderProductsTable;
 /* ================= ORDERS ================= */
 
 function subscribeOrders(){
-
-    onSnapshot(
+    if(ordersUnsubscribe) return;
+    ordersUnsubscribe=onSnapshot(
         collection(db,"orders"),
         snapshot=>{
+            noorCoreRetry.orders=0;
+            ordersLoaded=true;
 
             orders =
                 snapshot.docs.map(
@@ -1634,6 +1697,17 @@ function subscribeOrders(){
             renderDashboardOrders();
             renderMonthlySalesChart();
 
+        },
+        err=>{
+            ordersUnsubscribe=null;
+            lazySectionsLoaded.orders=false;
+            console.error("noor orders snapshot",err);
+            const box=document.getElementById("dashboardOrders");
+            if(box && !ordersLoaded) box.textContent="بنعيد تحميل الطلبات…";
+            noorScheduleCoreRetry("orders",()=>{
+                lazySectionsLoaded.orders=true;
+                subscribeOrders();
+            });
         }
     );
 
@@ -2096,10 +2170,11 @@ function ensureCustomersSubscription(){
 window.ensureCustomersSubscription=ensureCustomersSubscription;
 
 function subscribeCustomers(){
-
-    onSnapshot(
+    if(customersUnsubscribe) return;
+    customersUnsubscribe=onSnapshot(
         collection(db,"customers"),
         snapshot=>{
+            noorCoreRetry.customers=0;
 
             customers =
                 snapshot.docs.map(
@@ -2135,8 +2210,10 @@ function subscribeCustomers(){
         err=>{
             /* v407: فشل الاشتراك مرة (قبل اكتمال الدخول مثلًا) ما يقفلش
                القائمة للأبد؛ نسمح بإعادة المحاولة عند فتح الإشعارات تاني */
+            customersUnsubscribe=null;
             customersSubscriptionStarted=false;
             window.__noorCustomersErr = String(err && err.code || err) + " :: " + String(err && err.message || "");
+            noorScheduleCoreRetry("customers",ensureCustomersSubscription);
             console.error("noor customers snapshot", err);
             const box = document.getElementById("chatCustomersList");
             if(box) box.innerHTML = '<div class="empty" style="padding:14px 8px"><small>تعذر تحميل قائمة العملاء: '+String(err && err.code || "خطأ")+'</small></div>';
@@ -6818,7 +6895,7 @@ function subscribeWheelAdmin(){
     if(wheelAdminEntriesUnsub)wheelAdminEntriesUnsub();
     wheelAdminEntriesUnsub=onSnapshot(collection(db,"wheelEntries"),snap=>{storeSettings.wheelEntriesCount=snap.size;renderWheelAdminCount();},e=>console.warn("Wheel entries",e));
 }
-subscribeWheelAdmin();
+window.__noorAdminSessionReady.finally(()=>subscribeWheelAdmin());
 
 const ADMIN_PROTECTABLE_PAGES=[...document.querySelectorAll(".menu-item[data-page]")]
     .map(b=>({id:b.dataset.page,name:(b.textContent||"").replace(/\s+/g," ").trim()}))
@@ -7153,7 +7230,7 @@ function updateStats(){
     document.getElementById(
         "statOrders"
     ).textContent =
-        orders.length;
+        ordersLoaded ? orders.length : "—";
 
     document.getElementById(
         "statCustomers"
@@ -7174,14 +7251,14 @@ function updateStats(){
     document.getElementById(
         "statSales"
     ).textContent =
-        money(sales);
+        ordersLoaded ? money(sales) : "—";
 
     document.getElementById(
         "ordersBadge"
     ).textContent =
-        orders.filter(
+        ordersLoaded ? orders.filter(
             o=>o.status==="new"
-        ).length;
+        ).length : "—";
 
 }
 
@@ -7193,6 +7270,10 @@ function renderDashboardOrders(){
             "dashboardOrders"
         );
 
+    if(!ordersLoaded){
+        container.textContent="جاري تحميل الطلبات…";
+        return;
+    }
     const list =
         orders.slice(0,5);
 
@@ -7264,7 +7345,7 @@ function renderDashboardCustomers(){
         document.getElementById(
             "dashboardCustomers"
         );
-    if(!customersLoaded){if(container)container.textContent="سيظهر ملخص العملاء بعد فتح قسم العملاء.";return;}
+    if(!customersLoaded){if(container)container.textContent="جاري تحميل العملاء…";return;}
 
     const list =
         customers.slice(0,5);
@@ -7900,9 +7981,21 @@ window.openCustomerChatFromQuote=function(customerId){
 configureAdminStoreMode();
 
 // Products are fetched only when the Products page is opened; keep first dashboard load light.
-subscribeOrders();
-lazySectionsLoaded.orders=true;
-ensureCustomersSubscription();
+/* v415: الطلبات والعملاء ما يبدأوش قبل الجلسة وتسجيل الإدارة؛
+   البدء المبكر كان بيخلي المستمع يفشل مرة ويفضل صفر/جاري التحميل. */
+let noorCoreDashboardStarted=false;
+function noorStartCoreDashboard(){
+    if(noorCoreDashboardStarted) return;
+    noorCoreDashboardStarted=true;
+    lazySectionsLoaded.orders=true;
+    subscribeOrders();
+    ensureCustomersSubscription();
+}
+Promise.race([
+    window.__noorAdminSessionReady,
+    new Promise(r=>setTimeout(r,9000))
+]).finally(noorStartCoreDashboard);
+setTimeout(noorStartCoreDashboard,10000);
 // الأقسام الثقيلة (العملاء، الأقساط، طلبات التسعير) تُحمّل عند فتحها لأول مرة.
 // هذا يقلل قراءات Firestore المتزامنة ويجعل لوحة التحكم الرئيسية أسرع.
 
@@ -7910,7 +8003,7 @@ ensureCustomersSubscription();
 /* ===== NOOR ADMIN OPERATIONS SUITE v1 ===== */
 let noorLastStockSnapshot=new Map();let noorRestockWatcherStarted=false;
 function noorStartRestockWatcher(){if(noorRestockWatcherStarted)return;noorRestockWatcherStarted=true;onSnapshot(collection(db,'products'),async snap=>{for(const change of snap.docChanges()){const d=change.doc.data(),id=change.doc.id,previous=noorLastStockSnapshot.get(id);const stock=Number(d.stock||0);if(change.type==='modified'&&previous!==undefined&&previous<=0&&stock>0){try{const alerts=await getDocs(query(collection(db,'restockAlerts'),where('productId','==',id),where('status','==','waiting')));for(const alert of alerts.docs){const x=alert.data();const __n5=await addDoc(collection(db,'notifications'),{target:'customer',targetId:x.customerId,title:'المنتج رجع متاح 🎉',message:`المنتج ${d.name||x.productName||'الذي تتابعه'} أصبح متاحًا الآن في المتجر.`,type:'restock',productId:id,createdAt:serverTimestamp()});noorInstantNotify('notification',__n5.id);await updateDoc(alert.ref,{status:'notified',notifiedAt:serverTimestamp()});}}catch(e){console.warn('Restock notification failed',e);}}noorLastStockSnapshot.set(id,stock);}},e=>console.warn('Restock watcher',e));}
-noorStartRestockWatcher();
+window.__noorAdminSessionReady.finally(()=>noorStartRestockWatcher());
 
 const noorAdminExtraCSS=document.createElement('style');noorAdminExtraCSS.textContent=`.noor-admin-extra{padding:18px}.noor-admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.noor-admin-card{background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;padding:14px;margin:10px 0}.noor-admin-card input,.noor-admin-card select,.noor-admin-card textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;margin:5px 0 10px;box-sizing:border-box}.noor-admin-card button{border:0;border-radius:9px;padding:9px 12px;background:var(--primary,#f97316);color:#fff;font-weight:800;cursor:pointer}.noor-kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.noor-kanban-col{background:#f1f5f9;border-radius:13px;padding:10px;min-height:120px}.noor-kanban-item{background:#fff;border-radius:10px;padding:10px;margin:8px 0;box-shadow:0 2px 7px #0001;font-size:12px}.noor-admin-muted{font-size:12px;color:#64748b}`;document.head.appendChild(noorAdminExtraCSS);
 const noorAdminNav=document.querySelector('.menu-item[data-page="orders"]');
@@ -8379,7 +8472,6 @@ window.noorDeleteCustomerCoupon=async function(couponId){
    admins/staff. لو قواعد Firebase رفضت التسجيل، اللوحة بتفتح برضه
    والبيانات اللي القواعد سامحة بيها بس هي اللي هتشتغل.
 ========================================================= */
-const auth = getAuth(app);
 (function noorAdminDirectEntry(){
     if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
         window.__noorStoreStaffMode=true;
@@ -8390,34 +8482,43 @@ const auth = getAuth(app);
     ov.id='noorAuthGate'; ov.textContent='بنفتح اللوحة…';
     const mount=()=>{ if(document.body && !document.body.contains(ov)) document.body.appendChild(ov); };
     if(document.body) mount(); else document.addEventListener('DOMContentLoaded',mount);
-    let entered=false;
-    async function enter(user){
-        if(entered) return; entered=true;
-        if(user){
-            try{
-                await Promise.race([
-                    noorRegisterNotificationAdmin(activeAdminStoreId,user,true),
-                    new Promise(r=>setTimeout(r,4000))
-                ]);
-            }catch(_){}
-        }
+    let enteredKey="";
+    let registrationRetry=0;
+    function enter(session,force){
+        const user=(session&&session.user)||auth.currentUser||null;
+        const key=user?String(user.uid):"none";
+        if(enteredKey===key && !force) return;
+        enteredKey=key;
         ov.remove();
-        /* إعادة تحميل مرة واحدة في التبويب عشان مستمعات البيانات
-           اللي بدأت قبل الجلسة تشتغل بالجلسة الصح من الأول. */
-        try{
-            if(!sessionStorage.getItem('noorGateReady')){
-                sessionStorage.setItem('noorGateReady','1');
-                location.reload();
-            }
-        }catch(_){}
+        if(user && session && session.registered){
+            /* v415: علامة إعادة التحميل مربوطة بالنسخة والمتجر والحساب.
+               العلامة القديمة العامة كانت تمنع إعادة التحميل بعد تغيير
+               الجلسة، فتفضل مستمعات فاشلة والأرقام صفر. */
+            try{
+                const marker='noorGateReadyV415:'+activeAdminStoreId+':'+user.uid;
+                if(sessionStorage.getItem(marker)!=='1'){
+                    sessionStorage.setItem(marker,'1');
+                    location.reload();
+                }
+            }catch(_){}
+        }else if(user && registrationRetry<6){
+            registrationRetry++;
+            setTimeout(()=>{
+                noorAdminSessionReady(true)
+                    .then(next=>enter(next,true))
+                    .catch(()=>{});
+            },4000*registrationRetry);
+        }
     }
-    onAuthStateChanged(auth, async user=>{
-        if(user){ enter(user); return; }
-        try{ enter((await signInAnonymously(auth)).user); }
-        catch(_){ enter(null); }
-    }, ()=>enter(null));
-    /* مهلة أمان: اللوحة ما تقفش على شاشة التحميل مهما حصل. */
-    setTimeout(()=>enter(auth.currentUser||null),6000);
+    window.__noorAdminSessionReady.then(session=>enter(session)).catch(()=>enter(null));
+    onAuthStateChanged(auth,user=>{
+        if(user && enteredKey && enteredKey!==String(user.uid)){
+            noorAdminSessionReady(true).then(session=>enter(session,true)).catch(()=>{});
+        }
+    });
+    /* مهلة أمان: شيل شاشة الفتح بس، من غير ما نقفل باب دخول
+       الجلسة الحقيقية لو وصلت بعدها. */
+    setTimeout(()=>ov.remove(),9000);
 })();
 
 
@@ -8733,23 +8834,28 @@ const auth = getAuth(app);
     if(!p) return;
     running=true;
     try{
-      const [pc,cc]=await Promise.all([
+      await Promise.race([
+        window.__noorAdminSessionReady,
+        new Promise(r=>setTimeout(r,9000))
+      ]);
+      const [pc,cc]=await Promise.allSettled([
         getCountFromServer(collection(db,'products')),
         getCountFromServer(collection(db,'customers'))
       ]);
-      const pn=pc.data().count, cn=cc.data().count;
-      const pe=document.getElementById('statProducts'), ce=document.getElementById('statCustomers');
-      if(pe && (pe.textContent.trim()==='—' || pe.textContent.trim()==='')) pe.textContent=pn;
-      if(ce && (ce.textContent.trim()==='—' || ce.textContent.trim()==='')) ce.textContent=cn;
-      window.__noorOverviewCounts={products:pn, customers:cn};
+      const counts=Object.assign({},window.__noorOverviewCounts||{});
+      if(pc.status==='fulfilled') counts.products=pc.value.data().count;
+      else console.warn('overview products count',pc.reason);
+      if(cc.status==='fulfilled') counts.customers=cc.value.data().count;
+      else console.warn('overview customers count',cc.reason);
+      window.__noorOverviewCounts=counts;
       try{ if(typeof updateStats === 'function') updateStats(); }catch(e){}
-      done=true;
+      done=typeof counts.products==='number' && typeof counts.customers==='number';
     }catch(e){ console.warn('overview counters', e); }
     finally{ running=false; }
   }
-  const t=setInterval(run,1500);
-  setTimeout(function(){ clearInterval(t); }, 90000);
-  run();
+  const t=setInterval(run,3000);
+  setTimeout(function(){ clearInterval(t); }, 180000);
+  window.__noorAdminSessionReady.finally(run);
 })();
 
 /* ===== تأكيد تحويل فودافون كاش (نفس حقول اللوحة القديمة) ===== */

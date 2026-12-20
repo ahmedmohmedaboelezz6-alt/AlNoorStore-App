@@ -73,15 +73,20 @@ function showSplash(text, withBack) {
 /* v413: دخول مباشر، مفيش جوجل ولا بريد. جلسة موجودة تتستخدم زي
    ما هي، ولو مفيش جلسة صامتة، والتسجيل إدارة محاولة في الخلفية،
    واللوحة تفتح على طول مهما كانت نتيجة التسجيل. */
-let noorAdminEntered=false;
-async function noorEnterAdmin(user){
-  if(noorAdminEntered) return; noorAdminEntered=true;
+let noorAdminEnteredUid="";
+let noorAdminRegistrationRetry=0;
+async function noorEnterAdmin(user,force){
+  const uid=user?String(user.uid):"";
+  if(uid && noorAdminEnteredUid===uid && !force) return;
+  noorAdminEnteredUid=uid;
   const avatar = $("userAvatar");
   if(avatar) avatar.innerHTML = (user && user.photoURL) ? `<img src="${esc(user.photoURL)}" alt="">` : '<i class="fa-solid fa-user"></i>';
+  let registered=false;
   if(user){
     try{
       const adminDoc = await getDoc(doc(db, "admins", user.uid)).catch(() => null);
-      if (!adminDoc || !adminDoc.exists()) {
+      if (adminDoc && adminDoc.exists()) registered=true;
+      else {
         const shapes = [
           { role: "admin", storeId: "main", email: String(user.email || ""), name: String(user.displayName || ""), addedAt: serverTimestamp() },
           { role: "admin", email: String(user.email || "") },
@@ -89,7 +94,11 @@ async function noorEnterAdmin(user){
           {}
         ];
         for (const shape of shapes) {
-          try { await setDoc(doc(db, "admins", user.uid), shape, { merge: true }); break; } catch (_) {}
+          try {
+            await setDoc(doc(db, "admins", user.uid), shape, { merge: true });
+            const back=await getDoc(doc(db, "admins", user.uid)).catch(()=>null);
+            if(back && back.exists()){ registered=true; break; }
+          } catch (_) {}
         }
       }
     }catch(_){}
@@ -100,36 +109,77 @@ async function noorEnterAdmin(user){
   $("tabs").classList.remove("hidden");
   $("topbar").classList.remove("hidden");
   subscribeAll();
+  if(user && !registered && noorAdminRegistrationRetry<6){
+    noorAdminRegistrationRetry++;
+    setTimeout(()=>noorEnterAdmin(auth.currentUser||user,true),4000*noorAdminRegistrationRetry);
+  }
 }
-onAuthStateChanged(auth, async user => {
-  if(user){ noorEnterAdmin(user); return; }
-  try{ noorEnterAdmin((await signInAnonymously(auth)).user); }
-  catch(_){ noorEnterAdmin(null); }
-}, ()=>noorEnterAdmin(null));
-setTimeout(()=>noorEnterAdmin(auth.currentUser||null),6000);
+async function noorBootAdmin(){
+  /* v415: استنى استرجاع الجلسة قبل أي دخول مجهول، عشان ما نبدّلش
+     جلسة حقيقية موجودة وبعدها البيانات تترفض. */
+  let authReady=true;
+  try{
+    if(typeof auth.authStateReady==="function"){
+      authReady=await Promise.race([
+        auth.authStateReady().then(()=>true),
+        new Promise(r=>setTimeout(()=>r(false),8000))
+      ]);
+    }
+  }catch(_){}
+  let user=auth.currentUser||null;
+  if(!user && authReady){
+    try{ user=(await signInAnonymously(auth)).user; }catch(_){}
+  }
+  noorEnterAdmin(user);
+}
+noorBootAdmin();
+onAuthStateChanged(auth, user => {
+  if(user && noorAdminEnteredUid && noorAdminEnteredUid!==String(user.uid)) noorEnterAdmin(user,true);
+});
+setTimeout(()=>{
+  if(!noorAdminEnteredUid){
+    $("splash").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    $("tabs").classList.remove("hidden");
+    $("topbar").classList.remove("hidden");
+    subscribeAll();
+  }
+},9000);
 
 /* ---------------- تحميل البيانات ---------------- */
 
+let noorOldProductsUnsub=null,noorOldOrdersUnsub=null,noorOldSettingsUnsub=null;
+let noorOldRetry=0;
+function noorOldScheduleRetry(){
+  if(noorOldRetry>=12) return;
+  noorOldRetry++;
+  setTimeout(async()=>{
+    try{ await noorEnterAdmin(auth.currentUser,true); }catch(_){}
+    subscribeAll();
+  },Math.min(30000,1500*noorOldRetry));
+}
 function subscribeAll() {
-  onSnapshot(collection(db, "products"), snap => {
+  if(!noorOldProductsUnsub) noorOldProductsUnsub=onSnapshot(collection(db, "products"), snap => {
+    noorOldRetry=0;
     products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderProducts();
     renderOverview();
-  }, error => toast("تعذر تحميل المنتجات: " + error.message, "err"));
+  }, error => { noorOldProductsUnsub=null; console.error("products",error); noorOldScheduleRetry(); });
 
-  onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(300)), snap => {
+  if(!noorOldOrdersUnsub) noorOldOrdersUnsub=onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(300)), snap => {
+    noorOldRetry=0;
     orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderOrders();
     renderOverview();
-  }, error => toast("تعذر تحميل الطلبات: " + error.message, "err"));
+  }, error => { noorOldOrdersUnsub=null; console.error("orders",error); noorOldScheduleRetry(); });
 
-  onSnapshot(doc(db, "settings", "store"), snap => {
+  if(!noorOldSettingsUnsub) noorOldSettingsUnsub=onSnapshot(doc(db, "settings", "store"), snap => {
     settings = snap.exists() ? snap.data() : {};
     $("settingTransferNumber").value = settings.transferNumber || settings.walletNumber || "";
     $("settingTransferName").value = settings.transferName || "";
     $("settingWhatsapp").value = settings.whatsapp || "";
     $("storeStateText").textContent = settings.open === false ? "المتجر مقفول حاليًا." : "المتجر مفتوح.";
-  }, () => {});
+  }, () => { noorOldSettingsUnsub=null; noorOldScheduleRetry(); });
 }
 
 /* ---------------- التنقل ---------------- */
