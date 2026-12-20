@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v418";
+const VERSION = "noor-v420";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -70,39 +70,50 @@ self.addEventListener("install", event => {
    v414–v417 يعرض من firebase-messaging-sw.js، ومنع
    التكرار بالوسم في كاش مشترك بين العاملين. */
 async function noorPushAlreadyShown(tag) {
+    /* v420: بقى «شاف» بس — العلامة بتتكتب بعد العرض الناجح فقط. */
     try {
         const cache = await caches.open("noor-push-dedupe-v1");
         const key = new Request(new URL("./__noor_push_seen__/" + encodeURIComponent(tag), self.location.href).href);
-        const seen = await cache.match(key);
-        if (seen) return true;
+        return !!(await cache.match(key));
+    } catch (_) {}
+    return false;
+}
+async function noorPushMarkShown(tag) {
+    try {
+        const cache = await caches.open("noor-push-dedupe-v1");
+        const key = new Request(new URL("./__noor_push_seen__/" + encodeURIComponent(tag), self.location.href).href);
         await cache.put(key, new Response(String(Date.now())));
         const keys = await cache.keys();
         if (keys.length > 80) await Promise.all(keys.slice(0, keys.length - 80).map(k => cache.delete(k)));
     } catch (_) {}
-    return false;
 }
 async function noorShowPush(title, body, tag, url) {
     if (await noorPushAlreadyShown(tag)) return;
     const icon = new URL("./notification-icon-192.png", self.location.href).href;
     const badge = new URL("./notification-badge.png", self.location.href).href;
     const fullTitle = title.includes("متجر النور") ? title : "متجر النور • " + title;
+    let shown = false;
     try {
         await self.registration.showNotification(fullTitle, {
             body: body, icon: icon, badge: badge, tag: tag,
             renotify: false, vibrate: [300, 100, 300],
             data: { url: url }
         });
+        shown = true;
     } catch (_) {
-        /* سامسونج ممكن يرفض خيارات العرض الغنية بصمت:
-           أبسط شكل مضمون، وبعده العنوان والنص بس. */
         try {
             await self.registration.showNotification(fullTitle, {
                 body: body, icon: icon, tag: tag, data: { url: url }
             });
+            shown = true;
         } catch (__) {
-            await self.registration.showNotification(fullTitle, { body: body });
+            try {
+                await self.registration.showNotification(fullTitle, { body: body });
+                shown = true;
+            } catch (___) { shown = false; }
         }
     }
+    if (shown) await noorPushMarkShown(tag);
 }
 self.addEventListener("push", event => {
     let data = {};
