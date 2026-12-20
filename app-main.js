@@ -2135,13 +2135,25 @@ async function noorEnablePushOnce(btn,opts){
            إشعار النظام التجريبي اترفض، المشكلة في إذن التليفون/المتصفح
            أو قناة الإشعارات، مش في التوكن ولا في الإرسال. */
         if(opts&&opts.verifyDisplay){
+            const displayTag="noor-display-test-"+Date.now();
             try{
                 await reg.showNotification("متجر النور • تجربة إشعارات",{
                     body:"لو شفت الإشعار ده بره المتجر، جهازك جاهز يستقبل إشعاراتنا 🔔",
                     icon:"./notification-icon-192.png",
-                    tag:"noor-display-test-"+Date.now(),
+                    tag:displayTag,
                     data:{url:"./index.html"}
                 });
+                /* v412: سامسونج ممكن يبلع العرض بصمت لو نسخة المتجر
+                   المثبتة (WebAPK) بتستلم الإشعارات وما تعرضهاش،
+                   والوعد بيتحل عادي. نتأكد إن الإشعار موجود فعلًا
+                   في قائمة النظام، ولو لا نقول الحل صراحة. */
+                let shown=[];
+                try{ shown=await reg.getNotifications({tag:displayTag}); }catch(_){}
+                if(!shown||!shown.length){
+                    return done("جهازك اتسجل، بس التليفون بلع إشعار التجربة. امسح أيقونة المتجر المثبتة من الشاشة، وافتح المتجر من المتصفح ودوس الجرس تاني",false,{
+                        reason:"display-swallowed",permission:"granted",registered:true,mainSaved:mainSaved
+                    });
+                }
             }catch(displayError){
                 return done("جهازك اتسجل، بس التليفون أو المتصفح منع عرض الإشعار. فعّل إشعارات المتصفح والمتجر من إعدادات التليفون",false,{
                     reason:"display-blocked",code:String((displayError&&displayError.name)||""),
@@ -2563,11 +2575,13 @@ window.noorBellTap=function(){
        نظام تجريبي، وبتقول النتيجة على طول. */
     try{
         if(typeof Notification!=="undefined"&&Notification.permission==="granted"&&window.noorEnablePush){
-            /* v408: دوسة الجرس إصلاح يدوي صريح، فتجدّد وتثبت العرض
-               كل مرة. بوابة «مرة كل يوم/كل نسخة» كانت بتخلي الدوسة
-               ما تعملش حاجة وما تقولش رسالة، فالمكسور يفضل مكسور. */
-            const forceRefresh=true;
-            window.noorEnablePush(null,{silent:true,forceRefresh:true,verifyDisplay:true}).then(function(r){
+            /* v412: دوسة الجرس تثبت التسجيل والعرض كل مرة، بس من
+               غير حذف الاشتراك. التجديد القسري (deleteToken/
+               unsubscribe) لو الحفظ أو جلب التوكن وقع في النص كان
+               يسيب التليفون من غير اشتراك أصلًا رغم الإذن مفعّل،
+               وده كسر كل اللي فتحوا/داسوا بعد v404-v408. */
+            const forceRefresh=false;
+            window.noorEnablePush(null,{silent:true,forceRefresh:false,verifyDisplay:true}).then(function(r){
                 try{
                     if(r&&r.ok&&forceRefresh){
                         localStorage.setItem("noor_push_force_refresh_at",String(Date.now()));

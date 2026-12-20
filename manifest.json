@@ -1,11 +1,11 @@
 {
-  "id": "./",
+  "id": "./index.html?store=main",
   "name": "متجر النور — أدوات كهرباء ومنزلية",
   "short_name": "متجر النور",
   "description": "متجر النور للأدوات الكهربائية والمنزلية. تسوّق، تابع طلبك، وتواصل مع المتجر.",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "./index.html",
+  "start_url": "./index.html?store=main",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -44,7 +44,7 @@
   "shortcuts": [
     {
       "name": "المنتجات",
-      "url": "./index.html#productsSection",
+      "url": "./index.html?store=main#productsSection",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -55,7 +55,7 @@
     },
     {
       "name": "تتبع الطلب",
-      "url": "./index.html#orderTrackingSection",
+      "url": "./index.html?store=main#orderTrackingSection",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -66,7 +66,7 @@
     },
     {
       "name": "خدمة العملاء",
-      "url": "./index.html?view=chat",
+      "url": "./index.html?store=main&view=chat",
       "icons": [
         {
           "src": "./icon-192.png",
@@ -74,6 +74,12 @@
           "type": "image/png"
         }
       ]
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App/manifest.json"
     }
   ]
 }
