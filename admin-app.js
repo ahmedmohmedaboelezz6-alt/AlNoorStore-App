@@ -4,7 +4,7 @@ import {
     initializeApp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, EmailAuthProvider, linkWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 
@@ -274,9 +274,9 @@ function noorPushResultText(res){
 function noorNotificationErrorText(error){
     const code=String((error&&error.code)||"");
     if(code==="noor/anonymous-admin"||code==="unauthenticated")
-        return "الإشعار ما اتبعتش: اللوحة داخلة كزائر. سجّل دخول بجوجل صاحب المتجر وجرّب تاني";
+        return "الإشعار ما اتبعتش: مفيش جلسة للوحة. اقفل اللوحة وافتحها تاني";
     if(code==="permission-denied")
-        return "الإشعار ما اتبعتش: الحساب الحالي مش مسجل إدارة في المتجر ده. سجّل دخول بجوجل صاحب المتجر وجرّب تاني (permission-denied)";
+        return "الإشعار ما اتبعتش: قواعد Firebase رافضة تسجيل اللوحة إدارة في المتجر ده (permission-denied)";
     if(code==="resource-exhausted")
         return "الإشعار ما اتبعتش: حصة Firestore خلصت النهارده، هيشتغل لما تتجدد (resource-exhausted)";
     if(code==="unavailable"||code==="deadline-exceeded")
@@ -325,7 +325,7 @@ async function noorRegisterAdminDoc(ref,role,user,extra){
     return false;
 }
 async function noorRegisterNotificationAdmin(storeId,user,force){
-    if(!user||user.isAnonymous)return false;
+    if(!user)return false;
     const target=String(storeId||"main");
     const key=target+":"+user.uid;
     if(!force&&noorNotificationAdminRegistered.has(key))return true;
@@ -341,9 +341,12 @@ async function noorRegisterNotificationAdmin(storeId,user,force){
     return ok;
 }
 async function noorEnsureNotificationSession(storeId){
-    const user=await noorWaitAdminUser();
-    if(!user||user.isAnonymous){
-        const err=new Error("anonymous admin session"); err.code="noor/anonymous-admin"; throw err;
+    let user=await noorWaitAdminUser();
+    if(!user){
+        try{ user=(await signInAnonymously(auth)).user; }catch(_){}
+    }
+    if(!user){
+        const err=new Error("no admin session"); err.code="noor/anonymous-admin"; throw err;
     }
     await noorRegisterNotificationAdmin(storeId,user);
     return user;
@@ -6836,7 +6839,7 @@ async function buildAdminPageProtectionData(){
     return {enabled:false,pages:[],pinHash:old.pinHash||"",updatedAt:Date.now()};
 }
 async function verifyAdminPageAccess(page){
-    // رمز الحماية اتشال: الدخول للوحة بقى بحساب جوجل فقط.
+    // رمز الحماية اتشال: الدخول للوحة بقى مباشر.
     return true;
 }
 
@@ -8370,267 +8373,53 @@ window.noorDeleteCustomerCoupon=async function(couponId){
 
 
 /* =========================================================
-   بوابة الدخول v392: أي حساب مسجّل يقدر يدخل أي لوحة، أكتر من حساب، من غير طلب انضمام
+   دخول مباشر v413: مفيش جوجل ولا بريد في لوحة التحكم.
+   اللوحة تفتح على طول في كل المتاجر؛ لو فيه جلسة موجودة بنستخدمها
+   زي ما هي، ولو مفيش بنعمل جلسة صامتة ونسجّلها إدارة في
+   admins/staff. لو قواعد Firebase رفضت التسجيل، اللوحة بتفتح برضه
+   والبيانات اللي القواعد سامحة بيها بس هي اللي هتشتغل.
 ========================================================= */
 const auth = getAuth(app);
-(function noorAdminGate(){
+(function noorAdminDirectEntry(){
+    if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
+        window.__noorStoreStaffMode=true;
     const style=document.createElement('style');
-    style.textContent=`
-    #noorAuthGate{position:fixed;inset:0;z-index:2147483647;background:#0b1220;display:flex;align-items:center;justify-content:center;padding:20px;direction:rtl}
-    #noorAuthGate .g-card{background:#111c2e;border:1px solid #1f2b3d;border-radius:18px;padding:26px 22px;max-width:380px;width:100%;text-align:center;color:#e5edf7;box-shadow:0 20px 60px rgba(0,0,0,.5);font-family:inherit}
-    #noorAuthGate h2{margin:0 0 10px;font-size:20px}
-    #noorAuthGate p{margin:0 0 18px;color:#9fb0c7;font-size:14px;line-height:1.9}
-    #noorAuthGate button{width:100%;border:0;border-radius:12px;padding:13px;font-size:15px;font-weight:800;cursor:pointer;background:#f97316;color:#fff;font-family:inherit}
-    #noorAuthGate .g-err{color:#fca5a5;font-size:13px;margin-top:12px;min-height:18px;word-break:break-word}
-    #noorAuthGate input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#e5edf7;font-family:inherit;font-size:15px;margin-bottom:8px}
-    #noorAuthGate input#noorGateEmail{direction:ltr;text-align:left}
-    #noorAuthGate .g-sep{display:flex;align-items:center;gap:8px;margin:14px 0;color:#64748b;font-size:12px}
-    #noorAuthGate .g-sep i{flex:1;height:1px;background:#1f2b3d;display:block}
-    #noorAuthGate .g-link{color:#93c5fd;font-size:13px;text-decoration:none;display:inline-block;margin-top:12px}
-    #noorAuthGate button.g-ghost{background:#1e293b;color:#cbd5e1;margin-top:8px}
-    `;
+    style.textContent='#noorAuthGate{position:fixed;inset:0;z-index:2147483647;background:#0b1220;display:flex;align-items:center;justify-content:center;padding:20px;direction:rtl;color:#e5edf7;font-family:inherit;font-size:17px;font-weight:800}';
     document.head.appendChild(style);
     const ov=document.createElement('div');
-    ov.id='noorAuthGate';
-    ov.innerHTML='<div class="g-card"><h2>'+(activeAdminStoreId==="main"?"لوحة تحكم متجر النور":(document.title||"لوحة تحكم المتجر"))+'</h2><p id="noorGateMsg">جارٍ التحقق من صلاحيتك…</p><div id="noorGateBtn"></div><div class="g-err" id="noorGateErr"></div></div>';
-    const mount=()=>{ if(!document.body.contains(ov)) document.body.appendChild(ov); };
+    ov.id='noorAuthGate'; ov.textContent='بنفتح اللوحة…';
+    const mount=()=>{ if(document.body && !document.body.contains(ov)) document.body.appendChild(ov); };
     if(document.body) mount(); else document.addEventListener('DOMContentLoaded',mount);
-    const q=id=>document.getElementById(id);
-    function noorAuthErrText(e){
-        const code=String((e&&e.code)||'');
-        if(code==='auth/invalid-credential'||code==='auth/wrong-password'||code==='auth/user-not-found'||code==='auth/invalid-login-credentials') return 'البريد أو كلمة المرور غير صحيحة.';
-        if(code==='auth/invalid-email') return 'صيغة البريد غير صحيحة.';
-        if(code==='auth/missing-password'||code==='auth/missing-email') return 'اكتب البريد وكلمة المرور.';
-        if(code==='auth/too-many-requests') return 'محاولات كثيرة. استنى شوية وجرب تاني.';
-        if(code==='auth/operation-not-allowed') return 'الدخول بالبريد مش مفعّل في إعدادات Firebase.';
-        if(code==='auth/network-request-failed') return 'الشبكة وقعت. جرب تاني.';
-        return 'تعذر تسجيل الدخول: '+(code||((e&&e.message)||''));
-    }
-    function showSignIn(msg){
-        mount();
-        q('noorGateErr').textContent='';
-        q('noorGateMsg').textContent=msg||'سجّل الدخول للمتابعة.';
-        q('noorGateBtn').innerHTML=
-           '<form id="noorGateEmailForm" autocomplete="on" style="margin:0">'
-          +'<input id="noorGateEmail" type="email" inputmode="email" autocomplete="username" placeholder="البريد الإلكتروني" spellcheck="false">'
-          +'<input id="noorGatePass" type="password" autocomplete="current-password" placeholder="كلمة المرور">'
-          +'<button type="submit" id="noorGateEmailBtn">دخول</button>'
-          +'</form>'
-          +'<div class="g-sep"><i></i>أو<i></i></div>'
-          +'<button id="noorGateSignIn" class="g-ghost">الدخول بحساب جوجل</button>'
-          +'<a href="#" id="noorGateForgot" class="g-link">نسيت كلمة المرور؟</a>';
-        const emailEl=q('noorGateEmail'), passEl=q('noorGatePass'), btnEl=q('noorGateEmailBtn');
-        q('noorGateEmailForm').onsubmit=async ev=>{
-            ev.preventDefault();
-            q('noorGateErr').textContent='';
-            const email=String(emailEl.value||'').trim(), pass=String(passEl.value||'');
-            if(!email||!pass){ q('noorGateErr').textContent='اكتب البريد وكلمة المرور.'; return; }
-            btnEl.disabled=true; btnEl.textContent='بندخل…';
+    let entered=false;
+    async function enter(user){
+        if(entered) return; entered=true;
+        if(user){
             try{
-                await signInWithEmailAndPassword(auth,email,pass);
-                location.reload();
-            }catch(e){
-                q('noorGateErr').textContent=noorAuthErrText(e);
-                btnEl.disabled=false; btnEl.textContent='دخول';
-            }
-        };
-        q('noorGateSignIn').onclick=async()=>{
-            q('noorGateErr').textContent='';
-            try{
-                await signInWithPopup(auth,new GoogleAuthProvider());
-                location.reload();
-            }
-            catch(e){ q('noorGateErr').textContent='تعذر تسجيل الدخول: '+((e&&e.code)||(e&&e.message)||''); }
-        };
-        q('noorGateForgot').onclick=async ev=>{
-            ev.preventDefault();
-            q('noorGateErr').textContent='';
-            const email=String(emailEl.value||'').trim();
-            if(!email){ q('noorGateErr').textContent='اكتب بريدك الأول في خانة البريد، وبعدها اضغط "نسيت كلمة المرور؟".'; emailEl.focus(); return; }
-            try{
-                await sendPasswordResetEmail(auth,email);
-                q('noorGateErr').style.color='#34d399';
-                q('noorGateErr').textContent='بعتنالك لينك تغيير كلمة المرور على بريدك.';
-            }catch(e){
-                q('noorGateErr').style.color='#fca5a5';
-                q('noorGateErr').textContent=noorAuthErrText(e);
-            }
-        };
-    }
-    setTimeout(()=>{
+                await Promise.race([
+                    noorRegisterNotificationAdmin(activeAdminStoreId,user,true),
+                    new Promise(r=>setTimeout(r,4000))
+                ]);
+            }catch(_){}
+        }
+        ov.remove();
+        /* إعادة تحميل مرة واحدة في التبويب عشان مستمعات البيانات
+           اللي بدأت قبل الجلسة تشتغل بالجلسة الصح من الأول. */
         try{
-            if(document.body.contains(ov)){
-                const btnBox=document.getElementById('noorGateBtn');
-                if(btnBox && !btnBox.innerHTML.trim()) showSignIn();
+            if(!sessionStorage.getItem('noorGateReady')){
+                sessionStorage.setItem('noorGateReady','1');
+                location.reload();
             }
         }catch(_){}
-    },1200);
-    /* v392: مفيش طلب انضمام خالص. أي حساب يسجّل دخول (جوجل أو بريد)
-       يدخل اللوحة على طول، وأكتر من حساب يقدروا يدخلوا نفس اللوحة
-       كل واحد من جهازه من غير ما صاحب المتجر يخرج. بنحاول نسجّل
-       الحساب في admins/staff تلقائيًا عشان قواعد البيانات تسمح له،
-       ولو القواعد رفضت التسجيل الذاتي اللوحة بتفتح برضه والبيانات
-       اللي القواعد سامحة بيها بس هي اللي هتشتغل. */
-    async function noorRegisterPanelAccount(user){
-        if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
-            window.__noorStoreStaffMode=true;
-        /* v411: نفس تسجيل الإرسال: admins + staff المستهدف، بأشكال
-           أبسط عند الرفض ومن غير لمس مستند موجود سليم. */
-        try{ await noorRegisterNotificationAdmin(activeAdminStoreId,user,true); }catch(_){}
     }
     onAuthStateChanged(auth, async user=>{
-        /* v410: جلسة الزائر المجهولة من المتجر مش تسجيل دخول؛ كانت
-           بتعدّي البوابة وتقفل كل حاجة بصلاحيات مرفوضة. */
-        if(!user||user.isAnonymous){
-            try{ sessionStorage.removeItem('noorGateReady'); }catch(_){}
-            showSignIn(user?'أنت داخل كزائر، وده ما ينفعش للوحة التحكم. سجّل دخولك بجوجل أو بالبريد عشان تقدر تشتغل.':undefined);
-            return;
-        }
-        if(activeAdminStoreId && activeAdminStoreId!=='main' && activeAdminStoreId!=='invalid')
-            window.__noorStoreStaffMode=true;
-        await noorRegisterPanelAccount(user);
-        ov.remove();
-        if(!sessionStorage.getItem('noorGateReady')){
-            sessionStorage.setItem('noorGateReady','1');
-            location.reload();
-        }
-    });
+        if(user){ enter(user); return; }
+        try{ enter((await signInAnonymously(auth)).user); }
+        catch(_){ enter(null); }
+    }, ()=>enter(null));
+    /* مهلة أمان: اللوحة ما تقفش على شاشة التحميل مهما حصل. */
+    setTimeout(()=>enter(auth.currentUser||null),6000);
 })();
 
-
-/* ===== كلمة مرور للدخول بالبريد: تتولد هنا، تُعرض مرة واحدة، وتُربط بالحساب الحالي ===== */
-(function noorPasswordSetup(){
-    const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-    const hasPassword=u=>!!(u&&Array.isArray(u.providerData)&&u.providerData.some(p=>p&&p.providerId==='password'));
-    function rnd(n){ const a=new Uint32Array(n); if(window.crypto&&crypto.getRandomValues){crypto.getRandomValues(a);} else {for(let i=0;i<n;i++)a[i]=Math.floor(Math.random()*4294967296);} return a; }
-    function makePassword(){ const a=rnd(18); let s=''; for(let i=0;i<18;i++)s+=ALPHABET[a[i]%ALPHABET.length]; return 'Noor-'+s.slice(0,6)+'-'+s.slice(6,12)+'-'+s.slice(12,18); }
-    let pass='', busy=false, built=false;
-
-    const css=`
-    #noorPwLauncher{position:fixed;inset-inline-start:16px;bottom:16px;z-index:2147483000;border:0;border-radius:999px;padding:11px 16px;background:#1e293b;color:#e2e8f0;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none}
-    #noorPwWrap{position:fixed;inset:0;z-index:2147483100;background:rgba(3,7,18,.72);display:none;align-items:center;justify-content:center;padding:16px;direction:rtl}
-    #noorPwCard{background:#111c2e;border:1px solid #1f2b3d;border-radius:18px;padding:20px;max-width:400px;width:100%;color:#e5edf7;font-family:inherit;box-shadow:0 24px 70px rgba(0,0,0,.55)}
-    #noorPwCard h3{margin:0 0 4px;font-size:18px}
-    #noorPwCard .pw-sub{margin:0 0 14px;color:#9fb0c7;font-size:13px;line-height:1.8;word-break:break-word}
-    #noorPwCard .pw-box{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:18px;letter-spacing:.6px;direction:ltr;text-align:center;user-select:all;-webkit-user-select:all;word-break:break-all;background:#0b1220;border:1px dashed #334155;border-radius:10px;padding:13px 10px;color:#f8fafc}
-    #noorPwCard .pw-warn{margin:10px 0 14px;color:#fbbf24;font-size:12.5px;line-height:1.8;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);border-radius:10px;padding:9px 11px}
-    #noorPwCard button{width:100%;border:0;border-radius:11px;padding:12px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit;background:#f97316;color:#fff;margin-top:8px}
-    #noorPwCard button.pw-ghost{background:#1e293b;color:#cbd5e1}
-    #noorPwCard button:disabled{opacity:.6;cursor:default}
-    #noorPwCard .pw-msg{min-height:18px;margin-top:10px;font-size:13px;line-height:1.8;word-break:break-word}
-    `;
-
-    function ensure(){
-        if(built||!document.body) return;
-        built=true;
-        const st=document.createElement('style'); st.textContent=css; document.head.appendChild(st);
-        const launch=document.createElement('button');
-        launch.id='noorPwLauncher'; launch.type='button'; launch.textContent='🔑 كلمة المرور';
-        launch.onclick=open;
-        document.body.appendChild(launch);
-        const wrap=document.createElement('div');
-        wrap.id='noorPwWrap';
-        wrap.innerHTML='<div id="noorPwCard"></div>';
-        wrap.addEventListener('click',ev=>{ if(ev.target===wrap) close(); });
-        document.body.appendChild(wrap);
-    }
-    function el(id){ return document.getElementById(id); }
-    function close(){ ensure(); const w=el('noorPwWrap'); if(w) w.style.display='none'; pass=''; busy=false; }
-
-    function renderReady(){
-        const user=auth.currentUser||{};
-        const already=hasPassword(user);
-        pass=makePassword();
-        el('noorPwCard').innerHTML=
-           '<h3>كلمة مرور للدخول بالبريد</h3>'
-          +'<p class="pw-sub">'+((already?'الحساب ده عنده كلمة مرور بالفعل. لو حفظت دي هتتغير لكلمة جديدة.':'هنتولد لك كلمة مرور قوية ونربطها بالحساب ده عشان تدخل بالبريد وكلمة المرور بدل جوجل.'))
-          +'<br><span style="color:#cbd5e1">'+((user.email)||'')+'</span></p>'
-          +'<div class="pw-box" id="noorPwValue"></div>'
-          +'<div class="pw-warn">⚠ الكلمة دي هتظهر مرة واحدة بس. انسخها واحفظها في مكان آمن قبل ما تقفل الكارت.</div>'
-          +'<button type="button" id="noorPwCopy" class="pw-ghost">انسخ كلمة المرور</button>'
-          +'<button type="button" id="noorPwSave">حفظ كلمة المرور</button>'
-          +'<button type="button" id="noorPwAgain" class="pw-ghost">توليد كلمة تانية</button>'
-          +'<button type="button" id="noorPwClose" class="pw-ghost">إغلاق</button>'
-          +'<div class="pw-msg" id="noorPwMsg"></div>';
-        el('noorPwValue').textContent=pass;
-        el('noorPwCopy').onclick=copyPass;
-        el('noorPwSave').onclick=save;
-        el('noorPwAgain').onclick=renderReady;
-        el('noorPwClose').onclick=close;
-    }
-    async function copyPass(){
-        const btn=el('noorPwCopy');
-        try{ await navigator.clipboard.writeText(pass); btn.textContent='✓ اتنسخت'; }
-        catch(e){
-            try{
-                const r=document.createRange(); r.selectNodeContents(el('noorPwValue'));
-                const s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
-                btn.textContent='الكلمة اتحددت — اضغط مطوّل وانسخ';
-            }catch(e2){ btn.textContent='حدد الكلمة وانسخها'; }
-        }
-        setTimeout(()=>{ if(btn) btn.textContent='انسخ كلمة المرور'; },2600);
-    }
-    function msg(t,color){ const m=el('noorPwMsg'); if(!m) return; m.style.color=color||'#9fb0c7'; m.textContent=t; }
-    async function save(){
-        const user=auth.currentUser;
-        if(!user||!user.email){ msg('محتاج تكون داخل بحساب جوجل الأول عشان نربط كلمة المرور.','#fca5a5'); return; }
-        if(busy) return; busy=true;
-        const btn=el('noorPwSave'); if(btn){ btn.disabled=true; btn.textContent='بنحفظ…'; }
-        msg('');
-        try{
-            if(hasPassword(user)){ await updatePassword(user,pass); }
-            else { await linkWithCredential(user,EmailAuthProvider.credential(user.email,pass)); }
-            try{ await user.reload(); }catch(_){}
-            el('noorPwCard').innerHTML=
-               '<h3>✓ تم حفظ كلمة المرور</h3>'
-              +'<p class="pw-sub">تقدر دلوقتي تدخل بالبريد وكلمة المرور دي: <span style="color:#cbd5e1">'+user.email+'</span></p>'
-              +'<div class="pw-box" id="noorPwValue"></div>'
-              +'<div class="pw-warn">⚠ دي آخر مرة الكلمة تظهر فيها. انسخها دلوقتي.</div>'
-              +'<button type="button" id="noorPwCopy" class="pw-ghost">انسخ كلمة المرور</button>'
-              +'<button type="button" id="noorPwDone">تمام، إغلاق</button>'
-              +'<div class="pw-msg" id="noorPwMsg" style="color:#34d399">سجّل خروج ودخول بالبريد عشان تتأكد إنها شغالة.</div>';
-            el('noorPwValue').textContent=pass;
-            el('noorPwCopy').onclick=copyPass;
-            el('noorPwDone').onclick=close;
-            busy=false;
-            try{ sessionStorage.setItem('noorPwLinked','1'); }catch(_){}
-            refresh();
-        }catch(e){
-            const code=String((e&&e.code)||'');
-            if(btn){ btn.disabled=false; btn.textContent='حفظ كلمة المرور'; }
-            busy=false;
-            if(code==='auth/provider-already-linked'){
-                try{ await updatePassword(user,pass); msg('الحساب كان عنده كلمة مرور، واتغيرت للكلمة اللي فوق.','#34d399'); return; }
-                catch(e2){ msg('الحساب عنده كلمة مرور بالفعل. سجّل خروج ودخول تاني وبعدها جرب.','#fca5a5'); return; }
-            }
-            if(code==='auth/requires-recent-login'){ msg('محتاج تسجيل دخول جديد. سجّل خروج وادخل تاني بحساب جوجل، وبعدها اضغط حفظ.','#fca5a5'); return; }
-            if(code==='auth/email-already-in-use'||code==='auth/credential-already-in-use'){ msg('البريد ده مربوط بحساب تاني. الكلمة محتاجة تتغير من الحساب التاني.','#fca5a5'); return; }
-            if(code==='auth/operation-not-allowed'){ msg('الدخول بالبريد مش مفعّل في إعدادات Firebase Authentication.','#fca5a5'); return; }
-            if(code==='auth/weak-password'){ msg('كلمة المرور ضعيفة. اضغط توليد كلمة تانية.','#fca5a5'); return; }
-            msg('تعذر الحفظ: '+(code||((e&&e.message)||'')),'#fca5a5');
-        }
-    }
-    function open(){ ensure(); if(!auth.currentUser||auth.currentUser.isAnonymous){ return; } renderReady(); el('noorPwWrap').style.display='flex'; }
-    function refresh(){
-        ensure();
-        const u=auth.currentUser;
-        const launch=el('noorPwLauncher');
-        if(!launch) return;
-        if(u&&!u.isAnonymous&&!hasPassword(u)){ launch.style.display='block'; launch.textContent='🔑 اعمل كلمة مرور'; }
-        else if(u&&!u.isAnonymous&&hasPassword(u)){ launch.style.display='block'; launch.textContent='🔑 تغيير كلمة المرور'; }
-        else { launch.style.display='none'; }
-    }
-    window.noorOpenPasswordSetup=open;
-    onAuthStateChanged(auth,user=>{
-        refresh();
-        if(!user||user.isAnonymous) { close(); return; }
-        if(!hasPassword(user)){
-            let seen=false; try{ seen=sessionStorage.getItem('noorPwCardShown')==='1'; }catch(_){}
-            if(!seen){ try{ sessionStorage.setItem('noorPwCardShown','1'); }catch(_){} setTimeout(open,1500); }
-        }
-    });
-    if(document.readyState!=='loading') setTimeout(refresh,1200); else document.addEventListener('DOMContentLoaded',()=>setTimeout(refresh,1200));
-})();
 
 /* ===== توسيم خلايا الجداول لعرضها ككروت على الموبايل ===== */
 (function noorTableCards(){
@@ -8654,8 +8443,7 @@ const auth = getAuth(app);
     new MutationObserver(()=>{ if(t) return; t=setTimeout(()=>{ t=null; scan(); },400); })
         .observe(document.body,{childList:true,subtree:true});
 })();
-/* ===== دخول بالبريد وكلمة المرور (يعمل من file:// كذلك) ===== */
-/* email/password gate removed: Google sign-in is the only way in */
+/* v413: دخول اللوحة مباشر، من غير جوجل ولا بريد. */
 
 /* ===== لوحة "محتاج ردك": طلبات الرد من العملاء (chatHolds) ===== */
 (function noorHoldsPanel(){

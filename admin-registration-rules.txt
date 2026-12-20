@@ -1,0 +1,43 @@
+قواعد الدخول المباشر للوحة التحكم (تتضاف جوه match /databases/{database}/documents)
+قرار أحمد 2026-12-20: امسح جوجل والبريد من دخول اللوحة، وادخل على طول.
+معنى كده: أي حد معاه لينك اللوحة يقدر يدخل ويسجّل نفسه إدارة،
+حتى من غير حساب. دي القواعد اللي تخلي الحفظ والإشعارات يشتغلوا
+مع الدخول المباشر؛ من غير نشرها اللوحة تفتح بس Firebase ممكن
+يرفض الحفظ والإشعارات بـ permission-denied.
+
+    function signedInAny() {
+      return request.auth != null;
+    }
+    function isRegisteredAdmin() {
+      return signedInAny()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // تسجيل الإدارة للمتجر الرئيسي: الجلسة تكتب مستندها هي بس
+    match /admins/{uid} {
+      allow get: if signedInAny() && request.auth.uid == uid;
+      allow create, update: if signedInAny() && request.auth.uid == uid;
+    }
+
+    // إشعارات المتجر الرئيسي
+    match /notifications/{notificationId} {
+      allow create: if isRegisteredAdmin();
+    }
+
+    // كل متجر مستقل: تسجيل staff لنفس الجلسة + إشعاراته
+    match /stores/{storeId} {
+      match /staff/{uid} {
+        allow get: if signedInAny() && request.auth.uid == uid;
+        allow create, update: if signedInAny() && request.auth.uid == uid;
+      }
+      match /notifications/{notificationId} {
+        allow create: if isRegisteredAdmin()
+          || (signedInAny()
+              && exists(/databases/$(database)/documents/stores/$(storeId)/staff/$(request.auth.uid)));
+      }
+    }
+
+ملحوظة: لو الدوال دي موجودة أصلًا بنفس الاسم في القواعد الحالية، ما تكررهاش؛
+خد بلوكات match بس. البلوكات المكررة لنفس المسار مسموحة وقواعدها بتتجمع بـ OR.
+ولو فيه دالة isRegisteredAdmin قديمة بتشترط حساب حقيقي مش زائر،
+لازم تتبدل باللي فوق وإلا الدخول المباشر مش هيقدر يبعت إشعارات.

@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInWithEmailAndPassword, sendPasswordResetEmail }
+import { getAuth, onAuthStateChanged, signInAnonymously }
   from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
          onSnapshot, query, orderBy, limit, where, serverTimestamp }
@@ -17,7 +17,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const provider = new GoogleAuthProvider();
 
 const STATUS = {
   new: { label: "تم استلام الطلب", next: "processing" },
@@ -62,52 +61,38 @@ function startOfToday() {
 
 /* ---------------- الدخول والصلاحية ---------------- */
 
-function showSplash(text, withButton, withBack) {
+function showSplash(text, withBack) {
   $("splash").classList.remove("hidden");
   $("app").classList.add("hidden");
   $("tabs").classList.add("hidden");
   $("topbar").classList.add("hidden");
   $("splashText").textContent = text;
-  $("googleBtn").style.display = withButton ? "inline-flex" : "none";
-  $("backToStore").style.display = withBack ? "inline-flex" : "none";
+  const back=$("backToStore"); if(back) back.style.display = withBack ? "inline-flex" : "none";
 }
 
-window.signIn = async function () {
-  try {
-    await signInWithPopup(auth, provider);
-  } catch (error) {
-    toast(error?.code === "auth/popup-closed-by-user" ? "اتقفلت نافذة جوجل قبل ما تكمل" : "تعذر تسجيل الدخول بجوجل", "err");
-  }
-};
-
-onAuthStateChanged(auth, async user => {
-  if (!user || user.isAnonymous) { showSplash("سجّل الدخول بحساب المتجر عشان تدخل اللوحة.", true, true); return; }
-  showSplash("بنتأكد من صلاحيتك...", false, false);
+/* v413: دخول مباشر، مفيش جوجل ولا بريد. جلسة موجودة تتستخدم زي
+   ما هي، ولو مفيش جلسة صامتة، والتسجيل إدارة محاولة في الخلفية،
+   واللوحة تفتح على طول مهما كانت نتيجة التسجيل. */
+let noorAdminEntered=false;
+async function noorEnterAdmin(user){
+  if(noorAdminEntered) return; noorAdminEntered=true;
   const avatar = $("userAvatar");
-  avatar.innerHTML = user.photoURL ? `<img src="${esc(user.photoURL)}" alt="">` : '<i class="fa-solid fa-user"></i>';
-  try {
-    /* v411: أي حساب حقيقي يسجّل نفسه إدارة (بأشكال أبسط عند رفض
-       القواعد لحقول زيادة) بدل ما يقف بره اللوحة. */
-    let adminDoc = await getDoc(doc(db, "admins", user.uid)).catch(() => null);
-    if (!adminDoc || !adminDoc.exists()) {
-      const shapes = [
-        { role: "admin", storeId: "main", email: String(user.email || ""), name: String(user.displayName || ""), addedAt: serverTimestamp() },
-        { role: "admin", email: String(user.email || "") },
-        { role: "admin" },
-        {}
-      ];
-      for (const shape of shapes) {
-        try { await setDoc(doc(db, "admins", user.uid), shape, { merge: true }); break; } catch (_) {}
+  if(avatar) avatar.innerHTML = (user && user.photoURL) ? `<img src="${esc(user.photoURL)}" alt="">` : '<i class="fa-solid fa-user"></i>';
+  if(user){
+    try{
+      const adminDoc = await getDoc(doc(db, "admins", user.uid)).catch(() => null);
+      if (!adminDoc || !adminDoc.exists()) {
+        const shapes = [
+          { role: "admin", storeId: "main", email: String(user.email || ""), name: String(user.displayName || ""), addedAt: serverTimestamp() },
+          { role: "admin", email: String(user.email || "") },
+          { role: "admin" },
+          {}
+        ];
+        for (const shape of shapes) {
+          try { await setDoc(doc(db, "admins", user.uid), shape, { merge: true }); break; } catch (_) {}
+        }
       }
-      adminDoc = await getDoc(doc(db, "admins", user.uid)).catch(() => null);
-    }
-    if (!adminDoc || !adminDoc.exists()) {
-      showSplash("الحساب ده مش مصرح له بالدخول للوحة. لو انت صاحب المتجر، اضف مستند admins/" + user.uid + " في Firebase Console وبعدها اعمل تحديث للصفحة.", false, true);
-      return;
-    }
-  } catch (error) {
-    showSplash("تعذر التحقق من الصلاحية: " + (error?.message || "خطأ غير معروف"), false, true);
-    return;
+    }catch(_){}
   }
   isAdmin = true;
   $("splash").classList.add("hidden");
@@ -115,7 +100,13 @@ onAuthStateChanged(auth, async user => {
   $("tabs").classList.remove("hidden");
   $("topbar").classList.remove("hidden");
   subscribeAll();
-});
+}
+onAuthStateChanged(auth, async user => {
+  if(user){ noorEnterAdmin(user); return; }
+  try{ noorEnterAdmin((await signInAnonymously(auth)).user); }
+  catch(_){ noorEnterAdmin(null); }
+}, ()=>noorEnterAdmin(null));
+setTimeout(()=>noorEnterAdmin(auth.currentUser||null),6000);
 
 /* ---------------- تحميل البيانات ---------------- */
 
@@ -482,7 +473,7 @@ window.saveSettings = async function () {
   } catch (error) {
     const code = String(error?.code || "");
     const plain = code.includes("permission-denied")
-      ? "الحساب اللي داخل بيه مش مصرح له بالتعديل. سجّل خروج ودخول بجوجل بحساب المتجر، وبعدها جرّب تاني."
+      ? "قواعد Firebase رافضة التعديل من اللوحة (permission-denied)."
       : (code.includes("unavailable") ? "النت قطع. جرّب تاني." : (error?.message || "خطأ غير معروف"));
     if (status) { status.textContent = "ما اتحفظش: " + plain; status.style.color = "#fca5a5"; }
     toast("ما اتحفظش: " + plain, "err");
@@ -807,39 +798,4 @@ window.mergeCustomerProfiles = async function () {
   });
 })();
 
-/* ===== دخول بالبريد وكلمة المرور (يعمل من file:// كذلك) ===== */
-(function noorEmailSignIn(){
-  function build(){
-    const sp=document.getElementById('splash');
-    if(!sp || document.getElementById('noorEmailBox')) return;
-    const box=document.createElement('div');
-    box.id='noorEmailBox';
-    box.style.cssText='margin-top:16px;max-width:320px;width:100%;display:flex;flex-direction:column;gap:8px';
-    const inp='width:100%;padding:12px;border-radius:10px;border:1px solid #2a3a52;background:#0f1b2d;color:#e5edf7;font-family:inherit;direction:ltr;text-align:left';
-    box.innerHTML='<input id="noorEmailInput" type="email" placeholder="البريد الإلكتروني" autocomplete="username" style="'+inp+'">'
-      +'<input id="noorPassInput" type="password" placeholder="كلمة المرور" autocomplete="current-password" style="'+inp+'">'
-      +'<button id="noorEmailLogin" class="btn">دخول بالبريد وكلمة المرور</button>'
-      +'<button id="noorEmailReset" style="background:transparent;border:0;color:#9fb0c7;cursor:pointer;font-family:inherit;padding:4px">نسيت كلمة المرور؟</button>'
-      +'<div id="noorEmailMsg" style="font-size:13px;min-height:18px;color:#fca5a5"></div>';
-    const anchor=document.getElementById('googleBtn');
-    (anchor && anchor.parentElement ? anchor.parentElement : sp).appendChild(box);
-    const msg=box.querySelector('#noorEmailMsg');
-    box.querySelector('#noorEmailLogin').onclick=async function(){
-      msg.textContent='';
-      const email=box.querySelector('#noorEmailInput').value.trim();
-      const pass=box.querySelector('#noorPassInput').value;
-      if(!email||!pass){ msg.textContent='اكتب البريد وكلمة المرور'; return; }
-      try{ await signInWithEmailAndPassword(auth,email,pass); }
-      catch(e){ msg.textContent='تعذر الدخول: '+((e&&e.code)||(e&&e.message)||''); }
-    };
-    box.querySelector('#noorEmailReset').onclick=async function(){
-      const email=box.querySelector('#noorEmailInput').value.trim();
-      if(!email){ msg.textContent='اكتب البريد أولاً لإرسال رابط الاستعادة'; return; }
-      try{ await sendPasswordResetEmail(auth,email); msg.textContent='تم إرسال رابط الاستعادة إلى البريد'; }
-      catch(e){ msg.textContent='تعذر الإرسال: '+((e&&e.code)||(e&&e.message)||''); }
-    };
-  }
-  const t=setInterval(build,800);
-  setTimeout(function(){clearInterval(t);},90000);
-  build();
-})();
+/* v413: دخول اللوحة مباشر، من غير جوجل ولا بريد. */
