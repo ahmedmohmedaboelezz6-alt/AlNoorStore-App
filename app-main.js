@@ -1685,9 +1685,27 @@ async function noorEnablePushOnce(btn,opts){
         if(mod.isSupported&&!(await mod.isSupported()))
             return done("المتصفح ده لا يدعم إشعارات الجهاز",false,{reason:"unsupported",permission:"granted"});
         const messaging=mod.getMessaging(app);
-        /* الطريق القياسي: من غير serviceWorkerRegistration،
-           فFirebase يسجّل firebase-messaging-sw.js بنفسه. */
-        const token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY});
+        /* v416: المتجر على مسار فرعي في GitHub Pages
+           (/AlNoorStore-App/)، وFirebase من غير تسجيل صريح
+           بيدوّر على firebase-messaging-sw.js في جذر الدومين
+           فيلاقي 404 ويقع بـfailed-service-worker-registration.
+           فبنسجّل الملف بنفسنا بمسار نسبي لمجلد المتجر وفي
+           نطاق Firebase القياسي، ونمرّر التسجيل لـgetToken. */
+        const pushReg=await navigator.serviceWorker.register(
+            "./firebase-messaging-sw.js",
+            {scope:"./firebase-cloud-messaging-push-scope",updateViaCache:"none"});
+        if(!pushReg.active){
+            const worker=pushReg.installing||pushReg.waiting;
+            if(worker)await new Promise(function(resolve){
+                const timer=setTimeout(resolve,10000);
+                worker.addEventListener("statechange",function(){
+                    if(worker.state==="activated"||worker.state==="redundant"){
+                        clearTimeout(timer);resolve();
+                    }
+                });
+            });
+        }
+        const token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
         if(!token)return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
         const previousToken=String(localStorage.getItem("noor_fcm_token")||"");
         const user=await noorPushAuthUser();
