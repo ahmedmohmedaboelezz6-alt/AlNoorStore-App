@@ -1685,27 +1685,41 @@ async function noorEnablePushOnce(btn,opts){
         if(mod.isSupported&&!(await mod.isSupported()))
             return done("المتصفح ده لا يدعم إشعارات الجهاز",false,{reason:"unsupported",permission:"granted"});
         const messaging=mod.getMessaging(app);
-        /* v416: المتجر على مسار فرعي في GitHub Pages
+        /* v417: المتجر على مسار فرعي في GitHub Pages
            (/AlNoorStore-App/)، وFirebase من غير تسجيل صريح
            بيدوّر على firebase-messaging-sw.js في جذر الدومين
            فيلاقي 404 ويقع بـfailed-service-worker-registration.
-           فبنسجّل الملف بنفسنا بمسار نسبي لمجلد المتجر وفي
-           نطاق Firebase القياسي، ونمرّر التسجيل لـgetToken. */
-        const pushReg=await navigator.serviceWorker.register(
-            "./firebase-messaging-sw.js",
-            {scope:"./firebase-cloud-messaging-push-scope",updateViaCache:"none"});
-        if(!pushReg.active){
-            const worker=pushReg.installing||pushReg.waiting;
-            if(worker)await new Promise(function(resolve){
-                const timer=setTimeout(resolve,10000);
-                worker.addEventListener("statechange",function(){
-                    if(worker.state==="activated"||worker.state==="redundant"){
-                        clearTimeout(timer);resolve();
-                    }
-                });
-            });
+           v416 سجّلت بمسار نسبي "./" من عنوان الصفحة، وده
+           بيتحل غلط لو اللينك اتفتح من غير شرطة أخيرة أو
+           بشكل مختلف، فالخطأ فضل عند أحمد. الجديد: العنوان
+           بيتبني من مكان ملف app-main.js نفسه (import.meta.url)
+           فدايمًا جوه مجلد المتجر مهما كان شكل اللينك، وبنستنى
+           التفعيل فعليًا، ولو التسجيل أو getToken وقع بنشيل
+           التسجيل القديم المعلّق ونسجّل من جديد ونحاول تاني. */
+        const pushSwUrl=new URL("./firebase-messaging-sw.js?v=417",import.meta.url).href;
+        const pushScope=new URL("./firebase-cloud-messaging-push-scope",import.meta.url).href;
+        const waitPushActive=async function(reg){
+            for(let i=0;i<50&&reg&&!reg.active;i++)
+                await new Promise(function(r){ setTimeout(r,200); });
+            return reg;
+        };
+        const registerPushSw=async function(fresh){
+            if(fresh){
+                const stale=await navigator.serviceWorker.getRegistration(pushScope).catch(function(){ return null; });
+                if(stale)await stale.unregister().catch(function(){});
+            }
+            const reg=await navigator.serviceWorker.register(
+                pushSwUrl,{scope:pushScope,updateViaCache:"none"});
+            return waitPushActive(reg);
+        };
+        let token="";
+        try{
+            const pushReg=await registerPushSw(false);
+            token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
+        }catch(firstError){
+            const pushReg=await registerPushSw(true);
+            token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
         }
-        const token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
         if(!token)return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
         const previousToken=String(localStorage.getItem("noor_fcm_token")||"");
         const user=await noorPushAuthUser();
@@ -1807,7 +1821,7 @@ async function noorEnablePushOnce(btn,opts){
     }catch(e){
         console.warn("push enable",e);
         const code=String((e&&e.code)||"");
-        return done("تعذر تفعيل إشعارات الجهاز"+(code?" ("+code+")":"")+". جرّب تاني",false,{reason:"error",code:code,permission:("Notification" in window?Notification.permission:"")});
+        return done("تعذر تفعيل إشعارات الجهاز"+(code?" ("+code+" • "+String(window.NOOR_BUILD||"")+")":"")+". جرّب تاني",false,{reason:"error",code:code,permission:("Notification" in window?Notification.permission:"")});
     }
 }
 /* إعادة تسجيل صامتة للي وافق قبل كده، بحد أقصى مرة كل ١٠ دقائق
