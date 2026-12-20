@@ -2048,7 +2048,8 @@ async function noorMaybeShowInstallAd(){
     try{
         if(document.getElementById("noorInstallCard"))return;
         const promo=document.getElementById("noorStoresPromo");
-        const blocked=!!document.getElementById("noorPushGate")||!!(promo&&!promo.hidden&&promo.offsetParent!==null);
+        /* v424: الكارت ما يغطيش بوابة الدخول/المقدمة/مودال مفتوح */
+        const blocked=!!document.getElementById("noorPushGate")||!!(promo&&!promo.hidden&&promo.offsetParent!==null)||document.documentElement.hasAttribute("data-noor-gate")||document.documentElement.classList.contains("noor-vintro-on")||!!document.querySelector(".modal.show");
         const decision=noorInstallAdDecision({
             standalone:noorIsStandalone(),
             state:noorInstallAdState(),blocked:blocked
@@ -2773,10 +2774,12 @@ function applyStoreVisibility(){
     const cartEl=document.getElementById("cart");
     const overlayEl=document.getElementById("overlay");
 
+    /* v424: الإعدادات بتتحدث كل شوية (حضور الإدارة)، وقفل السلة هنا
+       كان بيقفلها على العميل وهو بيطلب. نقفل بس عند الانتقال للإغلاق. */
+    const wasOpen=window.__noorStoreWasOpen;
+    window.__noorStoreWasOpen=open;
     if(open){
-        // إزالة أي بقايا مرئية من حالة الإغلاق.
-        cartEl?.classList.remove("open");
-        overlayEl?.classList.remove("show");
+        if(wasOpen===false){ cartEl?.classList.remove("open"); overlayEl?.classList.remove("show"); }
     }else{
         cartEl?.classList.remove("open");
         overlayEl?.classList.remove("show");
@@ -3218,7 +3221,7 @@ window.noorCloseStoresPromo=function(markSeen=true){
     if(markSeen)noorMarkStoresPromoSeen();
     const el=document.getElementById("noorStoresPromo");
     if(el){el.classList.remove("open");el.hidden=true;el.setAttribute("aria-hidden","true");}
-    document.body.style.overflow="";
+    document.body.style.overflow=""; document.body.classList.remove("noor-promo-open");
     /* لو الأدمن أعاد الإرسال والإعلان القديم كان مفتوح، النسخة الجديدة تظهر بعد قفله */
     if(markSeen)setTimeout(()=>{try{noorMaybeShowStoresPromo();}catch(_){}},350);
     try{ if(typeof window.noorSchedulePushPrompt==="function")window.noorSchedulePushPrompt(500,true); }catch(_){}
@@ -3235,7 +3238,7 @@ window.noorOpenStoresPromo=function(manual=false){
     el.hidden=false;
     el.removeAttribute("aria-hidden");
     requestAnimationFrame(()=>el.classList.add("open"));
-    document.body.style.overflow="hidden";
+    document.body.style.overflow="hidden"; document.body.classList.add("noor-promo-open");
     el.querySelector(".noor-stores-promo-close")?.focus?.();
     /* أول ما الإعلان يظهر فعلًا يتحسب اتشاف دائمًا لنسخته دي */
     noorMarkStoresPromoSeen();
@@ -3572,7 +3575,12 @@ async function noorLoadProductsPage(){
 }
 
 async function noorLoadAllProducts(){
-    while(!noorProductsDone){ await noorLoadProductsPage(); }
+    while(!noorProductsDone){
+        const before=products.length, token=noorRestPageToken;
+        await noorLoadProductsPage();
+        /* v424: فشل الشبكة كان بيخلي الحلقة تلف للأبد وتغرق العميل بتنبيهات */
+        if(!noorProductsDone && products.length===before && noorRestPageToken===token) break;
+    }
 }
 
 function noorProductsUpdateMore(){
@@ -4328,6 +4336,7 @@ window.noorSubmitGiftOrder=async function(){
       catch(e){ lastErr=e; if(!/permission|PERMISSION_DENIED/i.test(String((e&&e.code)||"")+" "+String((e&&e.message)||""))) throw e; }
     }
     if(!sent) throw lastErr||new Error("GIFT_ORDER_FAILED");
+    noorSelectedGiftOffer=null; /* v424: دوسة تانية ما تعملش طلب مكرر */
     toast("وصل طلب بطاقة الهدايا للإدارة 🎁 ادفع، وبعد تأكيد الدفع هتتفعّل على حسب اختيارك");
     const summary=document.getElementById("noorGiftOrderSummary");
     if(summary) summary.textContent="تم إرسال طلبك للإدارة بحالة انتظار الدفع. بعد الدفع وتأكيده هيتم التفعيل.";
@@ -6979,11 +6988,12 @@ window.checkout = async function(){
                     customerName:checkoutName,
                     customerPhone:checkoutPhone,
                     customerAddress:checkoutAddress,
-                    items:verifiedItems,
-                subtotal:verifiedSubtotal,discount,shippingFee,total,
-                markupTotal,
+                    /* v424: verifiedItems بتتعرّف جوه معاملة الطلب بس، فطلب التقسيط الأول كان بيقع */
+                    items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),
+                subtotal,discount,shippingFee,total,
+                markupTotal:Math.round(items.reduce((sum,item)=>sum+Math.max(0,(Number(item.price)||0)-(Number(item.basePrice)||Number(item.price)||0))*(Number(item.qty)||1),0)*100)/100,
                 storeMarkup:{type:noorStoreMarkup.type,value:Number(noorStoreMarkup.value)||0},
-                baseSubtotal:Math.round((verifiedSubtotal-markupTotal)*100)/100,
+                baseSubtotal:Math.round((subtotal-items.reduce((sum,item)=>sum+Math.max(0,(Number(item.price)||0)-(Number(item.basePrice)||Number(item.price)||0))*(Number(item.qty)||1),0))*100)/100,
                     coupon:appliedCoupon?(appliedCoupon.code||null):null,
                     months:installmentMonths,
                     monthlyAmount,
@@ -7011,7 +7021,8 @@ window.checkout = async function(){
         const earnedPoints=noorFeatureOn("loyalty")?Math.floor(total/Math.max(1,Number(noorPointsPerMoney)||10)):0;
         const loyaltyRequestRef=doc(collection(db,"loyaltyRequests"));
         const installmentRequestRef=approvedInstallmentRequest?doc(db,"installmentRequests",approvedInstallmentRequest.id):null;
-        const couponRef=appliedCoupon?.id?doc(db,"coupons",appliedCoupon.id):null;
+        /* v424: الكوبون مستنده في couponCodes بالكود نفسه، مش coupons */
+        const couponRef=appliedCoupon?.id?doc(db,"couponCodes",appliedCoupon.id):null;
         await runTransaction(db,async transaction=>{
             let walletOldBalance=0,walletNewBalance=0,giftCardRef=null,giftCardData=null;
             if(walletUsed>0||noorCheckoutGift){
@@ -7042,6 +7053,9 @@ window.checkout = async function(){
                 const liveCoupon=couponSnap.data();
                 if(liveCoupon.active===false) throw new Error("COUPON_INVALID");
                 if(liveCoupon.customerId&&liveCoupon.customerId!==customer.id) throw new Error("COUPON_NOT_YOURS");
+                if(liveCoupon.minOrder&&subtotal<Number(liveCoupon.minOrder)) throw new Error("COUPON_INVALID");
+                if(liveCoupon.endDate&&new Date(liveCoupon.endDate).getTime()<Date.now()) throw new Error("COUPON_INVALID");
+                if(liveCoupon.storeId&&String(liveCoupon.storeId)!==String(activeStoreId)) throw new Error("COUPON_INVALID");
                 const usageLimit=Math.max(0,Number(liveCoupon.usageLimit)||0);
                 const usedCount=Math.max(0,Number(liveCoupon.usedCount)||0);
                 if(usageLimit>0&&usedCount>=usageLimit) throw new Error("COUPON_ALREADY_USED");
@@ -7049,6 +7063,9 @@ window.checkout = async function(){
             }
             const fresh=[];
             const verifiedItems=[];
+            /* v424: المخزون يتحقق بمجموع المنتج والمقاس، مش كل سطر لوحده */
+            const qtyByProduct={},qtyByVariant={};
+            for(const item of items){ qtyByProduct[item.id]=(qtyByProduct[item.id]||0)+(Number(item.qty)||1); if(item.size)qtyByVariant[item.id+"|"+item.size]=(qtyByVariant[item.id+"|"+item.size]||0)+(Number(item.qty)||1); }
             let verifiedSubtotal=0, markupTotal=0;
             for(const item of items){
                 const ref=doc(db,"products",item.id), snap=await transaction.get(ref);
@@ -7056,9 +7073,9 @@ window.checkout = async function(){
                 const productData=snap.data();
                 if(productData.salesEnabled===false||productData.hidden===true||productData.active===false) throw new Error("SALES_DISABLED:"+item.name);
                 const stock=Number(productData.stock??999);
-                if(stock<item.qty) throw new Error("OUT_OF_STOCK:"+item.name+":"+stock);
+                if(stock<qtyByProduct[item.id]) throw new Error("OUT_OF_STOCK:"+item.name+":"+stock);
                 const variantStock=(item.size&&productData.sizeStock&&typeof productData.sizeStock==="object"&&(item.size in productData.sizeStock))?Number(productData.sizeStock[item.size]):null;
-                if(variantStock!==null&&variantStock<item.qty) throw new Error("OUT_OF_STOCK:"+item.name+":"+variantStock);
+                if(variantStock!==null&&variantStock<qtyByVariant[item.id+"|"+item.size]) throw new Error("OUT_OF_STOCK:"+item.name+":"+variantStock);
                 const soldCount=Number(productData.soldCount||0);
                 const basePrice=Number(productData.price)||0;
                 const markedPrice=noorMarkupPrice(basePrice);
@@ -7163,6 +7180,8 @@ window.checkout = async function(){
         try{ noorSaveLocalOrder({id:orderRef.id,customerId:customer.id,customerName:checkoutName,customerPhone:checkoutPhone,customerAddress:checkoutAddress,customerAddressId:((noorChosenAddressFor(checkoutAddress)||{}).id)||null,items:items.map(item=>({productId:item.id,name:item.name,price:item.price,quantity:item.qty,color:item.color||null,size:item.size||null})),grossTotal,walletUsed,giftCardUsed:giftUsed,giftCardSurplus,total,paymentMethod,status:"new",createdAt:Date.now()}); }catch(_){}
         customer={...customer,name:checkoutName,phone:checkoutPhone,address:checkoutAddress,walletBalance:Math.max(0,Math.round((Number(noorWalletBalance||0)-walletUsed+giftSurplus)*100)/100)}; noorWalletBalance=customer.walletBalance; if(walletUsed>0) noorUseWallet=false; if(noorCheckoutGift){ noorCheckoutGift=null; const giftInput=document.getElementById("checkoutGiftCode"); if(giftInput) giftInput.value=""; }
         localStorage.setItem(storeLocalKey("noor_customer"),JSON.stringify(customer));
+        /* v424: الطلب اتحفظ خلاص، نفرّغ السلة قبل أي خطوة لاحقة ممكن تفشل */
+        cart=[]; appliedCoupon=null; saveCart(); renderCart(); updateProductCardControls();
         if(total>0&&paymentMethod === "paymob_vodafone_cash"){
             toast("تم حفظ طلبك، بنحوّلك لصفحة الدفع الآمنة عبر Paymob…");
             try{
@@ -7178,7 +7197,7 @@ window.checkout = async function(){
         const successMessage=installmentMonths
             ? `تم تأكيد طلبك بالتقسيط بعد موافقة الإدارة. القسط ${money(Math.round((total/installmentMonths)*100)/100)} لمدة ${installmentMonths===1?"شهر":"شهرين"}.`
             : "تم إرسال طلبك بنجاح. رقم طلبك: "+orderRef.id+" — احتفظ بالرقم لمتابعة حالة الطلب.";
-        const __orderNotifRef=await addDoc(collection(db,"notifications"),{targetId:customer.id,targetUid:customer.uid||null,target:"customer",title:installmentMonths?"تم تأكيد طلب التقسيط":"تم استلام طلبك",message:successMessage,type:"order",orderId:orderRef.id,createdAt:serverTimestamp()});noorInstantNotify("notification",__orderNotifRef.id);
+        try{ const __orderNotifRef=await addDoc(collection(db,"notifications"),{targetId:customer.id,targetUid:customer.uid||null,target:"customer",title:installmentMonths?"تم تأكيد طلب التقسيط":"تم استلام طلبك",message:successMessage,type:"order",orderId:orderRef.id,createdAt:serverTimestamp()});noorInstantNotify("notification",__orderNotifRef.id); }catch(notifError){ console.error("order notification write failed",notifError); }
         toast(installmentMonths?"تم إتمام الطلب بعد الموافقة على التقسيط ✅":(earnedPoints>0?`تم إرسال طلبك بنجاح ✅ لديك ${earnedPoints} نقطة بانتظار موافقة الإدارة`:`تم إرسال طلبك بنجاح ✅`));
         try{ noorTrackCartEvent("purchase", items, total, {transaction_id:String(orderRef.id), shipping:Number(shippingFee)||0, discount:Number(discount)||0}); }catch(_){}
         const trackPhoneEl=document.getElementById("trackPhone");
@@ -7331,8 +7350,12 @@ function noorMountMergedChat(host){
     /* v380: القواعد بترفض قراءة customers/{id}/messages من غير جلسة،
        فالمحادثة كانت بتفتح فاضية والعميل ما يشوفش ردود المتجر خالص.
        نضمن جلسة الزائر مرة واحدة قبل أي اشتراك أو تحميل. */
+    /* v424: النافذة تتركب وتظهر الأول، والجلسة تكمل وراها */
+    host.appendChild(win); win.classList.add("open","noor-chat-fullpage"); win.classList.remove("chat-public-mode"); noorMergedChatOpen=true;
     try{
         if(!auth.currentUser && typeof noorEnsureGuestSession==="function"){
+            const box=document.getElementById("chatMessages");
+            if(box&&!box.children.length) box.innerHTML='<div class="notification-empty">جاري فتح المحادثة…</div>';
             if(!window.__noorChatSessionPromise){
                 window.__noorChatSessionPromise = noorEnsureGuestSession().then(function(u){
                     window.__noorChatSessionPromise = null;
@@ -8846,8 +8869,10 @@ async function noorChatFlushOutbox(){
     for(const item of a.slice()){
       const inp=document.getElementById("chatInput");
       if(!inp) break;
+      const draft=inp.value; /* v424: مسودة العميل ما تتمسحش برسالة الطابور */
       inp.value=item.text;
       const sent=await window.sendMessage();
+      if(inp.value===item.text||!inp.value) inp.value=draft;
       if(!sent) break; /* فشل صلاحيات/جلسة مش نجاح: الرسالة تفضل محفوظة ومش بتضيع */
       const left=noorChatOutboxRead().filter(function(x){ return !(x.text===item.text&&x.at===item.at); });
       noorChatOutboxWrite(left);
@@ -10212,6 +10237,8 @@ if(noorZoneSelect){
  });
 }
 try{
+ /* v424: مستمع معلّق كان بيمنع إتمام الطلب للأبد؛ بعد ٨ ثواني نكمل بالشحن العام */
+ setTimeout(()=>{ if(!noorShippingZonesLoaded){ noorShippingZonesLoaded=true; noorShippingZonesLoadError=true; const sel=document.getElementById('noorShippingZone'); if(sel){sel.innerHTML='<option value="">سيتم تأكيد المنطقة مع الإدارة</option>';sel.disabled=true;} } },8000);
  onSnapshot(query(collection(db,'shippingZones'),where('active','==',true)),snap=>{
   noorShippingZones=snap.docs.map(d=>({id:d.id,...d.data()}));
   noorShippingZonesLoaded=true;
@@ -10219,7 +10246,8 @@ try{
   if(sel){
    const old=sel.value;
    sel.innerHTML='<option value="">اختر منطقة التوصيل</option>'+noorShippingZones.map(z=>`<option value="${escapeHTML(z.id)}">${escapeHTML(z.name)} — ${money(z.fee||0)}</option>`).join('');
-   if(noorShippingZones.some(z=>z.id===old))sel.value=old;
+   const kept=noorShippingZones.find(z=>z.id===old);
+   if(kept){sel.value=old;window.__noorCheckoutZone={id:kept.id,name:kept.name,fee:Math.max(0,Number(kept.fee)||0)};}
    else{sel.value='';window.__noorCheckoutZone=null;}
    sel.disabled=noorShippingZones.length===0;
   }
@@ -10266,16 +10294,9 @@ window.checkout=async function(){
  const wasDisabled=button?.disabled;
  if(button){button.disabled=true;button.dataset.noorBusy='true';button.setAttribute('aria-busy','true');button.textContent='جاري تأكيد الطلب...';}
  try{
-  return await Promise.race([
-   originalCheckout(),
-   new Promise(function(_,rej){ setTimeout(function(){ rej(new Error("CHECKOUT_TIMEOUT")); },25000); })
-  ]);
- }catch(err){
-  if(err && err.message==="CHECKOUT_TIMEOUT"){
-   toast("التأكيد اتأخر. اضغط «إتمام الطلب» تاني، ولو فضل كده كلمنا.","error");
-   return;
-  }
-  throw err;
+  /* v424: المهلة تنبيه بس، والقفل يفضل لحد ما الطلب الأصلي يخلص عشان ما يتكررش */
+  const slow=setTimeout(function(){ toast("التأكيد اتأخر، استنى ومتضغطش تاني عشان الطلب ما يتكررش.","error"); },25000);
+  try{ return await originalCheckout(); }finally{ clearTimeout(slow); }
  }
  finally{
   noorCheckoutInProgress=false;
@@ -10288,6 +10309,8 @@ shippingInfo=function(subtotal){
  if(noorShippingZones.length&&!window.__noorCheckoutZone)return {...base,configured:true,fee:0,free:false,zoneRequired:true};
  const z=window.__noorCheckoutZone;
  if(!z)return base;
+ /* v424: حد الشحن المجاني يتنفذ حتى مع اختيار منطقة */
+ if(base.free)return {...base,configured:true,fee:0,free:true,zoneId:z.id,zoneName:z.name,zoneRequired:false};
  return {...base,configured:true,fee:Math.max(0,Number(z.fee)||0),free:Number(z.fee)<=0,zoneId:z.id,zoneName:z.name,zoneRequired:false};
 };
 
@@ -10687,7 +10710,8 @@ async function noorNavLoadPoints(){
   }catch(_){ noorNavPendingPoints=0; }
   customer.loyaltyPoints=noorNavPoints; customer.walletBalance=noorWalletBalance;
   try{ persistCustomer(customer); }catch(_){}
-  if(document.getElementById("noorNavAccountPage")?.classList.contains("open")) noorNavRenderAccount();
+  /* v424: إعادة الرسم ما تمسحش كتابة العميل لو التركيز جوه حقل */
+  if(document.getElementById("noorNavAccountPage")?.classList.contains("open") && !document.getElementById("noorNavAccountPage")?.contains(document.activeElement)) noorNavRenderAccount();
 }
 window.noorNavSaveProfile=async function(){
   const firstName=String(document.getElementById("noorProfileFirstName")?.value||"").trim();
@@ -12117,7 +12141,7 @@ function noorSearchIndex(){
 .noor-cats-strip #categories{display:flex;gap:8px;flex-wrap:nowrap;margin:0 auto;padding:0}
 .noor-cats-strip .category{white-space:nowrap;flex:0 0 auto}
 @media (max-width:900px){
-  .noor-cats-strip{top:0;padding:8px 3%;justify-content:flex-start}
+  .noor-cats-strip{top:124px;padding:8px 3%;justify-content:flex-start}
 }
 .noor-top-results{position:absolute;top:calc(100% + 8px);right:0;left:0;background:var(--paper);border:1px solid rgba(23,19,16,.12);border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.22);padding:8px;z-index:20000;max-height:60vh;overflow:auto;min-width:280px}
 .noor-top-hit{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;padding:7px 6px;border-radius:10px;cursor:pointer;font-family:inherit;text-align:right}

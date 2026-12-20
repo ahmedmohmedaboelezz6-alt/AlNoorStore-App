@@ -30,6 +30,7 @@ import {
     onSnapshot,
     query,
     orderBy,
+    startAfter,
     serverTimestamp,
     collectionGroup
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
@@ -532,6 +533,8 @@ function noorCustomerSourceRef(c){
     if(c&&c.__fromStore&&c.__fromStore!=="order") return firestoreDoc(db,"stores",String(c.__fromStore),"customers",c.id);
     return doc(db,"customers",c.id);
 }
+/* v424: رسائل عميل من متجر تاني في مستنده الأصلي، مش في مجموعة المتجر الحالي */
+function noorCustomerMessagesRef(c){ return firestoreCollection(db,...noorCustomerSourceRef(c).path.split("/"),"messages"); }
 
 let ads = [];
 
@@ -1943,6 +1946,12 @@ function renderOrders(){
                             مرفوض
                         </option>
 
+                        <option
+                            value="returned"
+                            ${order.status==="returned"?"selected":""}>
+                            مرتجع
+                        </option>
+
                     </select>
                     <div class="noor-track-row">
                         <input type="text" dir="ltr" id="noorTrack_${escapeHTML(order.id)}" value="${escapeHTML(order.trackingNumber||order.trackingNo||"")}" placeholder="رقم التتبع" aria-label="رقم التتبع">
@@ -2575,7 +2584,7 @@ window.noorAdminTyping=function(){
         const now=Date.now();
         if(now-noorAdminTypingLast<2500) return;
         noorAdminTypingLast=now;
-        updateDoc(doc(db,"customers",selectedCustomer.id),{adminTypingAt:now}).catch(function(){});
+        updateDoc(noorCustomerSourceRef(selectedCustomer),{adminTypingAt:now}).catch(function(){});
     }catch(e){}
 };
 function noorRenderComplaintTickets(customer){
@@ -3220,7 +3229,7 @@ window.noorUpdateComplaintStatus=async function(ticketId,status){
         const list=(Array.isArray(fresh.complaintTickets)?fresh.complaintTickets:[]).map(function(t){
             return t&&t.id===ticketId?Object.assign({},t,{status:status,updatedAt:Date.now()}):t;
         });
-        await updateDoc(doc(db,"customers",selectedCustomer.id),{complaintTickets:list});
+        await updateDoc(noorCustomerSourceRef(selectedCustomer),{complaintTickets:list});
         selectedCustomer=Object.assign({},selectedCustomer,{complaintTickets:list});
         toast("اتحدثت حالة التذكرة "+ticketId+" إلى: "+status);
         try{
@@ -3272,13 +3281,7 @@ window.selectCustomer = function(customer){
     if(chatUnsubscribe)
         chatUnsubscribe();
 
-    const messagesRef =
-        collection(
-            db,
-            "customers",
-            customer.id,
-            "messages"
-        );
+    const messagesRef = noorCustomerMessagesRef(customer);
 
     const q =
         query(
@@ -3443,12 +3446,7 @@ async function(){
     try{
 
         await addDoc(
-            collection(
-                db,
-                "customers",
-                selectedCustomer.id,
-                "messages"
-            ),
+            noorCustomerMessagesRef(selectedCustomer),
             {
 
                 text,
@@ -3467,11 +3465,7 @@ async function(){
         );
 
         await updateDoc(
-            doc(
-                db,
-                "customers",
-                selectedCustomer.id
-            ),
+            noorCustomerSourceRef(selectedCustomer),
             {
 
                 lastMessage:text,
@@ -3518,7 +3512,7 @@ window.sendSticker = async function(stickerUrl) {
 
     try {
         await addDoc(
-            collection(db, "customers", selectedCustomer.id, "messages"),
+            noorCustomerMessagesRef(selectedCustomer),
             {
                 stickerUrl,
                 type: "sticker",
@@ -3530,7 +3524,7 @@ window.sendSticker = async function(stickerUrl) {
         );
 
         await updateDoc(
-            doc(db, "customers", selectedCustomer.id),
+            noorCustomerSourceRef(selectedCustomer),
             {
                 lastMessage: "استيكر 🖼️",
                 lastMessageAt: serverTimestamp()
@@ -3572,7 +3566,7 @@ window.toggleVoiceRecording = async function() {
                     
                     try {
                         await addDoc(
-                            collection(db, "customers", selectedCustomer.id, "messages"),
+                            noorCustomerMessagesRef(selectedCustomer),
                             {
                                 audioUrl: base64Audio,
                                 mediaUrl: base64Audio,
@@ -3585,7 +3579,7 @@ window.toggleVoiceRecording = async function() {
                         );
 
                         await updateDoc(
-                            doc(db, "customers", selectedCustomer.id),
+                            noorCustomerSourceRef(selectedCustomer),
                             {
                                 lastMessage: "رسالة صوتية 🎤",
                                 lastMessageAt: serverTimestamp()
@@ -3640,7 +3634,8 @@ function subscribeAds(){
 
             renderAdsTable();
 
-        }
+        },
+        e=>{ console.error("Ads listener",e); lazySectionsLoaded.ads=false; }
     );
 
 }
@@ -4438,7 +4433,8 @@ function subscribeCoupons(){
             renderCoupons();
             noorCouponMirrorBackfill(coupons);
 
-        }
+        },
+        e=>{ console.error("Coupons listener",e); lazySectionsLoaded.coupons=false; }
     );
 
 }
@@ -6712,7 +6708,7 @@ if(document.readyState === "loading"){
     } else if(last && last.id){ ST.lastMsgId = last.id; }
     if(ST.cfg.chatReadReceipts && selectedCustomer){
       const unread = messages.filter(m=>m.deleted!==true && m.sender==="customer" && m.readByAdmin!==true && m.id);
-      unread.slice(-30).forEach(m=>{ try{ updateDoc(firestoreDoc(db,"customers",selectedCustomer.id,"messages",m.id),{readByAdmin:true,readByAdminAt:serverTimestamp()}); }catch(e){} });
+      unread.slice(-30).forEach(m=>{ try{ updateDoc(firestoreDoc(db,...noorCustomerSourceRef(selectedCustomer).path.split("/"),"messages",m.id),{readByAdmin:true,readByAdminAt:serverTimestamp()}); }catch(e){} });
     }
   };
 
@@ -6782,7 +6778,7 @@ if(document.readyState === "loading"){
     }catch(e){ console.warn("product live price", e); }
     const text = (p.name||"منتج") + (Number(p.price)>0 ? " - " + Number(p.price).toLocaleString("ar-EG") + " جنيه" : "");
     try{
-      await addDoc(collection(db,"customers",selectedCustomer.id,"messages"), {
+      await addDoc(noorCustomerMessagesRef(selectedCustomer), {
         sender:"admin", type:"product", productId:p.id, name:p.name||"", price:Number(p.price)||0,
         image:p.image||"", text:text, readByCustomer:false, createdAt:serverTimestamp()
       });
@@ -6946,6 +6942,7 @@ window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,
 let storeSettings = { open:true, logo:"", name:"متجر النور", subtitle:"أدوات منزلية فاخرة", showClosedMessage:true, closedMessage:"المتجر مغلق مؤقتًا حاليًا. سنعود إليكم قريبًا ❤️", whatsapp:"", facebook:"", shippingFee:null, freeShippingThreshold:1000, shippingPolicy:"", returnPolicy:"", faqText:"", seasonTheme:"normal", publicChatEnabled:true , wheelEnabled:false, musicUrl:"", wheelShowNames:true, wheelMaxEntries:0, wheelEndsAt:null, wheelPrizes:[{name:"هدية مجانية",weight:1}], wheelGiftImage:"", wheelEntriesCount:0, wheelWinner:null };
 
 window.loadStoreSettings = async function loadStoreSettings(){
+    window.__noorSettingsLoaded=false;
     document.getElementById("storeSeasonTheme").value = ["normal","ramadan","eid"].includes(storeSettings.seasonTheme)?storeSettings.seasonTheme:"normal";
     document.getElementById("storePublicChatEnabled").value = String(storeSettings.publicChatEnabled!==false);
     try{
@@ -6983,7 +6980,8 @@ window.loadStoreSettings = async function loadStoreSettings(){
             renderStoreIntroAdmin();
             updateStoreStatusBadge();
         }
-    }catch(e){ console.error(e); }
+        window.__noorSettingsLoaded=true;
+    }catch(e){ console.error(e); lazySectionsLoaded.settings=false; toast("تعذر تحميل إعدادات المتجر، افتح الصفحة تاني قبل الحفظ","error"); }
 }
 
 let wheelAdminSettingsUnsub=null,wheelAdminEntriesUnsub=null;
@@ -7146,6 +7144,8 @@ document.getElementById("storeOpen")?.addEventListener("change",updateStoreStatu
 
 document.getElementById("storeSettingsForm")?.addEventListener("submit",async e=>{
     e.preventDefault();
+    /* v424: الحفظ قبل نجاح التحميل كان بيكتب افتراضيات فاضية فوق الإعدادات الحقيقية */
+    if(!window.__noorSettingsLoaded){ toast("استنى تحميل الإعدادات الأول، أو افتح الصفحة تاني","error"); return; }
     try{
         if(document.getElementById("wheelEnabled").value==="true"){
             const wheelErr=noorWheelPrizesError();
@@ -7859,6 +7859,9 @@ window.clearAdminPublicChatReply=function(){publicChatAdminReplyTo=null;const h=
 window.pinAdminPublicChatMessage=async function(id){const m=(window.__noorAdminPublicChatLatestMessages||[]).find(x=>x.id===id);if(!m)return toast("الرسالة غير موجودة");try{await setDoc(doc(db,"settings","store"),{publicChatPinnedMessage:{messageId:m.id,customerName:m.sender==="admin"?"الإدارة":m.customerName||"عضو",text:m.text||m.attachment?.name||"مرفق",pinnedAt:serverTimestamp()},updatedAt:serverTimestamp()},{merge:true});toast("تم تثبيت الرسالة أعلى المحادثة");}catch(e){console.error(e);toast("تعذر تثبيت الرسالة. راجع صلاحيات Firebase","error");}};
 window.pinSelectedAdminPublicMessage=async function(){const m=(window.__noorAdminPublicChatLatestMessages||[]).slice(-1)[0];if(m)await pinAdminPublicChatMessage(m.id);else toast("لا توجد رسالة لتثبيتها","error");};
 window.unpinAdminPublicChatMessage=async function(){try{await setDoc(doc(db,"settings","store"),{publicChatPinnedMessage:null,updatedAt:serverTimestamp()},{merge:true});toast("تم إلغاء تثبيت الرسالة");}catch(e){toast("تعذر إلغاء التثبيت","error");}};
+/* v424: زرارا حذف/تعديل رسالة الشات العام كانوا بينادوا دوال مش موجودة */
+window.deletePublicChatMessage=async function(id,source){if(!confirm("حذف الرسالة دي من المحادثة العامة؟"))return;try{try{window.noorDeleteFly(source);}catch(_){}await noorAdminHardOrSoftDelete(doc(db,"publicChatMessages",String(id)),"admin");toast("تم حذف الرسالة");}catch(e){console.error(e);toast(noorAdminDeleteErrorText(e),"error");}};
+window.editAdminPublicChatMessage=async function(id){const m=(window.__noorAdminPublicChatLatestMessages||[]).find(x=>x.id===id);if(!m)return toast("الرسالة غير موجودة","error");const text=prompt("تعديل الرسالة:",m.text||"");if(text===null)return;const clean=text.trim().slice(0,500);if(!clean)return toast("الرسالة فاضية","error");try{await updateDoc(doc(db,"publicChatMessages",String(id)),{text:clean,edited:true,editedAt:serverTimestamp()});toast("تم تعديل الرسالة");}catch(e){console.error(e);toast("تعذر تعديل الرسالة. راجع صلاحيات Firebase","error");}};
 window.adminTogglePublicChatReaction=async function(messageId,emoji){try{const id=encodeURIComponent(messageId)+"__admin_store";const ref=doc(db,"publicChatReactions",id);const existing=publicChatAdminReactionRows.find(r=>r.messageId===messageId&&r.customerId==="admin_store");if(existing?.emoji===emoji){await deleteDoc(ref);}else{await setDoc(ref,{messageId,customerId:"admin_store",customerName:"الإدارة",emoji,updatedAt:serverTimestamp()},{merge:true});const m=(window.__noorAdminPublicChatLatestMessages||[]).find(x=>x.id===messageId);if(m?.customerId)await addDoc(collection(db,"publicChatNotifications"),{targetCustomerId:m.customerId,type:"reaction",text:`تفاعلت إدارة متجر النور ${emoji} مع رسالتك`,messageId,read:false,createdAt:serverTimestamp()});}}catch(e){console.error(e);toast("تعذر تسجيل التفاعل","error");}};
 window.handleAdminPublicChatFile=function(file){if(!file)return;if(!ADMIN_PUBLIC_CHAT_ALLOWED_TYPES.includes(file.type))return toast("نوع الملف غير مسموح","error");if(file.size>ADMIN_PUBLIC_CHAT_MAX_FILE)return toast("أقصى حجم 5 ميجابايت","error");publicChatAdminPendingFile=file;const p=document.getElementById("adminPublicChatFilePreview");if(p){p.hidden=false;p.textContent=`مرفق: ${file.name} (${(file.size/1024/1024).toFixed(2)} MB)`;}};
 async function v13UploadAdminChatFile(file){const name=String(file.name||"file").replace(/[^\w.\-\u0600-\u06FF]/g,"_").slice(-90);const ref=adminStorageRef(`publicChatAttachments/admin/admin_${Date.now()}_${name}`);const snap=await uploadBytes(ref,file,{contentType:file.type,customMetadata:{ownerId:"admin_store"}});return {url:await getDownloadURL(snap.ref),name:file.name,type:file.type,size:file.size,path:snap.ref.fullPath};}
@@ -8212,7 +8215,7 @@ window.noorAddShippingZone=async function(){const name=document.getElementById('
 window.noorToggleZone=async function(id,active){try{await updateDoc(doc(db,'shippingZones',id),{active:!active,updatedAt:serverTimestamp()});}catch(e){toast('تعذر تحديث المنطقة','error');}};
 window.noorDeleteZone=async function(id){if(!confirm('حذف منطقة الشحن؟'))return;try{await deleteDoc(doc(db,'shippingZones',id));toast('تم حذف المنطقة');}catch(e){toast('تعذر الحذف','error');}};
 window.noorEditZone=async function(id){const zone=noorZoneRows.find(z=>z.id===id);if(!zone)return;const name=prompt('اسم منطقة الشحن:',zone.name||'');if(name===null)return;const cleanName=name.trim();if(!cleanName){toast('اكتب اسم المنطقة','error');return;}const rawFee=prompt('تكلفة الشحن بالجنيه:',String(zone.fee??0));if(rawFee===null)return;const fee=Number(rawFee);if(!Number.isFinite(fee)||fee<0){toast('أدخل سعر شحن صحيحًا','error');return;}try{await updateDoc(doc(db,'shippingZones',id),{name:cleanName,fee,updatedAt:serverTimestamp()});toast('تم تحديث منطقة الشحن');}catch(e){console.error(e);toast('تعذر تعديل منطقة الشحن','error');}};
-window.noorSubscribeReturns=function(){if(noorReturnsUnsub)return;noorReturnsUnsub=onSnapshot(query(collection(db,'returnRequests'),orderBy('createdAt','desc'),limit(150)),snap=>{const el=document.getElementById('noorReturnRequests');if(!el)return;el.innerHTML=snap.empty?'لا توجد طلبات إرجاع أو استبدال.':snap.docs.map(d=>{const x=d.data();return `<div class="noor-admin-card"><b>${x.type==='exchange'?'استبدال':'إرجاع'} · طلب #${escapeHTML(x.orderId||d.id)}</b><p>${escapeHTML(x.customerName||'')} — ${escapeHTML(x.customerPhone||'')}</p><p>${escapeHTML(x.reason||'')}</p><div class="noor-admin-muted">الحالة: ${escapeHTML(x.status||'pending')}</div><select id="noorRetStatus-${d.id}"><option value="pending">قيد المراجعة</option><option value="approved">مقبول</option><option value="rejected">مرفوض</option><option value="completed">تم التنفيذ</option></select><button onclick="noorUpdateReturn('${d.id}')">حفظ الحالة</button></div>`}).join('');});};
+window.noorSubscribeReturns=function(){if(noorReturnsUnsub)return;noorReturnsUnsub=onSnapshot(query(collection(db,'returnRequests'),orderBy('createdAt','desc'),limit(150)),snap=>{const el=document.getElementById('noorReturnRequests');if(!el)return;el.innerHTML=snap.empty?'لا توجد طلبات إرجاع أو استبدال.':snap.docs.map(d=>{const x=d.data();return `<div class="noor-admin-card"><b>${x.type==='exchange'?'استبدال':'إرجاع'} · طلب #${escapeHTML(x.orderId||d.id)}</b><p>${escapeHTML(x.customerName||'')} — ${escapeHTML(x.customerPhone||'')}</p><p>${escapeHTML(x.reason||'')}</p><div class="noor-admin-muted">الحالة: ${escapeHTML(x.status||'pending')}</div><select id="noorRetStatus-${d.id}">${[['pending','قيد المراجعة'],['approved','مقبول'],['rejected','مرفوض'],['completed','تم التنفيذ']].map(([v,l])=>`<option value="${v}"${(x.status||'pending')===v?' selected':''}>${l}</option>`).join('')}</select><button onclick="noorUpdateReturn('${d.id}')">حفظ الحالة</button></div>`}).join('');});};
 window.noorUpdateReturn=async function(id){
  const status=document.getElementById('noorRetStatus-'+id)?.value||'pending';
  const labels={pending:'قيد المراجعة',approved:'تم قبول الطلب',rejected:'تم رفض الطلب',completed:'تم تنفيذ الطلب'};
