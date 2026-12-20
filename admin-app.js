@@ -517,6 +517,21 @@ let installmentPayments = [];
 let quoteRequests = [];
 
 let customers = [];
+let baseCustomers = [];
+/* v422: صفحة العملاء كانت بتقرأ مجموعة المتجر الحالي بس، فعميل
+   عنده حساب ومسجل في مصدر تاني (متجر مستقل، أو مجموعة عامة
+   بحقل storeId، أو طلب بس) ما يظهرش فيها رغم إنه ظاهر في
+   اختيار إشعارات v407. بنجمع نفس المصادر هنا من غير تكرار. */
+function noorRecomputeCustomers(){
+    try{ customers=notificationCustomerRows(); }
+    catch(_){ customers=baseCustomers.slice(); }
+    customers.sort((a,b)=>getTime(b.lastMessageAt)-getTime(a.lastMessageAt));
+}
+function noorCustomerSourceRef(c){
+    if(c&&c.__fromStore==="root") return firestoreDoc(db,"customers",c.id);
+    if(c&&c.__fromStore&&c.__fromStore!=="order") return firestoreDoc(db,"stores",String(c.__fromStore),"customers",c.id);
+    return doc(db,"customers",c.id);
+}
 
 let ads = [];
 
@@ -1102,7 +1117,7 @@ window.showPage = async function(page){
     if(page === "stores" && activeAdminStoreId === "main"){ loadManagedStores(); }
     if(page === "chat"){ if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} /* v366: لو المستمع مات أو ما حمّلش ولا رسالة، دخول الصفحة يعيد التهيئة بدل ما تفضل عالقة على «جاري تحميل» */ if(!lazySectionsLoaded.chat || !publicChatAdminUnsubscribe || !(window.__noorAdminPublicChatLatestMessages||[]).length){ lazySectionsLoaded.chat = true; initPublicChatAdmin(); } }
     if(page === "orders" && !lazySectionsLoaded.orders){ lazySectionsLoaded.orders = true; subscribeOrders(); }
-    if(page === "customers"){ lazySectionsLoaded.customers = true; ensureCustomersSubscription(); }
+    if(page === "customers"){ lazySectionsLoaded.customers = true; ensureCustomersSubscription(); loadNotificationExtraCustomers(); renderCustomers(); }
     if(page === "installments" && !lazySectionsLoaded.installments){ lazySectionsLoaded.installments = true; subscribeInstallmentRequests(); subscribeInstallmentAccounts(); }
     if(page === "reservations" && !lazySectionsLoaded.reservations){ lazySectionsLoaded.reservations = true; subscribeReservations(); }
     if(page === "quotes" && !lazySectionsLoaded.quotes){ lazySectionsLoaded.quotes = true; subscribeQuoteRequests(); }
@@ -1696,7 +1711,9 @@ function subscribeOrders(){
                     getTime(a.createdAt)
             );
 
+            noorRecomputeCustomers();
             renderOrders();
+            renderCustomers();
             updateStats();
             renderDashboardOrders();
             renderMonthlySalesChart();
@@ -2185,8 +2202,8 @@ async function noorFetchCustomersFromServer(){
     try{
         await noorAdminSessionReady(true);
         const snap=await getDocsFromServer(collection(db,"customers"));
-        customers=snap.docs.map(d=>({id:d.id,...d.data()}));
-        customers.sort((a,b)=>getTime(b.lastMessageAt)-getTime(a.lastMessageAt));
+        baseCustomers=snap.docs.map(d=>({id:d.id,...d.data()}));
+        noorRecomputeCustomers();
         customersLoaded=true;
         window.__noorCustomersErr=null;
         renderCustomers(); renderChatCustomers(); populateNotificationCustomers(); updateStats(); renderDashboardCustomers();
@@ -2215,7 +2232,7 @@ function subscribeCustomers(){
         snapshot=>{
             noorCoreRetry.customers=0;
 
-            customers =
+            baseCustomers =
                 snapshot.docs.map(
                     d=>({
                         id:d.id,
@@ -2223,11 +2240,7 @@ function subscribeCustomers(){
                     })
                 );
 
-            customers.sort(
-                (a,b)=>
-                    getTime(b.lastMessageAt) -
-                    getTime(a.lastMessageAt)
-            );
+            noorRecomputeCustomers();
             customersLoaded=true;
             customersWatchdogTries=0;
             if(customersWatchdog){clearTimeout(customersWatchdog);customersWatchdog=null;}
@@ -2283,7 +2296,7 @@ function renderCustomers(){
     const search = (document.getElementById("customerSearch")?.value || "").trim().toLowerCase();
     const statusFilter = document.getElementById("customerStatusFilter")?.value || "all";
     const list = customers.filter(c=>{
-        const searchable = [c.name, c.phone, c.id, c.lastMessage]
+        const searchable = [c.name, c.phone, c.email, c.id, c.lastMessage, c.__storeName]
             .map(v=>String(v || "").toLowerCase()).join(" ");
         const matchesSearch = searchable.includes(search);
         const blocked = c.blocked === true;
@@ -2303,7 +2316,7 @@ function renderCustomers(){
         const blocked = c.blocked === true;
         const safeId = escapeHTML(c.id || "");
         const idArg = JSON.stringify(String(c.id || "")).replace(/</g,"\\u003c");
-        const name = escapeHTML(c.name || "عميل");
+        const name = escapeHTML(c.name || "عميل") + (c.__storeName ? ` <small>(${escapeHTML(c.__storeName)})</small>` : "");
         const phone = escapeHTML(c.phone || "غير مسجل");
         const note = String(c.adminNote || "").trim();
         return `
@@ -2379,7 +2392,8 @@ window.toggleCustomerBlock = async function(id){
         const payload = willBlock
             ? {blocked:true, blockedAt:serverTimestamp(), blockedBy:"admin"}
             : {blocked:false, blockedAt:null, blockedBy:null};
-        await updateDoc(doc(db,"customers",id), payload);
+        await setDoc(noorCustomerSourceRef(customer), {...payload,name:customer.name||"عميل",customerId:id},{merge:true});
+        customer.blocked=willBlock;
         toast(willBlock ? "تم حظر العميل في سجل المتجر" : "تم فك الحظر عن العميل");
         renderCustomers();
         renderChatCustomers();
@@ -2395,7 +2409,8 @@ window.editCustomerNote = async function(id){
     const note = prompt("اكتب ملاحظة إدارية لهذا العميل (لن تظهر للعميل):", customer.adminNote || "");
     if(note === null) return;
     try{
-        await updateDoc(doc(db,"customers",id), {adminNote:note.trim()});
+        await setDoc(noorCustomerSourceRef(customer), {adminNote:note.trim(),name:customer.name||"عميل",customerId:id},{merge:true});
+        customer.adminNote=note.trim();
         toast(note.trim() ? "تم حفظ الملاحظة الإدارية" : "تم مسح الملاحظة");
     }catch(error){
         console.error(error);
@@ -5896,7 +5911,7 @@ function loadNotificationExtraCustomers(){
         notificationExtraLoaded=extraOk;
         notificationExtraAt=extraOk?Date.now():0;
         if(!customersLoaded)noorFetchCustomersFromServer();
-    })().finally(()=>{ notificationExtraPromise=null; populateNotificationCustomers(); });
+    })().finally(()=>{ notificationExtraPromise=null; noorRecomputeCustomers(); renderCustomers(); updateStats(); renderDashboardCustomers(); populateNotificationCustomers(); });
     return notificationExtraPromise;
 }
 function notificationCustomerRows(){
@@ -5911,7 +5926,7 @@ function notificationCustomerRows(){
         });
         if(extra&&!prev.__fromStore) prev.__fromStore=c.__fromStore;
     };
-    (customers||[]).forEach(c=>add(c,false));
+    (baseCustomers||[]).forEach(c=>add(c,false));
     (notificationExtraCustomers||[]).forEach(c=>add(c,true));
     (orders||[]).forEach(o=>{
         if(o&&o.customerId) add({id:o.customerId,name:o.customerName||o.name||"",phone:o.customerPhone||o.phone||"",__fromStore:"order"},true);

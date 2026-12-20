@@ -1379,8 +1379,72 @@ async function noorHealOrphanGoogleIdentity(){
 }
 window.noorHealOrphanGoogleIdentity=noorHealOrphanGoogleIdentity;
 
+/* v422: الحساب كان بيبان للعميل من ذاكرة الجهاز حتى لو مستنده مش
+   مكتوب في عملاء المتجر الحالي (حفظ أول مرة فشل، أو سجّل في متجر
+   تاني والهوية المشتركة نقلته)، فصاحب المتجر يفتح صفحة العملاء
+   ما يلاقيهوش. عند كل فتح بنتأكد إن مستنده موجود في متجره الحالي
+   بحقول هوية بس (دمج، من غير ما نمس رصيد أو نقاط أو حظر). */
+let noorCustomerDocEnsurePromise=null;
+let noorCustomerDocEnsureDone="";
+let noorCustomerDocEnsureTries=0;
+async function noorEnsureCustomerDocInStore(){
+    if(!customer?.id || !customer?.name || activeStoreId==="invalid") return false;
+    const key=String(activeStoreId)+"|"+String(customer.id);
+    if(noorCustomerDocEnsureDone===key) return true;
+    if(noorCustomerDocEnsurePromise) return noorCustomerDocEnsurePromise;
+    noorCustomerDocEnsurePromise=(async()=>{
+        try{
+            const cust=customer;
+            try{ await auth.authStateReady(); }catch(_){}
+            if(cust.authProvider==="anonymous" && typeof NOOR_GUEST_REST!=="undefined" && NOOR_GUEST_REST){
+                await noorPrepareAnonymousCustomer(cust);
+                if(activeStoreId!=="main"){
+                    const rest=await noorRestAuth();
+                    await noorRestPatchCustomer(cust.id,{
+                        name:cust.name||"زائر",customerId:cust.id,storeId:activeStoreId,
+                        uid:rest.uid,authProvider:"anonymous",lastSeen:new Date()
+                    },rest.token,"stores/"+encodeURIComponent(activeStoreId)+"/");
+                }
+            }else{
+                let u=auth.currentUser;
+                if(!u) u=await noorAnonSignIn();
+                const fields={
+                    name:cust.name,customerId:cust.id,storeId:activeStoreId,
+                    authProvider:cust.authProvider||(String(cust.id).startsWith("google_")?"google":"guest"),
+                    lastSeen:serverTimestamp()
+                };
+                if(cust.email) fields.email=cust.email;
+                if(cust.phone){ fields.phone=cust.phone; fields.phoneNormalized=normalizePhone(cust.phone); }
+                if(cust.photoURL) fields.photoURL=cust.photoURL;
+                /* uid يتكتب بس لو جلسة الدخول الحالية هي صاحبة الهوية،
+                   غير كده كتابته تبوّظ ملكية المستند عند القواعد. */
+                if(u && cust.uid===u.uid) fields.uid=u.uid;
+                else if(u && !u.isAnonymous && cust.id==="google_"+u.uid) fields.uid=u.uid;
+                try{
+                    await setDoc(doc(db,"customers",cust.id),fields,{merge:true});
+                }catch(_){
+                    await setDoc(doc(db,"customers",cust.id),{
+                        name:cust.name,customerId:cust.id,lastSeen:serverTimestamp()
+                    },{merge:true});
+                }
+            }
+            noorCustomerDocEnsureDone=key;
+            noorCustomerDocEnsureTries=0;
+            return true;
+        }catch(e){
+            console.warn("ensure customer doc",e&&(e.code||e.message));
+            if(++noorCustomerDocEnsureTries<=3)
+                setTimeout(()=>{ noorEnsureCustomerDocInStore().catch(()=>{}); },20000);
+            return false;
+        }finally{ noorCustomerDocEnsurePromise=null; }
+    })();
+    return noorCustomerDocEnsurePromise;
+}
+window.noorEnsureCustomerDocInStore=noorEnsureCustomerDocInStore;
+
+
 /* افتح البوابة لو داخل جديد */
-setTimeout(function(){ try{ if(!customer) showEntryGate(); else noorHealOrphanGoogleIdentity(); }catch(_){} }, window.__noorGateLocked ? 0 : 700);
+setTimeout(async function(){ try{ if(!customer) showEntryGate(); else if(!await noorHealOrphanGoogleIdentity()) noorEnsureCustomerDocInStore().catch(()=>{}); }catch(_){} }, window.__noorGateLocked ? 0 : 700);
 
 window.noorGateStoreName=noorGateStoreName;
 
@@ -1398,11 +1462,7 @@ window.noorGateFinish=function(){
        فبنعلّم الجلسة إنه خلص وبنكمل لاختيار المتاجر/المنتجات على طول
        من غير إعادة تشغيله ولا إعادة تحميل الصفحة. */
     /* عميل الاسم بياخد ملف عميل كامل زي عميل جوجل من أول لحظة */
-    try{
-        if(customer.authProvider==="anonymous" && typeof noorPrepareAnonymousCustomer==="function"){
-            noorPrepareAnonymousCustomer(customer).catch(function(){});
-        }
-    }catch(_){}
+    try{ noorEnsureCustomerDocInStore().catch(function(){}); }catch(_){}
     try{
         ["noor_vintro","docen_vintro"].forEach(function(k){
             sessionStorage.setItem(k+"_visit","1");
@@ -1719,7 +1779,7 @@ async function noorEnablePushOnce(btn,opts){
                 if(stale)await stale.unregister().catch(function(){});
             }
             const reg=await navigator.serviceWorker.register(
-                new URL("./firebase-messaging-sw.js?v=421",import.meta.url).href,
+                new URL("./firebase-messaging-sw.js?v=422",import.meta.url).href,
                 {scope:pushScope,updateViaCache:"none"});
             return waitPushActive(reg);
         };
