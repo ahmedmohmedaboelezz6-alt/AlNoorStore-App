@@ -16,6 +16,7 @@ import {
     persistentMultipleTabManager,
     getDoc,
     getDocs,
+    getDocsFromServer,
     runTransaction,
     writeBatch,
     where,
@@ -561,6 +562,9 @@ let customersSubscriptionStarted = false;
 let productsUnsubscribe = null;
 let ordersUnsubscribe = null;
 let customersUnsubscribe = null;
+let customersWatchdog = null;
+let customersSubStartedAt = 0;
+let customersWatchdogTries = 0;
 const noorCoreRetry = {products:0,orders:0,customers:0};
 function noorScheduleCoreRetry(kind,fn){
     const attempt=++noorCoreRetry[kind];
@@ -1098,7 +1102,7 @@ window.showPage = async function(page){
     if(page === "stores" && activeAdminStoreId === "main"){ loadManagedStores(); }
     if(page === "chat"){ if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} /* v366: لو المستمع مات أو ما حمّلش ولا رسالة، دخول الصفحة يعيد التهيئة بدل ما تفضل عالقة على «جاري تحميل» */ if(!lazySectionsLoaded.chat || !publicChatAdminUnsubscribe || !(window.__noorAdminPublicChatLatestMessages||[]).length){ lazySectionsLoaded.chat = true; initPublicChatAdmin(); } }
     if(page === "orders" && !lazySectionsLoaded.orders){ lazySectionsLoaded.orders = true; subscribeOrders(); }
-    if(page === "customers" && !lazySectionsLoaded.customers){ lazySectionsLoaded.customers = true; if(!customersSubscriptionStarted){customersSubscriptionStarted=true;subscribeCustomers();} }
+    if(page === "customers"){ lazySectionsLoaded.customers = true; ensureCustomersSubscription(); }
     if(page === "installments" && !lazySectionsLoaded.installments){ lazySectionsLoaded.installments = true; subscribeInstallmentRequests(); subscribeInstallmentAccounts(); }
     if(page === "reservations" && !lazySectionsLoaded.reservations){ lazySectionsLoaded.reservations = true; subscribeReservations(); }
     if(page === "quotes" && !lazySectionsLoaded.quotes){ lazySectionsLoaded.quotes = true; subscribeQuoteRequests(); }
@@ -2163,14 +2167,49 @@ window.openOrderChat = function(customerId){
 /* ================= CUSTOMERS ================= */
 
 function ensureCustomersSubscription(){
-    if(customersSubscriptionStarted) return;
+    /* v421: مستمع علّق من غير لقطة ولا خطأ كان يسيب العملاء
+       «مش موجودين» للأبد، وفتح الصفحة تاني ما كانش يعيد المحاولة.
+       لو عدّى ١٢ ثانية من غير تحميل، نعيد الاشتراك من جديد. */
+    if(customersSubscriptionStarted){
+        if(!customersLoaded && Date.now()-customersSubStartedAt>12000){
+            if(customersUnsubscribe){ try{customersUnsubscribe();}catch(_){} customersUnsubscribe=null; }
+            customersSubscriptionStarted=false;
+        }else return;
+    }
     customersSubscriptionStarted=true;
     subscribeCustomers();
 }
+async function noorFetchCustomersFromServer(){
+    /* بديل مباشر لو المستمع علّق: قراءة واحدة من السيرفر تملأ
+       القائمة وقائمة اختيار الإشعارات، والمستمع يكمل بعدها. */
+    try{
+        await noorAdminSessionReady(true);
+        const snap=await getDocsFromServer(collection(db,"customers"));
+        customers=snap.docs.map(d=>({id:d.id,...d.data()}));
+        customers.sort((a,b)=>getTime(b.lastMessageAt)-getTime(a.lastMessageAt));
+        customersLoaded=true;
+        window.__noorCustomersErr=null;
+        renderCustomers(); renderChatCustomers(); populateNotificationCustomers(); updateStats(); renderDashboardCustomers();
+    }catch(err){
+        window.__noorCustomersErr=String(err&&err.code||err);
+        renderCustomers(); populateNotificationCustomers();
+    }
+}
+window.noorFetchCustomersFromServer=noorFetchCustomersFromServer;
 window.ensureCustomersSubscription=ensureCustomersSubscription;
 
 function subscribeCustomers(){
     if(customersUnsubscribe) return;
+    customersSubStartedAt=Date.now();
+    if(customersWatchdog)clearTimeout(customersWatchdog);
+    customersWatchdog=setTimeout(()=>{
+        if(customersLoaded||customersWatchdogTries>=5)return;
+        customersWatchdogTries++;
+        if(customersUnsubscribe){ try{customersUnsubscribe();}catch(_){} customersUnsubscribe=null; }
+        customersSubscriptionStarted=false;
+        ensureCustomersSubscription();
+        noorFetchCustomersFromServer();
+    },12000);
     customersUnsubscribe=onSnapshot(
         collection(db,"customers"),
         snapshot=>{
@@ -2190,6 +2229,8 @@ function subscribeCustomers(){
                     getTime(a.lastMessageAt)
             );
             customersLoaded=true;
+            customersWatchdogTries=0;
+            if(customersWatchdog){clearTimeout(customersWatchdog);customersWatchdog=null;}
 
             renderCustomers();
             if(typeof renderPublicChatVerifiedMembers === "function") renderPublicChatVerifiedMembers();
@@ -2214,6 +2255,8 @@ function subscribeCustomers(){
             customersSubscriptionStarted=false;
             window.__noorCustomersErr = String(err && err.code || err) + " :: " + String(err && err.message || "");
             noorScheduleCoreRetry("customers",ensureCustomersSubscription);
+            noorFetchCustomersFromServer();
+            renderCustomers(); populateNotificationCustomers();
             console.error("noor customers snapshot", err);
             const box = document.getElementById("chatCustomersList");
             if(box) box.innerHTML = '<div class="empty" style="padding:14px 8px"><small>تعذر تحميل قائمة العملاء: '+String(err && err.code || "خطأ")+'</small></div>';
@@ -2249,7 +2292,10 @@ function renderCustomers(){
     });
 
     if(!list.length){
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">لا توجد نتائج مطابقة للبحث.</td></tr>`;
+        const msg=!customersLoaded
+            ? (window.__noorCustomersErr ? "تعذر تحميل العملاء ("+escapeHTML(String(window.__noorCustomersErr).split(" ::")[0])+") — بنعيد المحاولة تلقائيًا" : "جاري تحميل العملاء…")
+            : "لا توجد نتائج مطابقة للبحث.";
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:28px;color:var(--muted)">${msg}</td></tr>`;
         return;
     }
 
@@ -5828,6 +5874,7 @@ function loadNotificationExtraCustomers(){
     if(notificationExtraLoaded && Date.now()-notificationExtraAt<900000) return Promise.resolve();
     notificationExtraPromise=(async()=>{
         const out=[];
+        let extraOk=true;
         try{
             if(activeAdminStoreId==="main"){
                 const storesSnap=await getDocs(firestoreCollection(db,"stores"));
@@ -5836,16 +5883,19 @@ function loadNotificationExtraCustomers(){
                         const snap=await getDocs(firestoreCollection(db,"stores",storeDoc.id,"customers"));
                         const storeName=(storeDoc.data()||{}).name||storeDoc.id;
                         snap.docs.forEach(d=>out.push({id:d.id,...d.data(),__storeName:storeName,__fromStore:storeDoc.id}));
-                    }catch(_){}
+                    }catch(_){ extraOk=false; }
                 }));
             }else{
                 const snap=await getDocs(query(firestoreCollection(db,"customers"),where("storeId","==",String(activeAdminStoreId))));
                 snap.docs.forEach(d=>out.push({id:d.id,...d.data(),__fromStore:"root"}));
             }
-        }catch(e){ console.warn("Notification extra customers",e); }
+        }catch(e){ extraOk=false; console.warn("Notification extra customers",e); }
         notificationExtraCustomers=out;
-        notificationExtraLoaded=true;
-        notificationExtraAt=Date.now();
+        /* v421: فشل التحميل ما يتسجلش «اتحمّل» ربع ساعة؛
+           فتح الاختيار تاني يعيد المحاولة. */
+        notificationExtraLoaded=extraOk;
+        notificationExtraAt=extraOk?Date.now():0;
+        if(!customersLoaded)noorFetchCustomersFromServer();
     })().finally(()=>{ notificationExtraPromise=null; populateNotificationCustomers(); });
     return notificationExtraPromise;
 }
@@ -5882,7 +5932,7 @@ function populateNotificationCustomers(){
         .slice().sort((a,b)=>String(a.name||a.customerName||a.displayName||"").localeCompare(String(b.name||b.customerName||b.displayName||""),"ar"));
     select.innerHTML="";
     const head=document.createElement("option"); head.value="";
-    head.textContent=(!customersLoaded&&!notificationExtraLoaded&&!rows.length)?"جاري تحميل العملاء…":(list.length?"اختر العميل ("+list.length+")":"لا يوجد عملاء مطابقون");
+    head.textContent=(!customersLoaded&&!notificationExtraLoaded&&!rows.length)?(window.__noorCustomersErr?"تعذر تحميل العملاء — بنعيد المحاولة":"جاري تحميل العملاء…"):(list.length?"اختر العميل ("+list.length+")":"لا يوجد عملاء مطابقون");
     select.appendChild(head);
     list.forEach(c=>{
         const option=document.createElement("option");

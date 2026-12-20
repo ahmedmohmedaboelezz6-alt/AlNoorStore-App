@@ -1719,7 +1719,7 @@ async function noorEnablePushOnce(btn,opts){
                 if(stale)await stale.unregister().catch(function(){});
             }
             const reg=await navigator.serviceWorker.register(
-                new URL("./firebase-messaging-sw.js?v=418",import.meta.url).href,
+                new URL("./firebase-messaging-sw.js?v=421",import.meta.url).href,
                 {scope:pushScope,updateViaCache:"none"});
             return waitPushActive(reg);
         };

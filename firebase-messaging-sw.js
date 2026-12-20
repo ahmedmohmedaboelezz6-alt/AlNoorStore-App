@@ -1,4 +1,4 @@
-/* متجر النور — عامل خدمة إشعارات Firebase القياسي (v418).
+/* متجر النور — عامل خدمة إشعارات Firebase القياسي (v421).
    بيخدم التوكنات اللي اتسجلت في نطاقه الفرعي في
    v414–v417. التسجيل الجديد رجع لعامل المتجر الرئيسي
    (sw.js) اللي كان بيعرض على التليفونات لحد ١٨ ديسمبر،
@@ -53,19 +53,19 @@ messaging.onBackgroundMessage(function (payload) {
         try {
             await self.registration.showNotification(title, {
                 body: body, icon: icon, badge: badge, tag: tag,
-                renotify: false, vibrate: [300, 100, 300],
+                renotify: true, vibrate: [300, 100, 300],
                 data: { url: url }
             });
             shown = true;
         } catch (_) {
             try {
                 await self.registration.showNotification(title, {
-                    body: body, icon: icon, tag: tag, data: { url: url }
+                    body: body, icon: icon, tag: tag, renotify: true, data: { url: url }
                 });
                 shown = true;
             } catch (__) {
                 try {
-                    await self.registration.showNotification(title, { body: body });
+                    await self.registration.showNotification(title, { body: body, tag: tag, renotify: true });
                     shown = true;
                 } catch (___) { shown = false; }
             }

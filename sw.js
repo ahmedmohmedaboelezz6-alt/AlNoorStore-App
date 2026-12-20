@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v420";
+const VERSION = "noor-v421";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -70,7 +70,8 @@ self.addEventListener("install", event => {
    v414–v417 يعرض من firebase-messaging-sw.js، ومنع
    التكرار بالوسم في كاش مشترك بين العاملين. */
 async function noorPushAlreadyShown(tag) {
-    /* v420: بقى «شاف» بس — العلامة بتتكتب بعد العرض الناجح فقط. */
+    /* v420/v421: «شاف» بس — العلامة بتتكتب بعد العرض الناجح فقط،
+       عشان عرض فاشل ما يمنعش إعادة المحاولة لنفس الإشعار. */
     try {
         const cache = await caches.open("noor-push-dedupe-v1");
         const key = new Request(new URL("./__noor_push_seen__/" + encodeURIComponent(tag), self.location.href).href);
@@ -96,19 +97,21 @@ async function noorShowPush(title, body, tag, url) {
     try {
         await self.registration.showNotification(fullTitle, {
             body: body, icon: icon, badge: badge, tag: tag,
-            renotify: false, vibrate: [300, 100, 300],
+            renotify: true, vibrate: [300, 100, 300],
             data: { url: url }
         });
         shown = true;
     } catch (_) {
+        /* سامسونج ممكن يرفض خيارات العرض الغنية بصمت:
+           أبسط شكل مضمون، وبعده العنوان والنص بس. */
         try {
             await self.registration.showNotification(fullTitle, {
-                body: body, icon: icon, tag: tag, data: { url: url }
+                body: body, icon: icon, tag: tag, renotify: true, data: { url: url }
             });
             shown = true;
         } catch (__) {
             try {
-                await self.registration.showNotification(fullTitle, { body: body });
+                await self.registration.showNotification(fullTitle, { body: body, tag: tag, renotify: true });
                 shown = true;
             } catch (___) { shown = false; }
         }
