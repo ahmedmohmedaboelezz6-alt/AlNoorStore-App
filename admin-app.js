@@ -5914,6 +5914,11 @@ function loadNotificationExtraCustomers(){
     })().finally(()=>{ notificationExtraPromise=null; noorRecomputeCustomers(); renderCustomers(); updateStats(); renderDashboardCustomers(); populateNotificationCustomers(); });
     return notificationExtraPromise;
 }
+const noorCustomerBackfilled=new Set();
+function noorRealCustomerName(v){
+    const s=String(v||"").trim();
+    return ["","عميل","عميل متجر النور","زائر","غير مسجل"].includes(s)?"":s;
+}
 function notificationCustomerRows(){
     const map=new Map();
     const add=(c,extra)=>{
@@ -5921,7 +5926,14 @@ function notificationCustomerRows(){
         const id=String(c.id);
         if(!map.has(id)){ map.set(id,{...c,id}); return; }
         const prev=map.get(id);
-        ["name","customerName","displayName","phone","customerPhone","mobile","email","uid","__storeName"].forEach(k=>{
+        /* v423: اسم مؤقت («عميل»/«زائر») ما يمنعش الاسم الحقيقي
+           من مصدر تاني، والاسم كان ممكن يبقى في customerName أو
+           displayName وصفحة العملاء بتقرأ name بس فتبان «عميل». */
+        if(!noorRealCustomerName(prev.name)){
+            const real=noorRealCustomerName(c.name)||noorRealCustomerName(c.customerName)||noorRealCustomerName(c.displayName);
+            if(real)prev.name=real;
+        }
+        ["customerName","displayName","phone","customerPhone","mobile","email","uid","__storeName"].forEach(k=>{
             if(!prev[k]&&c[k]) prev[k]=c[k];
         });
         if(extra&&!prev.__fromStore) prev.__fromStore=c.__fromStore;
@@ -5931,7 +5943,28 @@ function notificationCustomerRows(){
     (orders||[]).forEach(o=>{
         if(o&&o.customerId) add({id:o.customerId,name:o.customerName||o.name||"",phone:o.customerPhone||o.phone||"",__fromStore:"order"},true);
     });
-    return [...map.values()];
+    /* اسم العميل من رسايل الشات العام المحمّلة أصلًا في اللوحة */
+    (window.__noorAdminPublicChatLatestMessages||[]).forEach(m=>{
+        if(m&&m.customerId&&m.sender!=="admin") add({id:m.customerId,name:m.customerName||m.senderName||""},true);
+    });
+    const rows=[...map.values()];
+    rows.forEach(c=>{
+        if(!noorRealCustomerName(c.name)) c.name=noorRealCustomerName(c.customerName)||noorRealCustomerName(c.displayName)||c.name||"";
+        if(!c.phone) c.phone=c.customerPhone||c.mobile||"";
+        /* الاسم اللي لقيناه في مصدر تاني يتكتب مرة واحدة في
+           مستند العميل نفسه، فما يرجعش «عميل غير مسجل» تاني
+           في أي صفحة أو متجر. */
+        const real=noorRealCustomerName(c.name);
+        const base=(baseCustomers||[]).find(b=>String(b.id)===String(c.id));
+        if(real&&base&&!noorRealCustomerName(base.name)&&!noorCustomerBackfilled.has(String(c.id))){
+            noorCustomerBackfilled.add(String(c.id));
+            const fields={name:real};
+            if(c.phone&&!base.phone)fields.phone=c.phone;
+            if(c.email&&!base.email)fields.email=c.email;
+            setDoc(noorCustomerSourceRef(c),fields,{merge:true}).catch(()=>noorCustomerBackfilled.delete(String(c.id)));
+        }
+    });
+    return rows;
 }
 function populateNotificationCustomers(){
     const select=document.getElementById("notificationCustomer");

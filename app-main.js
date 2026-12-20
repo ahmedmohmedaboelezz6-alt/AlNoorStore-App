@@ -1779,7 +1779,7 @@ async function noorEnablePushOnce(btn,opts){
                 if(stale)await stale.unregister().catch(function(){});
             }
             const reg=await navigator.serviceWorker.register(
-                new URL("./firebase-messaging-sw.js?v=422",import.meta.url).href,
+                new URL("./firebase-messaging-sw.js?v=423",import.meta.url).href,
                 {scope:pushScope,updateViaCache:"none"});
             return waitPushActive(reg);
         };
@@ -1826,8 +1826,17 @@ async function noorEnablePushOnce(btn,opts){
                     await setDoc(ref,fields,{merge:true});
                 }
             };
+            /* v423: حفظ التوكن كان بيعمل مستند عميل من غير اسم
+               لو المستند مش موجود، فيبان في اللوحة «عميل غير
+               مسجل» واسمه ظاهر عنده في المتجر. الاسم وبيانات
+               الهوية بتتكتب مع التوكن في الشكلين. */
+            const identityFields={};
+            if(customer.name)identityFields.name=customer.name;
+            if(customer.email)identityFields.email=customer.email;
+            if(customer.phone)identityFields.phone=customer.phone;
             try{
                 await writeDoc({
+                    ...identityFields,
                     fcmTokens:tokens,hasPushToken:true,
                     pushEnabledAt:user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp(),
                     pushEnabledAtMs:Date.now(),
@@ -1836,6 +1845,7 @@ async function noorEnablePushOnce(btn,opts){
                 });
             }catch(fullSaveError){
                 await writeDoc({
+                    ...identityFields,
                     fcmTokens:tokens,
                     pushEnabledAt:user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp()
                 });
