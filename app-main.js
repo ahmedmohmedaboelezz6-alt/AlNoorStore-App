@@ -1651,6 +1651,209 @@ function noorAdminTypingCheck(data){
    الربط (وبشكل بسيط احتياطي لو القواعد رفضت)،
    والإرسال data-only من الـWorker وGitHub زي ما هو. */
 const NOOR_PUSH_VAPID_KEY="BOvK2oexjxBtndV92C7K8Ftr2kzt5BAZwrMfy3aIJV4W3dgyLXmZKblTXEcLWS0foJiiX133qwjQpVUJyqucus8";
+/* v430: متصفح سامسونج (Samsung Internet) مش مدعوم من Firebase
+   Cloud Messaging أصلًا: isSupported() بترجع false، وgetToken
+   إما يفشل أو يرجع اشتراك FCM ما يقدرش يوصّل له، فالإرسال كان
+   يقول «وصل لجهاز واحد» (الكمبيوتر) والتليفون ما يظهرش عليه
+   حاجة. الحل: Web Push القياسي (RFC 8030/8291) على عامل المتجر
+   الرئيسي نفسه (sw.js عنده معالج push بيعرض الحمولة)، بمفتاح
+   VAPID خاص بينا. المفتاح العام هنا بس؛ الخاص في أسرار GitHub
+   Actions وCloudflare Worker ومش في الكود أبدًا. الاشتراك بيتحفظ
+   في webPushSubscriptions في نفس مستند العميل اللي بيتحفظ فيه
+   توكن FCM، والمرسِل بيبعت للاتنين. */
+const NOOR_WEBPUSH_VAPID_PUBLIC_KEY="BLjGBIBRh01AHwVbPQoz6LFYmUvYAe6RBPHDiF5e1trrJVDydxe4DxkvizmIV_Q0y3hLLLDuLpFg16YXsynAsSA";
+function noorIsSamsungInternet(){
+    try{ return /SamsungBrowser\//.test(String(navigator.userAgent||"")); }catch(e){ return false; }
+}
+/* v430: سفاري كمان مالوش FCM (آيفون وماك)، فبيروح لنفس طريق
+   Web Push القياسي. متصفحات آيفون التانية (Chrome/Firefox على
+   iOS) كلها WebKit من جوه وبتحمل علامة Safari في الـUA، فبتتغطى
+   بنفس الكشف. */
+function noorIsSafari(){
+    try{
+        const ua=String(navigator.userAgent||"");
+        return /Safari\//.test(ua)&&!/Chrome\/|Chromium|Edg\/|OPR\/|SamsungBrowser\//.test(ua);
+    }catch(e){ return false; }
+}
+function noorNeedsStandardWebPush(){
+    return noorIsSamsungInternet()||noorIsSafari();
+}
+function noorIsIos(){
+    try{
+        const ua=String(navigator.userAgent||"");
+        return /iPhone|iPad|iPod/.test(ua)||
+            (/Macintosh/.test(ua)&&Number(navigator.maxTouchPoints||0)>1);
+    }catch(e){ return false; }
+}
+function noorIsStandalonePwa(){
+    try{
+        return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||
+            navigator.standalone===true;
+    }catch(e){ return false; }
+}
+function noorWebPushBrowserLabel(){
+    const ua=String((navigator&&navigator.userAgent)||"");
+    if(/SamsungBrowser\//.test(ua))return "samsung-internet";
+    if(noorIsIos())return "safari-ios";
+    if(/Safari\//.test(ua)&&!/Chrome\/|Chromium|Edg\/|OPR\//.test(ua))return "safari-macos";
+    if(/Edg\//.test(ua))return "edge";
+    if(/Firefox\//.test(ua))return "firefox";
+    if(/Chrome\//.test(ua))return "chrome";
+    return "web";
+}
+function noorUrlBase64ToUint8Array(base64String){
+    const padding="=".repeat((4-base64String.length%4)%4);
+    const base64=(base64String+padding).replace(/-/g,"+").replace(/_/g,"/");
+    const raw=atob(base64);
+    const out=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);
+    return out;
+}
+async function noorEnableWebPushOnce(btn,opts,done){
+    const silent=!!opts.silent;
+    const mainReg=await navigator.serviceWorker.register(
+        new URL("./sw.js",import.meta.url).href,
+        {scope:new URL("./",import.meta.url).href,updateViaCache:"none"});
+    try{ await mainReg.update(); }catch(e){}
+    for(let i=0;i<50&&mainReg&&!mainReg.active;i++)
+        await new Promise(function(r){ setTimeout(r,200); });
+    let sub=await mainReg.pushManager.getSubscription().catch(function(){ return null; });
+    if(sub){
+        /* اشتراك قديم بمفتاح VAPID مختلف (مثلًا اشتراك FCM على نفس
+           العامل) ما ينفعش نعيد استخدامه للإرسال القياسي: نلغيه
+           ونشترك من جديد بمفتاحنا. */
+        try{
+            const oldKey=sub.options&&sub.options.applicationServerKey
+                ?new Uint8Array(sub.options.applicationServerKey):null;
+            const ourKey=noorUrlBase64ToUint8Array(NOOR_WEBPUSH_VAPID_PUBLIC_KEY);
+            const sameKey=!!oldKey&&oldKey.length===ourKey.length&&oldKey.every(function(b,i){ return b===ourKey[i]; });
+            if(!sameKey){ await sub.unsubscribe().catch(function(){}); sub=null; }
+        }catch(e){}
+    }
+    if(!sub)
+        sub=await mainReg.pushManager.subscribe({
+            userVisibleOnly:true,
+            applicationServerKey:noorUrlBase64ToUint8Array(NOOR_WEBPUSH_VAPID_PUBLIC_KEY)
+        });
+    const subJson=sub&&sub.toJSON?sub.toJSON():null;
+    const endpoint=String((subJson&&subJson.endpoint)||(sub&&sub.endpoint)||"");
+    const p256dh=String((subJson&&subJson.keys&&subJson.keys.p256dh)||"");
+    const authKey=String((subJson&&subJson.keys&&subJson.keys.auth)||"");
+    if(!endpoint||!p256dh||!authKey)
+        return done("المتصفح ما رجّعش اشتراك إشعارات كامل لجهازك. جرّب تاني",false,{reason:"no-subscription",permission:"granted"});
+    const user=await noorPushAuthUser();
+    if(!user)return done("إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش. حدّث الصفحة وهتتسجل تلقائيًا",false,{reason:"auth-not-ready",permission:"granted"});
+    const entry={endpoint:endpoint,keys:{p256dh:p256dh,auth:authKey},
+        browser:noorWebPushBrowserLabel(),updatedAtMs:Date.now()};
+    const saveDoc=async function(docId,storeId){
+        const ref=storeId==="main"?firestoreDoc(db,"customers",docId):firestoreDoc(db,"stores",storeId,"customers",docId);
+        const snap=await getDoc(ref).catch(function(){ return null; });
+        const existing=(snap&&snap.exists()&&Array.isArray(snap.data().webPushSubscriptions))?snap.data().webPushSubscriptions:[];
+        const subs=[...existing.filter(function(x){
+            return x&&typeof x.endpoint==="string"&&x.endpoint&&x.endpoint!==endpoint&&
+                x.keys&&typeof x.keys.p256dh==="string"&&typeof x.keys.auth==="string";
+        }),entry].slice(-5);
+        const ownDocId=user.isAnonymous?user.uid:("google_"+user.uid);
+        const linked=[...new Set([
+            ...(snap&&snap.exists()&&Array.isArray(snap.data().linkedCustomerIds)?snap.data().linkedCustomerIds:[]),
+            customer.id,ownDocId,docId
+        ].filter(Boolean).map(String))];
+        const writeDoc=async function(fields){
+            if(user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST){
+                const prefix=storeId==="main"?"":("stores/"+encodeURIComponent(storeId)+"/");
+                await noorRestPatchCustomer(docId,fields,await user.getIdToken(),prefix);
+            }else{
+                await setDoc(ref,fields,{merge:true});
+            }
+        };
+        const identityFields={};
+        if(customer.name&&!["عميل","عميل متجر النور","زائر"].includes(String(customer.name).trim()))identityFields.name=customer.name;
+        if(customer.email)identityFields.email=customer.email;
+        if(customer.phone)identityFields.phone=customer.phone;
+        const pushAt=function(){ return user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp(); };
+        /* نفس تدرج محاولات حفظ توكن FCM: الشكل الكامل الأول
+           (hasPushToken عشان استعلام المرسِل يلقط الجهاز)، ولو
+           القواعد رفضت حقلًا زيادة نرجع للأبسط. */
+        const attempts=[
+            {...identityFields,webPushSubscriptions:subs,hasPushToken:true,hasWebPush:true,
+             pushEnabledAt:pushAt(),pushEnabledAtMs:Date.now(),
+             customerId:String(customer.id),uid:user.uid,linkedCustomerIds:linked},
+            {...identityFields,webPushSubscriptions:subs,hasPushToken:true,
+             pushEnabledAt:pushAt(),customerId:String(customer.id),uid:user.uid,linkedCustomerIds:linked},
+            {webPushSubscriptions:subs,pushEnabledAt:pushAt(),customerId:String(docId)},
+            {webPushSubscriptions:subs,pushEnabledAt:pushAt()}
+        ];
+        let lastSaveError=null;
+        for(let i=0;i<attempts.length;i++){
+            try{ await writeDoc(attempts[i]); lastSaveError=null; break; }
+            catch(writeError){
+                lastSaveError=writeError;
+                const denied=/PERMISSION_DENIED|permission-denied|permission_denied|insufficient permissions/i
+                    .test(String((writeError&&writeError.code)||"")+" "+String((writeError&&writeError.message)||""));
+                if(!denied||i===attempts.length-1)throw writeError;
+            }
+        }
+        if(lastSaveError)throw lastSaveError;
+        try{
+            const verify=await getDoc(ref);
+            const saved=(verify&&verify.exists()&&Array.isArray(verify.data().webPushSubscriptions))?verify.data().webPushSubscriptions:[];
+            if(verify&&verify.exists()&&!saved.some(function(x){ return x&&x.endpoint===endpoint; }))
+                throw new Error("webpush-save-not-verified");
+        }catch(verifyError){
+            if(String(verifyError&&verifyError.message)==="webpush-save-not-verified")throw verifyError;
+        }
+    };
+    const savedMark=String(activeStoreId)+"|"+String(customer.id)+"|"+endpoint;
+    const lastSaved=Number(localStorage.getItem("noor_webpush_saved_at_v430")||0);
+    let needsSave=!(silent&&localStorage.getItem("noor_webpush_saved_mark_v430")===savedMark&&
+        Date.now()-lastSaved<12*3600*1000);
+    if(!needsSave){
+        try{
+            const checkRef=activeStoreId==="main"?firestoreDoc(db,"customers",customer.id):firestoreDoc(db,"stores",activeStoreId,"customers",customer.id);
+            const checkSnap=await getDoc(checkRef);
+            const checkSubs=(checkSnap&&checkSnap.exists()&&Array.isArray(checkSnap.data().webPushSubscriptions))?checkSnap.data().webPushSubscriptions:[];
+            if(!checkSubs.some(function(x){ return x&&x.endpoint===endpoint; }))needsSave=true;
+        }catch(e){ needsSave=true; }
+    }
+    let mainSaved=activeStoreId==="main";
+    if(needsSave){
+        try{ await saveDoc(customer.id,activeStoreId); }
+        catch(saveError){
+            const ownDocId=user.isAnonymous?user.uid:("google_"+user.uid);
+            if(ownDocId===customer.id)throw saveError;
+            await saveDoc(ownDocId,activeStoreId);
+        }
+        if(activeStoreId!=="main"){
+            try{ await saveDoc(customer.id,"main"); mainSaved=true; }
+            catch(_){
+                try{ await saveDoc(user.isAnonymous?user.uid:("google_"+user.uid),"main"); mainSaved=true; }
+                catch(__){ mainSaved=false; }
+            }
+        }
+        try{
+            localStorage.setItem("noor_webpush_endpoint",endpoint);
+            localStorage.setItem("noor_webpush_saved_mark_v430",savedMark);
+            localStorage.setItem("noor_webpush_saved_at_v430",String(Date.now()));
+        }catch(e){}
+    }
+    if(opts.verifyDisplay){
+        const reg=await navigator.serviceWorker.ready;
+        const displayTag="noor-display-test-"+Date.now();
+        try{
+            await reg.showNotification("متجر النور • تجربة إشعارات",{
+                body:"لو شفت الإشعار ده بره المتجر، جهازك جاهز يستقبل إشعاراتنا 🔔",
+                icon:"./notification-icon-192.png",tag:displayTag,data:{url:"./index.html"}
+            });
+            const shown=await reg.getNotifications({tag:displayTag}).catch(function(){ return []; });
+            if(!shown||!shown.length)
+                return done("جهازك اتسجل، بس التليفون بلع إشعار التجربة. امسح أيقونة المتجر المثبتة من الشاشة، وافتح المتجر من المتصفح ودوس الجرس تاني",false,{reason:"display-swallowed",permission:"granted",registered:true,mainSaved:mainSaved,webPush:true});
+        }catch(displayError){
+            return done("جهازك اتسجل، بس التليفون أو المتصفح منع عرض الإشعار. فعّل إشعارات المتصفح والمتجر من إعدادات التليفون",false,{reason:"display-blocked",permission:"granted",registered:true,mainSaved:mainSaved,webPush:true});
+        }
+        return done(mainSaved?"جهازك اتسجل واتبعت إشعار تجربة لشريط التليفون 🔔":"جهازك اتسجل في المتجر ده واتبعت إشعار تجربة، بس حفظه في المتجر الرئيسي ما كملش",true,{permission:"granted",registered:true,displayTest:"sent",mainSaved:mainSaved,webPush:true});
+    }
+    return done("اتفعّلت إشعارات الجهاز على تليفونك 🔔",true,{permission:"granted",registered:true,mainSaved:mainSaved,webPush:true});
+}
 async function noorPushDeviceHash(){
     try{
         const token=String(localStorage.getItem("noor_fcm_token")||"");
@@ -1739,6 +1942,12 @@ async function noorEnablePushOnce(btn,opts){
     };
     try{
         if(btn)btn.disabled=true;
+        /* v430: آيفون/آيباد: Web Push بيشتغل بس من نسخة المتجر
+           المثبتة على الشاشة الرئيسية (iOS 16.4+)، وفي تبويب
+           سفاري العادي PushManager مش متاح أصلًا. نقول الخطوات
+           بوضوح بدل رسالة «المتصفح لا يدعم» العامة. */
+        if(noorIsIos()&&!noorIsStandalonePwa())
+            return done("على آيفون، الإشعارات بتشتغل بس من أيقونة المتجر على الشاشة الرئيسية: دوس زر المشاركة في سفاري، اختار «إضافة إلى الشاشة الرئيسية»، وبعدين افتح المتجر من الأيقونة وفعّل الإشعارات من هناك",false,{reason:"ios-not-standalone"});
         if(!window.isSecureContext||!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))
             return done("المتصفح ده لا يدعم إشعارات الجهاز. افتح المتجر في Chrome، ولو آيفون ضيف المتجر للشاشة الرئيسية وافتحه منها",false,{reason:"unsupported"});
         if(!customer||!customer.id)
@@ -1748,6 +1957,11 @@ async function noorEnablePushOnce(btn,opts){
         const perm=await noorRequestNotificationPermission();
         if(perm!=="granted")
             return done(perm==="denied"?"إشعارات المتجر مقفولة من إعدادات المتصفح ده":"لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false,{reason:perm,permission:perm});
+        /* v430: سامسونج وسفاري مالهمش FCM، فالتسجيل القياسي على
+           طول من غير ما نجرّب getToken ونضيّع وقت أو نطلع
+           باشتراك ميت. */
+        if(noorNeedsStandardWebPush())
+            return noorEnableWebPushOnce(btn,opts,done);
         const mod=await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js");
         /* v429: فحص isSupported بتاع Firebase بيقول «مش مدعوم» على
            متصفحات تليفون عندها PushManager شغال فعلًا (زي سامسونج)،
@@ -1755,7 +1969,12 @@ async function noorEnablePushOnce(btn,opts){
            يتحفظش، والإرسال يوصل لجهاز واحد (الكمبيوتر) والتليفون
            لا. ما نوقفش على الفحص: نجرّب getToken نفسه، ولو فشل
            فعلًا يبان السبب. */
-        try{ if(mod.isSupported)await mod.isSupported(); }catch(e){}
+        let fcmSupported=true;
+        try{ if(mod.isSupported)fcmSupported=await mod.isSupported(); }catch(e){ fcmSupported=false; }
+        /* v430: لو Firebase قال «مش مدعوم» بجد، Web Push القياسي
+           هو الطريق، بدل تجاهل الفحص وتسجيل اشتراك ما بيوصلش. */
+        if(!fcmSupported)
+            return noorEnableWebPushOnce(btn,opts,done);
         const messaging=mod.getMessaging(app);
         /* v418: التسجيل رجع لعامل المتجر الرئيسي (sw.js،
            نطاق ./) اللي كان بيعرض الإشعارات بره التليفونات
@@ -1796,6 +2015,7 @@ async function noorEnablePushOnce(btn,opts){
         };
         let token="";
         try{
+        try{
             const mainReg=await registerMainSw();
             token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:mainReg});
         }catch(mainError){
@@ -1807,7 +2027,13 @@ async function noorEnablePushOnce(btn,opts){
                 token=await mod.getToken(messaging,{vapidKey:NOOR_PUSH_VAPID_KEY,serviceWorkerRegistration:pushReg});
             }
         }
-        if(!token)return done("خدمة الإشعارات ما رجّعتش رقم تسجيل لجهازك. جرّب تاني",false,{reason:"no-token",permission:"granted"});
+        }catch(fcmError){
+            /* v430: FCM وقع في المتصفح ده رغم فحص الدعم؛ جرّب
+               Web Push القياسي قبل ما نعلن الفشل. */
+            console.warn("FCM getToken failed, falling back to standard Web Push",fcmError);
+            return noorEnableWebPushOnce(btn,opts,done);
+        }
+        if(!token)return noorEnableWebPushOnce(btn,opts,done);
         const previousToken=String(localStorage.getItem("noor_fcm_token")||"");
         const user=await noorPushAuthUser();
         if(!user)return done("إذن الإشعارات اتوافق عليه، بس جلسة حسابك لسه ما رجعتش. حدّث الصفحة وهتتسجل تلقائيًا",false,{reason:"auth-not-ready",permission:"granted"});
