@@ -2423,11 +2423,28 @@ window.toggleCustomerBlock = async function(id){
    العملاء العامة، وأي قيمة تانية هي معرّف متجر. لو المصدر مش
    معروف (صف جاي من طلب/شات) بنتحقق من الوجود في العامة الأول
    وبعدين مجموعة المتجر الحالي، ونمسح الموجود بس. */
-window.deleteCustomer = async function(id){
+let noorPendingDeleteCustomer = null;
+
+window.deleteCustomer = function(id){
     const customer = customers.find(c=>c.id===id);
     if(!customer) return toast("لم يتم العثور على العميل","error");
     const name = customer.name || customer.customerName || customer.displayName || "عميل";
-    if(!confirm(`حذف العميل «${name}» نهائيًا؟\nالحذف ده دائم ومش هيترجع، والعميل هيتشال من قائمة العملاء. طلباته ودردشته مش هيتمسحوا.`)) return;
+    noorPendingDeleteCustomer = {id, customer, name};
+    document.getElementById("deleteCustomerConfirmText").textContent = `حذف العميل «${name}» نهائيًا؟`;
+    document.getElementById("deleteCustomerConfirmModal").classList.add("show");
+};
+
+window.cancelDeleteCustomer = function(){
+    noorPendingDeleteCustomer = null;
+    closeModal("deleteCustomerConfirmModal");
+};
+
+window.confirmDeleteCustomer = async function(){
+    const pending = noorPendingDeleteCustomer;
+    if(!pending) return;
+    noorPendingDeleteCustomer = null;
+    closeModal("deleteCustomerConfirmModal");
+    const {id, customer, name} = pending;
     try{
         let ref = null;
         if(customer.__fromStore && customer.__fromStore!=="order"){
