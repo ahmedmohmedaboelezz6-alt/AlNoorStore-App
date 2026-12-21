@@ -627,8 +627,34 @@ async function readProfileFavorites(id){
     }catch(_){ return []; }
 }
 
+/* v432: حذف العميل من الإدارة بيقفل حسابه نهائيًا: الإدارة بتسيب
+   مستند حظر (tombstone) في customers/{id} فيه blocked+deleted،
+   والمتجر بيتحقق منه قبل إنشاء/استرجاع أي ملف، فالمحذوف ما يقدرش
+   يدخل تاني بنفس حساب جوجل ولا يتعمل له ملف جديد. */
+async function noorIsDeletedAccount(id){
+    if(!id) return false;
+    try{
+        const snap=await getDoc(doc(db,"customers",String(id)));
+        const d=snap.exists()?snap.data():null;
+        return !!(d && d.deleted===true && d.blocked===true);
+    }catch(error){ console.warn("Deleted-account check skipped:",error); return false; }
+}
+let noorDeletedEnforcing=false;
+async function noorEnforceDeletedAccount(){
+    if(noorDeletedEnforcing) return;
+    noorDeletedEnforcing=true;
+    try{ localStorage.setItem(storeLocalKey("noor_customer_blocked"),"true"); }catch(_){}
+    try{ await signOut(auth); }catch(_){}
+    persistCustomer(null);
+    toast("حسابك اتقفل من إدارة المتجر، ومش هتقدر تدخل بيه تاني. تواصل مع الإدارة لو ده غلط.","error");
+    try{ showEntryGate(); }catch(_){}
+    noorDeletedEnforcing=false;
+}
+
 async function saveGoogleCustomer(user){
     const id=googleCustomerId(user);
+    if(await noorIsDeletedAccount(id)){ await noorEnforceDeletedAccount(); return null; }
+    try{ localStorage.removeItem(storeLocalKey("noor_customer_blocked")); }catch(_){}
     const previous=readStoredCustomer();
     /* احفظ هوية جوجل محليًا فورًا قبل أي خطوة شبكية: كده التسجيل بيتحسب
        مرة واحدة على الجهاز حتى لو ربط الملفات أو المفضلة فشل أو النت قطع،
@@ -735,10 +761,13 @@ function startIdentityWatcher(){
             if(await noorSessionGuard()) return;
             noorSessionMark();
             if(customer?.authProvider==="whatsapp" && customer?.uid===user.uid){ applyCustomerToUI(); return; }
-            if(customer?.id === googleCustomerId(user)){ applyCustomerToUI(); try{ window.noorGateFinish(); }catch(_){} return; }
+            if(customer?.id === googleCustomerId(user)){
+                if(await noorIsDeletedAccount(customer.id)){ await noorEnforceDeletedAccount(); return; }
+                applyCustomerToUI(); try{ window.noorGateFinish(); }catch(_){} return;
+            }
             try{
-                await saveGoogleCustomer(user);
-                toast("تم تسجيل الدخول، وطلباتك ومفضلتك معاك على أي جهاز");
+                const savedProfile=await saveGoogleCustomer(user);
+                if(savedProfile) toast("تم تسجيل الدخول، وطلباتك ومفضلتك معاك على أي جهاز");
             }catch(error){ console.warn("Restore signed-in profile failed:",error); }
         });
     }catch(error){ noorIdentityWatcherStarted=false; console.warn("Auth watcher unavailable:",error); }
@@ -1132,6 +1161,7 @@ window.signInWithGoogle=async function(){
         let googleOnce=null;
         try{ googleOnce=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null"); }catch(_){}
         if(googleOnce&&googleOnce.uid&&googleOnce.id){
+            if(await noorIsDeletedAccount(googleOnce.id)){ await noorEnforceDeletedAccount(); return; }
             if(!customer||customer.id!==googleOnce.id){
                 persistCustomer({id:googleOnce.id,uid:googleOnce.uid,name:googleOnce.name||customer?.name||"عميل متجر النور",email:googleOnce.email||customer?.email||"",photoURL:googleOnce.photoURL||customer?.photoURL||"",phone:customer?.phone||"",address:customer?.address||"",authProvider:"google",linkedCustomerIds:customer?.linkedCustomerIds||[],createdAt:googleOnce.at||Date.now()});
             }
@@ -1145,6 +1175,7 @@ window.signInWithGoogle=async function(){
         try{ await auth.authStateReady(); }catch(_){}
         if(auth.currentUser && !auth.currentUser.isAnonymous){
             const savedExisting=await saveGoogleCustomer(auth.currentUser);
+            if(!savedExisting) return;
             document.getElementById("nameModal")?.classList.remove("show");
             toast("أنت مسجّل بجوجل أصلاً. أهلاً " + (savedExisting?.name||""));
             return;
@@ -1153,6 +1184,7 @@ window.signInWithGoogle=async function(){
         const result=await signInWithPopup(auth,googleProvider);
         noorSessionMark();
         const saved=await saveGoogleCustomer(result.user);
+        if(!saved) return;
         document.getElementById("nameModal")?.classList.remove("show");
         toast("تم تسجيل الدخول بحساب جوجل. أهلاً " + (saved?.name||""));
     }catch(error){
@@ -1180,7 +1212,9 @@ async function verifyCustomerAllowed(showToast = true){
     if(!customer) return false;
     try{
         const customerSnapshot = await getDoc(doc(db,"customers",customer.id));
-        const isBlocked = customerSnapshot.exists() && customerSnapshot.data().blocked === true;
+        const data = customerSnapshot.exists() ? customerSnapshot.data() : null;
+        if(data && data.deleted===true && data.blocked===true){ await noorEnforceDeletedAccount(); return false; }
+        const isBlocked = !!(data && data.blocked === true);
         if(isBlocked){
             localStorage.setItem(storeLocalKey("noor_customer_blocked"),"true");
             if(showToast) toast("تم تقييد حسابك من المتجر. تواصل مع خدمة العملاء للمراجعة.","error");
@@ -1209,7 +1243,9 @@ function watchCustomerBlockState(){
                 window.NoorChatAssistant.syncComplaints(data.complaintTickets);
             noorAdminTypingCheck(data);
         }catch(e){}
-        const isBlocked = snapshot.exists() && snapshot.data().blocked === true;
+        const snapData = snapshot.exists() ? snapshot.data() : null;
+        if(snapData && snapData.deleted===true && snapData.blocked===true){ noorEnforceDeletedAccount(); return; }
+        const isBlocked = !!(snapData && snapData.blocked === true);
         if(isBlocked){
             const wasAlreadyBlocked = localStorage.getItem(storeLocalKey("noor_customer_blocked")) === "true";
             localStorage.setItem(storeLocalKey("noor_customer_blocked"),"true");
@@ -1304,6 +1340,7 @@ let noorCustomerDocEnsureDone="";
 let noorCustomerDocEnsureTries=0;
 async function noorEnsureCustomerDocInStore(){
     if(!customer?.id || !customer?.name || activeStoreId==="invalid") return false;
+    if(await noorIsDeletedAccount(customer.id)){ await noorEnforceDeletedAccount(); return false; }
     const key=String(activeStoreId)+"|"+String(customer.id);
     if(noorCustomerDocEnsureDone===key) return true;
     if(noorCustomerDocEnsurePromise) return noorCustomerDocEnsurePromise;
