@@ -3,7 +3,11 @@
  * مرسِل Push لمتجر النور عبر GitHub Actions.
  * يقرأ notifications ورسائل الدردشة العامة publicChatMessages + customers.fcmTokens
  * من Firestore REST ويرسل FCM HTTP v1، فتوصل الرسالة للكل حتى والمتجر مقفول.
- * السر الوحيد: FIREBASE_SERVICE_ACCOUNT_JSON في GitHub Secrets. لا مفاتيح في الكود.
+ * الأسرار: FIREBASE_SERVICE_ACCOUNT_JSON وWEBPUSH_VAPID_PRIVATE_KEY
+ * في GitHub Secrets. لا مفاتيح في الكود.
+ * v430: بجانب FCM، بيبعت Web Push القياسي (RFC 8030/8291) لاشتراكات
+ * webPushSubscriptions — دي الطريقة الوحيدة اللي توصل لمتصفح
+ * سامسونج، لأن FCM مش بيدعمه أصلًا.
  * منع التكرار: pushClaimedAt/pushSentAt للإشعار، وpushReminderClaimedAt/pushReminderSentAt للتذكير.
  */
 import crypto from 'node:crypto';
@@ -15,6 +19,11 @@ const LOOKBACK_MS = Math.max(1, Number(process.env.PUSH_LOOKBACK_HOURS || 48)) *
    رسائل قديمة كتير، وتكفي تأخير جدولة GitHub المعتاد. */
 const CHAT_LOOKBACK_MS = Math.max(5, Number(process.env.PUSH_CHAT_LOOKBACK_MINUTES || 60)) * 60000;
 const STORE_URL = process.env.STORE_URL || 'https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App';
+/* v430: مفتاح VAPID الخاص للإرسال القياسي؛ العام بيشتق منه وبيطابق
+   NOOR_WEBPUSH_VAPID_PUBLIC_KEY في app-main.js. من غير السر،
+   اشتراكات سامسونج بتتخطى بهدوء وFCM بيكمل زي ما هو. */
+const WEBPUSH_VAPID_PRIVATE_KEY = String(process.env.WEBPUSH_VAPID_PRIVATE_KEY || '').trim();
+const WEBPUSH_VAPID_SUBJECT = process.env.WEBPUSH_VAPID_SUBJECT || STORE_URL;
 /* v351 تسريع مجاني: جدولة GitHub أقلها ٥ دقائق، فالتشغيلة الواحدة
    تراقب وتبعت كل PUSH_POLL_SECONDS لحد PUSH_WATCH_SECONDS، والتشغيلة
    المجدولة اللي بعدها بتتزنق وراها (concurrency) فالتغطية شبه متصلة. */
@@ -49,6 +58,8 @@ export function encodeValue(v) {
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   if (v instanceof Date) return { timestampValue: v.toISOString() };
   if (Array.isArray(v)) return { arrayValue: { values: v.map(encodeValue) } };
+  if (v && typeof v === 'object')
+    return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encodeValue(x)])) } };
   return { stringValue: String(v) };
 }
 export function dueKinds(n, now) {
@@ -66,7 +77,9 @@ export function dueKinds(n, now) {
     kinds.push('reminder');
   return kinds;
 }
-export function tokensFor(n, customers) {
+/* v430: مجموعة العملاء المستهدفين (بعد توسيع الهوية وعزل المتجر)
+   مشتركة بين توكنات FCM واشتراكات Web Push القياسية. */
+export function poolFor(n, customers) {
   const targetId = n.targetId || n.customerId || null;
   const targetUid = n.targetUid || null;
   const isCustomer = n.target === 'customer' || !!targetId;
@@ -96,6 +109,10 @@ export function tokensFor(n, customers) {
   }
   const isTarget = c => !isCustomer || identityOf(c).some(id => wanted.has(id));
   const pool = isCustomer ? customers.filter(isTarget) : customers;
+  return { pool, isCustomer };
+}
+export function tokensFor(n, customers) {
+  const { pool, isCustomer } = poolFor(n, customers);
   const tokens = [];
   for (const c of pool) {
     if (!n.excludeDeviceHash && n.excludeCustomerId && String(c.id) === String(n.excludeCustomerId)) continue;
@@ -122,6 +139,34 @@ export function tokensFor(n, customers) {
     }
   }
   return tokens.slice(0, MAX_TOKENS);
+}
+
+/* رسالة دردشة عامة/للكل تتحول لإشعار Push لكل مفعّل في نفس المتجر,"""
+new="""/* v430: اشتراكات Web Push القياسية لنفس المستهدفين. الاستبعاد
+   والتسليم بيتحسبوا ببصمة SHA-256 للـendpoint زي بصمة التوكن،
+   فحقل pushDeliveredTokenHashes بيغطي الاتنين من غير تكرار. */
+export function subscriptionsFor(n, customers) {
+  const { pool, isCustomer } = poolFor(n, customers);
+  const subs = [];
+  for (const c of pool) {
+    if (!n.excludeDeviceHash && n.excludeCustomerId && String(c.id) === String(n.excludeCustomerId)) continue;
+    if (!n.excludeDeviceHash && n.excludeUid && c.uid && String(c.uid) === String(n.excludeUid)) continue;
+    if (!isCustomer) {
+      const docStore = c._collectionStoreId || c.storeId;
+      if (n.storeId && docStore && String(docStore) !== String(n.storeId)) continue;
+    }
+    for (const sub of (Array.isArray(c.webPushSubscriptions) ? c.webPushSubscriptions : [])) {
+      if (!sub || typeof sub.endpoint !== 'string' || !sub.endpoint.startsWith('https://')) continue;
+      if (!sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') continue;
+      const endpointHash = crypto.createHash('sha256').update(sub.endpoint).digest('hex');
+      if (n.excludeDeviceHash && endpointHash === String(n.excludeDeviceHash)) continue;
+      const deliveredField = n.pushKind === 'reminder' ? 'pushReminderDeliveredTokenHashes' : 'pushDeliveredTokenHashes';
+      if (Array.isArray(n[deliveredField]) && n[deliveredField].includes(endpointHash)) continue;
+      if (!subs.some(x => x.subscription.endpoint === sub.endpoint))
+        subs.push({ subscription: sub, customerId: c.id });
+    }
+  }
+  return subs.slice(0, MAX_TOKENS);
 }
 
 /* رسالة دردشة عامة/للكل تتحول لإشعار Push لكل مفعّل في نفس المتجر،
@@ -250,6 +295,9 @@ async function fsTokenHolders(base, token, collectionPath) {
      مشتركين، فبدائل موجهة على حاملي التوكن بس، من غير مسح شامل. */
   const queries = [
     { where: { fieldFilter: { field: { fieldPath: 'hasPushToken' }, op: 'EQUAL', value: { booleanValue: true } } } },
+    /* v430: حاملو اشتراك Web Push القياسي (سامسونج) ممكن ما يكونش
+       عندهم fcmTokens أصلًا، فاستعلام مستقل عليهم. */
+    { where: { fieldFilter: { field: { fieldPath: 'hasWebPush' }, op: 'EQUAL', value: { booleanValue: true } } } },
     { orderBy: [{ field: { fieldPath: 'fcmTokens' }, direction: 'ASCENDING' }] },
     { where: { fieldFilter: { field: { fieldPath: 'pushEnabledAt' }, op: 'GREATER_THAN_OR_EQUAL',
         value: { timestampValue: '2020-01-01T00:00:00Z' } } },
@@ -262,13 +310,13 @@ async function fsTokenHolders(base, token, collectionPath) {
   let docs = [];
   for (let qi = 0; qi < queries.length; qi++) {
     const q = queries[qi];
-    if (qi === 2 && [...byName.values()].some(c => Array.isArray(c.fcmTokens) && c.fcmTokens.some(t => typeof t === 'string' && t.length > 20))) break;
+    if (qi === 3 && [...byName.values()].some(c => Array.isArray(c.fcmTokens) && c.fcmTokens.some(t => typeof t === 'string' && t.length > 20))) break;
     const res = await fetch(parent + ':runQuery', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ structuredQuery: {
         from: [{ collectionId }],
-        select: { fields: ['fcmTokens','customerId','uid','linkedCustomerIds','storeId','pushStoreIds'].map(f => ({ fieldPath: f })) },
+        select: { fields: ['fcmTokens','webPushSubscriptions','customerId','uid','linkedCustomerIds','storeId','pushStoreIds'].map(f => ({ fieldPath: f })) },
         ...q, limit: 500
       } })
     });
@@ -325,6 +373,82 @@ async function sendFcm(projectId, token, deviceToken, title, body, data) {
   });
   const text = await res.text();
   return { ok: res.ok, status: res.status, body: text.slice(0, 500) };
+}
+
+/* ===== v430: Web Push القياسي (RFC 8030 + RFC 8291 aes128gcm) =====
+   تنفيذ مباشر بـnode:crypto من غير مكتبات خارجية، لأن الـworkflow
+   بيشغّل node على طول من غير npm install. الحمولة JSON بنفس شكل
+   اللي sw.js بيعرضه: {data:{title,body,tag,url}}. */
+function b64urlDecode(str) {
+  return Buffer.from(String(str).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+}
+function hkdfExtract(salt, ikm) {
+  return crypto.createHmac('sha256', salt).update(ikm).digest();
+}
+function hkdfExpand(prk, info, length) {
+  const out = [];
+  let t = Buffer.alloc(0);
+  for (let i = 1; Buffer.concat(out).length < length; i++) {
+    t = crypto.createHmac('sha256', prk).update(Buffer.concat([t, info, Buffer.from([i])])).digest();
+    out.push(t);
+  }
+  return Buffer.concat(out).subarray(0, length);
+}
+export function vapidPublicKeyFromPrivate(privateKeyB64) {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.setPrivateKey(b64urlDecode(privateKeyB64));
+  return b64url(ecdh.getPublicKey(null, 'uncompressed'));
+}
+export function encryptWebPushPayload(subscription, payloadText) {
+  const uaPublic = b64urlDecode(subscription.keys.p256dh);
+  const authSecret = b64urlDecode(subscription.keys.auth);
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const asPublic = ecdh.getPublicKey(null, 'uncompressed');
+  const ecdhSecret = ecdh.computeSecret(uaPublic);
+  const salt = crypto.randomBytes(16);
+  const prkKey = hkdfExtract(authSecret, ecdhSecret);
+  const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0', 'utf8'), uaPublic, asPublic]);
+  const ikm = hkdfExpand(prkKey, keyInfo, 32);
+  const prk = hkdfExtract(salt, ikm);
+  const cek = hkdfExpand(prk, Buffer.from('Content-Encoding: aes128gcm\0', 'utf8'), 16);
+  const nonce = hkdfExpand(prk, Buffer.from('Content-Encoding: nonce\0', 'utf8'), 12);
+  const plaintext = Buffer.concat([Buffer.from(payloadText, 'utf8'), Buffer.from([2])]);
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096, 0);
+  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, ciphertext]);
+}
+export function vapidAuthorization(endpoint, privateKeyB64, subject) {
+  const aud = new URL(endpoint).origin;
+  const header = b64url(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const claim = b64url(JSON.stringify({
+    aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: subject
+  }));
+  const unsigned = header + '.' + claim;
+  const publicKey = b64urlDecode(vapidPublicKeyFromPrivate(privateKeyB64));
+  const key = crypto.createPrivateKey({ format: 'jwk', key: {
+    kty: 'EC', crv: 'P-256',
+    x: b64url(publicKey.subarray(1, 33)), y: b64url(publicKey.subarray(33, 65)),
+    d: privateKeyB64
+  } });
+  const signature = crypto.sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' });
+  return 'vapid t=' + unsigned + '.' + b64url(signature) + ', k=' + b64url(publicKey);
+}
+async function sendWebPush(subscription, payloadObj) {
+  const body = encryptWebPushPayload(subscription, JSON.stringify(payloadObj));
+  const res = await fetch(subscription.endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: vapidAuthorization(subscription.endpoint, WEBPUSH_VAPID_PRIVATE_KEY, WEBPUSH_VAPID_SUBJECT),
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
+      TTL: '86400', Urgency: 'high'
+    },
+    body
+  });
+  const text = await res.text().catch(() => '');
+  return { ok: res.status >= 200 && res.status < 300, status: res.status, body: text.slice(0, 500) };
 }
 
 /* حالة المراقبة جوه نفس التشغيلة: توكنات ومتاجر متكاشة، واللي اتبعت
@@ -417,22 +541,35 @@ export async function main(light = false) {
   const now = Date.now();
   let sent = 0, failed = 0, processed = 0;
   const invalidByCustomer = new Map();
+  const invalidSubsByCustomer = new Map(); /* v430 */
   for (const n of notifications) {
     for (const kind of dueKinds(n, now)) {
       const sentKey = n._name + ':' + kind;
       if (watchState.sentKeys.has(sentKey)) continue;
       const targets = tokensFor({ ...n, pushKind: kind }, customers);
+      /* v430: اشتراكات Web Push القياسية (سامسونج) لنفس المستهدفين.
+         من غير سر VAPID ما بتتبعتش، ولو هي الهدف الوحيد الإشعار
+         ما يتعلمش اتبعت عشان يتبعت أول ما السر يتحط. */
+      const wpAll = subscriptionsFor({ ...n, pushKind: kind }, customers);
+      const wpTargets = WEBPUSH_VAPID_PRIVATE_KEY ? wpAll : [];
+      const totalTargets = targets.length + wpTargets.length;
       processed++;
       const claimField = kind === 'reminder' ? 'pushReminderClaimedAt' : 'pushClaimedAt';
       const sentField = kind === 'reminder' ? 'pushReminderSentAt' : 'pushSentAt';
-      console.log((DRY_RUN ? '[dry-run] ' : '') + kind + ' notification ' + n.id + ' -> ' + targets.length + ' token(s)');
+      console.log((DRY_RUN ? '[dry-run] ' : '') + kind + ' notification ' + n.id + ' -> ' + targets.length + ' token(s), ' + wpTargets.length + ' webpush subscription(s)' + (wpAll.length && !WEBPUSH_VAPID_PRIVATE_KEY ? ' (' + wpAll.length + ' skipped: WEBPUSH_VAPID_PRIVATE_KEY secret not set)' : ''));
       const deliveredField = kind === 'reminder' ? 'pushReminderDeliveredTokenHashes' : 'pushDeliveredTokenHashes';
-      if (!targets.length && Array.isArray(n[deliveredField]) && n[deliveredField].length) {
+      if (!totalTargets && !wpAll.length && Array.isArray(n[deliveredField]) && n[deliveredField].length) {
         watchState.sentKeys.add(sentKey);
         await fsPatch(base, token, n._name, { [sentField]: new Date(), pushLastResult: kind + ':all-delivered' });
         continue;
       }
-      if (!targets.length) {
+      if (!totalTargets) {
+        if (wpAll.length && !WEBPUSH_VAPID_PRIVATE_KEY) {
+          if (n.pushLastResult !== kind + ':no-vapid-key')
+            await fsPatch(base, token, n._name, { pushLastResult: kind + ':no-vapid-key' });
+          if (!watchState.pending.some(x => x._name === n._name)) watchState.pending.push(n);
+          continue;
+        }
         /* ما نعلّمهوش اتبعت: العميل ممكن يفعّل الإشعارات بعد الإعلان،
            فيوصله في التشغيل اللي بعده طول ما الإعلان لسه في مهلة الإرسال. */
         if (n.pushLastResult !== kind + ':no-tokens-yet')
@@ -460,6 +597,33 @@ export async function main(light = false) {
               if (!invalidByCustomer.has(target.customerId)) invalidByCustomer.set(target.customerId, new Set());
               invalidByCustomer.get(target.customerId).add(target.token);
             }
+          }
+        }));
+      }
+      /* v430: إرسال Web Push القياسي بنفس الوسم الفريد، فلو الجهاز
+         عنده FCM واشتراك قياسي معًا العرض بيحصل مرة واحدة بالوسم. */
+      for (let i = 0; i < wpTargets.length; i += 20) {
+        await Promise.all(wpTargets.slice(i, i + 20).map(async target => {
+          if (DRY_RUN) { okCount++; return; }
+          try {
+            const res = await sendWebPush(target.subscription, { data: {
+              title, body,
+              tag: String(n.tag || (kind + '-' + String(n.id || ''))),
+              notificationId: String(n.id || ''),
+              url: String(n.url || STORE_URL)
+            } });
+            if (res.ok) { okCount++; deliveredHashes.push(crypto.createHash('sha256').update(target.subscription.endpoint).digest('hex')); }
+            else {
+              failCount++;
+              console.log('WebPush failed HTTP ' + res.status + ' for customer ' + target.customerId + ': ' + res.body);
+              if (res.status === 404 || res.status === 410) {
+                if (!invalidSubsByCustomer.has(target.customerId)) invalidSubsByCustomer.set(target.customerId, new Set());
+                invalidSubsByCustomer.get(target.customerId).add(target.subscription.endpoint);
+              }
+            }
+          } catch (err) {
+            failCount++;
+            console.log('WebPush error for customer ' + target.customerId + ': ' + (err && err.message ? err.message : err));
           }
         }));
       }
@@ -498,6 +662,13 @@ export async function main(light = false) {
     const kept = (customer.fcmTokens || []).filter(t => !invalid.has(t));
     await fsPatch(base, token, customer._name, { fcmTokens: kept });
     console.log('Removed ' + invalid.size + ' invalid token(s) for customer ' + customerId);
+  }
+  for (const [customerId, invalid] of invalidSubsByCustomer) {
+    const customer = customers.find(c => String(c.id) === String(customerId));
+    if (!customer) continue;
+    const kept = (customer.webPushSubscriptions || []).filter(x => x && !invalid.has(x.endpoint));
+    await fsPatch(base, token, customer._name, { webPushSubscriptions: kept });
+    console.log('Removed ' + invalid.size + ' expired webpush subscription(s) for customer ' + customerId);
   }
   console.log('Push run done. processed=' + processed + ' sent=' + sent + ' failed=' + failed + (DRY_RUN ? ' (dry-run)' : ''));
   return { processed, sent, failed };
