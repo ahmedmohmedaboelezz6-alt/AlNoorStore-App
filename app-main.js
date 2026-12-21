@@ -6141,12 +6141,38 @@ function noorUpdateDeliveryEstimate(){
   }catch(_){}
 }
 
+/* v428: السلة على خطوتين — المنتجات والعدد الأول وزرار «تم»،
+   وبعدها بيانات التوصيل والعنوان والدفع و«إتمام الطلب» في الآخر */
+window.noorCartGoStep = function(step){
+    const cartPanel = document.getElementById("cart");
+    if(!cartPanel) return;
+    if(step === "checkout" && !getCartDetails().length){
+        try{ toast("السلة فاضية، اختار منتجاتك الأول","error"); }catch(_){}
+        step = "items";
+    }
+    cartPanel.dataset.step = step === "checkout" ? "checkout" : "items";
+    cartPanel.querySelectorAll("[data-cart-step-btn]").forEach(function(btn){
+        if(btn.getAttribute("data-cart-step-btn") === cartPanel.dataset.step) btn.setAttribute("aria-current","step");
+        else btn.removeAttribute("aria-current");
+    });
+    const scroller = cartPanel.querySelector(".cart-body-scroll");
+    if(scroller) scroller.scrollTop = 0;
+    try{ updateCartSummary(); }catch(_){}
+};
+
 function renderCart(){
 
     const container = document.getElementById("cartItems");
     const cartPanel = document.getElementById("cart");
     const items = getCartDetails();
     if(cartPanel) cartPanel.dataset.empty = items.length ? "false" : "true";
+    if(cartPanel && !items.length && cartPanel.dataset.step !== "items"){
+        cartPanel.dataset.step = "items";
+        cartPanel.querySelectorAll("[data-cart-step-btn]").forEach(function(btn){
+            if(btn.getAttribute("data-cart-step-btn") === "items") btn.setAttribute("aria-current","step");
+            else btn.removeAttribute("aria-current");
+        });
+    }
 
     if(!items.length){
         const picks = products.map(normalizeProduct).filter(p=>p.stock>0&&!noorCategoryHidden(p.category))
@@ -6287,6 +6313,7 @@ window.removeFromCart = function(id){
 
 window.openCart = function(){
 
+    try{ window.noorCartGoStep("items"); }catch(_){}
     renderCart();
     try{ updateCartSummary(); }catch(_){}
     try{ window.noorCheckoutAddrRender(); }catch(_){}
@@ -10413,7 +10440,7 @@ function noorWideCartLayout(){
   const col=document.createElement("div");
   col.id="noorCartSideCol";
   col.className="noor-cart-side";
-  const keep=["cart-header","cart-benefits","cart-body-scroll"];
+  const keep=["cart-header","cart-benefits","cart-steps","cart-body-scroll"];
   [...cart.children].filter(el=>!keep.some(c=>el.classList.contains(c))).forEach(el=>col.appendChild(el));
   cart.appendChild(col);
 }

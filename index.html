@@ -56,7 +56,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=426">
+<link rel="modulepreload" href="./app-main.js?v=428">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4192,7 +4192,7 @@ function noorApplyBanner(value, size){
 
 
 <!-- CART -->
-<aside class="cart" id="cart" data-empty="true" role="dialog" aria-modal="true" aria-label="سلة المشتريات">
+<aside class="cart" id="cart" data-empty="true" data-step="items" role="dialog" aria-modal="true" aria-label="سلة المشتريات">
 
     <div class="cart-header">
 
@@ -4212,6 +4212,11 @@ function noorApplyBanner(value, size){
         <div class="cart-benefit"><i class="fa-solid fa-headset"></i><span>دعم العملاء</span></div>
         <div class="cart-benefit"><i class="fa-solid fa-box-open"></i><span>تجهيز الطلب</span></div>
     </div>
+    <nav class="cart-steps" aria-label="خطوات إتمام الطلب">
+        <button type="button" class="cart-step-btn" data-cart-step-btn="items" aria-current="step" onclick="noorCartGoStep('items')"><span class="cart-step-num">1</span> المنتجات</button>
+        <span class="cart-step-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-left"></i></span>
+        <button type="button" class="cart-step-btn" data-cart-step-btn="checkout" onclick="noorCartGoStep('checkout')"><span class="cart-step-num">2</span> إتمام الطلب</button>
+    </nav>
     <div class="cart-body-scroll">
         <div class="cart-progress">
             <div class="cart-progress-text" id="cartProgressText">أضف منتجاتك للسلة وابدأ التسوق ✨</div>
@@ -4339,6 +4344,16 @@ function noorApplyBanner(value, size){
             <span>الإجمالي</span>
             <span id="grandTotal">0 ج.م</span>
         </div>
+
+        <button id="cartDoneButton" type="button" class="primary-btn checkout cart-done-btn" onclick="noorCartGoStep('checkout')">
+            <i class="fa-solid fa-check"></i>
+            تم
+        </button>
+
+        <button id="cartBackButton" type="button" class="cart-back-btn" onclick="noorCartGoStep('items')">
+            <i class="fa-solid fa-arrow-right"></i>
+            رجوع للمنتجات وتعديل العدد
+        </button>
 
         <button id="checkoutButton" type="button" class="primary-btn checkout" aria-describedby="checkoutNote" onclick="checkout()">
             <i class="fa-solid fa-check"></i>
@@ -4731,7 +4746,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=426"></script>
+<script type="module" src="./app-main.js?v=428"></script>
 
 
 <style id="noor-preview-theme">
@@ -7164,6 +7179,44 @@ body.noor-promo-open{overflow:hidden!important}
   .cart-item{gap:12px;padding:14px}
   .qty button.qty-control{width:42px;height:42px}
   .qty .qty-value{min-width:40px;height:42px}
+}
+</style>
+<style id="noor-cart-steps-v428">
+/* v428: السلة على خطوتين زي ما طلب أحمد — أول ما تتفتح تظهر المنتجات
+   وتحديد العدد وزرار «تم»، وبعد «تم» تظهر بيانات التوصيل والعنوان
+   ومنطقة الشحن والدفع والملخص وزرار «إتمام الطلب» في الآخر،
+   مع رجوع للمنتجات لتعديل العدد. مفيش ميزة اتشالت. */
+.cart-steps{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.cart-step-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px;border-radius:14px;border:1px solid rgba(148,163,184,.3);background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:900;cursor:pointer}
+.cart-step-num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:rgba(148,163,184,.25);font-size:14px}
+.cart-step-arrow{flex:0 0 auto;opacity:.55}
+.cart[data-step="items"] .cart-step-btn[data-cart-step-btn="items"],
+.cart[data-step="checkout"] .cart-step-btn[data-cart-step-btn="checkout"]{background:#8c1c1c;border-color:#8c1c1c;color:#fff}
+.cart[data-step="items"] .cart-step-btn[data-cart-step-btn="items"] .cart-step-num,
+.cart[data-step="checkout"] .cart-step-btn[data-cart-step-btn="checkout"] .cart-step-num{background:rgba(255,255,255,.25)}
+.cart[data-empty="true"] .cart-steps{display:none!important}
+/* الخطوة الأولى: المنتجات والعدد بس */
+.cart[data-step="items"] .checkout-fields,
+.cart[data-step="items"] .cart-installment-panel,
+.cart[data-step="items"] .discount-area,
+.cart[data-step="items"] #cartLoyalty,
+.cart[data-step="items"] #checkoutButton,
+.cart[data-step="items"] #cartBackButton,
+.cart[data-step="items"] #noorServiceMode,
+.cart[data-step="items"] #noorOrderWhen,
+.cart[data-step="items"] #noorDeliveryEstimate{display:none!important}
+.cart[data-step="items"] .summary-line:has(> #shipping){display:none!important}
+/* الخطوة التانية: التوصيل والعنوان والدفع والملخص */
+.cart[data-step="checkout"] .cart-items,
+.cart[data-step="checkout"] .cart-progress,
+.cart[data-step="checkout"] #cartDoneButton{display:none!important}
+.cart-back-btn{width:100%;min-height:50px;margin-top:12px;border-radius:14px;border:1px solid rgba(148,163,184,.4);background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:900;cursor:pointer}
+.summary-line[hidden]{display:none!important}
+.summary{display:flex;flex-direction:column}.summary-line{width:100%}.summary #checkoutButton{order:10}.summary #noorDeliveryEstimate{order:9}.summary #cartBackButton{order:8}.summary #noorServiceMode,.summary #noorOrderWhen{order:7}
+.summary .cart-done-btn{min-height:62px;font-size:19px;border-radius:16px;margin-top:12px;width:100%}
+#noorShippingZone{width:100%;min-height:56px;font-size:16px;box-sizing:border-box}
+@media(min-width:900px){
+  #cart.noor-cart-fullpage .cart-steps{grid-column:1 / -1}
 }
 </style>
 </body>
