@@ -2305,7 +2305,7 @@ function renderCustomers(){
     const search = (document.getElementById("customerSearch")?.value || "").trim().toLowerCase();
     const statusFilter = document.getElementById("customerStatusFilter")?.value || "all";
     const list = customers.filter(c=>{
-        const searchable = [c.name, c.phone, c.email, c.id, c.lastMessage, c.__storeName]
+        const searchable = [c.name, c.customerName, c.displayName, c.phone, c.customerPhone, c.mobile, c.email, c.id, c.lastMessage, c.__storeName]
             .map(v=>String(v || "").toLowerCase()).join(" ");
         const matchesSearch = searchable.includes(search);
         const blocked = c.blocked === true;
@@ -2325,8 +2325,8 @@ function renderCustomers(){
         const blocked = c.blocked === true;
         const safeId = escapeHTML(c.id || "");
         const idArg = JSON.stringify(String(c.id || "")).replace(/</g,"\\u003c");
-        const name = escapeHTML(c.name || "عميل") + (c.__storeName ? ` <small>(${escapeHTML(c.__storeName)})</small>` : "");
-        const phone = escapeHTML(c.phone || "غير مسجل");
+        const name = escapeHTML(c.name || c.customerName || c.displayName || "عميل") + (c.__storeName ? ` <small>(${escapeHTML(c.__storeName)})</small>` : "");
+        const phone = escapeHTML(c.phone || c.customerPhone || c.mobile || "غير مسجل");
         const note = String(c.adminNote || "").trim();
         return `
             <tr>
@@ -5916,49 +5916,74 @@ function noorRealCustomerName(v){
     return ["","عميل","عميل متجر النور","زائر","غير مسجل"].includes(s)?"":s;
 }
 function notificationCustomerRows(){
-    const map=new Map();
-    const add=(c,extra)=>{
-        if(!c||!c.id) return;
-        const id=String(c.id);
-        if(!map.has(id)){ map.set(id,{...c,id}); return; }
-        const prev=map.get(id);
-        /* v423: اسم مؤقت («عميل»/«زائر») ما يمنعش الاسم الحقيقي
-           من مصدر تاني، والاسم كان ممكن يبقى في customerName أو
-           displayName وصفحة العملاء بتقرأ name بس فتبان «عميل». */
-        if(!noorRealCustomerName(prev.name)){
-            const real=noorRealCustomerName(c.name)||noorRealCustomerName(c.customerName)||noorRealCustomerName(c.displayName);
-            if(real)prev.name=real;
-        }
-        ["customerName","displayName","phone","customerPhone","mobile","email","uid","__storeName"].forEach(k=>{
-            if(!prev[k]&&c[k]) prev[k]=c[k];
-        });
-        if(extra&&!prev.__fromStore) prev.__fromStore=c.__fromStore;
-    };
-    (baseCustomers||[]).forEach(c=>add(c,false));
-    (notificationExtraCustomers||[]).forEach(c=>add(c,true));
+    /* v425: الدمج كان بالمعرّف بس، فالشخص الواحد اللي هويته
+       متوزعة على مستندات (customer_ قديم، google_، uid بديل
+       اتحفظ فيه التوكن) كان بيظهر كذا صف، واحد باسمه وواحد
+       «عميل / غير مسجل». دلوقتي بنجمع بالهوية كلها: أي مستند
+       يشارك معرّفًا أو إيميلًا أو رقمًا مع التاني يندمج معاه،
+       والاسم والرقم يتاخدوا من أي مصدر في المجموعة. */
+    const nodes=[];
+    const pushNode=(c,extra,base)=>{ if(c&&c.id)nodes.push({...c,id:String(c.id),__extra:!!extra,__base:!!base}); };
+    (baseCustomers||[]).forEach(c=>pushNode(c,false,true));
+    (notificationExtraCustomers||[]).forEach(c=>pushNode(c,true,false));
     (orders||[]).forEach(o=>{
-        if(o&&o.customerId) add({id:o.customerId,name:o.customerName||o.name||"",phone:o.customerPhone||o.phone||"",__fromStore:"order"},true);
+        if(o&&o.customerId)pushNode({id:o.customerId,name:o.customerName||o.name||"",phone:o.customerPhone||o.phone||"",email:o.customerEmail||o.email||"",__fromStore:"order"},true,false);
     });
-    /* اسم العميل من رسايل الشات العام المحمّلة أصلًا في اللوحة */
     (window.__noorAdminPublicChatLatestMessages||[]).forEach(m=>{
-        if(m&&m.customerId&&m.sender!=="admin") add({id:m.customerId,name:m.customerName||m.senderName||""},true);
+        if(m&&m.customerId&&m.sender!=="admin")pushNode({id:m.customerId,name:m.customerName||m.senderName||""},true,false);
     });
-    const rows=[...map.values()];
-    rows.forEach(c=>{
-        if(!noorRealCustomerName(c.name)) c.name=noorRealCustomerName(c.customerName)||noorRealCustomerName(c.displayName)||c.name||"";
-        if(!c.phone) c.phone=c.customerPhone||c.mobile||"";
-        /* الاسم اللي لقيناه في مصدر تاني يتكتب مرة واحدة في
-           مستند العميل نفسه، فما يرجعش «عميل غير مسجل» تاني
-           في أي صفحة أو متجر. */
-        const real=noorRealCustomerName(c.name);
-        const base=(baseCustomers||[]).find(b=>String(b.id)===String(c.id));
-        if(real&&base&&!noorRealCustomerName(base.name)&&!noorCustomerBackfilled.has(String(c.id))){
-            noorCustomerBackfilled.add(String(c.id));
-            const fields={name:real};
-            if(c.phone&&!base.phone)fields.phone=c.phone;
-            if(c.email&&!base.email)fields.email=c.email;
-            setDoc(noorCustomerSourceRef(c),fields,{merge:true}).catch(()=>noorCustomerBackfilled.delete(String(c.id)));
+    const phoneKey=v=>{ let d=String(v||"").replace(/\D/g,""); if(d.startsWith("0020"))d=d.slice(4); else if(d.startsWith("20")&&d.length>10)d=d.slice(2); if(d.startsWith("0"))d=d.slice(1); return d.length>=8?"phone:"+d:""; };
+    const keysOf=c=>[c.id,c.customerId,c.uid,c.uid?"google_"+c.uid:null,
+        ...(Array.isArray(c.linkedCustomerIds)?c.linkedCustomerIds:[]),
+        c.email?"email:"+String(c.email).trim().toLowerCase():null,
+        phoneKey(c.phone||c.customerPhone||c.mobile),
+        phoneKey(c.phoneNormalized)
+    ].filter(Boolean).map(String);
+    const parent=nodes.map((_,i)=>i);
+    const find=i=>parent[i]===i?i:(parent[i]=find(parent[i]));
+    const byKey=new Map();
+    nodes.forEach((c,i)=>{ keysOf(c).forEach(k=>{ if(byKey.has(k)){ const a=find(i),b=find(byKey.get(k)); if(a!==b)parent[a]=b; } else byKey.set(k,i); }); });
+    const groups=new Map();
+    nodes.forEach((c,i)=>{ const r=find(i); if(!groups.has(r))groups.set(r,[]); groups.get(r).push(c); });
+    const rows=[];
+    groups.forEach(group=>{
+        /* الصف الأساسي: مستند المتجر الحالي أولًا، وبعده اللي
+           عنده اسم حقيقي، عشان الحظر والملاحظة والكتابة ترجع
+           لمستند حقيقي مش لصف طلب/شات. */
+        const sorted=group.slice().sort((a,b)=>
+            (Number(b.__base)-Number(a.__base))||
+            (Number(!!noorRealCustomerName(b.name||b.customerName||b.displayName))-Number(!!noorRealCustomerName(a.name||a.customerName||a.displayName))));
+        const row={...sorted[0]};
+        group.forEach(c=>{
+            if(!noorRealCustomerName(row.name)){
+                const real=noorRealCustomerName(c.name)||noorRealCustomerName(c.customerName)||noorRealCustomerName(c.displayName);
+                if(real)row.name=real;
+            }
+            ["customerName","displayName","phone","customerPhone","mobile","email","uid","__storeName","adminNote","lastMessage"].forEach(k=>{
+                if(!row[k]&&c[k])row[k]=c[k];
+            });
+            if(c.blocked===true)row.blocked=true;
+            if(!row.__fromStore&&c.__fromStore&&c.__fromStore!=="order")row.__fromStore=c.__fromStore;
+            if(getTime(c.lastMessageAt)>getTime(row.lastMessageAt))row.lastMessageAt=c.lastMessageAt;
+            if(getTime(c.lastSeen)>getTime(row.lastSeen))row.lastSeen=c.lastSeen;
+        });
+        if(!noorRealCustomerName(row.name))row.name=noorRealCustomerName(row.customerName)||noorRealCustomerName(row.displayName)||row.name||"";
+        if(!row.phone)row.phone=row.customerPhone||row.mobile||"";
+        row.__mergedIds=[...new Set(group.map(c=>String(c.id)))];
+        /* الاسم/الرقم اللي لقيناهم في مصدر تاني يتكتبوا مرة
+           واحدة في مستند العميل الأساسي نفسه. */
+        const real=noorRealCustomerName(row.name);
+        const base=group.find(c=>c.__base);
+        if(base&&(real&&!noorRealCustomerName(base.name)||row.phone&&!base.phone||row.email&&!base.email)
+           &&!noorCustomerBackfilled.has(String(base.id))){
+            noorCustomerBackfilled.add(String(base.id));
+            const fields={};
+            if(real&&!noorRealCustomerName(base.name))fields.name=real;
+            if(row.phone&&!base.phone)fields.phone=row.phone;
+            if(row.email&&!base.email)fields.email=row.email;
+            setDoc(noorCustomerSourceRef(base),fields,{merge:true}).catch(()=>noorCustomerBackfilled.delete(String(base.id)));
         }
+        rows.push(row);
     });
     return rows;
 }

@@ -677,20 +677,22 @@ async function saveGoogleCustomer(user){
     persistCustomer(next);
     try{ window.noorGateFinish(); }catch(_){}
     try{
-        await setDoc(doc(db,"customers",id),{
-            name:next.name,
+        /* v425: phone:null كانت بتمسح رقم محفوظ قبل كده فيبان
+           «غير مسجل» في اللوحة، واسم مؤقت كان بيكتب فوق الاسم
+           الحقيقي. الحقول الفاضية ما تتكتبش أصلًا. */
+        const googleFields={
             email:next.email,
             photoURL:next.photoURL,
             uid:user.uid,
             customerId:id,
             authProvider:"google",
-            phone:next.phone || null,
-            phoneNormalized:next.phone ? normalizePhone(next.phone) : null,
             favorites:mergeFavoriteIds(favorites),
             linkedCustomerIds:linked,
-            createdAt:serverTimestamp(),
             lastSeen:serverTimestamp()
-        },{merge:true});
+        };
+        if(next.name&&!["عميل","عميل متجر النور","زائر"].includes(String(next.name).trim()))googleFields.name=next.name;
+        if(next.phone){ googleFields.phone=next.phone; googleFields.phoneNormalized=normalizePhone(next.phone); }
+        await setDoc(doc(db,"customers",id),googleFields,{merge:true});
     }catch(error){ console.warn("Profile write skipped:",error); }
     await relinkOrders(previous?.id, id, linked);
     applyCustomerToUI();
@@ -1400,19 +1402,23 @@ async function noorEnsureCustomerDocInStore(){
                 await noorPrepareAnonymousCustomer(cust);
                 if(activeStoreId!=="main"){
                     const rest=await noorRestAuth();
-                    await noorRestPatchCustomer(cust.id,{
-                        name:cust.name||"زائر",customerId:cust.id,storeId:activeStoreId,
-                        uid:rest.uid,authProvider:"anonymous",lastSeen:new Date()
-                    },rest.token,"stores/"+encodeURIComponent(activeStoreId)+"/");
+                    const anonFields={customerId:cust.id,storeId:activeStoreId,
+                        uid:rest.uid,authProvider:"anonymous",lastSeen:new Date()};
+                    if(cust.name&&!["عميل","عميل متجر النور","زائر"].includes(String(cust.name).trim()))anonFields.name=cust.name;
+                    if(cust.phone){ anonFields.phone=cust.phone; anonFields.phoneNormalized=normalizePhone(cust.phone); }
+                    if(cust.email)anonFields.email=cust.email;
+                    await noorRestPatchCustomer(cust.id,anonFields,rest.token,"stores/"+encodeURIComponent(activeStoreId)+"/");
                 }
             }else{
                 let u=auth.currentUser;
                 if(!u) u=await noorAnonSignIn();
                 const fields={
-                    name:cust.name,customerId:cust.id,storeId:activeStoreId,
+                    customerId:cust.id,storeId:activeStoreId,
                     authProvider:cust.authProvider||(String(cust.id).startsWith("google_")?"google":"guest"),
                     lastSeen:serverTimestamp()
                 };
+                /* v425: اسم مؤقت ما يكتبش فوق اسم حقيقي محفوظ */
+                if(cust.name&&!["عميل","عميل متجر النور","زائر"].includes(String(cust.name).trim()))fields.name=cust.name;
                 if(cust.email) fields.email=cust.email;
                 if(cust.phone){ fields.phone=cust.phone; fields.phoneNormalized=normalizePhone(cust.phone); }
                 if(cust.photoURL) fields.photoURL=cust.photoURL;
@@ -1423,9 +1429,9 @@ async function noorEnsureCustomerDocInStore(){
                 try{
                     await setDoc(doc(db,"customers",cust.id),fields,{merge:true});
                 }catch(_){
-                    await setDoc(doc(db,"customers",cust.id),{
-                        name:cust.name,customerId:cust.id,lastSeen:serverTimestamp()
-                    },{merge:true});
+                    const simpleFields={customerId:cust.id,lastSeen:serverTimestamp()};
+                    if(fields.name)simpleFields.name=fields.name;
+                    await setDoc(doc(db,"customers",cust.id),simpleFields,{merge:true});
                 }
             }
             noorCustomerDocEnsureDone=key;
@@ -1779,7 +1785,7 @@ async function noorEnablePushOnce(btn,opts){
                 if(stale)await stale.unregister().catch(function(){});
             }
             const reg=await navigator.serviceWorker.register(
-                new URL("./firebase-messaging-sw.js?v=423",import.meta.url).href,
+                new URL("./firebase-messaging-sw.js?v=425",import.meta.url).href,
                 {scope:pushScope,updateViaCache:"none"});
             return waitPushActive(reg);
         };
@@ -1831,28 +1837,49 @@ async function noorEnablePushOnce(btn,opts){
                مسجل» واسمه ظاهر عنده في المتجر. الاسم وبيانات
                الهوية بتتكتب مع التوكن في الشكلين. */
             const identityFields={};
-            if(customer.name)identityFields.name=customer.name;
+            if(customer.name&&!["عميل","عميل متجر النور","زائر"].includes(String(customer.name).trim()))identityFields.name=customer.name;
             if(customer.email)identityFields.email=customer.email;
             if(customer.phone)identityFields.phone=customer.phone;
-            try{
-                await writeDoc({
-                    ...identityFields,
-                    fcmTokens:tokens,hasPushToken:true,
-                    pushEnabledAt:user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp(),
-                    pushEnabledAtMs:Date.now(),
-                    customerId:String(customer.id),uid:user.uid,
-                    linkedCustomerIds:linked
-                });
-            }catch(fullSaveError){
-                await writeDoc({
-                    ...identityFields,
-                    fcmTokens:tokens,
-                    pushEnabledAt:user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp()
-                });
+            /* v425: v414 بسّطت الحفظ لمحاولتين وشالت تدرج v373،
+               والقواعد المنشورة أقدم من الحقول الجديدة وحدّها
+               ٥ توكنات، فمحاولة الشكل الكامل والاحتياطي (٨
+               توكنات + اسم/إيميل/رقم) ممكن يترفضوا الاتنين
+               والحفظ كله يقع بعد تدوير التوكن، فيفضل في قاعدة
+               البيانات توكن ميت والإشعار ما يوصلش التليفون.
+               رجعنا التدرج: كل محاولة أبسط من اللي قبلها لحد
+               التوكنات بس بحد ٥، عند رفض القواعد بس. */
+            const pushAt=function(){ return user.isAnonymous&&typeof NOOR_GUEST_REST!=="undefined"&&NOOR_GUEST_REST?new Date():serverTimestamp(); };
+            const cappedTokens=tokens.slice(-5);
+            const attempts=[
+                {...identityFields,fcmTokens:tokens,hasPushToken:true,pushEnabledAt:pushAt(),
+                 pushEnabledAtMs:Date.now(),customerId:String(customer.id),uid:user.uid,linkedCustomerIds:linked},
+                {...identityFields,fcmTokens:tokens,pushEnabledAt:pushAt(),
+                 customerId:String(customer.id),uid:user.uid,linkedCustomerIds:linked},
+                {...identityFields,fcmTokens:cappedTokens,pushEnabledAt:pushAt(),
+                 customerId:String(customer.id),uid:user.uid},
+                {fcmTokens:cappedTokens,pushEnabledAt:pushAt(),customerId:String(docId)},
+                {fcmTokens:cappedTokens,pushEnabledAt:pushAt()}
+            ];
+            let lastSaveError=null;
+            for(let i=0;i<attempts.length;i++){
+                try{ await writeDoc(attempts[i]); lastSaveError=null; break; }
+                catch(writeError){
+                    lastSaveError=writeError;
+                    const denied=/PERMISSION_DENIED|permission-denied|permission_denied|insufficient permissions/i
+                        .test(String((writeError&&writeError.code)||"")+" "+String((writeError&&writeError.message)||""));
+                    if(!denied||i===attempts.length-1)throw writeError;
+                }
             }
-            const verify=await getDoc(ref);
-            const saved=(verify&&verify.exists()&&Array.isArray(verify.data().fcmTokens))?verify.data().fcmTokens:[];
-            if(!saved.includes(token))throw new Error("push-save-not-verified");
+            if(lastSaveError)throw lastSaveError;
+            /* التحقق بالقراءة: لو القراءة نفسها اترفضت من القواعد
+               فالكتابة نجحت خلاص، ما نعتبرهاش فشل حفظ. */
+            try{
+                const verify=await getDoc(ref);
+                const saved=(verify&&verify.exists()&&Array.isArray(verify.data().fcmTokens))?verify.data().fcmTokens:[];
+                if(verify&&verify.exists()&&!saved.includes(token))throw new Error("push-save-not-verified");
+            }catch(verifyError){
+                if(String(verifyError&&verifyError.message)==="push-save-not-verified")throw verifyError;
+            }
         };
         const savedMark=String(activeStoreId)+"|"+String(customer.id)+"|"+token;
         const lastSaved=Number(localStorage.getItem("noor_push_saved_at_v414")||0);
@@ -1917,17 +1944,13 @@ async function noorEnablePushOnce(btn,opts){
                     const body=String(d.body||"عندك إشعار جديد من متجر النور");
                     toast(title+" — "+body);
                     noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
-                    (async function(){
-                        const full=title.includes("متجر النور")?title:"متجر النور • "+title;
-                        const tag=d.tag||d.notificationId||("noor-"+Date.now());
-                        let reg=null;
-                        try{ reg=await navigator.serviceWorker.getRegistration(); }catch(_){}
-                        if(!reg){ try{ reg=await Promise.race([navigator.serviceWorker.ready,new Promise(function(r){setTimeout(function(){r(null);},2500);})]); }catch(_){} }
-                        if(reg&&reg.showNotification){
-                            try{ await reg.showNotification(full,{body:body,icon:"./notification-icon-192.png",tag:tag,data:{url:d.url||"./index.html"}}); return; }catch(_){}
-                        }
-                        try{ new Notification(full,{body:body,icon:"./notification-icon-192.png",tag:tag}); }catch(_){}
-                    })();
+                    navigator.serviceWorker.ready.then(function(reg){
+                        return reg.showNotification(title.includes("متجر النور")?title:"متجر النور • "+title,{
+                            body:body,icon:"./notification-icon-192.png",
+                            tag:d.tag||d.notificationId||("noor-"+Date.now()),
+                            data:{url:d.url||"./index.html"}
+                        });
+                    }).catch(function(){});
                 }catch(e){}
             });
         }
@@ -2013,15 +2036,6 @@ function noorFirstInteractionPushPrompt(ev){
     }catch(e){}
 }
 document.addEventListener("click",noorFirstInteractionPushPrompt,true);
-
-/* v421: بعد تعديل مسار العرض، كل جهاز يعيد تسجيل نفسه مرة واحدة
-   عشان أي توكن قديم مربوط بعامل قديم يتستبدل بواحد سليم. */
-try{
-    if(("Notification" in window)&&Notification.permission==="granted"&&!localStorage.getItem("noor_push_engine_v421")){
-        localStorage.setItem("noor_push_engine_v421","1");
-        setTimeout(function(){ try{ if(window.noorEnablePush) window.noorEnablePush(null,{silent:true}); }catch(_){} },4000);
-    }
-}catch(_){}
 document.addEventListener("keydown",function(ev){
     if(ev.key==="Enter"||ev.key===" ")noorFirstInteractionPushPrompt(ev);
 },true);
