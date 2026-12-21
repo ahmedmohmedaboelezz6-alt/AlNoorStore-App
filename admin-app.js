@@ -2460,11 +2460,35 @@ window.confirmDeleteCustomer = async function(){
             }
         }
         if(!ref) return toast("لم يتم العثور على مستند العميل لحذفه","error");
-        await deleteDoc(ref);
+        /* v432: الحذف بيقفل الحساب نهائيًا، مش بس بيشيل الصف: بنسيب
+           مستند حظر دائم في customers/{id} لكل هويات العميل المدمجة
+           (google_ والقديمة المرتبطة) فيه blocked+deleted، والمتجر
+           بيتحقق منه قبل الدخول فما يقدرش يرجع بنفس الحساب ولا
+           يتعمل له ملف جديد. الصفوف المحذوفة بتتخفى من القائمة. */
+        const identityIds=[...new Set([id,
+            ...(Array.isArray(customer.__mergedIds)?customer.__mergedIds:[]),
+            ...(Array.isArray(customer.linkedCustomerIds)?customer.linkedCustomerIds:[]),
+            customer.uid?("google_"+customer.uid):null
+        ].filter(Boolean).map(String))];
+        const phoneDigits=String(customer.phone||customer.customerPhone||customer.mobile||"").replace(/\D/g,"");
+        for(const identityId of identityIds){
+            await setDoc(firestoreDoc(db,"customers",identityId),{
+                customerId:identityId,
+                uid:customer.uid||null,
+                name,
+                email:String(customer.email||"").trim().toLowerCase()||null,
+                phone:customer.phone||customer.customerPhone||customer.mobile||null,
+                phoneNormalized:phoneDigits||null,
+                blocked:true, deleted:true,
+                blockedAt:serverTimestamp(), deletedAt:serverTimestamp(),
+                blockedBy:"admin-delete"
+            });
+        }
+        if(ref.path!==firestoreDoc(db,"customers",id).path) await deleteDoc(ref);
         baseCustomers = baseCustomers.filter(c=>c.id!==id);
         notificationExtraCustomers = notificationExtraCustomers.filter(c=>c.id!==id);
         noorRecomputeCustomers();
-        toast(`تم حذف العميل «${name}» نهائيًا`);
+        toast(`تم حذف العميل «${name}» وقفل حسابه نهائيًا`);
         renderCustomers();
         renderChatCustomers();
         populateNotificationCustomers();
@@ -6010,6 +6034,8 @@ function notificationCustomerRows(){
     nodes.forEach((c,i)=>{ const r=find(i); if(!groups.has(r))groups.set(r,[]); groups.get(r).push(c); });
     const rows=[];
     groups.forEach(group=>{
+        /* v432: مجموعة فيها مستند حظر محذوف ما تظهرش في العملاء */
+        if(group.some(c=>c.deleted===true&&c.blocked===true)) return;
         /* الصف الأساسي: مستند المتجر الحالي أولًا، وبعده اللي
            عنده اسم حقيقي، عشان الحظر والملاحظة والكتابة ترجع
            لمستند حقيقي مش لصف طلب/شات. */
