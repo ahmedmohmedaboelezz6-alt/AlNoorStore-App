@@ -412,11 +412,22 @@ try{
         dead.forEach(k=>localStorage.removeItem(k));
     }
 }catch(_){}
-/* البوابة تسأل مرة واحدة على الجهاز: لو دخل من أي رابط متجر، منسألوش تاني */
+/* v431: الدخول بجوجل بس. أي جلسة اسم/زائر قديمة على الجهاز تتلغي
+   محليًا (من غير مسح بيانات العميل في Firestore) والبوابة تطلب جوجل.
+   علامة جوجل الدائمة تفضل، فاللي سجّل بجوجل قبل كده يرجع بيها. */
+try{
+    if(customer && !(customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))){
+        customer=null;
+        const dead=[];
+        for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&(k==="noor_customer"||k.indexOf("noor_customer__")===0||k==="noor_gate_identity")) dead.push(k); }
+        dead.forEach(k=>localStorage.removeItem(k));
+    }
+}catch(_){}
+/* البوابة تسأل مرة واحدة على الجهاز: لو دخل بجوجل من أي رابط متجر، منسألوش تاني */
 if(!customer){
     try{
         const sharedIdentity=JSON.parse(localStorage.getItem("noor_gate_identity")||"null");
-        if(sharedIdentity && sharedIdentity.id){
+        if(sharedIdentity && sharedIdentity.id && (sharedIdentity.authProvider==="google" || String(sharedIdentity.id).startsWith("google_"))){
             customer=sharedIdentity;
             localStorage.setItem(storeLocalKey("noor_customer"), JSON.stringify(sharedIdentity));
         }
@@ -555,37 +566,6 @@ async function syncFavoritesToProfile(){
             favoritesUpdatedAt:serverTimestamp()
         },{merge:true});
     }catch(error){ console.warn("Favourites sync skipped:",error); }
-}
-
-/* عميل الزيارة: يتعمل ملف محلي لحظة الطلب، ويتحوّل لملف جوجل بعدين */
-async function ensureGuestProfile(name, phone){
-    if(customer) return customer;
-    const id=createCustomerId();
-    customer={
-        id,
-        name:String(name||"").trim(),
-        phone:String(phone||"").trim(),
-        authProvider:"guest",
-        createdAt:Date.now()
-    };
-    persistCustomer(customer);
-    try{
-        let guestUid=null;
-        try{ const gu=await noorAnonSignIn(); guestUid=gu?gu.uid:null; }catch(_){}
-        if(guestUid) customer.uid=guestUid;
-        await setDoc(doc(db,"customers",id),{
-            name:customer.name,
-            uid:guestUid,
-            phone:customer.phone,
-            phoneNormalized:normalizePhone(customer.phone),
-            customerId:id,
-            authProvider:"guest",
-            favorites:mergeFavoriteIds(favorites),
-            createdAt:serverTimestamp(),
-            lastSeen:serverTimestamp()
-        },{merge:true});
-    }catch(error){ console.warn("Guest profile write skipped:",error); }
-    return customer;
 }
 
 /* البحث عن ملفات قديمة لنفس الشخص: نفس الرقم أو نفس الإيميل */
@@ -1177,7 +1157,7 @@ window.signInWithGoogle=async function(){
         toast("تم تسجيل الدخول بحساب جوجل. أهلاً " + (saved?.name||""));
     }catch(error){
         console.error("Google sign-in failed",error);
-        const msg=error?.code==="auth/unauthorized-domain"?"تعذر تسجيل الدخول من هذا الرابط حاليًا.":error?.code==="auth/popup-closed-by-user"?"تم إغلاق نافذة تسجيل الدخول قبل اكتمال العملية.":"تعذر تسجيل الدخول بجوجل. حاول مرة أخرى أو سجّل باسمك.";
+        const msg=error?.code==="auth/unauthorized-domain"?"تعذر تسجيل الدخول من هذا الرابط حاليًا.":error?.code==="auth/popup-closed-by-user"?"تم إغلاق نافذة تسجيل الدخول قبل اكتمال العملية.":"تعذر تسجيل الدخول بجوجل. حاول مرة أخرى.";
         toast(msg,"error");
     }finally{
         if(btn){ btn.disabled=false; btn.classList.remove("is-loading"); btn.removeAttribute("aria-busy"); }
@@ -1194,73 +1174,6 @@ function createCustomerId(){
         Math.random().toString(36).slice(2,10);
 
 }
-
-
-window.saveCustomerName = async function(){
-
-    const input =
-        document.getElementById("customerName");
-
-    const name =
-        input.value.trim();
-
-    if(name.length < 2){
-
-        toast(
-            "اكتب اسمًا صحيحًا من حرفين على الأقل",
-            "error"
-        );
-
-        return;
-    }
-
-    const id = createCustomerId();
-
-    customer = {
-        id,
-        name,
-        createdAt:Date.now()
-    };
-
-    persistCustomer(customer);
-    document.getElementById("checkoutName").value=name;
-    document.getElementById("applicationName").value=name;
-
-    try{
-
-        await setDoc(
-            doc(db,"customers",id),
-            {
-                name,
-                customerId:id,
-                createdAt:serverTimestamp(),
-                lastSeen:serverTimestamp()
-            },
-            {merge:true}
-        );
-
-    }catch(error){
-
-        console.error(error);
-
-    }
-
-    document
-        .getElementById("nameModal")
-        .classList.remove("show");
-
-    toast(
-        "أهلاً بك يا " +
-        escapeHTML(name) +
-        " ❤️"
-    );
-
-    subscribeCustomerQuoteRequests();
-    watchNoorWheelCustomer();
-    updateNoorWheelUI();
-    if(noorChatPageMode)setTimeout(()=>window.openChat(),60);
-
-};
 
 
 async function verifyCustomerAllowed(showToast = true){
@@ -1314,7 +1227,7 @@ function ensureCustomer(){
         return false;
     }
 
-    if(!customer){
+    if(!customer || !(customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))){
         showEntryGate();
         return false;
     }
@@ -1467,7 +1380,7 @@ window.noorGateFinish=function(){
     /* الأنيميشن اتعرض خلاص في بداية الزيارة قبل خطوة الاسم/التسجيل،
        فبنعلّم الجلسة إنه خلص وبنكمل لاختيار المتاجر/المنتجات على طول
        من غير إعادة تشغيله ولا إعادة تحميل الصفحة. */
-    /* عميل الاسم بياخد ملف عميل كامل زي عميل جوجل من أول لحظة */
+    /* ملف عميل جوجل يتبنى في متجره الحالي من أول لحظة */
     try{ noorEnsureCustomerDocInStore().catch(function(){}); }catch(_){}
     try{
         ["noor_vintro","docen_vintro"].forEach(function(k){
@@ -1477,24 +1390,6 @@ window.noorGateFinish=function(){
         });
     }catch(_){}
 };
-
-window.noorGateContinueWithName=async function(){
-    const name=String(document.getElementById("gateGuestName")?.value||"").trim();
-    const button=document.querySelector('#nameModalGuest [onclick="noorGateContinueWithName()"]');
-    if(button?.disabled) return;
-    if(button) button.disabled=true;
-    try{
-      const u=await noorAnonSignIn();
-      if(!u){ toast("تعذّر الاتصال. جرّب مرة تانية.","error"); return; }
-      if(!u.isAnonymous){ if((!customer?.id||customer.uid!==u.uid) && customer?.authProvider!=="whatsapp") await saveGoogleCustomer(u); window.noorGateFinish(); return; }
-      if(!customer?.id || (customer.authProvider==="anonymous" && customer.id!==u.uid)) persistCustomer({id:u.uid,uid:u.uid,name:name||customer?.name||"زائر",phone:customer?.phone||"",authProvider:"anonymous",createdAt:customer?.createdAt||Date.now()});
-      else if(name) persistCustomer({...customer,name});
-      window.noorGateFinish();
-      if(noorChatPageMode) window.openChat();
-    }finally{ if(button) button.disabled=false; }
-};
-
-
 
 /* ================= أصوات التنبيه (WebAudio، بلا ملفات) =================
    صوت إرسال خفيف، وصوت وصول مختلف، وصوت تذكير. لا صوت قبل أول تفاعل،
@@ -1610,7 +1505,7 @@ function noorSyncLoginAnimationEffects(elapsedMs){
     if(noorLoginFocusTimer) clearTimeout(noorLoginFocusTimer);
     const reduced=document.documentElement.classList.contains("noor-low-net")||matchMedia("(prefers-reduced-motion: reduce)").matches;
     const focusDelay=reduced?250:Math.max(0,7400-elapsed);
-    noorLoginFocusTimer=setTimeout(function(){ try{ if(noorLoginGateOpen()) document.getElementById("gateGuestName")?.focus(); }catch(_){} },focusDelay);
+    noorLoginFocusTimer=setTimeout(function(){ try{ if(noorLoginGateOpen()) document.getElementById("noorGoogleLoginBtn")?.focus(); }catch(_){} },focusDelay);
 }
 document.addEventListener("noor-login-animation-start",function(){ noorSyncLoginAnimationEffects(0); });
 window.__noorSoundTest={enabled:noorSoundsEnabled,played:noorSoundPlayedSet,play:noorPlaySound,loginState:function(){ return noorLoginSoundState; },scheduleLogin:noorScheduleLoginSounds};
@@ -2275,14 +2170,13 @@ document.addEventListener("visibilitychange",function(){
     if(!document.hidden)noorSchedulePushPrompt(250);
 });
 
-/* v394: إعلان اختياري لتثبيت المتجر من المتصفح (أحمد طلبه تاني
-   2026-12-19 بعد ما كان شاله). v396 بأمر أحمد: بيظهر كل مرة
-   العميل يفتح اللينك، في كل المتاجر لأنها كلها نفس الصفحة،
-   ويتقفل بـ✕ أو «مش دلوقتي» للفتحة دي بس، والفتحة اللي بعدها
-   يظهر تاني. القفل في الذاكرة بس، مش محفوظ على الجهاز. زر
-   التثبيت بينادي نافذة المتصفح الحقيقية (beforeinstallprompt)
-   لو متاحة؛ على آيفون بيشرح إضافة سفاري للشاشة الرئيسية.
-   لو المتجر مفتوح من أيقونته standalone ما يظهرش. */
+/* v431: إرشاد إضافة المتجر للشاشة الرئيسية بقى للآيفون/الآيباد
+   بس، لأن إشعارات iOS (16.4+) بتشتغل من الأيقونة المثبتة فقط.
+   على أندرويد (سامسونج/كروم) والديسكتوب ما يظهرش أي إعلان أو زر
+   تثبيت: أيقونة سامسونج المثبتة كانت بتخلي الإشعار يعمل صوت من
+   غير ما يظهر، والإشعارات شغالة من تبويب المتصفح نفسه. بيظهر
+   كل فتحة ويتقفل بـ✕ أو «مش دلوقتي» للفتحة دي بس. لو المتجر
+   مفتوح من أيقونته standalone ما يظهرش. */
 let noorInstallAdClosedThisOpen=false;
 function noorInstallAdState(){ return noorInstallAdClosedThisOpen?"dismissed":""; }
 function noorMarkInstallAd(st){ if(st==="dismissed"||st==="installed")noorInstallAdClosedThisOpen=true; }
@@ -2290,6 +2184,7 @@ function noorIsIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent)||(nav
 function noorIsStandalone(){ try{return window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;}catch(e){return false;} }
 function noorInstallAdDecision(d){
     d=d||{};
+    if(!d.ios)return "not-ios";
     if(d.standalone)return "installed";
     if(d.state==="dismissed")return "closed";
     if(d.blocked)return "wait";
@@ -2298,6 +2193,7 @@ function noorInstallAdDecision(d){
 window.__noorInstallTest={decision:noorInstallAdDecision,state:noorInstallAdState};
 let noorInstallAdTimer=0,noorInstallAdTries=0;
 function noorScheduleInstallAd(delay){
+    if(!noorIsIOS())return;
     if(noorInstallAdTimer)return;
     noorInstallAdTimer=setTimeout(function(){noorInstallAdTimer=0;noorMaybeShowInstallAd();},Math.max(0,Number(delay)||0));
 }
@@ -2309,20 +2205,17 @@ async function noorMaybeShowInstallAd(){
         /* v424: الكارت ما يغطيش بوابة الدخول/المقدمة/مودال مفتوح */
         const blocked=!!document.getElementById("noorPushGate")||!!(promo&&!promo.hidden&&promo.offsetParent!==null)||document.documentElement.hasAttribute("data-noor-gate")||document.documentElement.classList.contains("noor-vintro-on")||!!document.querySelector(".modal.show");
         const decision=noorInstallAdDecision({
+            ios:noorIsIOS(),
             standalone:noorIsStandalone(),
             state:noorInstallAdState(),blocked:blocked
         });
+        if(decision==="not-ios")return;
         if(decision==="installed")return;
         if(decision==="closed")return;
         if(decision==="wait"){noorInstallAdTries++;if(noorInstallAdTries<=60)noorScheduleInstallAd(2000);return;}
         noorInstallAdTries=0;
         const storeName=String((activeStoreId!=="main"&&storeSettings&&storeSettings.name)||"متجر النور").trim()||"متجر النور";
-        const ios=noorIsIOS(),hasPrompt=!!window.__noorInstallPrompt;
-        const guide=hasPrompt
-            ?"دوس «تثبيت» وهيظهر لك طلب المتصفح نفسه، وبعدها أيقونة المتجر تبقى على شاشة تليفونك وتوصلك الإشعارات بره التليفون."
-            :(ios
-                ?"على آيفون: دوس زر المشاركة في Safari تحت، واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة». كده الإشعارات توصلك بره التليفون."
-                :"من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».");
+        const guide="على آيفون: دوس زر المشاركة في Safari تحت، واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة». كده الإشعارات توصلك بره التليفون.";
         const card=document.createElement("div");
         card.id="noorInstallCard";
         card.setAttribute("role","dialog");
@@ -2351,11 +2244,11 @@ async function noorMaybeShowInstallAd(){
                     closeCard("dismissed");return;
                 }catch(e){
                     yesBtn.disabled=false;yesBtn.textContent="📲 تثبيت على الشاشة الرئيسية";
-                    toast(ios?'دوس زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».':'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',"notification");
+                    toast('دوس زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».',"notification");
                     return;
                 }
             }
-            toast(ios?'دوس زر المشاركة في Safari تحت، ثم «إضافة إلى الشاشة الرئيسية»، ثم «إضافة».':'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',"notification");
+            toast('دوس زر المشاركة في Safari تحت، ثم «إضافة إلى الشاشة الرئيسية»، ثم «إضافة».',"notification");
         };
     }catch(e){}
 }
@@ -4664,7 +4557,7 @@ function noorNavRenderAccount(){
   const pointsBox=(signedIn&&noorFeatureOn("loyalty"))?`<div class="noor-nav-points" id="noorAccountPoints"><div><span>رصيد النقاط</span><strong>${Number(noorNavPoints||0).toLocaleString("ar-EG")}</strong></div>${Number(noorNavPendingPoints||0)>0?`<small>${Number(noorNavPendingPoints).toLocaleString("ar-EG")} نقطة بانتظار موافقة الإدارة</small>`:""}</div>`:"";
   const profile=noorNavProfileForm();
   const signOutBox=noorNavSignOutMarkup();
-  const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل باسمك أو بجوجل وهتاخد كل مزايا المتجر: طلباتك ومفضلتك ونقاطك ودردشتك. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
+  const signedOutBox=signedIn?"":`<div class="noor-nav-signedout"><strong>أنت غير مسجل الدخول</strong><span>سجّل بجوجل وهتاخد كل مزايا المتجر: طلباتك ومفضلتك ونقاطك ودردشتك. السلة والمفضلة على الجهاز زي ما هي.</span><button type="button" class="noor-nav-primary" data-noor-signin-ask="1">تسجيل الدخول</button></div>`;
   const ordersTitle=`<div class="noor-nav-sub" id="noorAccountOrders">الطلبيات${noorNavOrders.length?` (${noorNavOrders.length})`:""}</div>`;
   const guestLine=`<div class="noor-nav-note">بتظهر بعد تسجيل الدخول بحساب جوجل.</div>`;
   const ordersNotice=noorOrdersLoadNotice?`<div class="noor-nav-orders-error"><div class="noor-nav-note">${escapeHTML(noorOrdersLoadNotice)}</div><button type="button" class="noor-nav-primary" data-noor-orders-retry="1">إعادة المحاولة</button> <button type="button" class="noor-nav-primary" data-noor-account-go="tracking">تتبع طلب برقمه</button></div>`:"";
@@ -5542,7 +5435,7 @@ function renderCustomerQuoteRequests(items){
     const container = document.getElementById("customerQuoteRequests");
     if(!container) return;
     if(!customer?.id){
-        container.innerHTML = '<div style="color:#94a3b8;font-size:13px">سجّل باسمك في المتجر لمتابعة طلباتك وأسعارها.</div>';
+        container.innerHTML = '<div style="color:#94a3b8;font-size:13px">سجّل بجوجل في المتجر لمتابعة طلباتك وأسعارها.</div>';
         return;
     }
     if(!items.length){
@@ -7208,7 +7101,7 @@ window.checkout = async function(){
             noorAddressUpsert({id:(noorChosenAddressFor(checkoutAddress)||{}).id,label:"عنوان الطلب",name:checkoutName,phone:checkoutPhone,street:checkoutAddress,isDefault:noorAddressBook().length===0});
         }
     }catch(_){}
-    if(!customer) await ensureGuestProfile(checkoutName, checkoutPhone);
+    if(!customer || !(customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))){ toast("سجّل دخولك بجوجل الأول عشان تكمل الطلب","error"); showEntryGate(); return; }
     if(!await verifyCustomerAllowed()) return;
     try{
         const phoneMatches = await getDocs(query(collection(db,"customers"),where("phone","==",checkoutPhone)));
@@ -11006,6 +10899,7 @@ async function noorNavLoadPoints(){
   if(document.getElementById("noorNavAccountPage")?.classList.contains("open") && !document.getElementById("noorNavAccountPage")?.contains(document.activeElement)) noorNavRenderAccount();
 }
 window.noorNavSaveProfile=async function(){
+  if(!ensureCustomer()) return;
   const firstName=String(document.getElementById("noorProfileFirstName")?.value||"").trim();
   const lastName=String(document.getElementById("noorProfileLastName")?.value||"").trim();
   const name=[firstName,lastName].filter(Boolean).join(" ");
