@@ -1749,8 +1749,13 @@ async function noorEnablePushOnce(btn,opts){
         if(perm!=="granted")
             return done(perm==="denied"?"إشعارات المتجر مقفولة من إعدادات المتصفح ده":"لازم توافق على إذن الإشعارات من المتصفح عشان توصلك",false,{reason:perm,permission:perm});
         const mod=await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-messaging.js");
-        if(mod.isSupported&&!(await mod.isSupported()))
-            return done("المتصفح ده لا يدعم إشعارات الجهاز",false,{reason:"unsupported",permission:"granted"});
+        /* v429: فحص isSupported بتاع Firebase بيقول «مش مدعوم» على
+           متصفحات تليفون عندها PushManager شغال فعلًا (زي سامسونج)،
+           فكان التسجيل بيقف قبل ما يطلب توكن أصلًا، والجهاز ما
+           يتحفظش، والإرسال يوصل لجهاز واحد (الكمبيوتر) والتليفون
+           لا. ما نوقفش على الفحص: نجرّب getToken نفسه، ولو فشل
+           فعلًا يبان السبب. */
+        try{ if(mod.isSupported)await mod.isSupported(); }catch(e){}
         const messaging=mod.getMessaging(app);
         /* v418: التسجيل رجع لعامل المتجر الرئيسي (sw.js،
            نطاق ./) اللي كان بيعرض الإشعارات بره التليفونات
@@ -1785,7 +1790,7 @@ async function noorEnablePushOnce(btn,opts){
                 if(stale)await stale.unregister().catch(function(){});
             }
             const reg=await navigator.serviceWorker.register(
-                new URL("./firebase-messaging-sw.js?v=426",import.meta.url).href,
+                new URL("./firebase-messaging-sw.js?v=429",import.meta.url).href,
                 {scope:pushScope,updateViaCache:"none"});
             return waitPushActive(reg);
         };
