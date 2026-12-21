@@ -4317,17 +4317,17 @@ function noorApplyBanner(value, size){
 
         <div class="summary-line">
             <span>الخصم</span>
-            <span id="discountTotal">٠ ج.م</span>
+            <span id="discountTotal">0 ج.م</span>
         </div>
 
         <div class="summary-line" id="giftSummaryLine" hidden>
             <span>بطاقة الهدايا</span>
-            <span id="giftTotal">٠ ج.م</span>
+            <span id="giftTotal">0 ج.م</span>
         </div>
 
         <div class="summary-line" id="walletSummaryLine" hidden>
             <span>رصيد حسابي</span>
-            <span id="walletTotal">٠ ج.م</span>
+            <span id="walletTotal">0 ج.م</span>
         </div>
 
         <div class="summary-line">
@@ -7099,6 +7099,71 @@ body.noor-promo-open{overflow:hidden!important}
   .navbar .account-btn{max-width:92px;padding:0 9px!important}
   .navbar .account-btn span{max-width:50px;font-size:12px}
   .navbar .store-logo-img{width:37px!important;height:37px!important;flex-basis:37px}
+}
+</style>
+<style id="noor-cart-wide-v427">
+/* v427: السلة واسعة ومريحة على التليفون — محتوى أكبر ومساحات أوسع،
+   وأرقام الأسعار معزولة الاتجاه عشان «50 ج.م» تتقري صح */
+.cart{width:min(560px,100vw);right:-580px}
+.cart.open{right:0}
+.cart-header{padding:18px 20px}
+.cart-header h2{font-size:22px}
+.cart-header .close-btn{width:46px;height:46px;font-size:18px}
+.cart-benefits{gap:10px;padding:12px 16px}
+.cart-benefit{font-size:12.5px;padding:11px 8px;border-radius:14px}
+.cart-progress{padding:14px 20px 12px}
+.cart-progress-text{font-size:13.5px}
+.cart-loyalty{margin:14px 18px 0;padding:13px 16px;font-size:14px}
+.cart-items{padding:18px;gap:16px}
+.cart-item{gap:16px;padding:18px;border-radius:20px}
+.cart-item img{flex:0 0 104px;width:104px;height:104px;border-radius:16px}
+.cart-item-info{flex:1 1 auto;min-width:0}
+.cart-item-name{font-size:17px;line-height:1.65}
+.cart-item-variant{font-size:13px;margin-top:3px}
+.cart-item-price{font-size:16px;margin-top:6px;unicode-bidi:isolate}
+.cart-item-line-total{font-size:15px;margin-top:12px}
+.cart-item-line-total strong{font-size:17px;unicode-bidi:isolate}
+.cart-item-controls{gap:10px;margin-top:14px;padding-top:13px}
+.qty-label{font-size:13px}
+.qty button.qty-control{width:44px;height:44px;font-size:20px;border-radius:12px}
+.qty .qty-value{min-width:44px;height:44px;font-size:16px;border-radius:12px}
+.remove-item{padding:11px 16px;font-size:14px;border-radius:12px}
+.cart-body-scroll .checkout-fields{padding:18px 20px}
+.cart-body-scroll .checkout-fields h3{font-size:18px;margin:0 0 14px}
+.checkout-fields{gap:13px}
+.checkout-fields .input{min-height:56px;font-size:16px;padding:13px 16px}
+.cart-installment-panel{margin:4px 18px 0;padding:18px}
+.cart-installment-panel h3{font-size:17px}
+.cart-installment-panel .input{min-height:54px;font-size:16px}
+.cart-body-scroll .discount-area{padding:18px 20px 22px}
+.discount-box{gap:10px}
+.discount-box input{min-height:54px;font-size:16px}
+.discount-box button{min-height:54px;padding-inline:24px;font-size:15px}
+.summary{padding:16px 20px calc(16px + env(safe-area-inset-bottom))}
+.summary-line{font-size:16px;padding-block:6px;margin:1px 0}
+.summary-line>span:last-child{unicode-bidi:isolate;white-space:nowrap;font-weight:800}
+.summary-line.total{font-size:24px;padding-top:14px;margin-top:8px}
+.summary .checkout,#checkoutButton{min-height:62px;font-size:18px;border-radius:16px;margin-top:12px}
+.price,.old-price,.noor-chat-prod-info span,.noor-ic-prod-info span{unicode-bidi:isolate}
+@media(max-width:700px){
+  .cart{width:100dvw;right:-100dvw;border:0;border-radius:0}
+  .cart.open{right:0}
+  .cart-header{padding:16px 18px}
+  .cart-header h2{font-size:21px}
+  .cart-benefits{padding:11px 12px;gap:8px}
+  .cart-benefit{font-size:12px}
+  .cart-items{padding:16px;gap:14px}
+  .cart-item{padding:16px;gap:14px}
+  .cart-item img{flex-basis:96px;width:96px;height:96px}
+  .cart-item-name{font-size:16.5px}
+  .remove-item{margin-inline-start:auto;flex:0 0 auto}
+  .summary{padding:14px 18px calc(14px + env(safe-area-inset-bottom))}
+}
+@media(max-width:380px){
+  .cart-item img{flex-basis:84px;width:84px;height:84px}
+  .cart-item{gap:12px;padding:14px}
+  .qty button.qty-control{width:42px;height:42px}
+  .qty .qty-value{min-width:40px;height:42px}
 }
 </style>
 </body>

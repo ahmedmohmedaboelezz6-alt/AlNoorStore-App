@@ -1079,7 +1079,7 @@ let currentReviewUnsubscribe = null;
 
 window.money = function(value){
 
-    return Number(value || 0).toLocaleString("ar-EG") + " ج.م";
+    return Number(value || 0).toLocaleString("ar-EG-u-nu-latn") + " ج.م";
 
 };
 
@@ -7891,7 +7891,7 @@ function renderMergedChatMessages(){
                 return '<div class="noor-chat-prod noor-asst-card">'
                   +(pr.image?'<img decoding="async" loading="lazy" src="'+escapeHTML(pr.image)+'" alt="" onerror="noorChatImgFail(this)">':"")
                   +'<div class="noor-chat-prod-info"><strong>'+escapeHTML(pr.name||"منتج")+'</strong>'
-                  +(Number(pr.price)>0?'<span>'+Number(pr.price).toLocaleString("ar-EG")+' جنيه</span>':"")
+                  +(Number(pr.price)>0?'<span>'+Number(pr.price).toLocaleString("ar-EG-u-nu-latn")+' جنيه</span>':"")
                   +(Number(pr.stock)<=0?'<small class="noor-asst-out">خلصان حاليًا</small>':"")
                   +'</div><div class="noor-asst-card-btns">'
                   +'<button type="button" class="noor-chat-prod-btn" onclick="noorOpenChatProduct(\''+pid+'\')">عرض</button>'
@@ -8064,7 +8064,7 @@ function noorChatExportText(){
         else if(m.type==="voice") text="[رسالة صوتية]";
         else if(m.type==="product") text="[منتج] "+String(m.name||text||"");
         if(Array.isArray(m.products)&&m.products.length)
-            text+=(text?"\n":"")+"منتجات مقترحة: "+m.products.map(function(p){return p.name+" ("+Number(p.price||0).toLocaleString("ar-EG")+" جنيه)";}).join("، ");
+            text+=(text?"\n":"")+"منتجات مقترحة: "+m.products.map(function(p){return p.name+" ("+Number(p.price||0).toLocaleString("ar-EG-u-nu-latn")+" جنيه)";}).join("، ");
         if(m.link&&m.link.href) text+=(text?"\n":"")+"رابط: "+m.link.href;
         lines.push("["+time+"] "+who+": "+text);
     });
@@ -8323,7 +8323,7 @@ function noorAaMatch(question, liveList){
 try{ window.__noorAaMatch = noorAaMatch; }catch(_){}
 function noorAaAnswer(p, question){
   const q = noorAaNorm(question);
-  const money = n => Number(n||0).toLocaleString("ar-EG") + " جنيه";
+  const money = n => Number(n||0).toLocaleString("ar-EG-u-nu-latn") + " جنيه";
   const stock = Number(p.stock);
   if(Number.isFinite(stock) && stock===0){
     return "أهلًا بك 🙏 " + p.name + " خلص من عندنا حاليًا. تحب نبلغك أول ما يرجع؟";
@@ -11002,7 +11002,7 @@ function noorChatBubbles(list,messages){
       const im=(prod&&(prod.image||prod.img))||"";
       return '<div class="noor-ic-row store"><div class="noor-ic-prod">'
         +(im?'<img src="'+escapeHTML(im)+'" alt="" loading="lazy">':'<span class="noor-ic-prod-noimg"><i class="fa-solid fa-box-open"></i></span>')
-        +'<div class="noor-ic-prod-info"><strong>'+escapeHTML(nm)+'</strong>'+(pr>0?'<span>'+pr.toLocaleString("ar-EG")+' جنيه</span>':'')+'</div>'
+        +'<div class="noor-ic-prod-info"><strong>'+escapeHTML(nm)+'</strong>'+(pr>0?'<span>'+pr.toLocaleString("ar-EG-u-nu-latn")+' جنيه</span>':'')+'</div>'
         +'<div class="noor-ic-prod-btns">'
         +'<button type="button" onclick="noorOpenChatProduct(\''+escapeHTML(pid)+'\')">عرض المنتج</button>'
         +'<button type="button" class="noor-ic-prod-add" onclick="noorChatAddToCart(\''+escapeHTML(pid)+'\')">أضف للسلة</button>'

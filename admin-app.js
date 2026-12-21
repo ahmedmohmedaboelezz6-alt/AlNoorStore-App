@@ -604,7 +604,7 @@ function noorScheduleCoreRetry(kind,fn){
 window.money = function(value){
 
     return Number(value || 0)
-        .toLocaleString("ar-EG") +
+        .toLocaleString("ar-EG-u-nu-latn") +
         " ج.م";
 
 };
@@ -6791,7 +6791,7 @@ if(document.readyState === "loading"){
     host.innerHTML = list.length ? list.map(p=>'<button type="button" class="noor-prod-row" onclick="noorSendProductCard(\''+p.id+'\')">'
       + (p.image? '<img src="'+escapeHTML(p.image)+'" alt="">':'<span class="ph"></span>')
       + '<span class="nm">'+escapeHTML(p.name||"منتج")+'</span>'
-      + '<span class="pr">'+(Number(p.price)>0? Number(p.price).toLocaleString("ar-EG")+" جنيه" : "—")+'</span></button>').join("")
+      + '<span class="pr">'+(Number(p.price)>0? Number(p.price).toLocaleString("ar-EG-u-nu-latn")+" جنيه" : "—")+'</span></button>').join("")
       : '<small>لا توجد منتجات مطابقة</small>';
   };
   window.noorSendProductCard = async function(pid){
@@ -6806,7 +6806,7 @@ if(document.readyState === "loading"){
         p = Object.assign({}, p, {name: d.name||p.name, price: (d.price!==undefined? Number(d.price) : p.price), image: d.image||p.image});
       }
     }catch(e){ console.warn("product live price", e); }
-    const text = (p.name||"منتج") + (Number(p.price)>0 ? " - " + Number(p.price).toLocaleString("ar-EG") + " جنيه" : "");
+    const text = (p.name||"منتج") + (Number(p.price)>0 ? " - " + Number(p.price).toLocaleString("ar-EG-u-nu-latn") + " جنيه" : "");
     try{
       await addDoc(noorCustomerMessagesRef(selectedCustomer), {
         sender:"admin", type:"product", productId:p.id, name:p.name||"", price:Number(p.price)||0,
@@ -9093,7 +9093,7 @@ window.noorSetStoreOwner=async function(storeId){
   const isStaff = ()=> !!window.__noorStoreStaffMode;
   const isMainDash = ()=> (typeof activeAdminStoreId!=='undefined') && activeAdminStoreId==='main';
   const val = id => { const el=document.getElementById(id); return el ? String(el.value||'') : ''; };
-  const fmt = n => (Number(n)||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
+  const fmt = n => (Number(n)||0).toLocaleString('ar-EG-u-nu-latn',{maximumFractionDigits:2});
   const moneyTxt = n => (typeof window.money==='function') ? window.money(n) : fmt(n)+' ج.م';
   const nowMs = ts => { try{ return ts && ts.toMillis ? ts.toMillis() : (ts ? new Date(ts).getTime() : 0); }catch(e){ return 0; } };
   const dateTxt = ts => { const ms=nowMs(ts); if(!ms) return ''; try{ return new Date(ms).toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}); }catch(e){ return ''; } };
@@ -9809,7 +9809,7 @@ window.noorSetStoreOwner=async function(storeId){
 (function noorStoreMarkupAdmin(){
 
   const isMainDash = ()=> (typeof activeAdminStoreId!=='undefined') && activeAdminStoreId==='main';
-  const fmt = n => (Number(n)||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
+  const fmt = n => (Number(n)||0).toLocaleString('ar-EG-u-nu-latn',{maximumFractionDigits:2});
   let ordersByStore = null;
 
   function ensureCard(){
@@ -9938,7 +9938,7 @@ window.noorSetStoreOwner=async function(storeId){
 ============================================================ */
 (function noorWhatsAppInvoice(){
 
-  const fmt = n => (Number(n)||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
+  const fmt = n => (Number(n)||0).toLocaleString('ar-EG-u-nu-latn',{maximumFractionDigits:2});
   const moneyTxt = n => fmt(n)+' ج.م';
 
   /* رقم مصري صالح: 010/011/012/015 + 8 أرقام، ويقبل 20 أو +20 في الأول */
@@ -10389,7 +10389,7 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
     try { return new Date(ms).toLocaleString("ar-EG", {dateStyle:"short", timeStyle:"short"}); } catch (_) { return ""; }
   };
   const makeClientId = prefix => prefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 9);
-  const moneyText = value => (typeof window.money === "function" ? window.money(value) : (Number(value) || 0).toLocaleString("ar-EG") + " ج.م");
+  const moneyText = value => (typeof window.money === "function" ? window.money(value) : (Number(value) || 0).toLocaleString("ar-EG-u-nu-latn") + " ج.م");
 
   /* NOOR_STORE_CHAT_PURE_START */
   function noorStoreChatNormalizeDigits(value){
