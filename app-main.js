@@ -1917,13 +1917,17 @@ async function noorEnablePushOnce(btn,opts){
                     const body=String(d.body||"عندك إشعار جديد من متجر النور");
                     toast(title+" — "+body);
                     noorPlaySound("receive","push_"+String((payload&&payload.messageId)||Date.now()));
-                    navigator.serviceWorker.ready.then(function(reg){
-                        return reg.showNotification(title.includes("متجر النور")?title:"متجر النور • "+title,{
-                            body:body,icon:"./notification-icon-192.png",
-                            tag:d.tag||d.notificationId||("noor-"+Date.now()),
-                            data:{url:d.url||"./index.html"}
-                        });
-                    }).catch(function(){});
+                    (async function(){
+                        const full=title.includes("متجر النور")?title:"متجر النور • "+title;
+                        const tag=d.tag||d.notificationId||("noor-"+Date.now());
+                        let reg=null;
+                        try{ reg=await navigator.serviceWorker.getRegistration(); }catch(_){}
+                        if(!reg){ try{ reg=await Promise.race([navigator.serviceWorker.ready,new Promise(function(r){setTimeout(function(){r(null);},2500);})]); }catch(_){} }
+                        if(reg&&reg.showNotification){
+                            try{ await reg.showNotification(full,{body:body,icon:"./notification-icon-192.png",tag:tag,data:{url:d.url||"./index.html"}}); return; }catch(_){}
+                        }
+                        try{ new Notification(full,{body:body,icon:"./notification-icon-192.png",tag:tag}); }catch(_){}
+                    })();
                 }catch(e){}
             });
         }
@@ -2009,6 +2013,15 @@ function noorFirstInteractionPushPrompt(ev){
     }catch(e){}
 }
 document.addEventListener("click",noorFirstInteractionPushPrompt,true);
+
+/* v421: بعد تعديل مسار العرض، كل جهاز يعيد تسجيل نفسه مرة واحدة
+   عشان أي توكن قديم مربوط بعامل قديم يتستبدل بواحد سليم. */
+try{
+    if(("Notification" in window)&&Notification.permission==="granted"&&!localStorage.getItem("noor_push_engine_v421")){
+        localStorage.setItem("noor_push_engine_v421","1");
+        setTimeout(function(){ try{ if(window.noorEnablePush) window.noorEnablePush(null,{silent:true}); }catch(_){} },4000);
+    }
+}catch(_){}
 document.addEventListener("keydown",function(ev){
     if(ev.key==="Enter"||ev.key===" ")noorFirstInteractionPushPrompt(ev);
 },true);
