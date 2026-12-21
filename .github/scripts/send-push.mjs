@@ -303,17 +303,22 @@ async function sendFcm(projectId, token, deviceToken, title, body, data) {
        الإشعار بتخلي متصفح التليفون يعاملها كإشعار نظام حقيقي. */
     body: JSON.stringify({ message: {
       token: deviceToken,
-      /* v425: بلوك إشعار صريح زي ما التعليق فوق كان بيقول — الكود
-         كان لسه data-only، والمتصفح مش بيعرض حاجة لو عامل الخدمة
-         ما عرضش. دلوقتي الإشعار نفسه هو رسالة نظام حقيقية. */
-      notification: {
-        title: String(title ?? 'متجر النور'),
-        body: String(body ?? ''),
-        icon: STORE_URL + '/notification-icon-192.png'
-      },
       data: Object.fromEntries(Object.entries({ ...data, title, body }).map(([k, v]) => [k, String(v ?? '')])),
       webpush: {
         headers: { Urgency: 'high', TTL: '86400' },
+        /* v429: حمولة إشعار صريحة رجعت. data-only كانت بتتعرض على
+           الكمبيوتر والتليفونات تبتلعها، فالإرسال يقول «وصل» ومفيش
+           حاجة بره التليفون. نفس الوسم في data وnotification،
+           فعامل الخدمة يعرض مرة واحدة بالوسم ومفيش تكرار. */
+        notification: {
+          title, body,
+          icon: STORE_URL + '/notification-icon-192.png',
+          badge: STORE_URL + '/notification-badge.png',
+          tag: String(data.tag || data.notificationId || 'noor-notification'),
+          renotify: true,
+          vibrate: [300, 100, 300],
+          data: { url: String(data.url || STORE_URL) }
+        },
         fcm_options: { link: STORE_URL }
       }
     } })
@@ -446,7 +451,7 @@ export async function main(light = false) {
         await Promise.all(targets.slice(i, i + 20).map(async target => {
           if (DRY_RUN) { okCount++; return; }
           const res = await sendFcm(sa.project_id, token, target.token, title, body,
-            { notificationId: n.id, kind, type: n.type || 'general', tag: n.tag || (kind + '-' + String(n.id || '')), url: n.url || STORE_URL, appName: 'متجر النور', icon: STORE_URL + '/notification-icon-192.png', image: STORE_URL + '/og-logo.jpg', sound: STORE_URL + '/notification-sound.wav' });
+            { notificationId: n.id, tag: n.tag || (kind + '-' + String(n.id || '')), url: n.url || STORE_URL });
           if (res.ok) { okCount++; deliveredHashes.push(crypto.createHash('sha256').update(target.token).digest('hex')); }
           else {
             failCount++;
