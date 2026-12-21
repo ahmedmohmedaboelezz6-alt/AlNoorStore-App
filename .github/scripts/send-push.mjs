@@ -303,6 +303,14 @@ async function sendFcm(projectId, token, deviceToken, title, body, data) {
        الإشعار بتخلي متصفح التليفون يعاملها كإشعار نظام حقيقي. */
     body: JSON.stringify({ message: {
       token: deviceToken,
+      /* v425: بلوك إشعار صريح زي ما التعليق فوق كان بيقول — الكود
+         كان لسه data-only، والمتصفح مش بيعرض حاجة لو عامل الخدمة
+         ما عرضش. دلوقتي الإشعار نفسه هو رسالة نظام حقيقية. */
+      notification: {
+        title: String(title ?? 'متجر النور'),
+        body: String(body ?? ''),
+        icon: STORE_URL + '/notification-icon-192.png'
+      },
       data: Object.fromEntries(Object.entries({ ...data, title, body }).map(([k, v]) => [k, String(v ?? '')])),
       webpush: {
         headers: { Urgency: 'high', TTL: '86400' },
