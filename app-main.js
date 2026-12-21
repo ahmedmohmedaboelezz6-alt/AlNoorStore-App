@@ -639,21 +639,48 @@ async function noorIsDeletedAccount(id){
         return !!(d && d.deleted===true && d.blocked===true);
     }catch(error){ console.warn("Deleted-account check skipped:",error); return false; }
 }
+/* v433: بعد قفل الحساب نعرض تسجيل جوجل من جديد على طول عشان يقدر
+   يسجّل بحساب تاني، ونفرض شاشة اختيار الحساب في المحاولة الجاية
+   (prompt=select_account) عشان الحساب المقفول ما يتختارش صامتًا.
+   العلامة بتفضل لحد ما دخول حساب مختلف ينجح فعلًا. */
+const NOOR_GOOGLE_CHOOSER_AFTER_BLOCK_KEY="noor_google_chooser_after_block_v1";
+function noorNeedsGoogleChooserAfterBlock(){
+    try{ return localStorage.getItem(NOOR_GOOGLE_CHOOSER_AFTER_BLOCK_KEY)==="true"; }catch(_){ return false; }
+}
+function noorMarkGoogleChooserAfterBlock(){
+    try{ localStorage.setItem(NOOR_GOOGLE_CHOOSER_AFTER_BLOCK_KEY,"true"); }catch(_){}
+    try{ document.documentElement.classList.add("noor-google-chooser-after-block"); }catch(_){}
+}
+function noorClearGoogleChooserAfterBlock(){
+    try{ localStorage.removeItem(NOOR_GOOGLE_CHOOSER_AFTER_BLOCK_KEY); }catch(_){}
+    try{
+        document.documentElement.classList.remove("noor-google-chooser-after-block");
+        document.getElementById("nameModal")?.classList.remove("noor-gate-immediate");
+        const notice=document.getElementById("nameModalClosedNotice");
+        if(notice) notice.hidden=true;
+    }catch(_){}
+}
 let noorDeletedEnforcing=false;
 async function noorEnforceDeletedAccount(){
     if(noorDeletedEnforcing) return;
     noorDeletedEnforcing=true;
-    try{ localStorage.setItem(storeLocalKey("noor_customer_blocked"),"true"); }catch(_){}
-    try{ await signOut(auth); }catch(_){}
-    persistCustomer(null);
-    toast("حسابك اتقفل من إدارة المتجر، ومش هتقدر تدخل بيه تاني. تواصل مع الإدارة لو ده غلط.","error");
-    try{ showEntryGate(); }catch(_){}
-    noorDeletedEnforcing=false;
+    try{
+        noorMarkGoogleChooserAfterBlock();
+        try{ localStorage.setItem(storeLocalKey("noor_customer_blocked"),"true"); }catch(_){}
+        try{ await signOut(auth); }catch(_){}
+        persistCustomer(null);
+        toast("حسابك اتقفل من إدارة المتجر، ومش هتقدر تدخل بيه تاني. سجّل دخولك بحساب جوجل تاني عشان تكمل.","error");
+        try{ showEntryGate({force:true}); }catch(_){}
+    }finally{
+        noorDeletedEnforcing=false;
+    }
 }
 
 async function saveGoogleCustomer(user){
     const id=googleCustomerId(user);
     if(await noorIsDeletedAccount(id)){ await noorEnforceDeletedAccount(); return null; }
+    /* حساب مختلف نجح: خلاص مش محتاجين فرض اختيار الحساب تاني. */
+    noorClearGoogleChooserAfterBlock();
     try{ localStorage.removeItem(storeLocalKey("noor_customer_blocked")); }catch(_){}
     const previous=readStoredCustomer();
     /* احفظ هوية جوجل محليًا فورًا قبل أي خطوة شبكية: كده التسجيل بيتحسب
@@ -763,6 +790,7 @@ function startIdentityWatcher(){
             if(customer?.authProvider==="whatsapp" && customer?.uid===user.uid){ applyCustomerToUI(); return; }
             if(customer?.id === googleCustomerId(user)){
                 if(await noorIsDeletedAccount(customer.id)){ await noorEnforceDeletedAccount(); return; }
+                noorClearGoogleChooserAfterBlock();
                 applyCustomerToUI(); try{ window.noorGateFinish(); }catch(_){} return;
             }
             try{
@@ -1156,11 +1184,15 @@ window.signInWithGoogle=async function(){
     if(btn){ btn.disabled=true; btn.classList.add("is-loading"); btn.setAttribute("aria-busy","true"); }
     if(label) label.textContent="جاري الدخول بجوجل…";
     try{
+        /* بعد قفل حساب: لا اختصارات صامتة (علامة «مرة واحدة» ولا جلسة
+           محفوظة)، لازم نافذة جوجل تفتح على اختيار الحساب عشان يقدر
+           يختار حساب تاني والحساب المقفول ما يرجعش لوحده. */
+        const forceAccountChooser=noorNeedsGoogleChooserAfterBlock();
         /* علامة «سجّل بجوجل مرة» على الجهاز تمنع فتح نافذة جوجل تاني
            نهائيًا، حتى لو الزر اتضغط من نسخة قديمة/مخزنة من الواجهة. */
         let googleOnce=null;
         try{ googleOnce=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null"); }catch(_){}
-        if(googleOnce&&googleOnce.uid&&googleOnce.id){
+        if(!forceAccountChooser&&googleOnce&&googleOnce.uid&&googleOnce.id){
             if(await noorIsDeletedAccount(googleOnce.id)){ await noorEnforceDeletedAccount(); return; }
             if(!customer||customer.id!==googleOnce.id){
                 persistCustomer({id:googleOnce.id,uid:googleOnce.uid,name:googleOnce.name||customer?.name||"عميل متجر النور",email:googleOnce.email||customer?.email||"",photoURL:googleOnce.photoURL||customer?.photoURL||"",phone:customer?.phone||"",address:customer?.address||"",authProvider:"google",linkedCustomerIds:customer?.linkedCustomerIds||[],createdAt:googleOnce.at||Date.now()});
@@ -1174,14 +1206,25 @@ window.signInWithGoogle=async function(){
            نفتح نافذة جوجل تاني — التسجيل مرة واحدة بس. */
         try{ await auth.authStateReady(); }catch(_){}
         if(auth.currentUser && !auth.currentUser.isAnonymous){
-            const savedExisting=await saveGoogleCustomer(auth.currentUser);
-            if(!savedExisting) return;
-            document.getElementById("nameModal")?.classList.remove("show");
-            toast("أنت مسجّل بجوجل أصلاً. أهلاً " + (savedExisting?.name||""));
-            return;
+            if(forceAccountChooser){
+                /* جلسة قديمة (ممكن تكون الحساب المقفول نفسه): اخرج منها
+                   الأول عشان نافذة الاختيار تبقى حقيقية. */
+                try{ await signOut(auth); }catch(_){}
+            }else{
+                const savedExisting=await saveGoogleCustomer(auth.currentUser);
+                if(!savedExisting) return;
+                document.getElementById("nameModal")?.classList.remove("show");
+                toast("أنت مسجّل بجوجل أصلاً. أهلاً " + (savedExisting?.name||""));
+                return;
+            }
         }
         await noorAuthPersistenceReady;
-        const result=await signInWithPopup(auth,googleProvider);
+        let provider=googleProvider;
+        if(forceAccountChooser){
+            provider=new GoogleAuthProvider();
+            provider.setCustomParameters({prompt:"select_account"});
+        }
+        const result=await signInWithPopup(auth,provider);
         noorSessionMark();
         const saved=await saveGoogleCustomer(result.user);
         if(!saved) return;
@@ -1280,9 +1323,11 @@ function noorGateStoreName(){
     return "متجر النور";
 }
 
-function showEntryGate(){
-    /* حماية أخيرة: أي هوية/علامة جوجل محلية تقفل البوابة بدل عرضها. */
-    try{
+function showEntryGate(options){
+    const forceGate=!!(options&&options.force);
+    /* حماية أخيرة: أي هوية/علامة جوجل محلية تقفل البوابة بدل عرضها.
+       بعد قفل حساب (force) البوابة تظهر فورًا مهما كانت الهوية القديمة. */
+    if(!forceGate) try{
         const once=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null");
         if((customer&&(customer.authProvider==="google"||String(customer.id||"").startsWith("google_"))) || (once&&once.uid&&once.id)){
             if(!customer&&once) persistCustomer({id:once.id,uid:once.uid,name:once.name||"عميل متجر النور",email:once.email||"",photoURL:once.photoURL||"",phone:"",address:"",authProvider:"google",linkedCustomerIds:[],createdAt:once.at||Date.now()});
@@ -1300,7 +1345,22 @@ function showEntryGate(){
     if(guest) guest.hidden=false;
     const out=document.getElementById("nameModalSignOut");
     if(out) out.hidden=true;
+    /* بعد قفل حساب: رسالة القفل ثابتة جوه البوابة وزر جوجل ظاهر فورًا
+       من غير انتظار أنيميشن الدخول، والبوابة تقفل الشاشة كلها. */
+    const afterBlock=noorNeedsGoogleChooserAfterBlock();
+    const closedNotice=document.getElementById("nameModalClosedNotice");
+    if(closedNotice) closedNotice.hidden=!afterBlock;
+    modal.classList.toggle("noor-gate-immediate",afterBlock);
+    if(afterBlock){
+        try{
+            window.__noorGateLocked=true;
+            document.documentElement.setAttribute("data-noor-gate","ready");
+        }catch(_){}
+    }
     modal.classList.add("show");
+    if(afterBlock){
+        try{ setTimeout(()=>document.getElementById("noorGoogleLoginBtn")?.focus({preventScroll:true}),60); }catch(_){}
+    }
     /* الأنيميشن والصوت وتركيز الاسم يبدأوا لحظة ظهور البوابة فعليًا:
        لو المقدمة لسه شغالة يفضلوا متجمدين، وحدث بدء الأنيميشن بعد انتهائها
        أو التخطي هو اللي يشغّل الصوت والتركيز بمزامنة مع البداية الجديدة. */

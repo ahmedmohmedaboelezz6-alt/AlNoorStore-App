@@ -58,7 +58,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=432">
+<link rel="modulepreload" href="./app-main.js?v=433">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2959,11 +2959,18 @@ html[data-noor-gate] body > #noorGateStatus{position:fixed;inset:0;z-index:21474
 html[data-noor-gate] body > #nameModal{display:none!important}
 html[data-noor-gate="ready"] body > #nameModal{display:flex!important;z-index:2147483501!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important;overflow:auto;align-items:safe center}
 html[data-noor-gate] #nameModalSignOut{display:none!important}
+/* v433: بعد قفل حساب، رسالة القفل ثابتة في البوابة وزر جوجل يظهر فورًا */
+#nameModalClosedNotice{display:none;margin:0 0 12px;padding:12px 14px;border:1px solid rgba(248,113,113,.55);border-radius:14px;background:rgba(127,29,29,.28);color:#fee2e2;font-size:13px;font-weight:700;line-height:1.8;text-align:center}
+html.noor-google-chooser-after-block #nameModalClosedNotice,#nameModal.noor-gate-immediate #nameModalClosedNotice{display:block!important}
+html.noor-google-chooser-after-block #nameModalGuest>*,#nameModal.noor-gate-immediate #nameModalGuest>*{animation:none!important;opacity:1!important;visibility:visible!important}
 </style>
 <script>
 (function(){
   const root=document.documentElement;
   window.__noorGateLocked=true;
+  /* v433: حساب اتقفل قبل كده على الجهاز ده: البوابة تفتح على رسالة
+     القفل وزر جوجل فورًا، والدخول الجاي يفرض اختيار الحساب. */
+  try{ if(localStorage.getItem('noor_google_chooser_after_block_v1')==='true') root.classList.add('noor-google-chooser-after-block'); }catch(_){}
   /* بدء أنيميشن الدخول من الصفر لحظة ظهور البوابة فعليًا (بعد المقدمة أو التخطي)،
      مرة واحدة لكل ظهور. وهو مخفي خلف المقدمة يبقى متجمدًا عند أول إطار. */
   window.noorStartLoginAnimation=function(force){
@@ -4506,6 +4513,10 @@ function noorApplyBanner(value, size){
                 ادخل بحساب جوجل، وهتلاقي المنتجات على طول.
             </p>
 
+            <div id="nameModalClosedNotice" role="alert" hidden>
+                حسابك اتقفل من إدارة المتجر، ومش هتقدر تدخل بيه تاني. سجّل دخولك بحساب جوجل تاني عشان تكمل.
+            </div>
+
             <div class="account-signed" id="nameModalSignedIn" hidden>
                 <div>مسجّل بجوجل كـ <strong id="accountName"></strong></div>
                 <div style="color:var(--muted);font-size:12px;margin-top:4px">طلباتك ومفضلتك محفوظة على حسابك.</div>
@@ -4738,7 +4749,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=432"></script>
+<script type="module" src="./app-main.js?v=433"></script>
 
 
 <style id="noor-preview-theme">
