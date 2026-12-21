@@ -2357,6 +2357,7 @@ function renderCustomers(){
                         <button class="btn btn-warning btn-sm" onclick='editCustomerNote(${idArg})' title="ملاحظة إدارية"><i class="fa-solid fa-note-sticky"></i> ملاحظة</button>
                         <button class="btn btn-whatsapp btn-sm" onclick='contactCustomerWhatsApp(${idArg})' title="التواصل عبر واتساب"><i class="fa-brands fa-whatsapp"></i> واتساب</button>
                         <button class="btn btn-copy btn-sm" onclick='copyCustomerDetails(${idArg})' title="نسخ بيانات العميل"><i class="fa-solid fa-copy"></i> نسخ البيانات</button>
+                        <button class="btn btn-danger btn-sm" onclick='deleteCustomer(${idArg})' title="حذف العميل نهائيًا"><i class="fa-solid fa-trash"></i> حذف</button>
                     </div>
                 </td>
             </tr>`;
@@ -2414,6 +2415,46 @@ window.toggleCustomerBlock = async function(id){
     }catch(error){
         console.error("Customer block update failed:",error);
         toast("تعذر تحديث حالة الحظر. تأكد من صلاحيات Firebase.","error");
+    }
+};
+
+/* حذف عميل نهائيًا من مستنده الأصلي بس (طلباته ودردشته وإشعاراته
+   ما يتمسحوش). المصدر معروف من __fromStore: "root" يعني مجموعة
+   العملاء العامة، وأي قيمة تانية هي معرّف متجر. لو المصدر مش
+   معروف (صف جاي من طلب/شات) بنتحقق من الوجود في العامة الأول
+   وبعدين مجموعة المتجر الحالي، ونمسح الموجود بس. */
+window.deleteCustomer = async function(id){
+    const customer = customers.find(c=>c.id===id);
+    if(!customer) return toast("لم يتم العثور على العميل","error");
+    const name = customer.name || customer.customerName || customer.displayName || "عميل";
+    if(!confirm(`حذف العميل «${name}» نهائيًا؟\nالحذف ده دائم ومش هيترجع، والعميل هيتشال من قائمة العملاء. طلباته ودردشته مش هيتمسحوا.`)) return;
+    try{
+        let ref = null;
+        if(customer.__fromStore && customer.__fromStore!=="order"){
+            const knownRef = noorCustomerSourceRef(customer);
+            if((await getDoc(knownRef)).exists()) ref = knownRef;
+        }
+        if(!ref){
+            const rootRef = firestoreDoc(db,"customers",id);
+            if((await getDoc(rootRef)).exists()) ref = rootRef;
+            else{
+                const storeRef = firestoreDoc(db,"stores",String(activeAdminStoreId||"main"),"customers",id);
+                if((await getDoc(storeRef)).exists()) ref = storeRef;
+            }
+        }
+        if(!ref) return toast("لم يتم العثور على مستند العميل لحذفه","error");
+        await deleteDoc(ref);
+        baseCustomers = baseCustomers.filter(c=>c.id!==id);
+        notificationExtraCustomers = notificationExtraCustomers.filter(c=>c.id!==id);
+        noorRecomputeCustomers();
+        toast(`تم حذف العميل «${name}» نهائيًا`);
+        renderCustomers();
+        renderChatCustomers();
+        populateNotificationCustomers();
+        updateStats();
+    }catch(error){
+        console.error("Customer delete failed:",error);
+        toast("تعذر حذف العميل. تأكد من صلاحيات Firebase.","error");
     }
 };
 
