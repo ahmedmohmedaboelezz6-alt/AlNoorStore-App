@@ -8,8 +8,10 @@
 <meta name="theme-color" content="#8c1c1c">
 <link rel="manifest" href="./manifest.json">
 <script>
-/* v394: التقاط طلب تثبيت المتصفح بدري عشان إعلان التثبيت الاختياري يقدر يناديه */
-window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__noorInstallPrompt=e;try{window.dispatchEvent(new Event("noor:install-ready"));}catch(_){}});
+/* v431: التثبيت اتلغى لغير الآيفون (أيقونة سامسونج المثبتة كانت
+   بتخلي الإشعار يعمل صوت من غير ما يظهر)، فبنمنع عرض المتصفح
+   للتثبيت ومش بنحتفظ بالطلب. الآيفون بيضيف للشاشة الرئيسية يدويًا. */
+window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__noorInstallPrompt=null;});
 window.addEventListener("appinstalled",function(){window.__noorInstalled=true;window.__noorInstallPrompt=null;try{window.dispatchEvent(new Event("noor:installed"));}catch(_){}});
 </script>
 <script>
@@ -56,7 +58,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=430">
+<link rel="modulepreload" href="./app-main.js?v=431">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3012,7 +3014,7 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
        للعلامة الدائمة فورًا، فالبوابة ما تتقفلش عليه من الأساس. */
     const readJson=function(key){ try{ return JSON.parse(localStorage.getItem(key)||'null'); }catch(_){ return null; } };
     /* v361: خروج صريح سابق: أي نسخة هوية باقية في أي متجر تتمسح والبوابة
-       تظهر من جديد بجوجل/الاسم، بدل ما نسخة قديمة ترجّع العميل من غير جلسة. */
+       تظهر من جديد بجوجل، بدل ما نسخة قديمة ترجّع العميل من غير جلسة. */
     if(localStorage.getItem('noor_signed_out_v1')){
       const dead=[];
       for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&(k==='noor_customer'||k.indexOf('noor_customer__')===0||k==='noor_gate_identity'||k==='noor_google_once_v1')) dead.push(k); }
@@ -3025,7 +3027,7 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
           if(!window.__noorGateLocked){ clearInterval(timer); return; }
           ticks++;
           const modal=document.getElementById('nameModal');
-          if(modal&&typeof window.noorGateContinueWithName==='function'&&typeof window.signInWithGoogle==='function'){
+          if(modal&&typeof window.signInWithGoogle==='function'){
             root.setAttribute('data-noor-gate','ready');
             modal.classList.add('show');
             const card=modal.querySelector('.modal-box');
@@ -3068,9 +3070,7 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
       const uid=typeof value.uid==='string'&&value.uid.trim()?value.uid.trim():(id.indexOf('google_')===0?id.slice(7):'');
       return !!uid&&(value.authProvider==='google'||id.indexOf('google_')===0||value===candidates.find(function(v){ return v.authProvider==='google'; }));
     });
-    const identityDone=candidates.some(function(value){
-      return !!(value&&typeof value.id==='string'&&value.id.trim()&&((typeof value.name==='string'&&value.name.trim().length>=2)||value.authProvider==='google'||value.id.indexOf('google_')===0));
-    });
+    /* v431: الدخول بجوجل بس؛ أي هوية اسم/زائر قديمة ما تفتحش البوابة. */
     if(google){
       const googleId=typeof google.id==='string'&&google.id.trim()?google.id.trim():('google_'+google.uid);
       const googleUid=typeof google.uid==='string'&&google.uid.trim()?google.uid.trim():googleId.slice(7);
@@ -3078,7 +3078,7 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
       try{ localStorage.setItem('noor_google_once_v1',JSON.stringify({id:googleId,uid:googleUid,name:migrated.name,email:migrated.email,photoURL:migrated.photoURL,at:google.at||Date.now()})); }catch(_){}
       try{ localStorage.setItem('noor_gate_identity',JSON.stringify(migrated)); }catch(_){}
     }
-    if(google||identityDone){
+    if(google){
       window.__noorGateLocked=false;
       root.removeAttribute('data-noor-gate');
     }
@@ -3092,7 +3092,7 @@ html[data-noor-gate] #nameModalSignOut{display:none!important}
       if(!window.__noorGateLocked){ clearInterval(timer); return; }
       ticks++;
       const modal=document.getElementById('nameModal');
-      if(modal&&typeof window.noorGateContinueWithName==='function'&&typeof window.signInWithGoogle==='function'){
+      if(modal&&typeof window.signInWithGoogle==='function'){
         root.setAttribute('data-noor-gate','ready');
         modal.classList.add('show');
         const card=modal.querySelector('.modal-box');
@@ -3837,7 +3837,7 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
     </div>
     <div style="display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;margin-top:16px">
       <div style="position:relative;width:min(310px,75vw);aspect-ratio:1"><div style="position:absolute;top:-5px;left:50%;transform:translateX(-50%);z-index:2;color:#fbbf24;font-size:30px">▼</div><canvas id="noorWheelCanvas" width="620" height="620" style="width:100%;height:100%;border-radius:50%;filter:drop-shadow(0 10px 22px #0008);transition:transform 5s cubic-bezier(.12,.78,.12,1)"></canvas></div>
-      <div style="min-width:220px;max-width:330px;flex:1"><button id="noorWheelJoinBtn" type="button" class="primary-btn" onclick="joinNoorWheel()" style="width:100%">اشترك في السحب</button><div id="noorWheelEntryMessage" style="font-size:12px;color:#94a3b8;margin-top:10px;line-height:1.8">سجّل باسمك في المتجر واشترك في السحب.</div><div id="noorWheelWinner" style="margin-top:12px;color:#fbbf24;font-weight:800;line-height:1.8"></div></div>
+      <div style="min-width:220px;max-width:330px;flex:1"><button id="noorWheelJoinBtn" type="button" class="primary-btn" onclick="joinNoorWheel()" style="width:100%">اشترك في السحب</button><div id="noorWheelEntryMessage" style="font-size:12px;color:#94a3b8;margin-top:10px;line-height:1.8">سجّل بجوجل في المتجر واشترك في السحب.</div><div id="noorWheelWinner" style="margin-top:12px;color:#fbbf24;font-weight:800;line-height:1.8"></div></div>
     </div>
   </div>
 </section>
@@ -4035,7 +4035,7 @@ function noorApplyBanner(value, size){
         <div id="customerQuoteRequestsPanel" style="margin-top:22px;padding-top:18px;border-top:1px solid rgba(148,163,184,.22)">
             <h3 style="margin:0 0 12px;font-size:18px"><i class="fa-solid fa-tags" style="color:#fb923c"></i> طلباتي وأسعارها</h3>
             <div id="customerQuoteRequests" aria-live="polite" style="display:grid;gap:10px">
-                <div style="color:#94a3b8;font-size:13px">سجّل باسمك في المتجر لمتابعة طلباتك وأسعارها.</div>
+                <div style="color:#94a3b8;font-size:13px">سجّل بجوجل في المتجر لمتابعة طلباتك وأسعارها.</div>
             </div>
         </div>
     </div>
@@ -4503,7 +4503,7 @@ function noorApplyBanner(value, size){
             <h2 id="nameModalTitle">أهلاً بك</h2>
 
             <p>
-                ادخل بجوجل أو اكتب اسمك، وهتلاقي المنتجات على طول.
+                ادخل بحساب جوجل، وهتلاقي المنتجات على طول.
             </p>
 
             <div class="account-signed" id="nameModalSignedIn" hidden>
@@ -4517,14 +4517,6 @@ function noorApplyBanner(value, size){
                     <span class="noor-google-icon"><i class="fa-brands fa-google"></i></span>
                     <span class="noor-google-label">الدخول بجوجل</span>
                     <span class="noor-google-spark" aria-hidden="true">✦</span>
-                </button>
-                <div class="login-divider"><span>أو</span></div>
-                <label class="noor-login-name-label" for="gateGuestName">اكتب اسمك</label>
-                <input id="gateGuestName" class="noor-login-name-input" type="text" maxlength="40" autocomplete="name"
-                       placeholder="اسمك (اختياري)">
-                <button type="button" class="primary-btn noor-login-name-btn" onclick="noorGateContinueWithName()">
-                    <i class="fa-solid fa-arrow-left"></i>
-                    متابعة كزائر أو بالاسم
                 </button>
             </div>
 
@@ -4746,7 +4738,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=430"></script>
+<script type="module" src="./app-main.js?v=431"></script>
 
 
 <style id="noor-preview-theme">
