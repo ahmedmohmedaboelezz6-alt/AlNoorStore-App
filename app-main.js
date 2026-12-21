@@ -2258,10 +2258,8 @@ function noorFirstInteractionPushPrompt(ev){
         });
     }catch(e){}
 }
-document.addEventListener("click",noorFirstInteractionPushPrompt,true);
-document.addEventListener("keydown",function(ev){
-    if(ev.key==="Enter"||ev.key===" ")noorFirstInteractionPushPrompt(ev);
-},true);
+/* v434: طلب الإذن بقى اختياري من بانر «تفعيل الإشعارات» بس،
+   مش تلقائيًا عند أول ضغطة في المتجر. */
 noorSchedulePushPrompt(350);
 document.addEventListener("visibilitychange",function(){
     if(!document.hidden)noorSchedulePushPrompt(250);
@@ -2362,6 +2360,112 @@ window.addEventListener("noor:installed",function(){
 });
 document.addEventListener("visibilitychange",function(){if(!document.hidden)noorScheduleInstallAd(400);});
 noorScheduleInstallAd(1500);
+
+/* v434: بانر اختياري لتفعيل الإشعارات بعد تسجيل Google، لو
+   الجهاز ده لسه مش متسجل. «مش دلوقتي» بتخفيه ٧ أيام. بعد
+   النجاح بنعرض خطوات صوت الإشعارات حسب المتصفح، لأن الصوت
+   إعداد في التليفون نفسه والموقع ما يقدرش يفتح إعدادات
+   التطبيقات على أندرويد مباشرة. */
+const NOOR_PUSH_BANNER_DISMISS_KEY="noor_push_banner_dismissed_until_v434";
+function noorPushBannerDismissed(){
+    try{ return Number(localStorage.getItem(NOOR_PUSH_BANNER_DISMISS_KEY)||0)>Date.now(); }
+    catch(e){ return false; }
+}
+function noorPushEnabledOnThisDevice(){
+    try{
+        if(!("Notification" in window)||Notification.permission!=="granted")return false;
+        return !!(localStorage.getItem("noor_fcm_token")||localStorage.getItem("noor_webpush_endpoint")||
+            localStorage.getItem("noor_push_saved_mark_v414")||localStorage.getItem("noor_webpush_saved_mark_v430"));
+    }catch(e){ return false; }
+}
+function noorPushSoundGuide(){
+    const label=noorWebPushBrowserLabel();
+    if(noorIsIos())
+        return "عشان الإشعار يوصلك بصوت: افتح إعدادات الآيفون ← الإشعارات ← أيقونة المتجر، وفعّل «الأصوات». واتأكد إن وضع الصامت والتركيز مقفولين.";
+    if(label==="samsung-internet")
+        return "عشان الإشعار يوصلك بصوت: افتح إعدادات التليفون ← التطبيقات ← Samsung Internet ← الإشعارات ← موقع المتجر، وخلّيها «تنبيه» واختار صوت. واتأكد إن «عدم الإزعاج» مقفول وصوت الإشعارات عالي. الصوت بيتظبط من إعدادات التليفون، والموقع ما يقدرش يفتحها لك مباشرة.";
+    if(label==="chrome"&&/Android/i.test(navigator.userAgent||""))
+        return "عشان الإشعار يوصلك بصوت: افتح إعدادات التليفون ← التطبيقات ← Chrome ← الإشعارات ← موقع المتجر، وخلّيها «تنبيه» (Alerting) واختار صوت. واتأكد إن «عدم الإزعاج» مقفول وصوت الإشعارات عالي. الصوت بيتظبط من إعدادات التليفون، والموقع ما يقدرش يفتحها لك مباشرة.";
+    return "عشان الإشعار يوصلك بصوت، فعّل صوت إشعارات المتصفح من إعدادات الجهاز، واتأكد إن وضع عدم الإزعاج مقفول.";
+}
+function noorPushDeniedGuide(){
+    const label=noorWebPushBrowserLabel();
+    if(noorIsIos())
+        return "الإشعارات مقفولة من إعدادات الآيفون: الإعدادات ← الإشعارات ← أيقونة المتجر، وفعّل «السماح بالإشعارات» و«الأصوات»، وبعدين ارجع دوس تفعيل الإشعارات.";
+    if(label==="samsung-internet")
+        return "الإشعارات مقفولة من المتصفح: دوس أيقونة القفل جنب عنوان المتجر في Samsung Internet ← الأذونات/إعدادات الموقع ← الإشعارات ← سماح، وبعدين ارجع دوس تفعيل الإشعارات.";
+    return "الإشعارات مقفولة من المتصفح: دوس أيقونة القفل جنب عنوان المتجر ← إعدادات الموقع ← الإشعارات ← سماح، وبعدين ارجع دوس تفعيل الإشعارات.";
+}
+let noorPushBannerTimer=0,noorPushBannerTries=0;
+function noorSchedulePushBanner(delay){
+    if(noorPushBannerTimer)return;
+    noorPushBannerTimer=setTimeout(function(){noorPushBannerTimer=0;noorMaybeShowPushBanner();},Math.max(0,Number(delay)||0));
+}
+window.noorSchedulePushBanner=noorSchedulePushBanner;
+function noorMaybeShowPushBanner(){
+    try{
+        if(document.getElementById("noorPushBanner"))return;
+        if(noorPushBannerDismissed()||noorPushEnabledOnThisDevice())return;
+        if(noorIsIos()&&!noorIsStandalone())return; /* كارت التثبيت هو الإرشاد هنا */
+        if(!window.isSecureContext||!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
+        const googleCustomer=!!(customer&&(customer.authProvider==="google"||String(customer.id||"").startsWith("google_")));
+        const promo=document.getElementById("noorStoresPromo");
+        const blocked=!googleCustomer||!!document.getElementById("noorInstallCard")||
+            !!(promo&&!promo.hidden&&promo.offsetParent!==null)||
+            document.documentElement.hasAttribute("data-noor-gate")||
+            document.documentElement.classList.contains("noor-vintro-on")||
+            !!document.querySelector(".modal.show");
+        if(blocked){
+            noorPushBannerTries++;
+            if(noorPushBannerTries<=90)noorSchedulePushBanner(2000);
+            return;
+        }
+        noorPushBannerTries=0;
+        const denied=Notification.permission==="denied";
+        const card=document.createElement("div");
+        card.id="noorPushBanner";
+        card.setAttribute("role","dialog");
+        card.setAttribute("aria-label","تفعيل إشعارات المتجر");
+        card.style.cssText="position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483700;max-width:430px;margin:0 auto;background:#101722;border:1px solid rgba(249,115,22,.65);border-radius:20px;padding:18px;box-shadow:0 24px 70px rgba(0,0,0,.6);color:#f8fafc;font-family:inherit;text-align:center";
+        card.innerHTML='<strong style="display:block;font-size:19px;margin:0 0 8px">🔔 فعّل إشعارات المتجر</strong>'
+            +'<span id="noorPushBannerText" style="display:block;font-size:14px;line-height:1.85;color:#cbd5e1">'
+            +(denied?escapeHTML(noorPushDeniedGuide()):"عشان توصلك تحديثات طلبك والعروض بره المتجر على تليفونك. التفعيل اختياري، وتقدر تقفله أي وقت من إعدادات المتصفح.")
+            +'</span>'
+            +'<button type="button" id="noorPushBannerYes" style="width:100%;margin-top:16px;border:0;border-radius:14px;padding:14px;font:inherit;font-size:16px;font-weight:900;background:linear-gradient(135deg,#f97316,#f59e0b);color:#0b0f16;cursor:pointer">تفعيل الإشعارات</button>'
+            +'<button type="button" id="noorPushBannerSkip" style="width:100%;margin-top:8px;border:0;background:transparent;color:#94a3b8;font:inherit;font-size:14px;font-weight:800;padding:8px;cursor:pointer">مش دلوقتي</button>';
+        document.body.appendChild(card);
+        const textEl=document.getElementById("noorPushBannerText");
+        const yesBtn=document.getElementById("noorPushBannerYes");
+        const skipBtn=document.getElementById("noorPushBannerSkip");
+        skipBtn.onclick=function(){
+            try{ localStorage.setItem(NOOR_PUSH_BANNER_DISMISS_KEY,String(Date.now()+7*24*3600*1000)); }catch(e){}
+            card.remove();
+        };
+        yesBtn.onclick=async function(){
+            yesBtn.disabled=true;
+            yesBtn.textContent="جاري التفعيل…";
+            let result=null;
+            try{ result=await window.noorEnablePush(yesBtn,{}); }catch(e){}
+            if(result&&result.ok){
+                textEl.textContent="اتفعّلت الإشعارات ✅ "+noorPushSoundGuide();
+                yesBtn.textContent="تمام، فهمت";
+                yesBtn.disabled=false;
+                yesBtn.onclick=function(){ card.remove(); };
+                skipBtn.remove();
+                return;
+            }
+            yesBtn.disabled=false;
+            yesBtn.textContent="تفعيل الإشعارات";
+            if(result&&(result.permission==="denied"||result.reason==="denied"))
+                textEl.textContent=noorPushDeniedGuide();
+            else if(result&&result.reason==="ios-not-standalone")
+                textEl.textContent=result.message||"";
+        };
+    }catch(e){}
+}
+window.noorMaybeShowPushBanner=noorMaybeShowPushBanner;
+document.addEventListener("visibilitychange",function(){if(!document.hidden)noorSchedulePushBanner(600);});
+noorSchedulePushBanner(2500);
 
 /* v398: تنظيف أي قفل تمرير قديم فضل بعد ما طبقته قفلت، عشان النزول ما يقفش */
 function noorClearStaleScrollLocks(){
