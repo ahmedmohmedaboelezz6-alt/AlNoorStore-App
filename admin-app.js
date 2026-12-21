@@ -235,7 +235,10 @@ async function noorPushDoc(payload){
          storeId:String(activeAdminStoreId||"main"),createdAt:serverTimestamp(),
          createdAtMs:Date.now(),sound:"notification-sound.wav"},
         payload||{}),String(activeAdminStoreId||"main"));
-    noorInstantNotify("notification",ref.id);
+    /* v426: نتيجة الـWorker لازم ترجع للي نادى، وإلا مسارات
+       (إعادة إرسال/إعلان/شات الإدارة) تقول «تم الإرسال» من غير
+       عدد أجهزة ولا سبب، وأحمد ما يعرفش وصل ولا وقف ليه. */
+    ref.pushResult=await noorInstantNotify("notification",ref.id);
     return ref;
 }
 async function noorPushToCustomer(customerId,title,message,type,extra){
@@ -266,6 +269,8 @@ function noorPushResultText(res){
     if(res.skipped==="no tokens yet")return "اتحفظ الإشعار بس ما وصلش بره: مفيش أجهزة مسجلة إشعارات في المتجر ده لسه";
     if(res.skipped==="claimed")return "الإشعار بيتبعت دلوقتي وبيتعاد تلقائيًا لحد ما يوصل";
     if(res.skipped==="already sent")return "الإشعار ده اتبعت قبل كده";
+    if(failed>0)return "اتحفظ الإشعار بس ما وصلش بره لأي جهاز (فشل "+failed+") وبيتعاد تلقائيًا";
+    if(res.skipped==="old"||res.skipped==="empty")return "اتحفظ الإشعار بس مرسِل الإشعارات رفضه ("+res.skipped+")";
     if(res.opaque)return "اتحفظ الإشعار واتنادى مرسِل الإشعارات، وعدد الأجهزة مش باين من الرد";
     if(res.error)return "اتحفظ الإشعار بس مرسِل الإشعارات ما ردش ("+String(res.error).slice(0,80)+") وبيتعاد تلقائيًا";
     return "اتحفظ الإشعار، ولسه بيتحاول يتبعت بره التليفون";
@@ -3944,7 +3949,7 @@ window.resendAd = async function(id){
     if(!ad) return toast("الإعلان غير موجود","error");
     if(ad.active===false) return toast("الإعلان مخفي، فعّله الأول قبل إعادة إرساله","error");
     const ref=await noorPushToAll(ad.title||"إعلان جديد 📢",ad.message||"شوف أحدث إعلانات المتجر","ad",{adId:id,resent:true});
-    toast(ref?"تمت إعادة إرسال الإعلان إشعارًا لكل العملاء 📢":"تعذرت إعادة إرسال الإعلان",ref?"":"error");
+    toast(ref?noorPushResultText(ref.pushResult):"تعذرت إعادة إرسال الإعلان",ref?"":"error");
 };
 
 window.deleteAd = async function(id){
@@ -6930,7 +6935,7 @@ document.addEventListener("submit", function(ev){
     }
   }catch(e){}
 }, true);
-window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const resentRef=await noorAddNotificationDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetUid:n.targetUid||null,storeId:String(activeAdminStoreId||"main"),targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp(),createdAtMs:Date.now()},String(activeAdminStoreId||"main"));noorInstantNotify("notification",resentRef.id);toast("تمت إعادة إرسال الإشعار");}catch(e){console.error(e);toast(noorNotificationErrorText(e),"error");}};
+window.resendNotification=async function(id){try{const snap=await getDoc(doc(db,"notifications",id));if(!snap.exists())return toast("الإشعار غير موجود","error");const n=snap.data();const resentRef=await noorAddNotificationDoc(collection(db,"notifications"),{target:n.target||"all",targetId:n.targetId||null,customerId:n.customerId||null,targetUid:n.targetUid||null,storeId:String(activeAdminStoreId||"main"),targetType:n.targetType||null,title:n.title||"إشعار جديد",message:n.message||"",type:n.type||"general",read:false,readByCustomer:false,createdBy:"admin",resentFrom:id,remindAfterMinutes:Number(n.remindAfterMinutes)||0,createdAt:serverTimestamp(),createdAtMs:Date.now()},String(activeAdminStoreId||"main"));toast(noorPushResultText(await noorInstantNotify("notification",resentRef.id)));}catch(e){console.error(e);toast(noorNotificationErrorText(e),"error");}};
 
 /* حقول رفع الملفات بتظهر بالإنجليزي من المتصفح: بنستبدلها بزر عربي واسم الملف المختار */
 (function noorArabicFileInputs(){
@@ -12092,8 +12097,8 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
         createdBy: uid(),
         createdAt: serverTimestamp()
       });
-      noorInstantNotify("notification",notifRef.id,storeId());
-      return "تم إرسال الإشعار لكل عملاء " + storeName() + ".";
+      const __pushRes=await noorInstantNotify("notification",notifRef.id,storeId());
+      return noorPushResultText(__pushRes) + " (" + storeName() + ")";
     }
     if (action.type === "wallet_credit") {
       const amount = Math.round(Number(action.amount) * 100) / 100;

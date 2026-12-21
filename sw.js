@@ -3,7 +3,7 @@
    طلبات Firebase/Firestore بتعدي على الشبكة مباشرة، لأن Firestore عنده كاش خاص بيه
    (persistentLocalCache) وبيعرض آخر منتجات محفوظة على الجهاز. */
 
-const VERSION = "noor-v425";
+const VERSION = "noor-v426";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-assets";
 
@@ -229,8 +229,11 @@ async function networkFirstNavigation(request) {
        في الخلفية للزيارة الجاية بدل ما العميل يستنى الشبكة. */
     if (cached) {
         /* مهلة قصيرة للشبكة حتى لا تتعارض نسخة HTML جديدة مع ملفات قديمة
-           بعد نشر إصلاح عاجل، وإن تأخرت الشبكة نفتح بالمحفوظة فورًا. */
-        const grace = new Promise(resolve => setTimeout(() => resolve(undefined), 350));
+           بعد نشر إصلاح عاجل، وإن تأخرت الشبكة نفتح بالمحفوظة فورًا.
+           v426: اللوحة استثناء — دقة النسخة أهم من سرعة الفتح،
+           ونسخة لوحة قديمة كانت بتبلّغ «تم الإرسال» من غير عدد. */
+        const isAdmin = /5-admin|admin/.test(new URL(request.url).pathname);
+        const grace = new Promise(resolve => setTimeout(() => resolve(undefined), isAdmin ? NAV_TIMEOUT_MS : 350));
         const fresh = await Promise.race([network, grace]);
         if (fresh) return fresh;
         network.then(freshResponse => {

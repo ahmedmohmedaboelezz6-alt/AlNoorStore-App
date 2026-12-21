@@ -1785,7 +1785,7 @@ async function noorEnablePushOnce(btn,opts){
                 if(stale)await stale.unregister().catch(function(){});
             }
             const reg=await navigator.serviceWorker.register(
-                new URL("./firebase-messaging-sw.js?v=425",import.meta.url).href,
+                new URL("./firebase-messaging-sw.js?v=426",import.meta.url).href,
                 {scope:pushScope,updateViaCache:"none"});
             return waitPushActive(reg);
         };
@@ -10013,12 +10013,19 @@ if("serviceWorker" in navigator && (location.protocol==="https:" || location.hos
         }catch(_){}
         return false;
     };
+    const noorSwPageOpenedAt = Date.now();
     const noorSwTakeUpdate = ()=>{
         if(!noorSwPendingReload) return;
         let hidden=false;
         try{ hidden = document.visibilityState==="hidden"; }catch(_){}
         const idle = (Date.now()-noorSwLastActivity) > 45000;
-        if(!hidden && !(idle && !noorSwBusy())){ setTimeout(noorSwTakeUpdate, 5000); return; }
+        /* v426: أول فتحة بعد نشر كانت بتشتغل بكود الصفحة
+           المحفوظة القديم، وحفظ التوكن الصامت بيقع من غير ما
+           يبان، والتحديث مستني الصفحة تخفى أو ٤٥ ثانية خمول.
+           لو الصفحة لسه فاتحة ومش مشغولة (لا أنيميشن ولا دفع
+           ولا كتابة) ناخد النسخة الجديدة على طول. */
+        const justOpened = (Date.now()-noorSwPageOpenedAt) < 120000;
+        if(!hidden && !(idle && !noorSwBusy()) && !(justOpened && !noorSwBusy())){ setTimeout(noorSwTakeUpdate, 5000); return; }
         try{
             const last=parseInt(sessionStorage.getItem("noor_sw_reload_at")||"0",10);
             if(Date.now()-last < 15000){ setTimeout(noorSwTakeUpdate, 5000); return; }
