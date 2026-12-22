@@ -1729,6 +1729,129 @@
     }
     return null;
   }
+
+  /* ================= مكتبات المساعد v435 =================
+     1 منتجات/أسعار 2 توصيل/دفع/مواعيد 3 طلبات وسلة 4 ذكاء عام لأي سؤال
+     5 ترجمة 6 حساب وتحويل وحدات 7 وقت وتاريخ وطقس 8 نكت وقصص وألعاب
+     9 تلخيص وكتابة ومذاكرة 10 تحكم صوتي/روابط ونزول وطلوع 11 أزرار سريعة
+     12 ذاكرة وسياق المحادثة 13 شكاوى وتقييم وتحويل لموظف 14 بحث ويكيبيديا */
+  const NOOR_SITES = [
+    [/(يوتيوب|youtube)/,'يوتيوب','https://www.youtube.com'],
+    [/(فيسبوك|الفيس|facebook)/,'فيسبوك','https://www.facebook.com'],
+    [/(واتساب|whatsapp)/,'واتساب','https://wa.me/20'+'1273248029'],
+    [/(انستجرام|انستا|instagram)/,'إنستجرام','https://www.instagram.com'],
+    [/(تيك توك|tiktok)/,'تيك توك','https://www.tiktok.com'],
+    [/(جوجل|google)/,'جوجل','https://www.google.com'],
+    [/(خرايط|خرائط|maps)/,'خرائط جوجل','https://maps.google.com'],
+    [/(تيليجرام|تليجرام|telegram)/,'تيليجرام','https://web.telegram.org']
+  ];
+  function speakReply(text){
+    try{
+      if(localStorage.getItem('noor_chat_voice_reply')!=='1') return;
+      if(!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(String(text).replace(/[*_#]/g,'').slice(0,350));
+      u.lang='ar-EG'; u.rate=1;
+      const v=(window.speechSynthesis.getVoices()||[]).find(x=>/^ar/i.test(x.lang));
+      if(v) u.voice=v;
+      window.speechSynthesis.speak(u);
+    }catch(_){}
+  }
+  function phoneControlAnswer(nRaw,t){
+    const n=fixTypos(nRaw);
+    if(/(شغل|فعّل|فعل) (الصوت|الرد الصوتي|الكلام)/.test(n)||/^(اتكلم|كلميني بصوت|رد بصوت)$/.test(n)){
+      try{localStorage.setItem('noor_chat_voice_reply','1');}catch(_){}
+      setTimeout(()=>speakReply('تمام، هرد عليك بصوت من دلوقتي'),50);
+      return 'تمام 🔊 فعّلت الرد الصوتي. اكتب «اقفل الصوت» لو عايز توقفه.';
+    }
+    if(/(اقفل|وقف|اسكت|الغي) (الصوت|الرد الصوتي|الكلام)/.test(n)){
+      try{localStorage.setItem('noor_chat_voice_reply','0'); if('speechSynthesis' in window)window.speechSynthesis.cancel();}catch(_){}
+      return 'تمام، قفلت الرد الصوتي 🔇';
+    }
+    if(/^(انزل|نزل|نزلي|انزلي)( لتحت| تحت| شويه| شوية)?$/.test(n)||/(انزل لتحت|نزلي لتحت|scroll down)/.test(n)){
+      try{window.scrollBy({top:Math.round(window.innerHeight*0.8),behavior:'smooth'});}catch(_){}
+      return 'نزلت بيك لتحت ⬇️ قول «انزل لتحت» تاني أكمل، أو «اطلع فوق» أرجعك.';
+    }
+    if(/^(اطلع|طلع|اطلعي|ارجع)( لفوق| فوق| شويه| شوية)?$/.test(n)||/(اطلع فوق|اطلعي فوق|scroll up)/.test(n)){
+      try{window.scrollBy({top:-Math.round(window.innerHeight*0.8),behavior:'smooth'});}catch(_){}
+      return 'طلعت بيك لفوق ⬆️';
+    }
+    if(/(روح|وديني|افتح|هات).*(المنتجات|قسم المنتجات)/.test(n)||/^(المنتجات)$/.test(n)){
+      const el=document.getElementById('products')||document.querySelector('[id*="product"]');
+      try{if(el)el.scrollIntoView({behavior:'smooth'});else window.scrollTo({top:document.body.scrollHeight*0.35,behavior:'smooth'});}catch(_){}
+      return 'وديتك لقسم المنتجات 🛍️';
+    }
+    if(/(روح|وديني|افتح|هات).*(السله|سلة|الكارت)/.test(n)){
+      try{if(typeof window.openCart==='function')window.openCart();}catch(_){}
+      return 'فتحت لك السلة 🧺';
+    }
+    if(/(روح|وديني|ارجع).*(الرئيسيه|الرئيسية|اول الصفحه|أول الصفحة|الهوم)/.test(n)){
+      try{window.scrollTo({top:0,behavior:'smooth'});}catch(_){}
+      return 'رجعتك لأول الصفحة 🏠';
+    }
+    if(/^(اقفل الشات|اقفلي الشات|اقفل المحادثه|اقفل الدردشه)$/.test(n)){
+      setTimeout(()=>{try{if(typeof window.closeChat==='function')window.closeChat();}catch(_){}},350);
+      return 'تمام، هقفل الشات 👋';
+    }
+    const wantsOpen=/(افتح|افتحي|افتحلي|افتح لي|شغل|شغلي|روح|وديني|هات)/.test(n);
+    if(wantsOpen){
+      const site=NOOR_SITES.find(x=>x[0].test(n));
+      if(site){
+        let url=site[2];
+        const q=String(t).replace(/.*?(ابحث|دور|شغل|شغلي)\s+(عن|على)?\s*/i,'').trim();
+        if(site[1]==='يوتيوب'&&/(ابحث|دور|شغل|شغلي)/.test(n)&&q&&!/(يوتيوب|youtube)/i.test(q))
+          url='https://www.youtube.com/results?search_query='+encodeURIComponent(q);
+        return {text:'حاضر، هفتح لك '+site[1]+' دلوقتي 🚀',link:{href:url,label:'افتح '+site[1]}};
+      }
+    }
+    return null;
+  }
+  function timeDateAnswer(nRaw){
+    const n=fixTypos(nRaw);
+    if(!/(الساعه كام|الوقت كام|كام الساعه|تاريخ النهارده|النهارده ايه|اليوم ايه|تاريخ اليوم|احنا يوم ايه)/.test(n)) return null;
+    const now=new Date();
+    const time=now.toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit',timeZone:'Africa/Cairo'});
+    const date=now.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Africa/Cairo'});
+    return 'دلوقتي الساعة '+time+' بتوقيت مصر 🕐 والنهارده '+date+'.';
+  }
+  async function weatherAnswer(nRaw){
+    const n=fixTypos(nRaw);
+    if(!/(الجو ايه|الجو عامل ايه|الطقس|هتمطر|درجه الحراره|درجة الحرارة)/.test(n)) return null;
+    try{
+      const ctrl=(typeof AbortController==='function')?new AbortController():null;
+      const timer=ctrl?setTimeout(()=>{try{ctrl.abort();}catch(_){}},6000):null;
+      const res=await fetch('https://api.open-meteo.com/v1/forecast?latitude=30.97&longitude=31.17&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=Africa%2FCairo',ctrl?{signal:ctrl.signal}:{});
+      if(timer)clearTimeout(timer);
+      if(!res.ok) throw new Error('weather');
+      const d=await res.json(), c=d.current||{};
+      const codes={0:'صافي ☀️',1:'صافي غالبًا 🌤️',2:'غيوم جزئية ⛅',3:'غائم ☁️',45:'ضباب 🌫️',51:'رذاذ خفيف 🌦️',61:'مطر خفيف 🌧️',63:'مطر 🌧️',80:'زخات مطر 🌦️',95:'عواصف رعدية ⛈️'};
+      return 'الجو في المحلة الكبرى دلوقتي: '+(codes[c.weather_code]||'حالة مستقرة')+'، الحرارة '+Math.round(c.temperature_2m)+'°، الرطوبة '+Math.round(c.relative_humidity_2m)+'٪، والهوا '+Math.round(c.wind_speed_10m)+' كم/ساعة.';
+    }catch(_){ return 'معرفتش أجيب الطقس لحظيًا دلوقتي، جرّب تسألني تاني بعد شوية 🌤️'; }
+  }
+  async function aiBrainAnswer(nRaw,t){
+    if(typeof fetch!=='function') return null;
+    const history=(state.messages||[]).slice(-9,-0).filter(m=>m&&m.text)
+      .map(m=>({role:m.who==='user'?'user':'assistant',content:String(m.text).slice(0,500)}));
+    const system='إنت مساعد متجر النور للأدوات المنزلية والكهربائية في المحلة الكبرى، وبتتكلم عربي مصري بسيط وودود زي صاحبك. جاوب على أي سؤال، جوه المتجر أو بره المتجر (معلومات عامة، شرح، ترجمة، كتابة، أفكار، مذاكرة، دردشة)، رد قصير وواضح ومفيد، من غير ما تطوّل. حقائق المتجر المؤكدة بس: العنوان '+STORE_FACTS.address+'، المواعيد '+STORE_FACTS.hours+'، واتساب '+STORE_FACTS.whatsapp+'، الدفع عند الاستلام أو فودافون كاش، ورسوم التوصيل: '+STORE_FACTS.fees.map(f=>f[0]+' '+f[1]+' جنيه').join('، ')+'. ممنوع تخترع أسعار منتجات أو توفر أو خصومات؛ لو سؤال عن منتج ومش متأكد قول إنك هتتأكد ووجّهه يكتب اسم المنتج أو يكلم واتساب. لو السؤال طبي أو قانوني ادي معلومة عامة بس وانصح بمختص. متقولش إنك نموذج ذكاء اصطناعي إلا لو اتسألت مباشرة.';
+    const ctrl=(typeof AbortController==='function')?new AbortController():null;
+    const timer=ctrl?setTimeout(()=>{try{ctrl.abort();}catch(_){}},14000):null;
+    try{
+      const res=await fetch('https://text.pollinations.ai/openai',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        signal:ctrl?ctrl.signal:undefined,
+        body:JSON.stringify({model:'openai',messages:[{role:'system',content:system}].concat(history).concat([{role:'user',content:String(t).slice(0,1500)}])})
+      });
+      if(!res.ok) return null;
+      const data=await res.json();
+      let text='';
+      try{text=data.choices[0].message.content||'';}catch(_){}
+      text=String(text).trim();
+      if(!text||text.length<2||/Free limit reached|Pollinations API key/i.test(text)) return null;
+      return text.slice(0,1800);
+    }catch(_){ return null; }
+    finally{ if(timer)clearTimeout(timer); }
+  }
+
   function generalAnswer(nRaw, t) {
     const n = fixTypos(nRaw);
     /* تلخيص: أمر صريح أو نص طويل ملصوق */
@@ -1758,8 +1881,6 @@
     if (/(نكته|ضحكني|قول حاجه تضحك|هزار|هزر|فرفشني)/.test(n)) { state.lastGeneralTopic = 'jokes'; return nextJoke(); }
     if (/^(ههه+|هه|😂|🤣|ضحكتني|دمك خفيف|انت لذيذ|حلوه دي|جامده دي)/.test(String(t).trim()) || /(ههه|ضحكتني|دمك خفيف)/.test(n))
       return pickVariant(['حبيبي، ضحكتك دي أحلى حاجة 😄 تحب نكتة تانية؟', 'أيوه كده، الضحك بيليق عليك 😂 أكمل هزار ولا ندردش في حاجة تانية؟']);
-    if (/(الجو ايه|الجو عامل ايه|الطقس|هتمطر|الجو حر|الجو برد)/.test(n))
-      return 'معنديش نشرة جو لحظية هنا، فمش هخمن. بس قولي إنت حاسس الجو عامل إيه عندك، ونختار مشروب أو أكلة تناسبه 😄';
     if (/(ماتش|كوره|الكوره|الاهلي|الزمالك|مين كسب)/.test(n))
       return 'الكورة دي مزاج لوحدها ⚽ أنا مش متابع نتائج لحظية هنا، بس قولي بتشجع مين ونتكلم كورة على رواقة.';
     if (/(عاصمه مصر|عاصمة مصر)/.test(n)) return 'عاصمة مصر هي القاهرة.';
@@ -2762,6 +2883,14 @@
     welcomeAbLog();
     const phase15Security = phase15SecurityAnswer(n, t);
     if (phase15Security) { return addMessage('bot', phase15Security); }
+    const phoneOut = phoneControlAnswer(n, t);
+    if (phoneOut) { const m=replyOut(phoneOut); speakReply(typeof phoneOut==='object'?phoneOut.text:phoneOut); return m; }
+    const timeOut = timeDateAnswer(n);
+    if (timeOut) { const m=addMessage('bot', timeOut); speakReply(timeOut); return m; }
+    if (/(الجو ايه|الجو عامل ايه|الطقس|هتمطر|درجه الحراره|درجة الحرارة)/.test(fixTypos(n))) {
+      const w = await weatherAnswer(n);
+      if (w) { const m=addMessage('bot', w); speakReply(w); return m; }
+    }
     state.busy = true;
     try {
       if (!['complaint_collect','rate_collect','game_guess','picker_use','picker_budget','picker_size','collect','reserve_phone','confirm'].includes(state.stage)) {
@@ -3106,6 +3235,8 @@
       }
       if (wantsAdd)
         return addMessage('bot', 'خلينا نلاقيه: تقصد منتج لاستخدام إيه، وميزانيتك في حدود كام؟ أو ابعت صورته على واتساب ' + waNumber() + ' وهنقولك سعره ومتوفر ولا لأ من غير تخمين.');
+      const aiOut = await aiBrainAnswer(n, t);
+      if (aiOut) { state.unknownCount = 0; const m=addMessage('bot', aiOut, { chips: [{label:'قول نكتة',send:'قول نكتة'},{label:'منتجات المتجر',send:'منتجات'},{label:'التوصيل والدفع',send:'ما سعر الشحن؟'}] }); speakReply(aiOut); return m; }
       const fb = fallbackAnswer(t);
       trainingLog('unknown', t);
       state.unknownCount = (state.unknownCount || 0) + 1;
@@ -3329,5 +3460,5 @@
     addMessage('bot', 'اتبعت الملخص لصاحب المتجر ✓ وهيرد عليك هنا في نفس الدردشة.');
   }
   async function imageMerged(meta) { const out = imageMetaAnswer(meta || {}); if (out.products && out.products.length) { state.options = out.products.map(c => catalog().find(p => String(p.id) === String(c.id))).filter(Boolean); state.stage = 'ask_product'; state.pendingQty = 1; } return replyOut(out); }
-  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, helpRequestAnswer, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, showProductAnswer, productLinkOut, naturalConversationAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, phase16Answer, hesitationAnswer, packCountOf, contextTrailPush, rememberLastProducts, setDeps: d => { deps = d; } } };
+  window.NoorChatAssistant = { mount, sendMerged, imageMerged, sendHandoff, syncComplaints, reactionFor: assistantReaction, messages: () => state.messages.slice(), _test: { norm, matchProduct, parseQty, buildPreview, confirmationState, replyKind, smallTalk, faqAnswer, classifyIntent, helpRequestAnswer, contextAnswer, productAttrAnswer, recommendationAnswer, fallbackAnswer, assistantReaction, handle, state, francoToArabic, compareAnswer, categoryAnswer, cartAnswer, memoryAnswer, complaintTicket, complaintStatusAnswer, persistComplaintTicket, syncComplaints, saveMemory, loadMemory, generalAnswer, summarizeText, safeCalc, nextJoke, salesAnswer, complementAnswer, trainingLog, cartReminderCheck, emotionDetect, emotionAnswer, spamCheck, welcomeAbLog, logProductAsk, smallTalkMatch, isFollowUpNudge, quickButtonAnswer, conversationSummary, linkOrOrderAnswer, reservationAnswer, analyzeImageMeta, imageAnswer, imageMetaAnswer, showProductAnswer, productLinkOut, naturalConversationAnswer, nearestColorName, translateAnswer, identityAnswer, wantsHuman, descriptiveSearchAnswer, learnedReplyAnswer, bundleAnswer, internetAnswer, isStoreQuestion, studyAnswer, sensitiveTopic, looksGeneralQuestion, wikiQuery, fetchWikiSummary, rankProduct, trackSeen, applyMemory, memoryObject, syncRemoteMemory, compareDetailLine, compareScore, pickerAnswer, pickerResults, pickerUseFromText, occasionBundleAnswer, priceAlertAnswer, checkPriceAlerts, orderStatusText, generalDeeperAnswer, gameGuessAnswer, phase13Answer, phase14Answer, phase15SecurityAnswer, phase16Answer, hesitationAnswer, packCountOf, contextTrailPush, rememberLastProducts, aiBrainAnswer, phoneControlAnswer, timeDateAnswer, weatherAnswer, setDeps: d => { deps = d; } } };
 })();

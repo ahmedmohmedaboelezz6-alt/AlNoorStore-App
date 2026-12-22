@@ -6094,7 +6094,7 @@ function noorAssistantBridge(){
 async function noorAssistantOpen(){
   try{
     if(!window.NoorChatAssistant){
-      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=31").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
+      if(!noorAssistantLoading){ const t0=performance.now(); noorAssistantLoading=import("./chat-assistant.js?v=32").then(function(m){ window.__noorAssistantLoadMs=Math.round(performance.now()-t0); return m; }); }
       await noorAssistantLoading;
     }
     /* المساعد بلا لوحة منفصلة: ردوده تدخل نفس خط رسائل المتجر */
@@ -6131,7 +6131,7 @@ window.noorAssistantHandoffSend=async function(btn){
 };
 setTimeout(noorAssistantLauncher,2500);
 /* تحميل مسبق خامل للمساعد عشان أول رد يبقى فوري */
-setTimeout(function(){ try{ const load=function(){ if(!window.NoorChatAssistant&&!noorAssistantLoading){ noorAssistantLoading=import("./chat-assistant.js?v=31"); } }; if(window.requestIdleCallback) requestIdleCallback(load,{timeout:4000}); else load(); }catch(e){} },1200);
+setTimeout(function(){ try{ const load=function(){ if(!window.NoorChatAssistant&&!noorAssistantLoading){ noorAssistantLoading=import("./chat-assistant.js?v=32"); } }; if(window.requestIdleCallback) requestIdleCallback(load,{timeout:4000}); else load(); }catch(e){} },1200);
 
 /* ================= PRODUCT REVIEWS ================= */
 window.currentReviewRating=5;
