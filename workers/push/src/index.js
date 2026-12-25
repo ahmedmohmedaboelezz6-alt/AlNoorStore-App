@@ -329,20 +329,68 @@ async function officeCustomers(ctx) {
     pushCount: docs.filter((c) => c.hasPushToken === true).length,
     recentNames: named.slice(0, 5) };
 }
-function officeExtractMessage(text) {
+function officeAdContent(text) {
   const t = String(text || "").trim();
-  if (/[:：]/.test(t)) { const after = t.split(/[:：]/, 2)[1].trim(); if (after.length >= 2) return after; }
-  let n = normalizeArOffice(t);
-  const patterns = [/^(ابعت|ابعث|ارسال|ارسل|انشر|نشر|اعمل|حط|نزل)\s+/,
-    /^(اشعار|اعلان|منشور)\s+/, /^(في|علي)\s+المتجر\s+/,
-    /^(للكل|لكل|للعملاء|لعملاء|للزباين|للزبائن)\s*/];
-  let changed = true;
-  while (changed) { changed = false;
-    for (const pat of patterns) { const nn = n.replace(pat, "").trim();
-      if (nn !== n) { n = nn; changed = true; } } }
-  n = n.replace(/\s+(لكل العملاء|للعملاء|لكل الزباين|للزباين|في المتجر|علي المتجر)\s*$/, "").trim();
-  return n || "اهلا بيكم في متجر النور";
+  const colon = t.match(/^([^:：]{0,60})[:：]\s*(.+)$/s);
+  if (colon && /(ابعت|ارسل|انشر|اعلان|اشعار|منشور|قول|اكتب)/.test(normalizeArOffice(colon[1])))
+    return colon[2].trim();
+  return t;
 }
+function officeCleanTopic(topic) {
+  return normalizeArOffice(topic)
+    .replace(/(خصوما|خصوم|خصمات|خصوماتا)/g, "خصومات")
+    .replace(/(غدا|بكره)/g, "بكرة")
+    .replace(/(النهارده|انهارده|اليوم)/g, "النهارده")
+    .replace(/^(في|عندنا|هيكون في|هيبقي في)\s+/, "")
+    .replace(/\s+(في المتجر|علي المتجر|للكل|لكل العملاء|للعملاء)\s*$/, "")
+    .trim();
+}
+/* يوسف بيكتب الإعلان من عنده: الأمر بصيغة «قول/اكتب/اعلن إن...» أو
+   موضوع قصير زي «في خصومات غدا» بيتحول لعنوان ونص إعلاني مصقول،
+   والنص الجاهز اللي أحمد كاتبه بنفسه بيتنشر زي ما هو. */
+function officeComposeAd(text) {
+  let content = officeAdContent(text);
+  let n = normalizeArOffice(content);
+  // شيل غلاف الأمر العام لو موجود: ابعت إعلان في المتجر ...
+  n = n.replace(/^(ابعت|ابعث|ارسل|انشر|نشر|حط|نزل)\s+(اشعار|اعلان|منشور)\s+((في|علي)\s+المتجر\s+)?/, "")
+       .replace(/^(اشعار|اعلان|منشور)\s+((في|علي)\s+المتجر\s+)?/, "").trim();
+  const instruction = n.match(/^(قول|قل|قولهم|اكتب|اكتبلهم|اعلن|بلغ|عرف الناس|نادي)\s+(ان\s+|بان\s+)?(.+)$/)
+    || n.match(/^(اعمل|جهز|صيغ|اكتب)\s+(اعلان|منشور|اشعار)\s+(عن\s+|ان\s+)?(.+)$/);
+  const topicRaw = instruction ? (instruction[3] || instruction[4] || "") : n;
+  const topic = officeCleanTopic(topicRaw);
+  const isFragment = /^(في|عندنا)\s+/.test(n) || topic.split(" ").length <= 4;
+  if (!instruction && !isFragment) {
+    // نص إعلان جاهز من أحمد: يتنشر زي ما هو
+    const ready = content.replace(/^(ابعت|ارسل|انشر)\s+(إعلان|اعلان|إشعار|اشعار)\s+((في|على|علي)\s+المتجر\s+)?/, "").trim();
+    return { title: ready.split(/[.!؟\n]/)[0].trim().slice(0, 60) || "إعلان متجر النور",
+             message: ready, composed: false };
+  }
+  const tomorrow = /بكرة/.test(topic), today = /النهارده/.test(topic);
+  const when = tomorrow ? "بكرة" : today ? "النهارده" : "";
+  if (/خصومات|خصم|تخفيض|عروض/.test(topic)) {
+    return { composed: true,
+      title: (when ? "خصومات " + when : "خصومات وعروض") + " في متجر النور 🎉",
+      message: "استعدوا يا أهلنا! " + (when ? when + " " : "") +
+        "عندنا خصومات وعروض حلوة في متجر النور على منتجات مختارة. " +
+        "تابعونا ومتفوتوش الفرصة، واطلبوا من المتجر أو كلمونا واتساب." };
+  }
+  if (/منتج جديد|وصل|جديد/.test(topic)) {
+    return { composed: true, title: "جديد في متجر النور ✨",
+      message: "وصل جديد عندنا في متجر النور! " + topic.replace(/^في\s+/, "") +
+        ". تعالوا شوفوه واطلبوه من المتجر، أو كلمونا واتساب واحنا نوصله لحد عندكم." };
+  }
+  if (/توصيل|شحن/.test(topic)) {
+    return { composed: true, title: "التوصيل من متجر النور 🚚",
+      message: "أهلًا بيكم في متجر النور! " + topic +
+        ". اطلبوا من المتجر واحنا نوصل لحد باب البيت في المحلة والغربية." };
+  }
+  const statement = topic ? topic.charAt(0).toUpperCase() + topic.slice(1) : "عروض جديدة";
+  return { composed: true,
+    title: (statement.length <= 45 ? statement : "جديد في متجر النور") + " 📣",
+    message: "أهلًا بيكم في متجر النور! " + statement +
+      ". تابعونا عشان تعرفوا كل جديد، واطلبوا من المتجر أو كلمونا واتساب." };
+}
+function officeExtractMessage(text) { return officeComposeAd(text).message; }
 function officeDetectKind(text) {
   const n = normalizeArOffice(text);
   if (/فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n)) return "social_draft";
@@ -352,6 +400,7 @@ function officeDetectKind(text) {
   if (/حسابات|طلبات|مبيعات|فلوس/.test(n) || (/راجع/.test(n) && /متجر/.test(n))) return "orders_review";
   if (/افتح/.test(n) && /متجر/.test(n)) return "open_store";
   if (/(اقفل|اغلق)/.test(n) && /متجر/.test(n)) return "close_store";
+  if (/^(قول|قل|قولهم|اكتب|اكتبلهم|اعلن|بلغ)\s+(ان\s+|بان\s+)?.+/.test(n) && !/امتحان|نتيجه/.test(n)) return "publish_ad";
   if (/اشعار/.test(n)) return "publish_ad";
   if (/(انشر|اعلان|منشور)/.test(n) && /(متجر|عملاء|زباين)/.test(n)) return "publish_ad";
   return "unknown";
@@ -379,13 +428,15 @@ async function officeCommand(ctx, input) {
   }
   try {
     if (kind === "publish_ad") {
-      const body = officeExtractMessage(text);
-      const r = await officePublishAd(ctx, { title: body.slice(0, 60), message: body, active: true, employee: employeeId });
+      const ad = officeComposeAd(text);
+      const body = ad.message;
+      const r = await officePublishAd(ctx, { title: ad.title, message: ad.message, active: true, employee: employeeId });
       const pushNote = r.push && Number(r.push.sent) > 0 ? " ووصل بره لـ" + r.push.sent + " جهاز"
         : " والإشعار اتسجل وهيتبعت";
       return done(200, { ok: !!(r.adId && r.notificationId), ...r,
+        adTitle: ad.title, adMessage: ad.message,
         message: r.adId && r.notificationId
-          ? "نشرته على المتجر وبعت الإشعار ✓ الإعلان: " + body + pushNote + ". رقم الإعلان: " + r.adId
+          ? "نشرته على المتجر وبعت الإشعار ✓ الإعلان: " + ad.title + " — " + body + pushNote + ". رقم الإعلان: " + r.adId
           : "الإعلان اتسجل بس الإشعار ما اتأكدش، فمش هحسبها كاملة." });
     }
     if (kind === "open_store" || kind === "close_store") {
