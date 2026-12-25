@@ -9,3 +9,4 @@ STORE_URL = "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App"
 # الأسرار بتتضاف من لوحة Cloudflare أو wrangler secret put، مش هنا:
 #   FIREBASE_SERVICE_ACCOUNT_JSON
 #   WEBPUSH_VAPID_PRIVATE_KEY
+#   OFFICE_TOKEN (توكن المكتب الذكي، نفس قيمة إعدادات المكتب عند أحمد)
