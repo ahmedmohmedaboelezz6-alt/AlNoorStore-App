@@ -3811,6 +3811,13 @@ document
                 .getElementById("adActive")
                 .value==="true",
 
+            kind: document.getElementById("adKind")?.value==="companyAd" ? "companyAd" : "store",
+            company: String(document.getElementById("adCompany")?.value||"").trim(),
+            placement: document.getElementById("adPlacement")?.value==="featured" ? "featured" : "top",
+            startDate: document.getElementById("adStartDate")?.value || "",
+            endDate: document.getElementById("adEndDate")?.value || "",
+            price: Number(document.getElementById("adPrice")?.value || 0),
+
             effect:
                 document.getElementById("adEffect").value,
 
@@ -3831,6 +3838,11 @@ document
         if (!data.image && !data.title && !data.message) {
             toast("أضف صورة أو عنوانًا أو نصًا للإعلان", "error");
             return;
+        }
+        if(data.kind==="companyAd"){
+            if(!data.company){ toast("اكتب اسم الشركة للإعلان المدفوع","error"); document.getElementById("adCompany")?.focus(); return; }
+            if(data.startDate && data.endDate && data.endDate < data.startDate){ toast("تاريخ الانتهاء قبل تاريخ البداية","error"); return; }
+            if(data.buttonLink && !/^https?:\/\//i.test(data.buttonLink)){ toast("رابط إعلان الشركة لازم يبدأ بـ https://","error"); return; }
         }
 
         try{
@@ -12963,4 +12975,92 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       say("معرفناش نغيّر حالة المتجر من اللينك، دوس الزر الكبير هنا.","error");
     });
   }catch(err){console.error("Office deep link init",err);}
+})();
+
+/* ===== لينكات المكتب: نشر إعلان + أقسام الإدارة =====
+   ?office=publishAd&title=..&text=..[&kind=companyAd&company=..&placement=top|featured
+   &link=https://..&imageUrl=https://..&price=..&start=YYYY-MM-DD&end=YYYY-MM-DD
+   &buttonText=..&active=true|false&publish=1]
+   من غير publish=1: الإعلان يتجهز في النموذج وأحمد يدوس «نشر الإعلان».
+   مع publish=1 صراحةً ومسجل بجوجل: بيتنشر على طول.
+   ?office=orders|products|ads|customers|accounts : يروح للقسم على طول
+   (accounts = أموال Paymob / حسابات المتجر). */
+(function noorOfficeAdminDeepLinks(){
+  try{
+    const params=new URLSearchParams(location.search);
+    const office=params.get("office");
+    const sections={orders:"orders",products:"products",ads:"ads",customers:"customers",accounts:"paymob-money"};
+    if(office!=="publishAd"&&!sections[office])return;
+    const get=k=>String(params.get(k)||"").trim();
+    const draft={
+      title:get("title").slice(0,200), text:get("text").slice(0,2000),
+      kind:get("kind")==="companyAd"?"companyAd":"store",
+      company:get("company").slice(0,80),
+      placement:get("placement")==="featured"?"featured":"top",
+      link:get("link").slice(0,500), imageUrl:get("imageUrl").slice(0,500),
+      price:get("price"), start:get("start"), end:get("end"),
+      buttonText:get("buttonText").slice(0,60),
+      active:get("active")==="false"?"false":"true",
+      publish:get("publish")==="1"
+    };
+    ["office","title","text","kind","company","placement","link","imageUrl","price","start","end","buttonText","active","publish"]
+      .forEach(k=>params.delete(k));
+    const clean=location.pathname+(params.toString()?"?"+params.toString():"")+location.hash;
+    try{history.replaceState(null,"",clean);}catch(_){}
+    const say=(msg,type)=>{try{window.toast(msg,type||"success");}catch(_){}};
+    const go=async page=>{
+      document.querySelectorAll(".menu-item").forEach(x=>x.classList.toggle("active",x.dataset.page===page));
+      await window.showPage(page);
+      document.getElementById("sidebar")?.classList.remove("open");
+    };
+    const waitSignedAdmin=async()=>{
+      try{await Promise.race([auth.authStateReady(),new Promise(r=>setTimeout(r,8000))]);}catch(_){}
+      if(auth.currentUser&&!auth.currentUser.isAnonymous)return auth.currentUser;
+      return await new Promise(resolve=>{
+        let done=false;
+        const finish=u=>{if(done)return;done=true;try{unsub();}catch(_){}resolve(u||null);};
+        const unsub=onAuthStateChanged(auth,u=>{if(u&&!u.isAnonymous)finish(u);},()=>finish(null));
+        setTimeout(()=>finish(auth.currentUser&&!auth.currentUser.isAnonymous?auth.currentUser:null),6000);
+      });
+    };
+    (async()=>{
+      if(sections[office]){
+        await go(sections[office]);
+        say(office==="accounts"?"دي حسابات المتجر 💰":"تمام، ده القسم اللي طلبته ✅");
+        return;
+      }
+      await go("ads");
+      try{window.resetAdForm&&window.resetAdForm();}catch(_){}
+      const set=(id,val)=>{const el=document.getElementById(id);if(!el||val==="")return;el.value=val;
+        el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));};
+      set("adTitle",draft.title); set("adMessage",draft.text);
+      set("adKind",draft.kind); set("adCompany",draft.company);
+      set("adPlacement",draft.placement); set("adButtonLink",draft.link);
+      set("adImageUrl",draft.imageUrl); set("adPrice",draft.price);
+      set("adStartDate",draft.start); set("adEndDate",draft.end);
+      set("adButtonText",draft.buttonText); set("adActive",draft.active);
+      try{typeof updateAdPreview==="function"&&updateAdPreview();}catch(_){}
+      document.getElementById("adForm")?.scrollIntoView({behavior:"smooth",block:"start"});
+      if(!draft.publish){
+        say("الإعلان جاهز 📢 راجعه ودوس «نشر الإعلان»");
+        document.getElementById("adTitle")?.focus();
+        return;
+      }
+      const user=await waitSignedAdmin();
+      if(!user){
+        say("سجّل دخول بجوجل الأول، وبعدين دوس «نشر الإعلان» بنفسك.","error");
+        return;
+      }
+      if(draft.kind==="companyAd"&&!draft.company){
+        say("اكتب اسم الشركة الأول، وبعدين دوس «نشر الإعلان».","error");
+        document.getElementById("adCompany")?.focus();
+        return;
+      }
+      say("بننشر الإعلان على المتجر… 📢");
+      document.getElementById("adForm")?.requestSubmit();
+    })().catch(err=>{
+      console.error("Office admin deep link",err);
+      say("معرفناش نفتح القسم من اللينك، اختاره من القائمة.","error");
+    });
+  }catch(err){console.error("Office admin deep link init",err);}
 })();
