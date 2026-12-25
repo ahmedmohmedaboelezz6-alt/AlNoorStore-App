@@ -1,7 +1,7 @@
 
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInAnonymously, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, initializeAuth, indexedDBLocalPersistence, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInAnonymously, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 import {
     getFirestore,
@@ -45,11 +45,16 @@ const firebaseConfig = {
 /* ========================================================= */
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+/* v436: تسجيل جوجل مرة واحدة بس. الحفظ المحلي الدائم يتهيأ مع Auth من
+   أول لحظة (IndexedDB ثم localStorage) بدل setPersistence بعد إنشاء Auth،
+   عشان ما يحصلش سباق يقرأ الجلسة قبل تثبيت الحفظ فيطلب الدخول تاني. */
+let auth;
+try{
+    auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
+}catch(_){
+    auth = getAuth(app);
+}
 try{ auth.languageCode = "ar"; }catch(_){}
-/* تسجيل جوجل مرة واحدة بس: الجلسة تتحفظ محليًا على الجهاز دائمًا (مش جلسة
-   تبويب)، فاللي سجّل بجوجل ما يتطلبش منه تاني كل ما يفتح. الزر نفسه يفضل
-   موجود زي ما هو للي لسه ما سجّلش، ومفيش تخطي ولا حذف لتسجيل جوجل. */
 const noorAuthPersistenceReady = setPersistence(auth, browserLocalPersistence).then(()=>true).catch(()=>false);
 window.__noorGooglePersistenceReady = noorAuthPersistenceReady;
 
@@ -161,8 +166,18 @@ try{
 /* ===== دخول مجهول: عشان الزائر اللي مش داخل بجوجل يقدر يفتح الشات ويبعت ===== */
 let noorAnonymousPending=null;
 async function noorAnonSignIn(){
+  await noorAuthPersistenceReady;
   await auth.authStateReady();
   if(auth.currentUser) return auth.currentUser;
+  /* v436: اللي سجّل بجوجل مرة ما نعملوش جلسة مجهولة فوق جلسته أبدًا؛
+     الجلسة المجهولة كانت بتحل محل جلسة جوجل المحفوظة، وبعدها فحص
+     البداية يلاقي currentUser مجهول فيمسح الهوية ويطلب جوجل من جديد.
+     الهوية المحلية تفضل، وجلسة جوجل تسترجع في الخلفية. */
+  try{
+    const once=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null");
+    const stored=JSON.parse(localStorage.getItem("noor_gate_identity")||"null");
+    if((once&&once.uid&&once.id)||(stored&&(stored.authProvider==="google"||String(stored.id||"").startsWith("google_")))) return null;
+  }catch(_){}
   if(!noorAnonymousPending){
     noorAnonymousPending=signInAnonymously(auth).then(c=>c.user).catch(e=>{
       window.__noorAnonAuthError=e; console.warn("noor anon sign-in",e.code); return null;
@@ -1380,12 +1395,16 @@ function showEntryGate(options){
 async function noorHealOrphanGoogleIdentity(){
     try{
         if(!customer || !(customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))) return false;
+        /* v436: غياب جلسة Firebase لحظيًا (استرجاع بطيء، جلسة مجهولة من
+           صفحة تانية على نفس النطاق، أو مسح جزئي لبيانات المتصفح) مش
+           خروج صريح، فما نمسحش هوية جوجل ولا علامة «مرة واحدة» ولا
+           نفتح البوابة. الخروج الصريح بس هو اللي يمسح (persistCustomer
+           من زر الخروج)، والحساب المحذوف/المحظور من الإدارة يفضل
+           مقفولًا بالـtombstone زي ما هو. */
+        if(await noorIsDeletedAccount(customer.id)){ await noorEnforceDeletedAccount(); return true; }
+        await noorAuthPersistenceReady;
         await auth.authStateReady();
-        const u=auth.currentUser;
-        if(u && !u.isAnonymous) return false;
-        persistCustomer(null);
-        showEntryGate();
-        return true;
+        return false;
     }catch(_){ return false; }
 }
 window.noorHealOrphanGoogleIdentity=noorHealOrphanGoogleIdentity;
