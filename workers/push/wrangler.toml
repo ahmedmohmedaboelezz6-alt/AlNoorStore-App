@@ -10,3 +10,7 @@ STORE_URL = "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App"
 #   FIREBASE_SERVICE_ACCOUNT_JSON
 #   WEBPUSH_VAPID_PRIVATE_KEY
 #   OFFICE_TOKEN (توكن المكتب الذكي، نفس قيمة إعدادات المكتب عند أحمد)
+
+# جدولة أوامر المكتب الذكي: فحص كل دقيقة وتنفيذ اللي جه وقته
+[triggers]
+crons = ["*/1 * * * *"]
