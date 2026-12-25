@@ -1061,6 +1061,8 @@ const pageNames = {
 
     notifications:"الإشعارات",
 
+    office:"المكتب الذكي",
+
     settings:"إعدادات المتجر",
     stores:"إدارة المتاجر"
 
@@ -13063,4 +13065,87 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
       say("معرفناش نفتح القسم من اللينك، اختاره من القائمة.","error");
     });
   }catch(err){console.error("Office admin deep link init",err);}
+})();
+
+
+/* ===== المكتب الذكي: شخصيات مسؤولة، أوامر بتنفذ في المتجر، وسجل =====
+   التوكن بيتحفظ على جهاز أحمد بس (localStorage) ومش موجود في الكود العام.
+   التنفيذ نفسه في Cloudflare Worker برابط /office/command، وهو اللي بيتحقق
+   من التوكن ومن صلاحية الشخصية وبيسجل كل أمر في officeActions. */
+(function noorOfficePanel(){
+  const WORKER="https://alnoor-push.ahmedmohmedaboelezz6.workers.dev";
+  const EMPLOYEES=[
+    {id:"karim",name:"أستاذ كريم",role:"المدير",icon:"👔",color:"#f5c542",example:"راجع سجل المكتب"},
+    {id:"youssef",name:"يوسف",role:"متجر النور",icon:"🛍️",color:"#2dd4bf",example:"انشر إعلان في المتجر أهلًا بيكم في متجر النور"},
+    {id:"nada",name:"ندى",role:"الامتحانات",icon:"📝",color:"#a78bfa",example:"سجلي مهمة مراجعة نتايج الامتحان"},
+    {id:"sara",name:"سارة",role:"تيك توك والسوشيال",icon:"📱",color:"#fb7185",example:"اكتبي مسودة بوست تيك توك عن عرض النهاردة"},
+    {id:"mahmoud",name:"محمود",role:"الحسابات",icon:"🧮",color:"#60a5fa",example:"راجع حسابات المتجر والطلبات"},
+    {id:"mona",name:"منى",role:"خدمة العملاء وواتساب",icon:"💬",color:"#34d399",example:"راجعي العملاء وقوليلي ملخصهم"}
+  ];
+  let selected="youssef";
+  const $=id=>document.getElementById(id);
+  function esc(t){return String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  function renderEmployees(){
+    const box=$("officeEmployees"); if(!box) return;
+    box.innerHTML=EMPLOYEES.map(e=>
+      '<button type="button" data-office-emp="'+e.id+'" style="text-align:right;padding:12px;border-radius:14px;cursor:pointer;'+
+      'border:2px solid '+(e.id===selected?e.color:"rgba(255,255,255,.14)")+';background:rgba(255,255,255,.04);color:inherit">'+
+      '<div style="font-size:26px">'+e.icon+'</div><strong>'+esc(e.name)+'</strong>'+
+      '<div style="opacity:.75;font-size:13px">'+esc(e.role)+'</div></button>').join("");
+    box.querySelectorAll("[data-office-emp]").forEach(b=>b.addEventListener("click",()=>{
+      selected=b.dataset.officeEmp;
+      const emp=EMPLOYEES.find(e=>e.id===selected);
+      if($("officeSelectedName")) $("officeSelectedName").textContent=emp.name;
+      const cmd=$("officeCommand"); if(cmd&&!cmd.value.trim()) cmd.placeholder="مثال: "+emp.example;
+      renderEmployees();
+    }));
+  }
+  function token(){
+    const input=$("officeToken");
+    const typed=input?input.value.trim():"";
+    if(typed){ try{localStorage.setItem("noorOfficeToken",typed);}catch(_){} return typed; }
+    try{return localStorage.getItem("noorOfficeToken")||"";}catch(_){return "";}
+  }
+  async function call(path,payload){
+    const t=token();
+    if(!t) throw new Error("حط توكن المكتب مرة واحدة في الخانة اللي فوق، وبعدها نفّذ على طول.");
+    const res=await fetch(WORKER+path,{method:"POST",
+      headers:{"Content-Type":"application/json","X-Office-Token":t},
+      body:JSON.stringify({...payload,storeId:String(typeof activeAdminStoreId!=="undefined"?activeAdminStoreId:"main")})});
+    const data=await res.json().catch(()=>({}));
+    if(res.status===401) throw new Error("توكن المكتب مش صح، أو لسه ما اتحطش سر OFFICE_TOKEN في Cloudflare بنفس القيمة.");
+    return data;
+  }
+  window.noorOfficeSend=async function(){
+    const out=$("officeResult"), btn=$("officeSendBtn"), cmd=$("officeCommand");
+    const text=cmd?cmd.value.trim():"";
+    if(!text){ if(out) out.textContent="اكتب الأمر الأول."; return; }
+    if(btn) btn.disabled=true;
+    if(out) out.textContent="بينفذ…";
+    try{
+      const data=await call("/office/command",{employee:selected,text});
+      if(out) out.textContent=(data.message||(data.ok?"تمام ✓":"ما اتنفذش، جرّب تاني."));
+      if(data.ok&&cmd) cmd.value="";
+      if(data.ok) window.noorOfficeLoadLog();
+    }catch(err){ if(out) out.textContent=String(err&&err.message||err); }
+    finally{ if(btn) btn.disabled=false; }
+  };
+  window.noorOfficeLoadLog=async function(){
+    const box=$("officeLog"); if(!box) return;
+    try{
+      const data=await call("/office/log",{limit:20});
+      const names=Object.fromEntries(EMPLOYEES.map(e=>[e.id,e.name]));
+      box.innerHTML=(data.actions||[]).map(a=>
+        '<div style="padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04)">'+
+        (a.ok?"✅":"⚠️")+" <strong>"+esc(names[a.employee]||a.employee)+"</strong> — "+esc(a.command||a.kind)+
+        (a.detail?'<div style="opacity:.8;font-size:13px">'+esc(a.detail)+"</div>":"")+"</div>").join("")
+        || '<div style="opacity:.75">السجل لسه فاضي.</div>';
+    }catch(err){ box.innerHTML='<div>'+esc(String(err&&err.message||err))+"</div>"; }
+  };
+  function init(){
+    renderEmployees();
+    const input=$("officeToken");
+    try{ if(input&&localStorage.getItem("noorOfficeToken")) input.placeholder="التوكن محفوظ على الجهاز ده ✓ سيبه فاضي"; }catch(_){}
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
 })();

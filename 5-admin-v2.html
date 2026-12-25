@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<script>window.NOOR_BUILD="noor-v426";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
+<script>window.NOOR_BUILD="noor-v441";document.documentElement.setAttribute("data-noor-build",window.NOOR_BUILD);console.info("[AlNoor] build "+window.NOOR_BUILD);</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
@@ -180,6 +180,17 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
                 hidden>
                 0
             </span>
+
+        </button>
+
+
+        <button
+            class="menu-item"
+            data-page="office">
+
+            <i class="fa-solid fa-people-group"></i>
+
+            المكتب الذكي
 
         </button>
 
@@ -1877,6 +1888,34 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 </section>
 
+
+
+<!-- ================= AI OFFICE ================= -->
+<section class="page" id="page-office">
+  <div class="panel">
+    <div class="panel-header"><div>
+      <div class="panel-title">المكتب الذكي 🏢</div>
+      <div class="panel-subtitle">كل شخصية مسؤولة عن مجالها، وكلّمها وهي تنفذ في المتجر المفتوح في اللوحة دي</div>
+    </div></div>
+    <div class="panel-body">
+      <div id="officeEmployees" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px"></div>
+      <div class="form-group">
+        <label for="officeToken">توكن المكتب (مرة واحدة، بيتحفظ على الجهاز ده بس ومش بيظهر لحد)</label>
+        <input type="password" id="officeToken" autocomplete="off" placeholder="حط توكن المكتب هنا مرة واحدة">
+      </div>
+      <div class="form-group">
+        <label for="officeCommand">الأمر لـ<span id="officeSelectedName">يوسف</span></label>
+        <textarea id="officeCommand" rows="3" placeholder="مثال: انشر إعلان في المتجر أهلًا بيكم، خصم النهاردة على أدوات المطبخ"></textarea>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button type="button" class="btn btn-primary" id="officeSendBtn" onclick="noorOfficeSend()">نفّذ الأمر</button>
+        <button type="button" class="btn" onclick="noorOfficeLoadLog()">شوف سجل التنفيذ</button>
+      </div>
+      <div id="officeResult" style="white-space:pre-wrap;line-height:1.9;margin-bottom:12px"></div>
+      <div id="officeLog" style="display:grid;gap:8px"></div>
+    </div>
+  </div>
+</section>
 
 <!-- ================= NOTIFICATIONS ================= -->
 
