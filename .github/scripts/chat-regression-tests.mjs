@@ -50,7 +50,8 @@ function check(name, ok, detail='') { console.log((ok?'PASS':'FAIL')+' '+name+(o
 async function ask(x,q){ x.state.sendLog=[]; await x.A.sendMerged(q); return x.last(); }
 
 /* حراس ثابتة: قرارات أحمد لا تتراجع بصمت */
-check('لا رسائل صوتية في الدردشة', !/MediaRecorder|speechSynthesis/.test(chatCode));
+/* الرد الصوتي الاختياري (speechSynthesis) مسموح من v435؛ المحظور هو تسجيل/حفظ رسائل صوتية */
+check('لا رسائل صوتية محفوظة في الدردشة', !/MediaRecorder/.test(chatCode));
 check('لقب صاحب المتجر موجود', chatCode.includes('المهندس أحمد محمد السيد'));
 check('نية الحيرة موجودة', chatCode.includes('hesitationAnswer'));
 
