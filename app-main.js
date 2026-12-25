@@ -1,7 +1,7 @@
 
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, initializeAuth, indexedDBLocalPersistence, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, signInAnonymously, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, initializeAuth, indexedDBLocalPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInAnonymously, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
 import {
     getFirestore,
@@ -45,12 +45,15 @@ const firebaseConfig = {
 /* ========================================================= */
 
 const app = initializeApp(firebaseConfig);
-/* v436: تسجيل جوجل مرة واحدة بس. الحفظ المحلي الدائم يتهيأ مع Auth من
-   أول لحظة (IndexedDB ثم localStorage) بدل setPersistence بعد إنشاء Auth،
-   عشان ما يحصلش سباق يقرأ الجلسة قبل تثبيت الحفظ فيطلب الدخول تاني. */
+/* v437: تسجيل جوجل مرة واحدة بس، والزر لازم يرد دايمًا. الحفظ المحلي
+   الدائم يتهيأ مع Auth من أول لحظة (IndexedDB ثم localStorage)، ولازم
+   popupRedirectResolver يتبعت مع initializeAuth: من غيره signInWithPopup
+   وsignInWithRedirect بيفشلوا فورًا من غير ما نافذة جوجل تفتح أصلًا
+   (ده كان سبب «بدوس الدخول بجوجل ومفيش أي استجابة» في v436، لأن
+   getAuth كان بيضيف الـresolver لوحده وinitializeAuth لأ). */
 let auth;
 try{
-    auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
+    auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], popupRedirectResolver: browserPopupRedirectResolver });
 }catch(_){
     auth = getAuth(app);
 }
@@ -1191,7 +1194,14 @@ window.toast = function(message, type = "success"){
 
 /* ================= CUSTOMER ================= */
 
+function noorGoogleLoginError(msg){
+    const el=document.getElementById("noorGoogleLoginError");
+    if(el){ el.textContent=msg||""; el.hidden=!msg; }
+    if(msg) toast(msg,"error");
+}
+window.__noorGoogleHandlerReady=true;
 window.signInWithGoogle=async function(){
+    noorGoogleLoginError("");
     const btn=document.getElementById("noorGoogleLoginBtn");
     const label=btn?btn.querySelector(".noor-google-label"):null;
     const oldLabel=label?label.textContent:"";
@@ -1239,7 +1249,23 @@ window.signInWithGoogle=async function(){
             provider=new GoogleAuthProvider();
             provider.setCustomParameters({prompt:"select_account"});
         }
-        const result=await signInWithPopup(auth,provider);
+        let result;
+        try{
+            result=await signInWithPopup(auth,provider);
+        }catch(popupError){
+            /* متصفحات الموبايل (سامسونج إنترنت خصوصًا) ممكن تمنع النافذة
+               المنبثقة، خصوصًا بعد خطوات تحقق قبل الفتح. ساعتها نكمّل
+               بتحويل الصفحة كلها لجوجل بدل ما الزر يبقى ساكت، ونتيجة
+               الرجوع بتتلقط تحت بـgetRedirectResult. */
+            const code=popupError?.code||"";
+            if(code==="auth/popup-blocked"||code==="auth/operation-not-supported-in-this-environment"||code==="auth/cancelled-popup-request"){
+                if(label) label.textContent="بنفتح جوجل في نفس الصفحة…";
+                toast("النافذة المنبثقة اتمنعت، بنفتح تسجيل جوجل في نفس الصفحة…");
+                await signInWithRedirect(auth,provider);
+                return;
+            }
+            throw popupError;
+        }
         noorSessionMark();
         const saved=await saveGoogleCustomer(result.user);
         if(!saved) return;
@@ -1247,14 +1273,37 @@ window.signInWithGoogle=async function(){
         toast("تم تسجيل الدخول بحساب جوجل. أهلاً " + (saved?.name||""));
     }catch(error){
         console.error("Google sign-in failed",error);
-        const msg=error?.code==="auth/unauthorized-domain"?"تعذر تسجيل الدخول من هذا الرابط حاليًا.":error?.code==="auth/popup-closed-by-user"?"تم إغلاق نافذة تسجيل الدخول قبل اكتمال العملية.":"تعذر تسجيل الدخول بجوجل. حاول مرة أخرى.";
-        toast(msg,"error");
+        const code=error?.code||"";
+        const msg=code==="auth/unauthorized-domain"?"تعذر تسجيل الدخول من هذا الرابط حاليًا. كلّم إدارة المتجر."
+            :code==="auth/popup-closed-by-user"?"اتقفلت نافذة جوجل قبل ما التسجيل يكمّل. دوس «الدخول بجوجل» وحاول تاني."
+            :code==="auth/network-request-failed"?"النت مش واصل دلوقتي. اتأكد من الاتصال ودوس «الدخول بجوجل» تاني."
+            :code==="auth/too-many-requests"?"محاولات كتير ورا بعض. استنى دقيقة وحاول تاني."
+            :"تعذر تسجيل الدخول بجوجل. دوس الزر وحاول مرة أخرى، ولو فضلت كده كلّم إدارة المتجر.";
+        noorGoogleLoginError(msg);
     }finally{
         if(btn){ btn.disabled=false; btn.classList.remove("is-loading"); btn.removeAttribute("aria-busy"); }
         if(label) label.textContent=oldLabel||"الدخول بجوجل";
     }
 };
 
+/* v437: إكمال تسجيل جوجل لو رجعنا من تحويل الصفحة (بديل النافذة
+   المنبثقة على سامسونج إنترنت). نفس حفظ الملف والـtombstone بتوع
+   النافذة بالظبط، وأي خطأ بيظهر برسالة عربية واضحة مش صمت. */
+(async function noorCompleteGoogleRedirect(){
+    try{
+        const result=await getRedirectResult(auth);
+        if(!result||!result.user) return;
+        noorSessionMark();
+        const saved=await saveGoogleCustomer(result.user);
+        if(!saved) return;
+        document.getElementById("nameModal")?.classList.remove("show");
+        toast("تم تسجيل الدخول بحساب جوجل. أهلاً " + (saved?.name||""));
+    }catch(error){
+        console.error("Google redirect sign-in failed",error);
+        noorGoogleLoginError("تعذر إكمال تسجيل الدخول بجوجل بعد الرجوع. دوس «الدخول بجوجل» وحاول مرة أخرى.");
+        try{ showEntryGate(); }catch(_){}
+    }
+})();
 
 function createCustomerId(){
 

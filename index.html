@@ -58,7 +58,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=436">
+<link rel="modulepreload" href="./app-main.js?v=437">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4529,6 +4529,10 @@ function noorApplyBanner(value, size){
                     <span class="noor-google-label">الدخول بجوجل</span>
                     <span class="noor-google-spark" aria-hidden="true">✦</span>
                 </button>
+                <div id="noorGoogleLoginError" role="alert" hidden style="margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(248,113,113,.55);background:rgba(127,29,29,.35);color:#fecaca;font-size:13px;line-height:1.7;text-align:center"></div>
+                <script>/* v437: لو الزر اتداس قبل ما ملف المتجر يكمّل تحميل، ما يبقاش ساكت:
+                   يبين إنه بيجهّز، يستنى المعالج الحقيقي، ولو ما وصلش يقول السبب. */
+                if(!window.__noorGoogleHandlerReady){window.signInWithGoogle=function(){var b=document.getElementById("noorGoogleLoginBtn"),l=b?b.querySelector(".noor-google-label"):null,e=document.getElementById("noorGoogleLoginError"),old=l?l.textContent:"";if(b){b.disabled=true;b.setAttribute("aria-busy","true");}if(l)l.textContent="جاري تجهيز الدخول بجوجل…";if(e){e.hidden=true;e.textContent="";}var t=Date.now();(function wait(){if(window.__noorGoogleHandlerReady){if(b){b.disabled=false;b.removeAttribute("aria-busy");}if(l)l.textContent=old||"الدخول بجوجل";window.signInWithGoogle();return;}if(Date.now()-t>10000){if(b){b.disabled=false;b.removeAttribute("aria-busy");}if(l)l.textContent=old||"الدخول بجوجل";if(e){e.textContent="المتجر لسه بيحمّل أو النت بطيء. حدّث الصفحة ودوس «الدخول بجوجل» تاني.";e.hidden=false;}return;}setTimeout(wait,200);})();};}</script>
             </div>
 
             <button type="button" class="primary-btn ghost" id="nameModalSignOut" style="width:100%;margin-top:9px" onclick="noorSignOut()">
@@ -4749,7 +4753,7 @@ function noorApplyBanner(value, size){
 </div>
 
 <!-- FIREBASE -->
-<script type="module" src="./app-main.js?v=436"></script>
+<script type="module" src="./app-main.js?v=437"></script>
 
 
 <style id="noor-preview-theme">
