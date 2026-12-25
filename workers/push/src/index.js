@@ -221,15 +221,15 @@ function officeAuthorized(request, env) {
 
 /* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
 const OFFICE_EMPLOYEES = {
-  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply"] },
-  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store"] },
-  nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task"] },
-  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft"] },
-  mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review"] },
-  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply"] },
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel"] },
+  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store","knowledge","schedule_create","schedule_list","schedule_cancel"] },
+  nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task","knowledge","schedule_create","schedule_list","schedule_cancel"] },
+  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","knowledge","schedule_create","schedule_list","schedule_cancel"] },
+  mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review","knowledge","schedule_create","schedule_list","schedule_cancel"] },
+  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel"] },
 };
 const OFFICE_OWNER = { publish_ad:"youssef", delete_ad:"youssef", open_store:"youssef", close_store:"youssef",
-  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona" };
+  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim" };
 function token0(ctx) { return ctx.token; }
 function officeStoreId(input) {
   const id = String((input && input.storeId) || "main").trim() || "main";
@@ -427,8 +427,209 @@ function officeComposeAd(text) {
       ". تابعونا عشان تعرفوا كل جديد، واطلبوا من المتجر أو كلمونا واتساب." };
 }
 function officeExtractMessage(text) { return officeComposeAd(text).message; }
+
+/* ---------- معرفة واسعة لكل الموظفين + جدولة أوامر ----------
+   أسئلة عامة من النت (ويكيبيديا/DuckDuckGo، مجاني من غير مفتاح) مع ذكر
+   المصدر. معلومات المتجر/الامتحانات من بيانات حقيقية معروفة بس،
+   والأسعار والتوفر والدرجات والسياسات بتتصعّد لأحمد من غير اختراع. */
+const OFFICE_STORE_FACTS = [
+  [/مواعيد|بتفتح|بتقفل/, "المحل مفتوح كل يوم من ٩ الصبح لحد ١١ بالليل، والمتجر الإلكتروني شغال طول الوقت."],
+  [/عنوان|مكان المحل|فين المحل|فين المتجر/, "عنواننا: كفر الثعبانية بجانب مكتبة الشحات – المحلة الكبرى، الغربية."],
+  [/توصيل|شحن|بتوصلوا|دليفري/, "بنوصل في المحلة والغربية، ورسوم التوصيل بتظهر وانت بتأكد الطلب حسب منطقتك."],
+  [/دفع|فودافون كاش|انستاباي|كاش عند الاستلام/, "الدفع كاش عند الاستلام، أو فودافون كاش، أو إنستاباي."],
+  [/واتساب المتجر|رقم المتجر|رقمكم|رقم التليفون/, "واتساب المتجر: 01273248029."],
+  [/ازاي اطلب|طريقه الطلب|طريقة الطلب|اشتري ازاي/, "اختار المنتج وحطه في السلة، دوس السلة واختار الكمية ودوس «تم»، وكمل اسمك ورقمك وعنوانك وطريقة الدفع، وفي الآخر «إتمام الطلب»."],
+  [/رابط الامتحانات|لينك الامتحانات|موقع الامتحانات/, "موقع الامتحانات «المهندس احمد ابو العز»: https://ahmedmohmedaboelezz6-alt.github.io/AhmedAboElezz-Exam/"],
+  [/اعتماد النتايج|اعتماد النتائج|الدرجه الرسميه/, "الدرجة الرسمية بتفضل «قيد المراجعة» لحد ما أحمد يعتمدها من إدارة الامتحانات بنفسه."],
+  [/الاجابات الصح|امتى تظهر الاجابات/, "الإجابات الصح بتظهر بعد تسليم الامتحان بس، مش قبله ولا أثناءه."],
+];
+function officeLocalKnowledge(text) {
+  const n = normalizeArOffice(text);
+  if (/(درجتي|نتيجتي|درجات الطلبه|نتيجه طالب)/.test(n))
+    return "الدرجات ما بتتقالش من عندي يا أحمد، دي من إدارة الامتحانات بعد اعتمادك. الدرجة الرسمية بتفضل «قيد المراجعة» لحد ما تعتمدها بنفسك.";
+  if (/(بكام|سعر|ثمن)/.test(n) && /(متجر|عندكم|عندك|منتج|دي|ده)/.test(n))
+    return "سعر منتجات المتجر ما بقولوش من عندي يا أحمد عشان ما أخترعش رقم. السعر الأكيد في صفحة المنتج في المتجر.";
+  if (/(متوفر|موجود عندكم|فيه عندكم|نفد)/.test(n) && /(متجر|عندكم|منتج)/.test(n))
+    return "توفر منتج معين ما أقدرش أكده من عندي يا أحمد، ده بيبان من المتجر نفسه. مش هخترع توفر مش متأكد منه.";
+  if (/(استرجاع|استبدال|سياسه الارجاع|مده التوصيل)/.test(n))
+    return "دي سياسة لسه مش متأكدة عندي يا أحمد، فمش هخترعها. قولّي السياسة الرسمية وأحفظها وأقولها زي ما هي.";
+  for (const [re, answer] of OFFICE_STORE_FACTS) if (re.test(n)) return answer;
+  return null;
+}
+function officeIsKnowledgeQuestion(text) {
+  const n = officeCommandText(text);
+  if (/(بتقول ايه|مش فاهم|عامل ايه|صباح الخير|مساء الخير)/.test(n)) return false;
+  if (/(كام|عدد)\s+(طلب|عميل|زبون)/.test(n)) return false;
+  if (/اخبار الطلبات|عملت ايه|ايه اللي اتعمل/.test(n)) return false;
+  if (/^(ايه|ما هو|ما هي|ماهو|ماهي|من هو|من هي|مين|امتى|متى|فين|ازاي|كيف|ليه|لماذا|هل|عرف|اشرح|شرح|معلومات عن|كلمني عن|قول لي عن|قولي عن|عاوز اعرف|عايز اعرف|ابحث|دور على|كام عدد|ما معنى|معنى)(?:\s|$)/.test(n)) return true;
+  if (/معلومات عن|اشرح لي|اشرحلي|عرفني|ابحث عن|من النت|على النت/.test(n)) return true;
+  return false;
+}
+function officeKnowledgeQuery(text) {
+  let q = officeCommandText(text);
+  q = q.replace(/^(ابحث|دور)\s+(عن|على|علي)\s+/, "")
+       .replace(/^(عاوز اعرف|عايز اعرف|معلومات عن|كلمني عن|قول لي عن|قولي عن|اشرح لي|اشرحلي|اشرح|عرفني على|عرفني عن|عرفني)\s+/, "")
+       .replace(/^(ايه هو|ايه هي|ايه|ما هو|ما هي|ماهو|ماهي|من هو|من هي|مين هو|مين هي|مين|امتى|متى|فين|ازاي|كيف|ليه|لماذا|هل)\s+/, "")
+       .replace(/\s+(من النت|على النت|في النت)\s*$/, "").trim();
+  return q || officeCommandText(text);
+}
+async function officeFetchWikipedia(query, lang) {
+  const params = new URLSearchParams({ action: "query", format: "json", generator: "search",
+    gsrsearch: query, gsrlimit: "1", prop: "extracts|info", exintro: "1",
+    explaintext: "1", exsentences: "3", inprop: "url" });
+  const res = await fetch("https://" + lang + ".wikipedia.org/w/api.php?" + params,
+    { headers: { "User-Agent": "AlNoorOffice/12" } });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  const pages = Object.values((data.query && data.query.pages) || {});
+  for (const page of pages) {
+    const extract = String(page.extract || "").replace(/\s+/g, " ").trim();
+    if (extract.length >= 40)
+      return { title: page.title || "", extract: extract.slice(0, 700),
+        url: page.fullurl || ("https://" + lang + ".wikipedia.org/wiki/" + encodeURIComponent(String(page.title || "").replace(/ /g, "_"))),
+        source: lang === "ar" ? "ويكيبيديا العربية" : "Wikipedia" };
+  }
+  return null;
+}
+async function officeFetchDuckDuckGo(query) {
+  const params = new URLSearchParams({ q: query, format: "json", no_html: "1", skip_disambig: "1" });
+  const res = await fetch("https://api.duckduckgo.com/?" + params,
+    { headers: { "User-Agent": "AlNoorOffice/12" } });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  const abstract = String(data.AbstractText || "").replace(/\s+/g, " ").trim();
+  if (abstract.length >= 40)
+    return { title: data.Heading || "", extract: abstract.slice(0, 700),
+      url: data.AbstractURL || ("https://duckduckgo.com/?q=" + encodeURIComponent(query)),
+      source: "DuckDuckGo" };
+  return null;
+}
+async function officeKnowledgeAnswer(emp, text) {
+  const local = officeLocalKnowledge(text);
+  if (local) return { message: "أنا " + emp.name + " يا أحمد. " + local, source: "بيانات المتجر/الامتحانات" };
+  const query = officeKnowledgeQuery(text);
+  let hit = null;
+  for (const fn of [() => officeFetchWikipedia(query, "ar"),
+                    () => officeFetchDuckDuckGo(query),
+                    () => officeFetchWikipedia(query, "en")]) {
+    try { hit = await fn(); } catch (_) { hit = null; }
+    if (hit) break;
+  }
+  if (!hit) return null;
+  return { message: "أنا " + emp.name + " يا أحمد، دورت لك. حسب " + hit.source +
+      (hit.title ? " «" + hit.title + "»" : "") + ": " + hit.extract + "\nالمصدر: " + hit.url,
+    source: hit.source, sourceUrl: hit.url, title: hit.title };
+}
+/* جدولة: «ابعت إعلان ... الساعة 8 بالليل وانهي الساعة 10 بالليل» أو
+   «بعد 10 دقايق اقفل المتجر». الأوقات بتوقيت مصر. التنفيذ من Cron
+   الـWorker كل دقيقة، وبيتسجل في officeSchedules وسجل المكتب. */
+function cairoOffsetMs(ms) {
+  // مصر: UTC+2، وصيفي UTC+3 من آخر جمعة في أبريل لآخر خميس في أكتوبر
+  const y = new Date(ms).getUTCFullYear();
+  const lastFriApr = Date.UTC(y, 3, 30) - ((new Date(Date.UTC(y, 3, 30)).getUTCDay() + 2) % 7) * 864e5;
+  const lastThuOct = Date.UTC(y, 9, 31) - ((new Date(Date.UTC(y, 9, 31)).getUTCDay() + 3) % 7) * 864e5;
+  return (ms >= lastFriApr && ms < lastThuOct ? 3 : 2) * 3600e3;
+}
+function cairoClockToMs(hour, minute, period, tomorrow, baseMs) {
+  let h = hour;
+  if (["بالليل","مساء","ليلا","المغرب","العصر","الضهر","الظهر"].includes(period) && h < 12) h += 12;
+  if (["الصبح","صباحا"].includes(period) && h === 12) h = 0;
+  const cairoNow = new Date(baseMs + cairoOffsetMs(baseMs));
+  let cand = Date.UTC(cairoNow.getUTCFullYear(), cairoNow.getUTCMonth(), cairoNow.getUTCDate(), h, minute || 0)
+    - cairoOffsetMs(baseMs);
+  if (tomorrow) cand += 864e5;
+  else if (cand <= baseMs) cand += 864e5;
+  return cand;
+}
+const OFFICE_TIME_RE = /الساعه\s+(\d{1,2})(?::(\d{2}))?\s*(الصبح|صباحا|الضهر|الظهر|العصر|المغرب|بالليل|مساء|ليلا)?/;
+function officeParseSchedule(text, nowMs) {
+  const raw = String(text || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+  const marker = raw.match(/\[مجدول:(\d+)(?:-(\d+))?\]/);
+  if (marker)
+    return { action: "create", command: raw.replace(marker[0], "").trim(),
+      runAtMs: Number(marker[1]) * 1000, endAtMs: marker[2] ? Number(marker[2]) * 1000 : null };
+  let n = officeCommandText(raw);
+  if (/جدول منشورات|جدول فيسبوك/.test(n)) return null;
+  if (/ايه المجدول|اعرض المجدول|المجدول ايه|قايمه المجدول/.test(n)) return { action: "list" };
+  if (/(الغي|احذف|امسح|وقف)\s+(اخر\s+)?(مجدول|الجدوله)/.test(n)) return { action: "cancel" };
+  nowMs = nowMs || Date.now();
+  let endAtMs = null;
+  const endM = n.match(/\s*(?:و|ثم)?\s*(انهي|انهيه|اخلص|خلص|شيله|امسحه|وقفه|انهاء)\s+(?:بعد\s+(\d+)\s*(دقايق|دقيقه|ساعه|ساعات)|الساعه\s+(\d{1,2})(?::(\d{2}))?\s*(الصبح|صباحا|الضهر|الظهر|العصر|المغرب|بالليل|مساء|ليلا)?)/);
+  let endSpec = null;
+  if (endM) {
+    endSpec = endM[2] ? { afterMin: Number(endM[2]) * (/ساع/.test(endM[3]) ? 60 : 1) }
+      : { hour: Number(endM[4]), minute: Number(endM[5] || 0), period: endM[6] };
+    n = (n.slice(0, endM.index) + " " + n.slice(endM.index + endM[0].length)).trim();
+  }
+  let runAtMs = null;
+  const afterM = n.match(/بعد\s+(\d+)\s*(دقايق|دقيقه|ساعه|ساعات)/);
+  const clockM = n.match(OFFICE_TIME_RE);
+  const tomorrow = /بكره|غدا/.test(n);
+  if (afterM) {
+    runAtMs = nowMs + Number(afterM[1]) * (/ساع/.test(afterM[2]) ? 3600e3 : 60e3);
+    n = (n.slice(0, afterM.index) + " " + n.slice(afterM.index + afterM[0].length)).trim();
+  } else if (clockM) {
+    runAtMs = cairoClockToMs(Number(clockM[1]), Number(clockM[2] || 0), clockM[3], tomorrow, nowMs);
+    n = (n.slice(0, clockM.index) + " " + n.slice(clockM.index + clockM[0].length)).trim();
+  } else return null;
+  const command = n.replace(/^(جدول|مجدول|في)\s+/, "").replace(/\s+(بكره|النهارده|انهارده)\s*$/, "").trim();
+  if (command.length < 3) return null;
+  if (endSpec && endSpec.afterMin) endAtMs = runAtMs + endSpec.afterMin * 60e3;
+  else if (endSpec) {
+    endAtMs = cairoClockToMs(endSpec.hour, endSpec.minute, endSpec.period, false, runAtMs - 1000);
+    if (endAtMs <= runAtMs) endAtMs += 864e5;
+  }
+  return { action: "create", command, runAtMs, endAtMs };
+}
+const OFFICE_END_COMMAND = { publish_ad: "امسح آخر إعلان", open_store: "اقفل المتجر", close_store: "افتح المتجر" };
+function officeFmtCairo(ms) {
+  return new Date(ms + cairoOffsetMs(ms)).toISOString().slice(0, 16).replace("T", " ");
+}
+async function officeRunDueSchedules(env, origin) {
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const token = await accessToken(sa);
+  const base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents";
+  const docs = await fsQuery(base, token, "officeSchedules", {
+    from: [{ collectionId: "officeSchedules", allDescendants: true }], limit: 100 }).catch(() => []);
+  const now = Date.now();
+  let ran = 0;
+  for (const doc of docs) {
+    const m = String(doc._name || "").match(/documents\/(?:stores\/([^/]+)\/)?officeSchedules\//);
+    const storeId = (m && m[1]) || doc.storeId || "main";
+    const ctx = { token, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
+      origin: origin || "", base };
+    try {
+      if (doc.status === "pending" && Number(doc.runAtMs) <= now) {
+        const r = await officeCommand(ctx, { employee: doc.employee, text: doc.command, storeId, scheduled: true });
+        await fsPatch(token, doc._name, { status: doc.endAtMs ? "running" : "done",
+          result: String((r.body && r.body.message) || "").slice(0, 500),
+          resultAdId: (r.body && r.body.adId) || null, ranAtMs: now });
+        ran++;
+      } else if (doc.status === "running" && doc.endAtMs && Number(doc.endAtMs) <= now) {
+        let result = "انتهى الوقت المجدول.";
+        if (doc.resultAdId && doc.endCommand === "امسح آخر إعلان") {
+          await fsDelete(base, token, ctx.prefix + "ads/" + encodeURIComponent(doc.resultAdId));
+          await logOffice(ctx, { employee: doc.employee, kind: "delete_ad", ok: true,
+            command: doc.endCommand, detail: "scheduled-end ad=" + doc.resultAdId });
+          result = "انتهى الوقت المجدول ومسحت الإعلان نفسه ✓";
+        } else if (doc.endCommand) {
+          const r = await officeCommand(ctx, { employee: doc.employee, text: doc.endCommand, storeId, scheduled: true });
+          result = String((r.body && r.body.message) || result).slice(0, 500);
+        }
+        await fsPatch(token, doc._name, { status: "ended", endResult: result, endedAtMs: now });
+        ran++;
+      }
+    } catch (_) { /* يفضل مستني للمحاولة الجاية */ }
+  }
+  return ran;
+}
+
 function officeDetectKind(text) {
   const n = officeCommandText(text);
+  const sched = officeParseSchedule(text);
+  if (sched) return sched.action === "list" ? "schedule_list"
+    : sched.action === "cancel" ? "schedule_cancel" : "schedule_create";
+  if (officeIsKnowledgeQuestion(text)) return "knowledge";
   const social = /فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n);
   // حذف آخر إعلان: امسح/شيل/احذف آخر إعلان عملته، وامسح آخر حاجة عملتها
   if (/(امسح|احذف|شيل|الغي|لغي|تراجع)/.test(n) &&
@@ -465,9 +666,12 @@ async function officeCommand(ctx, input) {
       detail: body.message || body.error || "" });
     return { status, body: { employee: employeeId, kind, storeId: ctx.storeId, ...body } };
   };
-  if (kind === "unknown")
+  if (kind === "unknown") {
+    const ans = text.split(" ").length >= 2 ? await officeKnowledgeAnswer(emp, text).catch(() => null) : null;
+    if (ans) return done(200, { ok: true, ...ans });
     return done(200, { ok: false, error: "unknown-command",
-      message: "أنا " + emp.name + " (" + emp.role + "). الأمر ده مش واضح لي، جرّب: انشر إعلان، امسح آخر إعلان، افتح/اقفل المتجر، راجع الحسابات، أو ملخص العملاء." });
+      message: "أنا " + emp.name + " (" + emp.role + "). الأمر ده مش واضح لي، جرّب: انشر إعلان، امسح آخر إعلان، افتح/اقفل المتجر، راجع الحسابات، ملخص العملاء، أو اسألني أي سؤال عام وهجاوبك من النت بالمصدر." });
+  }
   if (!emp.can.includes(kind)) {
     const owner = OFFICE_EMPLOYEES[OFFICE_OWNER[kind]];
     return done(403, { ok: false, error: "out-of-scope",
@@ -475,6 +679,56 @@ async function officeCommand(ctx, input) {
         ". المسؤول عنه " + owner.name + " (" + owner.role + ")، كلّمه وهو ينفذه." });
   }
   try {
+    if (kind === "knowledge") {
+      const ans = await officeKnowledgeAnswer(emp, text);
+      if (ans) return done(200, { ok: true, ...ans });
+      return done(200, { ok: false, error: "no-answer",
+        message: "أنا " + emp.name + " يا أحمد، دورت وما لقيتش إجابة أكيدة، فمش هخترع. صيغ السؤال بكلمات أبسط أو اسألني عن حاجة تانية." });
+    }
+    if (kind === "schedule_create" || kind === "schedule_list" || kind === "schedule_cancel") {
+      const sched = officeParseSchedule(text);
+      if (kind === "schedule_list") {
+        const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeSchedules", { limit: 50 }).catch(() => []);
+        const pending = docs.filter((d) => d.status === "pending" || d.status === "running");
+        return done(200, { ok: true, schedules: pending.map((d) => ({ id: d.id, employee: d.employee,
+            command: d.command, runAtMs: d.runAtMs, endAtMs: d.endAtMs || null, status: d.status })),
+          message: pending.length
+            ? "المجدول المستني:\n" + pending.map((d) => "• " + (OFFICE_EMPLOYEES[d.employee] || {}).name +
+                ": «" + d.command + "» الساعة " + officeFmtCairo(Number(d.runAtMs)) +
+                (d.endAtMs ? " وينتهي " + officeFmtCairo(Number(d.endAtMs)) : "")).join("\n")
+            : "مفيش أوامر مجدولة مستنية يا أحمد." });
+      }
+      if (kind === "schedule_cancel") {
+        const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeSchedules", { limit: 50 }).catch(() => []);
+        const pending = docs.filter((d) => d.status === "pending")
+          .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+        if (!pending.length)
+          return done(200, { ok: false, error: "no-schedule", message: "مفيش مجدول مستني عشان ألغيه يا أحمد." });
+        await fsPatch(ctx.token, pending[0]._name, { status: "cancelled", cancelledAtMs: Date.now() });
+        return done(200, { ok: true, cancelled: pending[0].id,
+          message: "لغيت آخر مجدول ✓ كان: «" + pending[0].command + "» الساعة " +
+            officeFmtCairo(Number(pending[0].runAtMs)) + "، ومش هيتنفذ." });
+      }
+      const innerKind = officeDetectKind(sched.command);
+      if (innerKind !== "knowledge" && innerKind !== "unknown" && !emp.can.includes(innerKind)) {
+        const owner = OFFICE_EMPLOYEES[OFFICE_OWNER[innerKind]];
+        return done(403, { ok: false, error: "out-of-scope",
+          message: "الأمر المجدول ده مش مجالي يا أحمد، أنا " + emp.name + ". المسؤول عنه " +
+            owner.name + " (" + owner.role + ")، كلّمه وهو يجدوله وينفذه." });
+      }
+      const scheduleId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeSchedules", {
+        employee: employeeId, command: sched.command, innerKind,
+        runAtMs: sched.runAtMs, endAtMs: sched.endAtMs || null,
+        endCommand: OFFICE_END_COMMAND[innerKind] || null,
+        status: "pending", storeId: ctx.storeId,
+        createdAtMs: Date.now(), createdAt: new Date() });
+      return done(200, { ok: true, scheduleId, runAtMs: sched.runAtMs, endAtMs: sched.endAtMs,
+        message: "جدولته ✓ أنا " + emp.name + " هنفذ «" + sched.command + "» الساعة " +
+          officeFmtCairo(sched.runAtMs) + " بتوقيت مصر" +
+          (sched.endAtMs ? " وأنهيه الساعة " + officeFmtCairo(sched.endAtMs) +
+            (OFFICE_END_COMMAND[innerKind] ? " بـ«" + OFFICE_END_COMMAND[innerKind] + "»" : "") : "") +
+          ". بيتنفذ في وقته حتى لو برنامج المكتب مقفول، وقول «ايه المجدول» للعرض أو «الغي آخر مجدول» للإلغاء." });
+    }
     if (kind === "publish_ad") {
       const ad = officeComposeAd(text);
       const body = ad.message;
@@ -645,7 +899,12 @@ async function monaReply(ctx, input) {
   }).catch(() => []);
   if (existing.length) return { status: 200, body: { ok: true, skipped: "already-replied", replyId: existing[0].id } };
   const settings = await fsGet(ctx.base, ctx.token, ctx.prefix + "settings/store").catch(() => null);
-  const { reply, needsHuman } = monaCompose(String(msg.text || ""), settings);
+  let { reply, needsHuman } = monaCompose(String(msg.text || ""), settings);
+  if (needsHuman && officeIsKnowledgeQuestion(String(msg.text || "")) &&
+      !/(سعر|بكام|متوفر|موجود|اطلب|شكوي|مشكله|استرجاع)/.test(normalizeArOffice(String(msg.text || "")))) {
+    const ans = await officeKnowledgeAnswer(OFFICE_EMPLOYEES.mona, String(msg.text || "")).catch(() => null);
+    if (ans) { reply = "أهلًا بيك في متجر النور 🌟 " + ans.message.replace("يا أحمد", ""); needsHuman = false; }
+  }
   const replyId = await fsCreate(ctx.base, ctx.token, msgsPath, {
     sender: "admin", senderName: "منى — خدمة العملاء", type: "text", text: reply,
     source: "mona_office", employee: "mona", auto: true, monaReplyTo: messageId,
@@ -1119,7 +1378,11 @@ export default {
       webPushSkipped: subscriptions.length - wpTargets.length,
     });
   },
+  async scheduled(event, env, ctx) {
+    if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return;
+    ctx.waitUntil(officeRunDueSchedules(env, "https://alnoor-push.ahmedmohmedaboelezz6.workers.dev"));
+  },
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs };
