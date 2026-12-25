@@ -12905,3 +12905,62 @@ onAuthStateChanged(auth, user=>{ if(user) startNoorIsland(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initStoreChat, {once:true});
   else initStoreChat();
 })();
+
+/* ===== لينك المكتب: ?office=openStore / ?office=closeStore =====
+   زرار الموظف في المكتب بيفتح اللينك ده؛ بعد ما أحمد يكون مسجل
+   بجوجل، بنروح لإعدادات المتجر ونبدّل الحالة بس لو مختلفة عن
+   المطلوب، وبنشيل الباراميتر من اللينك عشان التحديث ما يعيدش. */
+(function noorOfficeStoreDeepLink(){
+  try{
+    const params=new URLSearchParams(location.search);
+    const office=params.get("office");
+    if(office!=="openStore"&&office!=="closeStore")return;
+    const wantOpen=office==="openStore";
+    params.delete("office");
+    const clean=location.pathname+(params.toString()?"?"+params.toString():"")+location.hash;
+    try{history.replaceState(null,"",clean);}catch(_){}
+    const say=(msg,type)=>{try{window.toast(msg,type||"success");}catch(_){}};
+    (async()=>{
+      /* استنى استرجاع جلسة جوجل قبل أي حاجة */
+      try{await Promise.race([auth.authStateReady(),new Promise(r=>setTimeout(r,8000))]);}catch(_){}
+      let user=auth.currentUser||null;
+      if(!user||user.isAnonymous){
+        /* يمكن تسجيل جوجل يكمل بعد لحظة؛ استنى شوية */
+        user=await new Promise(resolve=>{
+          let done=false;
+          const finish=u=>{if(done)return;done=true;try{unsub();}catch(_){}resolve(u||null);};
+          const unsub=onAuthStateChanged(auth,u=>{if(u&&!u.isAnonymous)finish(u);},()=>finish(null));
+          setTimeout(()=>finish(auth.currentUser&&!auth.currentUser.isAnonymous?auth.currentUser:null),6000);
+        });
+      }
+      /* روح لإعدادات المتجر في كل الأحوال عشان الزر الكبير قدامه */
+      try{
+        document.querySelectorAll(".menu-item").forEach(x=>x.classList.toggle("active",x.dataset.page==="settings"));
+        await window.showPage("settings");
+      }catch(_){}
+      if(!user||user.isAnonymous){
+        say("سجّل دخول بجوجل في المتجر الأول، وبعدين دوس زرار المكتب تاني. أو دوس الزر الكبير هنا بنفسك.","error");
+        return;
+      }
+      /* استنى تحميل إعدادات المتجر الحقيقية من قاعدة البيانات */
+      const deadline=Date.now()+20000;
+      while(!window.__noorSettingsLoaded&&Date.now()<deadline){
+        await new Promise(r=>setTimeout(r,300));
+      }
+      if(!window.__noorSettingsLoaded){
+        say("إعدادات المتجر ما حمّلتش، حدّث الصفحة ودوس الزر الكبير.","error");
+        return;
+      }
+      const isOpen=document.getElementById("storeOpen")?.value==="true";
+      if(isOpen===wantOpen){
+        say(wantOpen?"المتجر مفتوح أصلًا ✅":"المتجر مقفول أصلًا 🔴");
+        return;
+      }
+      say(wantOpen?"بنفتح المتجر…":"بنقفل المتجر…");
+      await window.toggleStoreOpenNow();
+    })().catch(err=>{
+      console.error("Office deep link",err);
+      say("معرفناش نغيّر حالة المتجر من اللينك، دوس الزر الكبير هنا.","error");
+    });
+  }catch(err){console.error("Office deep link init",err);}
+})();
