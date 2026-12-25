@@ -53,7 +53,7 @@ check('نطق على جمل بمعدل طبيعي', app.includes('noorVcSpeechCh
 check('رد فوري بلا تأخير مصطنع', app.includes('setTimeout(r, 40)') && !app.includes('Math.min(900, 300+'));
 check('كاش بحث النت وتوازي اللغات', chat.includes('wikiCache') && chat.includes('Promise.any'));
 check('لا تسجيل صوتي في كود المكالمة', !/MediaRecorder/.test(app.slice(app.indexOf('محادثة صوتية حية + كاميرا'), app.indexOf('window.noorInlineChatSend'))));
-check('لا صوت محفوظ في المساعد', !/MediaRecorder|speechSynthesis/.test(chat));
+check('لا صوت محفوظ في المساعد (الرد الصوتي الاختياري مسموح)', !/MediaRecorder/.test(chat));
 check('الكاميرا بإذن العميل فقط', app.includes('getUserMedia({video:') && index.includes('لا تعمل إلا بإذنك'));
 check('إيقاف الكاميرا والميكروفون عند الإنهاء', app.includes('getTracks().forEach') && app.includes('noorVoiceCameraClose'));
 
