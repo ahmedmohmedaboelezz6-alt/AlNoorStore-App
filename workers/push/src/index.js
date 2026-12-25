@@ -221,15 +221,15 @@ function officeAuthorized(request, env) {
 
 /* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
 const OFFICE_EMPLOYEES = {
-  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
-  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
-  nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
-  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
-  mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
-  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply","knowledge","team_learn","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
 };
 const OFFICE_OWNER = { publish_ad:"youssef", delete_ad:"youssef", open_store:"youssef", close_store:"youssef",
-  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim", attachment:"karim" };
+  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", team_learn:"karim", team_share:"karim", team_knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim", attachment:"karim" };
 function token0(ctx) { return ctx.token; }
 function officeStoreId(input) {
   const id = String((input && input.storeId) || "main").trim() || "main";
@@ -581,6 +581,97 @@ async function officeKnowledgeAnswer(emp, text) {
       (hit.title ? " «" + hit.title + "»" : "") + ": " + hit.extract + "\nالمصدر: " + hit.url,
     source: hit.source, sourceUrl: hit.url, title: hit.title };
 }
+
+/* ---------- ترابط الفريق: كريم يوزع معلومات والموظفين يشاركوا ----------
+   كريم يجمع من النت بالمصدر معلومة لكل موظف حسب مجاله (عند الطلب
+   وكل يوم الصبح من Cron)، تتحفظ في officeKnowledge لكل موظف ومشتركة
+   مع الباقيين، وكل موظف يقدر يشارك اللي اتعلمه، والمعلومات دي
+   بتتستخدم في ردودهم وبتتسجل في سجل المكتب وكفاءتهم. */
+const OFFICE_TEAM_TOPICS = {
+  karim: ["إدارة فرق العمل الصغيرة","التخطيط الاستراتيجي","إدارة المشاريع"],
+  youssef: ["التجارة الإلكترونية","تسويق المتاجر الإلكترونية","إدارة المخزون"],
+  nada: ["التعليم الإلكتروني","الاختبارات الإلكترونية","أساليب المذاكرة"],
+  sara: ["التسويق عبر وسائل التواصل الاجتماعي","تيك توك","إعلانات فيسبوك"],
+  mahmoud: ["المحاسبة المالية","مسك الدفاتر","إدارة التدفقات النقدية"],
+  mona: ["خدمة العملاء","رضا العملاء","التعامل مع شكاوى العملاء"],
+};
+function officeTeamTopic(employeeId, dayIndex) {
+  const list = OFFICE_TEAM_TOPICS[employeeId] || OFFICE_TEAM_TOPICS.karim;
+  return list[Math.abs(dayIndex) % list.length];
+}
+async function officeFetchTopic(topic) {
+  for (const fn of [() => officeFetchWikipedia(topic, "ar"),
+                    () => officeFetchDuckDuckGo(topic),
+                    () => officeFetchWikipedia(topic, "en")]) {
+    try { const hit = await fn(); if (hit) return hit; } catch (_) {}
+  }
+  return null;
+}
+async function officeSaveKnowledge(ctx, entry) {
+  const existing = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeKnowledge", { limit: 100 }).catch(() => []);
+  if (existing.some((d) => d.employee === entry.employee && d.sourceUrl && d.sourceUrl === entry.sourceUrl))
+    return null; // معلومة موجودة عند الموظف ده، ما نكررهاش
+  return fsCreate(ctx.base, ctx.token, ctx.prefix + "officeKnowledge", {
+    employee: entry.employee, topic: entry.topic, title: entry.title || "",
+    extract: String(entry.extract || "").slice(0, 700),
+    source: entry.source || "", sourceUrl: entry.sourceUrl || "",
+    sharedBy: entry.sharedBy, sharedWith: entry.sharedWith || [],
+    storeId: ctx.storeId, createdAtMs: Date.now(), createdAt: new Date() });
+}
+async function officeDistributeKnowledge(ctx, requestedBy) {
+  const dayIndex = Math.floor(Date.now() / 864e5);
+  const all = Object.keys(OFFICE_EMPLOYEES);
+  const lines = []; let saved = 0;
+  for (const id of all) {
+    const topic = officeTeamTopic(id, dayIndex + saved);
+    const hit = await officeFetchTopic(topic);
+    if (!hit) { lines.push("• " + OFFICE_EMPLOYEES[id].name + ": ما لقيتش معلومة أكيدة عن «" + topic + "» فما وزعتش حاجة مخترعة."); continue; }
+    const kid = await officeSaveKnowledge(ctx, { employee: id, topic, title: hit.title,
+      extract: hit.extract, source: hit.source, sourceUrl: hit.url, sharedBy: "karim",
+      sharedWith: all.filter((x) => x !== id) });
+    if (kid) saved++;
+    lines.push("• " + OFFICE_EMPLOYEES[id].name + " (" + OFFICE_EMPLOYEES[id].role + "): «" +
+      (hit.title || topic) + "» من " + hit.source + (kid ? " ✓ اتحفظت عنده واتشاركت مع الفريق" : " (موجودة عنده من قبل)"));
+    await logOffice(ctx, { employee: id, kind: "team_learn", ok: !!kid,
+      command: "معلومة من كريم: " + topic, detail: (hit.title || topic) + " — " + hit.url });
+  }
+  return { saved, lines };
+}
+async function officeTeamKnowledgeAnswer(ctx, emp, text) {
+  const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeKnowledge", { limit: 100 }).catch(() => []);
+  const words = officeKnowledgeQuery(text).split(" ").filter((w) => w.length >= 3);
+  let best = null, bestScore = 0;
+  for (const d of docs) {
+    const hay = normalizeArOffice((d.topic || "") + " " + (d.title || "") + " " + (d.extract || ""));
+    const score = words.filter((w) => hay.includes(normalizeArOffice(w))).length
+      + (d.employee === emp.id ? 0.5 : 0);
+    if (score > bestScore) { bestScore = score; best = d; }
+  }
+  if (!best || bestScore < 1) return null;
+  const from = OFFICE_EMPLOYEES[best.sharedBy];
+  return { message: "أنا " + emp.name + " يا أحمد، دي من قاعدة معرفة الفريق" +
+      (from ? " (شاركها " + from.name + ")" : "") + ": «" + (best.title || best.topic) + "» " +
+      best.extract + "\nالمصدر: " + best.sourceUrl,
+    source: best.source || "قاعدة معرفة الفريق", sourceUrl: best.sourceUrl, title: best.title || best.topic };
+}
+async function officeDailyTeamLearn(env) {
+  const now = Date.now();
+  const cairo = new Date(now + cairoOffsetMs(now));
+  if (cairo.getUTCHours() !== 9) return 0; // كل يوم ٩ الصبح بتوقيت مصر
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const token = await accessToken(sa);
+  const base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents";
+  const day = cairo.toISOString().slice(0, 10);
+  const state = await fsGet(base, token, "officeKnowledgeState/main").catch(() => null);
+  if (state && state.lastDay === day) return 0;
+  const ctx = { token, storeId: "main", prefix: "", projectId: sa.project_id, origin: "", base };
+  const r = await officeDistributeKnowledge(ctx, "cron");
+  const docName = "projects/" + sa.project_id + "/databases/(default)/documents/officeKnowledgeState/main";
+  await fsPatch(token, docName, { lastDay: day, saved: r.saved, updatedAtMs: now }).catch(() => {});
+  await logOffice(ctx, { employee: "karim", kind: "team_learn", ok: r.saved > 0,
+    command: "توزيع معلومات يومي على الفريق", detail: r.lines.join(" | ").slice(0, 500) });
+  return r.saved;
+}
 /* جدولة: «ابعت إعلان ... الساعة 8 بالليل وانهي الساعة 10 بالليل» أو
    «بعد 10 دقايق اقفل المتجر». الأوقات بتوقيت مصر. التنفيذ من Cron
    الـWorker كل دقيقة، وبيتسجل في officeSchedules وسجل المكتب. */
@@ -690,6 +781,9 @@ function officeDetectKind(text) {
   const sched = officeParseSchedule(text);
   if (sched) return sched.action === "list" ? "schedule_list"
     : sched.action === "cancel" ? "schedule_cancel" : "schedule_create";
+  if (/(وزع|وزعي|وزعوا|طور|طوري|علم|علمي|زود|زودي)/.test(n) && /(معلومات|الفريق|الموظفين|الفريق كله)/.test(n)) return "team_learn";
+  if (/شارك|شاركي/.test(n) && /(معلومه|معلومة|اتعلمت|تعلمت|الفريق)/.test(n)) return "team_share";
+  if (/(ايه اتعلمت|اتعلمت ايه|معلومات الفريق|قاعده معرفه|قاعدة معرفة|المعلومات اللي عندك|معلوماتك الجديده)/.test(n)) return "team_knowledge";
   if (officeIsKnowledgeQuestion(text)) return "knowledge";
   const social = /فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n);
   // حذف آخر إعلان: امسح/شيل/احذف آخر إعلان عملته، وامسح آخر حاجة عملتها
@@ -717,7 +811,7 @@ function officeDetectKind(text) {
 }
 async function officeCommand(ctx, input) {
   const employeeId = String(input.employee || "").trim();
-  const emp = OFFICE_EMPLOYEES[employeeId];
+  const emp = OFFICE_EMPLOYEES[employeeId]; if (emp) emp.id = employeeId;
   const text = String(input.text || input.command || "").trim().slice(0, 1000);
   if (!emp) return { status: 400, body: { ok: false, error: "unknown-employee", message: "الشخصية دي مش موجودة في المكتب." } };
   let attachment = null;
@@ -765,8 +859,37 @@ async function officeCommand(ctx, input) {
         message: "وصلني يا أحمد ✓ أنا " + emp.name + attNote +
           (text ? " وكلامك وصلني: «" + text + "»." : " قولّي عاوزني أعمل بيه إيه.") });
     }
+    if (kind === "team_learn") {
+      const r = await officeDistributeKnowledge(ctx, employeeId);
+      return done(200, { ok: r.saved > 0, saved: r.saved,
+        message: "أنا أستاذ كريم يا أحمد، جمعت من النت بالمصدر ووزعت على الفريق:\n" + r.lines.join("\n") +
+          "\nكل معلومة اتحفظت عند صاحبها واتشاركت مع باقي الفريق، وهيستخدموها في شغلهم وردودهم، واتسجلت في سجل المكتب." });
+    }
+    if (kind === "team_share") {
+      const topic = officeKnowledgeQuery(text.replace(/.*(شارك|شاركي)\s+(معلومه|معلومة)?\s*(مع الفريق)?\s*(عن)?\s*/, "")) || OFFICE_TEAM_TOPICS[employeeId][0];
+      const hit = await officeFetchTopic(topic);
+      if (!hit) return done(200, { ok: false, error: "no-answer",
+        message: "أنا " + emp.name + " يا أحمد، دورت عن «" + topic + "» وما لقيتش معلومة أكيدة، فما شاركتش حاجة مخترعة." });
+      const kid = await officeSaveKnowledge(ctx, { employee: employeeId, topic, title: hit.title,
+        extract: hit.extract, source: hit.source, sourceUrl: hit.url, sharedBy: employeeId,
+        sharedWith: Object.keys(OFFICE_EMPLOYEES).filter((x) => x !== employeeId) });
+      return done(200, { ok: true, knowledgeId: kid,
+        message: "شاركتها مع الفريق ✓ أنا " + emp.name + " اتعلمت عن «" + (hit.title || topic) +
+          "» من " + hit.source + ": " + hit.extract + "\nالمصدر: " + hit.url +
+          (kid ? "\nاتحفظت في قاعدة معرفة الفريق وكل الموظفين يقدروا يستخدموها." : "\nوهي موجودة في قاعدة الفريق من قبل.") });
+    }
+    if (kind === "team_knowledge") {
+      const docs = (await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeKnowledge", { limit: 100 }).catch(() => []))
+        .filter((d) => d.employee === employeeId || (d.sharedWith || []).includes(employeeId))
+        .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0)).slice(0, 8);
+      return done(200, { ok: true, knowledge: docs.map((d) => ({ topic: d.topic, title: d.title, sourceUrl: d.sourceUrl, sharedBy: d.sharedBy })),
+        message: docs.length ? "أنا " + emp.name + " يا أحمد، آخر معلومات الفريق اللي عندي:\n" +
+            docs.map((d) => "• «" + (d.title || d.topic) + "» شاركها " + ((OFFICE_EMPLOYEES[d.sharedBy] || {}).name || d.sharedBy) + " — " + d.sourceUrl).join("\n")
+          : "لسه مفيش معلومات فريق محفوظة عندي يا أحمد. قول لكريم «وزع معلومات على الفريق» وهيجمع لنا من النت بالمصدر." });
+    }
     if (kind === "knowledge") {
-      const ans = await officeKnowledgeAnswer(emp, text);
+      const teamAns = await officeTeamKnowledgeAnswer(ctx, emp, text).catch(() => null);
+      const ans = teamAns || await officeKnowledgeAnswer(emp, text);
       if (ans) return done(200, { ok: true, ...ans });
       return done(200, { ok: false, error: "no-answer",
         message: "أنا " + emp.name + " يا أحمد، دورت وما لقيتش إجابة أكيدة، فمش هخترع. صيغ السؤال بكلمات أبسط أو اسألني عن حاجة تانية." });
@@ -1487,9 +1610,9 @@ export default {
   },
   async scheduled(event, env, ctx) {
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return;
-    ctx.waitUntil(officeRunDueSchedules(env, "https://alnoor-push.ahmedmohmedaboelezz6.workers.dev"));
+    ctx.waitUntil(Promise.all([officeRunDueSchedules(env, "https://alnoor-push.ahmedmohmedaboelezz6.workers.dev"), officeDailyTeamLearn(env).catch(() => 0)]));
   },
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment, officeDistributeKnowledge, officeTeamTopic, officeTeamKnowledgeAnswer, officeSaveKnowledge };
