@@ -35,3 +35,5 @@
 - `GET /health`: بيقول `configured` و`officeConfigured` من غير أي قيم سرية.
 
 النشر على السوشيال رسميًا لسه محتاج ربط حسابات سارة الرسمية بموافقة أحمد؛ لحد ما ده يحصل المسودة بتتحفظ في `officeDrafts` ومش بتتقدم كأنها اتنشرت.
+
+<!-- Deploy via Cloudflare Workers Builds (root: workers/push). -->
