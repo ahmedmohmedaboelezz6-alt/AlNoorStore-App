@@ -9568,6 +9568,16 @@ window.deleteOwnCustomerChatMessage = async function(messageId,source){
         if(!sentAt || (Date.now()-sentAt) > (window.__noorDeleteWin || PRIVATE_CHAT_DELETE_WINDOW_MS))
             return toast("انتهت مهلة حذف الرسالة (دقيقتان)","error");
         try{ window.noorDeleteFly(source); }catch(_){}
+        /* منى خدمة العملاء ترد بنفسها في نفس المحادثة: بنبعت رقم الرسالة
+           بس للـWorker وهو يتحقق منها ويرد مرة واحدة، ويصعّد السعر
+           والتوفر والطلب للمهندس أحمد من غير اختراع أسعار. */
+        try{
+            const __mid = (__monaRef && __monaRef.id) || ((__monaRef && __monaRef.name) ? String(__monaRef.name).split("/").pop() : "");
+            if(__mid && (messageData.type||"text")==="text" && String(messageData.text||"").trim()){
+                fetch("https://alnoor-push.ahmedmohmedaboelezz6.workers.dev/mona/reply",{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},keepalive:true,
+                    body:JSON.stringify({customerId:String(customer.id),messageId:String(__mid),storeId:String(activeStoreId||"main")})}).catch(()=>{});
+            }
+        }catch(_){}
         if(customer.authProvider==="anonymous" && NOOR_GUEST_REST){
             try{
                 await noorRestMessageDelete(customer.id,id);
@@ -9602,7 +9612,7 @@ window.deleteOwnCustomerChatMessage = async function(messageId,source){
 async function saveMessageToFirestore(messageData){
     if(customer?.authProvider!=="anonymous" && !await verifyCustomerAllowed()) return;
     try{
-        await noorGuestWriteMessage(
+        const __monaRef = await noorGuestWriteMessage(
             customer.id,
             {
                 ...messageData,
