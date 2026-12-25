@@ -1103,25 +1103,8 @@ window.noorApplyStoreNameBranding=noorApplyStoreNameBranding;
 /* شاشة «المتجر مغلق»: صورة إعلان النور مش بتنفع لمتجر تاني — بنعرض لوجو المتجر واسمه مكانها */
 function noorBrandClosedScreen(){
   try{
-    const isMain=(typeof activeStoreId==="undefined")||String(activeStoreId)==="main";
-    if(isMain) return;
-    const visual=document.querySelector(".store-closed-visual");
-    if(!visual) return;
-    const img=visual.querySelector("img");
-    if(img) img.style.display="none";
-    let card=document.getElementById("noorClosedBrand");
-    if(!card){
-      card=document.createElement("div");
-      card.id="noorClosedBrand";
-      card.style.cssText="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:26px 18px;border-radius:18px;background:rgba(23,19,16,.035);border:1px solid rgba(23,19,16,.10);text-align:center;min-height:180px";
-      visual.appendChild(card);
-    }
-    const name=noorStoreDisplayName();
-    const logo=String((storeSettings&&(storeSettings.logoUrl||storeSettings.logo))||"");
-    const safeName=name.replace(/[<>&]/g,"");
-    card.innerHTML='<img alt="'+safeName+'" src="'+(logo||("./logos/"+String(activeStoreId)+".webp"))+'" style="width:88px;height:88px;border-radius:50%;object-fit:cover;background:#0b111b" onerror="this.style.visibility=\'hidden\'">'
-      +'<strong style="font-size:19px;color:var(--ink,#171310)">'+safeName+'</strong>'
-      +'<span style="font-size:12px;color:var(--ink-soft,#4a4038)"></span>';
+    const el=document.getElementById("storeSceneName");
+    if(el) el.textContent=noorStoreDisplayName();
   }catch(_){}
 }
 window.noorBrandClosedScreen=noorBrandClosedScreen;
@@ -3170,42 +3153,81 @@ function noorTenantTextSweep(){
 }
 
 function applyStoreVisibility(){
-    try{
-        const art=document.querySelector("[data-noor-closed-art]");
-        const scr=document.getElementById("storeClosedScreen");
-        const isMain=(typeof activeStoreId==="undefined")||String(activeStoreId)==="main";
-        if(art && scr && !scr.hidden && isMain && !art.getAttribute("src")) art.setAttribute("src", art.getAttribute("data-src")||"./closed-art.webp");
-    }catch(_){}
-
     const screen=document.getElementById("storeClosedScreen");
     if(!screen) return;
 
     const open = storeIsOpen === true && noorWithinWorkingHours();
     /* v389: «إظهار رسالة الإغلاق» من اللوحة كان بيتحفظ والمتجر بيجاهله */
     try{ const cm=document.getElementById("storeClosedMessage"); if(cm) cm.hidden = !!(storeSettings && storeSettings.showClosedMessage===false); }catch(_){}
-
-    document.body.classList.toggle("store-is-closed", !open);
-    screen.classList.toggle("show", !open);
-
-    // عند فتح المتجر: نخفي شاشة القفل/صورة الإغلاق بالكامل من الصفحة.
-    screen.hidden = open;
-    screen.setAttribute("aria-hidden", open ? "true" : "false");
+    try{ const nm=document.getElementById("storeSceneName"); if(nm && typeof noorStoreDisplayName==="function") nm.textContent=noorStoreDisplayName(); }catch(_){}
 
     const cartEl=document.getElementById("cart");
     const overlayEl=document.getElementById("overlay");
 
-    /* v424: الإعدادات بتتحدث كل شوية (حضور الإدارة)، وقفل السلة هنا
-       كان بيقفلها على العميل وهو بيطلب. نقفل بس عند الانتقال للإغلاق. */
+    /* v424: نقفل السلة بس عند الانتقال للإغلاق، مش مع كل تحديث إعدادات. */
     const wasOpen=window.__noorStoreWasOpen;
     window.__noorStoreWasOpen=open;
+    const sign=document.getElementById("storeSceneSign");
+    const bubble=document.getElementById("storeSceneBubble");
+    const statusText=document.getElementById("storeClosedStatusText");
+    const reduceMotion=!!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
     if(open){
         if(wasOpen===false){ cartEl?.classList.remove("open"); overlayEl?.classList.remove("show"); }
+        /* v438: لو العميل كان شايف شاشة القفل والإدارة فتحت، الستارة تطلع
+           واللافتة تتقلب «مفتوح» والشخصية تنط، وبعدها الشاشة تختفي. */
+        if(screen.classList.contains("is-opening")){
+            /* تحديث إعدادات وصل أثناء حركة الفتح: سيب الستارة تكمل */
+        }else if(wasOpen===false && !screen.hidden && screen.classList.contains("show")){
+            if(sign) sign.textContent="مفتوح";
+            if(bubble) bubble.textContent="أهلًا بيك، فتحنا 🎉";
+            if(statusText) statusText.textContent="حالة المتجر: مفتوح الآن";
+            document.body.classList.remove("store-is-closed");
+            screen.classList.remove("is-closing");
+            screen.classList.add("is-opening");
+            screen.setAttribute("aria-hidden","false");
+            clearTimeout(window.__noorStoreOpenTimer);
+            window.__noorStoreOpenTimer=setTimeout(function(){
+                if(window.__noorStoreWasOpen!==true) return;
+                screen.classList.remove("show","is-opening");
+                screen.hidden=true;
+                screen.setAttribute("aria-hidden","true");
+                if(sign) sign.textContent="مغلق";
+                if(bubble) bubble.textContent="نعود لكم قريبًا ❤️";
+                if(statusText) statusText.textContent="حالة المتجر: مغلق حاليًا";
+            }, reduceMotion?60:1950);
+        }else{
+            clearTimeout(window.__noorStoreOpenTimer);
+            document.body.classList.remove("store-is-closed");
+            screen.classList.remove("show","is-opening","is-closing");
+            screen.hidden=true;
+            screen.setAttribute("aria-hidden","true");
+        }
     }else{
+        clearTimeout(window.__noorStoreOpenTimer);
         cartEl?.classList.remove("open");
         overlayEl?.classList.remove("show");
         document.getElementById("notificationPanel")?.classList.remove("show"); document.body.classList.remove("noor-notifications-open");
         document.getElementById("nameModal")?.classList.remove("show");
         document.getElementById("productModal")?.classList.remove("show");
+        if(sign) sign.textContent="مغلق";
+        if(bubble) bubble.textContent="نعود لكم قريبًا ❤️";
+        if(statusText) statusText.textContent="حالة المتجر: مغلق حاليًا";
+        document.body.classList.add("store-is-closed");
+        screen.hidden=false;
+        screen.classList.add("show");
+        screen.setAttribute("aria-hidden","false");
+        /* v438: القفل وهو العميل جوه: الستارة تنزل قدام عينه */
+        if(wasOpen===true && !reduceMotion){
+            screen.classList.remove("is-opening");
+            screen.classList.remove("is-closing");
+            void screen.offsetWidth;
+            screen.classList.add("is-closing");
+            clearTimeout(window.__noorStoreCloseTimer);
+            window.__noorStoreCloseTimer=setTimeout(function(){ screen.classList.remove("is-closing"); },1300);
+        }else if(!screen.classList.contains("is-closing")){
+            screen.classList.remove("is-opening","is-closing");
+        }
     }
 }
 

@@ -7093,6 +7093,7 @@ window.loadStoreSettings = async function loadStoreSettings(){
             renderStoreLogoPreview(storeSettings.logo || storeSettings.logoUrl || "");
             renderStoreIntroAdmin();
             updateStoreStatusBadge();
+            if(window.renderStoreOpenToggle) window.renderStoreOpenToggle();
         }
         window.__noorSettingsLoaded=true;
     }catch(e){ console.error(e); lazySectionsLoaded.settings=false; toast("تعذر تحميل إعدادات المتجر، افتح الصفحة تاني قبل الحفظ","error"); }
@@ -7140,7 +7141,65 @@ function updateStoreStatusBadge(){
     const b=document.getElementById("storeStatusBadge");
     b.className="status " + (open ? "green":"red");
     b.textContent=open ? "المتجر مفتوح" : "المتجر مغلق";
+    if(window.renderStoreOpenToggle && !document.getElementById("storeOpenToggleBtn")?.classList.contains("is-saving")) window.renderStoreOpenToggle();
 }
+
+/* ===== v438: دوسة واحدة تفتح/تقفل المتجر فعليًا مع ستارة ولافتة حية ===== */
+window.renderStoreOpenToggle=function renderStoreOpenToggle(saving){
+    const btn=document.getElementById("storeOpenToggleBtn");
+    if(!btn) return;
+    const open=document.getElementById("storeOpen")?.value==="true";
+    btn.classList.toggle("is-open",open);
+    btn.classList.toggle("is-saving",!!saving);
+    btn.disabled=!!saving;
+    btn.setAttribute("aria-pressed",open?"true":"false");
+    const sign=document.getElementById("storeOpenToggleSign");
+    const title=document.getElementById("storeOpenToggleTitle");
+    const hint=document.getElementById("storeOpenToggleHint");
+    const state=document.getElementById("storeOpenToggleState");
+    if(sign) sign.textContent=open?"مفتوح":"مغلق";
+    if(title) title.textContent=saving?(open?"بنفتح المتجر…":"بنقفل المتجر…"):(open?"المتجر مفتوح حاليًا":"المتجر مغلق حاليًا");
+    if(hint) hint.textContent=saving?"استنى ثانية، بنحفظ الحالة عند العملاء…":(open?"دوس هنا مرة واحدة والمتجر هيقفل عند العملاء على طول، والستارة هتنزل قدامهم.":"دوس هنا مرة واحدة والمتجر هيفتح عند العملاء على طول، والستارة هتطلع قدامهم.");
+    if(state) state.textContent=saving?"⏳ بيتحفظ…":(open?"🟢 مفتوح — دوس للقفل":"🔴 مغلق — دوس للفتح");
+};
+window.toggleStoreOpenNow=async function toggleStoreOpenNow(){
+    const btn=document.getElementById("storeOpenToggleBtn");
+    const errBox=document.getElementById("storeOpenToggleError");
+    if(errBox){ errBox.hidden=true; errBox.textContent=""; }
+    if(!window.__noorSettingsLoaded){
+        const msg="استنى تحميل إعدادات المتجر الأول، أو افتح الصفحة تاني وبعدين دوس.";
+        if(errBox){ errBox.textContent="⚠️ "+msg; errBox.hidden=false; }
+        toast(msg,"error");
+        return;
+    }
+    const select=document.getElementById("storeOpen");
+    const wasOpen=select?.value==="true";
+    const nextOpen=!wasOpen;
+    /* شكل فوري: الستارة واللافتة يتحركوا مع الدوسة، والحفظ يأكد بعدها */
+    if(select) select.value=String(nextOpen);
+    updateStoreStatusBadge();
+    if(btn){ btn.classList.remove("is-flipping"); void btn.offsetWidth; btn.classList.add("is-flipping"); }
+    window.renderStoreOpenToggle(true);
+    try{
+        await setDoc(doc(db,"settings","store"),{open:nextOpen,updatedAt:serverTimestamp()},{merge:true});
+        const verify=await getDoc(doc(db,"settings","store"));
+        if(!verify.exists() || verify.data().open!==nextOpen) throw new Error("الحفظ ما اتأكدش من قاعدة البيانات");
+        storeSettings={...storeSettings,open:nextOpen};
+        window.renderStoreOpenToggle(false);
+        toast(nextOpen?"اتفتح المتجر عند العملاء 🎉":"اتقفل المتجر عند العملاء 🔴");
+    }catch(err){
+        console.error("Toggle store open",err);
+        if(select) select.value=String(wasOpen);
+        updateStoreStatusBadge();
+        window.renderStoreOpenToggle(false);
+        const why=String(err?.code||err?.message||err||"");
+        const msg="معرفناش "+(nextOpen?"نفتح":"نقفل")+" المتجر، الحالة زي ما هي. "+(why.includes("permission")?"راجع صلاحيات Firebase.":"راجع النت وحاول تاني.")+(why?" ("+why+")":"");
+        if(errBox){ errBox.textContent="⚠️ "+msg; errBox.hidden=false; }
+        toast(msg,"error");
+    }finally{
+        setTimeout(function(){ btn?.classList.remove("is-flipping"); },900);
+    }
+};
 
 /* ===== فيديو مقدمة المتجر: رفع/تبديل/حذف/افتراضي من الإدارة =====
    الفيديو بيتخزن مجزأ base64 في storeIntroVideo (نفس أسلوب تطبيق
@@ -7254,8 +7313,9 @@ document.getElementById("storeLogoFile")?.addEventListener("change",e=>{
     reader.readAsDataURL(file);
 });
 
-document.getElementById("storeOpen")?.addEventListener("change",updateStoreStatusBadge);
+document.getElementById("storeOpen")?.addEventListener("change",function(){ updateStoreStatusBadge(); if(window.renderStoreOpenToggle) window.renderStoreOpenToggle(); });
 
+if(window.renderStoreOpenToggle) window.renderStoreOpenToggle();
 document.getElementById("storeSettingsForm")?.addEventListener("submit",async e=>{
     e.preventDefault();
     /* v424: الحفظ قبل نجاح التحميل كان بيكتب افتراضيات فاضية فوق الإعدادات الحقيقية */
