@@ -221,15 +221,16 @@ function officeAuthorized(request, env) {
 
 /* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
 const OFFICE_EMPLOYEES = {
-  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review"] },
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply"] },
   youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store"] },
   nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task"] },
   sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft"] },
   mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review"] },
-  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft"] },
+  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply"] },
 };
 const OFFICE_OWNER = { publish_ad:"youssef", delete_ad:"youssef", open_store:"youssef", close_store:"youssef",
-  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim" };
+  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona" };
+function token0(ctx) { return ctx.token; }
 function officeStoreId(input) {
   const id = String((input && input.storeId) || "main").trim() || "main";
   return /^[A-Za-z0-9_-]{1,150}$/.test(id) ? id : null;
@@ -434,8 +435,9 @@ function officeDetectKind(text) {
       (/اعلان|اشعار|منشور/.test(n) || /اخر\s+(حاجه|حاجة|بتاع|واحد)/.test(n) ||
        /(عملته|نشرته|عملتها|نشرتها|بعته|بعتها)/.test(n)) && !social)
     return "delete_ad";
+  if (/واتساب|واتس/.test(n) && /(رد|ردي|كلم|ابعت|رساله|رسالة)/.test(n)) return "whatsapp_reply";
   if (social) return "social_draft";
-  if (/امتحان|نتيجه|نتايج|درجات|طلاب/.test(n)) return "exam_task";
+  if (/امتحان|نتيجه|نتايج|درجات|طلاب|طلبه|طلبة/.test(n)) return "exam_task";
   if (/سجل|اخر حاجه اتعملت|ايه اللي اتعمل|عملت ايه|ايه اللي حصل/.test(n)) return "log_review";
   if (/(عملاء|عميل|زباين|زبون|خدمه العملاء)/.test(n) &&
       (/ملخص|عدد|كام|قايمه|قائمه|مين|حاله|راجع|اخبار/.test(n) || n.split(" ").length <= 3))
@@ -513,16 +515,58 @@ async function officeCommand(ctx, input) {
           "، مفعّلين الإشعارات: " + r.pushCount + "." });
     }
     if (kind === "social_draft") {
-      const draftId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeDrafts", {
-        employee: employeeId, text, status: "draft", storeId: ctx.storeId, createdAt: new Date() });
-      return done(200, { ok: true, draftId,
-        message: "حفظتها مسودة سوشيال عندي ✓ دي مش منشورة ومش مبعوتة، النشر الرسمي محتاج موافقتك وربط الحساب الرسمي." });
+      /* سارة بتجهز المنشور وجدوله ويدخل طابور النشر الرسمي؛ النشر الفعلي
+         على صفحة فيسبوك بيتم من حساب أحمد المربوط عند Muse وبموافقته،
+         فمش بنقول اتنشر قبل ما يتأكد. */
+      const platform = /فيسبوك|فيس/.test(normalizeArOffice(text)) ? "facebook"
+        : /انستجرام|انستا/.test(normalizeArOffice(text)) ? "instagram"
+        : /تيك/.test(normalizeArOffice(text)) ? "tiktok" : "facebook";
+      const sched = (text.match(/(بكرة|النهارده|كل يوم|يوم [^\s]+|الساعة [^\s]+(?:\s+(?:الصبح|الضهر|العصر|المغرب|بالليل))?)/g) || []).join(" ");
+      const post = officeComposeAd(text.replace(/فيسبوك|انستجرام|تيك توك|تيكتوك/g, ""));
+      const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeSocialQueue", {
+        employee: employeeId, platform, text: post.title + "\n" + post.message,
+        scheduleText: sched, status: "queued", storeId: ctx.storeId, createdAt: new Date() });
+      return done(200, { ok: true, queueId, platform, scheduleText: sched,
+        message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "صفحة فيسبوك" : platform) +
+          (sched ? " بجدول: " + sched : "") + " ✓ النشر الفعلي بيتم من حسابك المربوط وبموافقتك على المنشور، " +
+          "فلسه ما اتنشرش لحد ما تأكد. المنشور: " + post.title });
+    }
+    if (kind === "whatsapp_reply") {
+      const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeWhatsAppQueue", {
+        employee: employeeId, text, status: "queued", storeId: ctx.storeId, createdAt: new Date() });
+      return done(200, { ok: true, queueId,
+        message: "سجلت رد الواتساب في الطابور ✓ بس واتساب الأعمال اللي على تليفونك ما بيقبلش إرسال تلقائي رسمي؛ " +
+          "الإرسال التلقائي محتاج ربط WhatsApp Cloud API من Meta (خطوة واحدة منك)، ولحد ما يتربط الرد ده لسه ما اتبعتش. " +
+          "أما رسائل عملاء المتجر فأنا برد عليها بنفسي في المحادثة." });
     }
     if (kind === "exam_task") {
+      /* ندى تبعت للطلبة فعلًا في موقع الامتحانات (نفس مشروع Firebase):
+         رسالة عامة لكل الطلبة، أو خاصة لطالب بالاسم. الدرجات ما بتتخترعش
+         واعتماد النتايج من إدارة الامتحانات نفسها. */
+      const n = normalizeArOffice(text);
+      const colon = text.split(/[:：]/).slice(1).join(":").trim();
+      if (/(ابعت|ارسل|بلغ|قول|رساله|رسالة)/.test(n) && colon.length >= 2) {
+        const priv = text.match(/(?:للطالب|للطالبه|للطالبة)\s+([^:：]+)[:：]/);
+        let targetType = "all", targetUid = null, targetName = "كل الطلبة";
+        if (priv) {
+          const wanted = normalizeArOffice(priv[1]).trim();
+          const students = await fsQuery(ctx.base, token0(ctx), "examAppStudents", { limit: 500 }).catch(() => []);
+          const hit = students.find((st) => normalizeArOffice(st.name || "").includes(wanted));
+          if (!hit) return done(200, { ok: false, error: "student-not-found",
+            message: "ما لقيتش طالب بالاسم ده في موقع الامتحانات، فما بعتش حاجة. اتأكد من الاسم وقولّي تاني." });
+          targetType = "student"; targetUid = hit.uid || hit.id; targetName = hit.name || wanted;
+        }
+        const msgId = await fsCreate(ctx.base, token0(ctx), "examAppMessages", {
+          targetType, targetUid, targetName, text: colon.slice(0, 1000),
+          scheduledAtMs: 0, createdBy: "office-nada", source: "office_employee", createdAt: new Date() });
+        return done(200, { ok: true, messageId: msgId,
+          message: "بعتها للطلبة في موقع الامتحانات ✓ " +
+            (targetType === "all" ? "رسالة عامة لكل الطلبة." : "رسالة خاصة لـ" + targetName + ".") });
+      }
       const taskId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeTasks", {
         employee: employeeId, text, status: "pending", storeId: ctx.storeId, createdAt: new Date() });
       return done(200, { ok: true, taskId,
-        message: "سجلتها مهمة امتحانات عندي ✓ اعتماد النتايج بيتم من إدارة الامتحانات نفسها، مش من المتجر." });
+        message: "سجلتها مهمة امتحانات عندي ✓ لو عاوز أبعت للطلبة قول: ابعت رسالة للطلبة: وبعدها نص الرسالة. اعتماد النتايج من إدارة الامتحانات نفسها، والدرجات ما بتتقالش من عندي." });
     }
     if (kind === "log_review") {
       const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeActions", {
@@ -539,6 +583,81 @@ async function officeCommand(ctx, input) {
       message: "حصلت مشكلة وأنا بنفذ، فمش هقول إنها خلصت. جرّب تاني." });
   }
   return done(400, { ok: false, error: "unknown-command", message: "الأمر ده مش معروف." });
+}
+
+/* ---------- منى خدمة العملاء: رد حقيقي في محادثة العميل ----------
+   المتجر بينادي POST /mona/reply برقم العميل ورقم رسالته بس بعد حفظها.
+   الـWorker بيتحقق إن الرسالة موجودة فعلًا ومن العميل وحديثة، وبيرد
+   مرة واحدة بس في نفس المحادثة. الأسعار والتوفر والطلبات والشكاوى
+   بتتصعّد لأحمد (needsHuman + readByAdmin=false) من غير اختراع أسعار. */
+function monaCompose(text, settings) {
+  const n = normalizeArOffice(text);
+  const s = settings || {};
+  const whatsapp = String(s.whatsapp || "01273248029").trim();
+  const escalate = (topic) => ({
+    needsHuman: true,
+    reply: "أهلًا بيك في متجر النور 🌟 أنا منى من خدمة العملاء. وصلتني رسالتك عن " + topic +
+      "، وبلغت المهندس أحمد بيها عشان يرد عليك بنفسه بالمعلومة الأكيدة. " +
+      "ولو مستعجل كلمنا واتساب على " + whatsapp + ".",
+  });
+  if (/(سعر|بكام|كام ثمن|ثمن|تكلفه|خصم|عرض)/.test(n)) return escalate("السعر");
+  if (/(متوفر|موجود|فيه|عندك|عندكم|متاح|خلص|نفد)/.test(n) && n.length > 8) return escalate("توفر المنتج");
+  if (/(اطلب|عاوز اشتري|عايز اشتري|احجز|حجز|اوردر|طلب)/.test(n)) return escalate("طلبك");
+  if (/(شكوي|مشكله|عيب|بايظ|مكسور|غلط|استرجاع|استبدال|رجع)/.test(n)) return escalate("المشكلة اللي واجهتك");
+  if (/(مواعيد|بتفتح|بتقفل|الساعه كام|امتي تفتح|امتي تقفل)/.test(n))
+    return { needsHuman: false, reply: "أهلًا بيك 🌟 أنا منى من خدمة العملاء. المحل مفتوح كل يوم من ٩ الصبح لحد ١١ بالليل، والمتجر الإلكتروني شغال طول الوقت." };
+  if (/(عنوان|مكانكم|فين المحل|الفرع)/.test(n))
+    return { needsHuman: false, reply: "أهلًا بيك 🌟 عنواننا: كفر الثعبانية بجانب مكتبة الشحات – المحلة الكبرى، الغربية. ومفتوحين كل يوم من ٩ الصبح لحد ١١ بالليل." };
+  if (/(توصيل|شحن|بتوصلوا|الدليفري)/.test(n))
+    return { needsHuman: false, reply: "أهلًا بيك 🌟 أيوه بنوصل في المحلة والغربية، ورسوم التوصيل بتظهر لك وانت بتأكد الطلب حسب منطقتك. لو عاوز تعرف رسوم منطقة معينة قولّي اسمها وأبلغ المهندس أحمد يأكدها لك." };
+  if (/(دفع|فودافون كاش|انستاباي|كاش|فيزا|تقسيط)/.test(n))
+    return { needsHuman: false, reply: "أهلًا بيك 🌟 تقدر تدفع كاش عند الاستلام، أو فودافون كاش، أو إنستاباي. اختار اللي يناسبك وانت بتأكد الطلب." };
+  if (/(واتساب|رقمكم|رقم التليفون|اكلمكم)/.test(n))
+    return { needsHuman: false, reply: "أهلًا بيك 🌟 تقدر تكلمنا واتساب على " + whatsapp + "، أو تكتب لي هنا وأنا أتابع معاك." };
+  if (/(ازاي اطلب|طريقه الطلب|اشتري ازاي)/.test(n))
+    return { needsHuman: false, reply: "أهلًا بيك 🌟 اختار المنتج من المتجر وحطه في السلة، وبعدين دوس على السلة واختار الكمية ودوس «تم»، وكمل اسمك ورقمك وعنوانك وطريقة الدفع، وفي الآخر «إتمام الطلب»." };
+  if (/^(السلام عليكم|سلام|اهلا|مرحبا|صباح الخير|مساء الخير|هاي|hi|hello)/.test(n))
+    return { needsHuman: false, reply: "وعليكم السلام ورحمة الله 🌟 أهلًا بيك في متجر النور، أنا منى من خدمة العملاء. أقدر أساعدك في إيه النهارده؟" };
+  if (/(شكرا|متشكر|تسلم)/.test(n))
+    return { needsHuman: false, reply: "العفو 🌟 تحت أمرك في أي وقت، ولو احتجت حاجة تانية أنا موجودة." };
+  return {
+    needsHuman: true,
+    reply: "أهلًا بيك في متجر النور 🌟 أنا منى من خدمة العملاء، وصلتني رسالتك وبلغت المهندس أحمد بيها عشان يرد عليك بنفسه. " +
+      "ولو سؤالك عن المواعيد أو العنوان أو التوصيل أو الدفع اكتبه لي وأجاوبك على طول.",
+  };
+}
+async function monaReply(ctx, input) {
+  const customerId = String(input.customerId || "");
+  const messageId = String(input.messageId || "");
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(customerId) || !/^[A-Za-z0-9_-]{1,200}$/.test(messageId))
+    return { status: 400, body: { ok: false, error: "bad-id" } };
+  const msgsPath = ctx.prefix + "customers/" + encodeURIComponent(customerId) + "/messages";
+  const msg = await fsGet(ctx.base, ctx.token, msgsPath + "/" + encodeURIComponent(messageId));
+  if (!msg) return { status: 404, body: { ok: false, error: "message-not-found" } };
+  if (msg.sender !== "customer" || msg.auto === true || msg.source === "mona_office")
+    return { status: 200, body: { ok: true, skipped: "not-a-customer-message" } };
+  const createdMs = typeof msg.createdAt === "number" ? msg.createdAt : 0;
+  if (createdMs && Date.now() - createdMs > 30 * 60 * 1000)
+    return { status: 200, body: { ok: true, skipped: "old-message" } };
+  const existing = await fsQuery(ctx.base, ctx.token, msgsPath, {
+    where: { fieldFilter: { field: { fieldPath: "monaReplyTo" }, op: "EQUAL", value: { stringValue: messageId } } },
+    limit: 1,
+  }).catch(() => []);
+  if (existing.length) return { status: 200, body: { ok: true, skipped: "already-replied", replyId: existing[0].id } };
+  const settings = await fsGet(ctx.base, ctx.token, ctx.prefix + "settings/store").catch(() => null);
+  const { reply, needsHuman } = monaCompose(String(msg.text || ""), settings);
+  const replyId = await fsCreate(ctx.base, ctx.token, msgsPath, {
+    sender: "admin", senderName: "منى — خدمة العملاء", type: "text", text: reply,
+    source: "mona_office", employee: "mona", auto: true, monaReplyTo: messageId,
+    needsHuman, customerId, storeId: ctx.storeId,
+    readByCustomer: false, readByAdmin: !needsHuman, createdAt: new Date(),
+  });
+  const cust = await fsGet(ctx.base, ctx.token, ctx.prefix + "customers/" + encodeURIComponent(customerId)).catch(() => null);
+  if (cust) await fsPatch(ctx.token, cust._name, { lastMessage: reply, lastMessageAt: new Date() }).catch(() => {});
+  await logOffice(ctx, { employee: "mona", kind: needsHuman ? "customer_escalation" : "customer_reply",
+    ok: true, command: String(msg.text || "").slice(0, 300),
+    detail: "customer=" + customerId + " reply=" + replyId + (needsHuman ? " needsHuman" : "") });
+  return { status: 200, body: { ok: true, replyId, needsHuman } };
 }
 
 /* ---------- الاستهداف: نفس منطق send-push.mjs ---------- */
@@ -786,7 +905,8 @@ export default {
         configured: !!env.FIREBASE_SERVICE_ACCOUNT_JSON,
         officeConfigured: !!env.OFFICE_TOKEN });
     const isOffice = url.pathname.startsWith("/office/");
-    if (request.method !== "POST" || (!url.pathname.endsWith("/notify") && !isOffice))
+    const isMona = url.pathname === "/mona/reply";
+    if (request.method !== "POST" || (!url.pathname.endsWith("/notify") && !isOffice && !isMona))
       return json(env, request, 404, { ok: false, error: "not-found" });
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON)
       return json(env, request, 500, { ok: false, error: "missing-service-account-secret" });
@@ -796,6 +916,21 @@ export default {
       input = await request.json();
     } catch (_) {
       return json(env, request, 400, { ok: false, error: "bad-json" });
+    }
+    if (isMona) {
+      try {
+        const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+        const token = await accessToken(sa);
+        const storeId = officeStoreId(input);
+        if (!storeId) return json(env, request, 400, { ok: false, error: "bad-store-id" });
+        const ctx = { token, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
+          origin: url.origin,
+          base: "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents" };
+        const r = await monaReply(ctx, input);
+        return json(env, request, r.status, r.body);
+      } catch (err) {
+        return json(env, request, 500, { ok: false, error: String(err && err.message || err).slice(0, 200) });
+      }
     }
     if (isOffice) {
       if (!officeAuthorized(request, env))
@@ -987,4 +1122,4 @@ export default {
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose };
