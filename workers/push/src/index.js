@@ -221,14 +221,14 @@ function officeAuthorized(request, env) {
 
 /* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
 const OFFICE_EMPLOYEES = {
-  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review"] },
-  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","open_store","close_store"] },
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review"] },
+  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store"] },
   nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task"] },
   sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft"] },
   mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review"] },
   mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft"] },
 };
-const OFFICE_OWNER = { publish_ad:"youssef", open_store:"youssef", close_store:"youssef",
+const OFFICE_OWNER = { publish_ad:"youssef", delete_ad:"youssef", open_store:"youssef", close_store:"youssef",
   orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim" };
 function officeStoreId(input) {
   const id = String((input && input.storeId) || "main").trim() || "main";
@@ -238,6 +238,17 @@ function officePrefix(storeId) { return storeId === "main" ? "" : "stores/" + st
 function normalizeArOffice(text) {
   return String(text || "").replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
     .replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/\s+/g, " ").trim();
+}
+const OFFICE_TYPO_MAP = { "المجر":"المتجر","المحجر":"المتجر","المتحر":"المتجر","المتر":"المتجر",
+  "المجتر":"المتجر","المتج":"المتجر","مجر":"متجر","محجر":"متجر","اعلن":"اعلان","الاعلن":"الاعلان",
+  "اشعاره":"اشعار","حسابت":"حسابات","طلبت":"طلبات","عملا":"عملاء","العملا":"العملاء",
+  "امسحح":"امسح","احزف":"احذف","اخرر":"اخر","الاخر":"اخر" };
+function officeCommandText(text) {
+  let n = normalizeArOffice(text).replace(/[.,،؛:!?؟"']/g, " ").replace(/\s+/g, " ").trim();
+  n = n.split(" ").map((w) => OFFICE_TYPO_MAP[w] || w).join(" ");
+  // شيل النداء والمقدمات الكلامية: يا يوسف / بص / ممكن / عاوزك ...
+  n = n.replace(/^(يا\s+\S+\s+)?(بص\s+|لو سمحت\s+|ممكن\s+|عاوزك\s+|عايزك\s+|عاوز\s+|عايز\s+|ياريت\s+)+/, "").trim();
+  return n;
 }
 async function logOffice(ctx, entry) {
   try {
@@ -284,6 +295,30 @@ async function officePublishAd(ctx, input) {
     }
   }
   return { adId, active, notificationId, push };
+}
+async function officeDeleteLastAd(ctx) {
+  const select = { fields: ["title","message","source","storeId","createdAt","active"].map((f) => ({ fieldPath: f })) };
+  let docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "ads", {
+    select, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit: 50,
+  }).catch(() => null);
+  if (!docs) docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "ads", { select, limit: 50 });
+  const mine = docs
+    .filter((a) => String(a.source || "") === "office_employee")
+    .filter((a) => ctx.storeId !== "main" || !a.storeId || String(a.storeId) === "main")
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+  const ad = mine[0];
+  if (!ad) return { deleted: null };
+  await fsDelete(ctx.base, ctx.token, ctx.prefix + "ads/" + encodeURIComponent(ad.id));
+  // الإشعار المرتبط بالإعلان يتمسح معاه عشان ما يفضلش معلق
+  const notifs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "notifications", {
+    select: { fields: [{ fieldPath: "adId" }] },
+    where: { fieldFilter: { field: { fieldPath: "adId" }, op: "EQUAL", value: { stringValue: ad.id } } },
+    limit: 5,
+  }).catch(() => []);
+  for (const nt of notifs)
+    await fsDelete(ctx.base, ctx.token, ctx.prefix + "notifications/" + encodeURIComponent(nt.id)).catch(() => {});
+  return { deleted: ad.id, adTitle: String(ad.title || ad.message || "").slice(0, 120),
+           notificationsDeleted: notifs.length };
 }
 async function officeOrders(ctx, input) {
   const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
@@ -392,17 +427,28 @@ function officeComposeAd(text) {
 }
 function officeExtractMessage(text) { return officeComposeAd(text).message; }
 function officeDetectKind(text) {
-  const n = normalizeArOffice(text);
-  if (/فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n)) return "social_draft";
+  const n = officeCommandText(text);
+  const social = /فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n);
+  // حذف آخر إعلان: امسح/شيل/احذف آخر إعلان عملته، وامسح آخر حاجة عملتها
+  if (/(امسح|احذف|شيل|الغي|لغي|تراجع)/.test(n) &&
+      (/اعلان|اشعار|منشور/.test(n) || /اخر\s+(حاجه|حاجة|بتاع|واحد)/.test(n) ||
+       /(عملته|نشرته|عملتها|نشرتها|بعته|بعتها)/.test(n)) && !social)
+    return "delete_ad";
+  if (social) return "social_draft";
   if (/امتحان|نتيجه|نتايج|درجات|طلاب/.test(n)) return "exam_task";
-  if (/سجل|اخر حاجه اتعملت|ايه اللي اتعمل/.test(n)) return "log_review";
-  if (/عملاء|زباين|خدمه العملاء/.test(n) && !/اشعار|اعلان|انشر/.test(n)) return "customers_summary";
-  if (/حسابات|طلبات|مبيعات|فلوس/.test(n) || (/راجع/.test(n) && /متجر/.test(n))) return "orders_review";
-  if (/افتح/.test(n) && /متجر/.test(n)) return "open_store";
-  if (/(اقفل|اغلق)/.test(n) && /متجر/.test(n)) return "close_store";
-  if (/^(قول|قل|قولهم|اكتب|اكتبلهم|اعلن|بلغ)\s+(ان\s+|بان\s+)?.+/.test(n) && !/امتحان|نتيجه/.test(n)) return "publish_ad";
+  if (/سجل|اخر حاجه اتعملت|ايه اللي اتعمل|عملت ايه|ايه اللي حصل/.test(n)) return "log_review";
+  if (/(عملاء|عميل|زباين|زبون|خدمه العملاء)/.test(n) &&
+      (/ملخص|عدد|كام|قايمه|قائمه|مين|حاله|راجع|اخبار/.test(n) || n.split(" ").length <= 3))
+    return "customers_summary";
+  if (/حسابات|طلبات|مبيعات|فلوس|كام طلب|اخبار الطلبات/.test(n) ||
+      (/(راجع|شوف|بص علي|طمني علي)/.test(n) && /متجر/.test(n))) return "orders_review";
+  if (/(افتح|افتحي|شغل|خلي)/.test(n) && /متجر|المحل/.test(n) && !/مقفول/.test(n)) return "open_store";
+  if (/(اقفل|اغلق|قفل|سكر|خلي)/.test(n) && /متجر|المحل/.test(n)) return "close_store";
+  if (/^(قول|قل|قولهم|اكتب|اكتبلهم|اعلن|بلغ|عرفهم|عرف الناس)\s+(ان\s+|بان\s+)?.+/.test(n)) return "publish_ad";
   if (/اشعار/.test(n)) return "publish_ad";
-  if (/(انشر|اعلان|منشور)/.test(n) && /(متجر|عملاء|زباين)/.test(n)) return "publish_ad";
+  if (/(انشر|نزل|حط|اعمل|جهز)\s+(اعلان|منشور)/.test(n)) return "publish_ad";
+  if (/(انشر|اعلان|منشور|بلغ|عرف)/.test(n) && /(متجر|عملاء|زباين)/.test(n)) return "publish_ad";
+  if (/(ابعت|ارسل)\s+(اعلان|منشور|اشعار)/.test(n)) return "publish_ad";
   return "unknown";
 }
 async function officeCommand(ctx, input) {
@@ -419,7 +465,7 @@ async function officeCommand(ctx, input) {
   };
   if (kind === "unknown")
     return done(200, { ok: false, error: "unknown-command",
-      message: "أنا " + emp.name + " (" + emp.role + "). الأمر ده مش واضح لي، جرّب: انشر إعلان، افتح/اقفل المتجر، راجع الحسابات، أو ملخص العملاء." });
+      message: "أنا " + emp.name + " (" + emp.role + "). الأمر ده مش واضح لي، جرّب: انشر إعلان، امسح آخر إعلان، افتح/اقفل المتجر، راجع الحسابات، أو ملخص العملاء." });
   if (!emp.can.includes(kind)) {
     const owner = OFFICE_EMPLOYEES[OFFICE_OWNER[kind]];
     return done(403, { ok: false, error: "out-of-scope",
@@ -438,6 +484,13 @@ async function officeCommand(ctx, input) {
         message: r.adId && r.notificationId
           ? "نشرته على المتجر وبعت الإشعار ✓ الإعلان: " + ad.title + " — " + body + pushNote + ". رقم الإعلان: " + r.adId
           : "الإعلان اتسجل بس الإشعار ما اتأكدش، فمش هحسبها كاملة." });
+    }
+    if (kind === "delete_ad") {
+      const r = await officeDeleteLastAd(ctx);
+      return done(200, { ok: !!r.deleted, ...r, message: r.deleted
+        ? "مسحته ✓ آخر إعلان نشرته من المكتب اتحذف من المتجر" +
+          (r.adTitle ? ": «" + r.adTitle + "»" : "") + "."
+        : "مفيش إعلان منشور من المكتب في المتجر ده عشان أمسحه." });
     }
     if (kind === "open_store" || kind === "close_store") {
       const r = await officeStoreState(ctx, { open: kind === "open_store" });
@@ -934,4 +987,4 @@ export default {
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand };
