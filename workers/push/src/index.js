@@ -195,6 +195,28 @@ async function fsPatch(token, docName, fields) {
   });
   if (!res.ok) throw new Error("Firestore patch failed: HTTP " + res.status);
 }
+async function fsCreate(base, token, collection, fields) {
+  const res = await fetch(base + "/" + collection, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, encodeValue(v)])) }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.name) throw new Error("Firestore create failed: HTTP " + res.status);
+  return data.name.split("/").pop();
+}
+async function fsDelete(base, token, path) {
+  const res = await fetch(base + "/" + path, { method: "DELETE", headers: { Authorization: "Bearer " + token } });
+  if (!res.ok && res.status !== 404) throw new Error("Firestore delete failed: HTTP " + res.status);
+}
+function officeAuthorized(request, env) {
+  const expected = String(env.OFFICE_TOKEN || "");
+  const given = String(request.headers.get("X-Office-Token") || "");
+  if (!expected || given.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
 
 /* ---------- الاستهداف: نفس منطق send-push.mjs ---------- */
 function poolFor(n, customers) {
@@ -436,7 +458,8 @@ export default {
     if (request.method === "OPTIONS")
       return new Response(null, { status: 204, headers: corsHeaders(env, request) });
     const url = new URL(request.url);
-    if (request.method !== "POST" || !url.pathname.endsWith("/notify"))
+    const isOffice = url.pathname.startsWith("/office/");
+    if (request.method !== "POST" || (!url.pathname.endsWith("/notify") && !isOffice))
       return json(env, request, 404, { ok: false, error: "not-found" });
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON)
       return json(env, request, 500, { ok: false, error: "missing-service-account-secret" });
@@ -446,6 +469,58 @@ export default {
       input = await request.json();
     } catch (_) {
       return json(env, request, 400, { ok: false, error: "bad-json" });
+    }
+    if (isOffice) {
+      if (!officeAuthorized(request, env))
+        return json(env, request, 401, { ok: false, error: "unauthorized" });
+      try {
+        const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+        const token = await accessToken(sa);
+        const base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents";
+        if (url.pathname === "/office/publish-ad") {
+          const title = String(input.title || "").trim().slice(0, 160);
+          const message = String(input.message || input.text || "").trim().slice(0, 1000);
+          if (!title && !message) return json(env, request, 400, { ok: false, error: "missing-title-message" });
+          const active = input.active !== false;
+          const now = new Date();
+          const adId = await fsCreate(base, token, "ads", {
+            title, message,
+            image: String(input.image || input.imageUrl || "").slice(0, 2000),
+            buttonText: String(input.buttonText || "").slice(0, 80),
+            buttonLink: String(input.buttonLink || input.link || "").slice(0, 2000),
+            priority: Number(input.priority) || 0,
+            layout: "wide", imageFit: "cover", showText: true, active,
+            kind: "store", company: "", placement: "top", startDate: "", endDate: "", price: 0,
+            effect: "aurora", speed: "normal", color1: "#f97316", color2: "#f59e0b",
+            storeId: "main", source: "office_employee", createdAt: now, updatedAt: now,
+          });
+          let notificationId = null;
+          if (active && input.notify !== false) {
+            notificationId = await fsCreate(base, token, "notifications", {
+              target: "all", targetId: null, title: title || "إعلان جديد 📢",
+              message: message || "شوف أحدث إعلانات المتجر", type: "ad", adId,
+              storeId: "main", read: false, createdAt: now,
+            }).catch(() => null);
+          }
+          return json(env, request, 200, { ok: true, adId, active, notificationId });
+        }
+        if (url.pathname === "/office/delete-ad") {
+          const adId = String(input.adId || input.id || "");
+          if (!/^[A-Za-z0-9_-]+$/.test(adId)) return json(env, request, 400, { ok: false, error: "bad-ad-id" });
+          await fsDelete(base, token, "ads/" + encodeURIComponent(adId));
+          return json(env, request, 200, { ok: true, deleted: adId });
+        }
+        if (url.pathname === "/office/store-state") {
+          if (typeof input.open !== "boolean") return json(env, request, 400, { ok: false, error: "missing-open" });
+          const docName = "projects/" + sa.project_id + "/databases/(default)/documents/settings/store";
+          await fsPatch(token, docName, { open: input.open, updatedAt: new Date() });
+          const verify = await fsGet(base, token, "settings/store");
+          return json(env, request, 200, { ok: true, open: !!(verify && verify.open) });
+        }
+        return json(env, request, 404, { ok: false, error: "not-found" });
+      } catch (err) {
+        return json(env, request, 500, { ok: false, error: String(err && err.message || err).slice(0, 200) });
+      }
     }
     const id = String(input.id || "");
     const storeId = String(input.storeId || "main");
