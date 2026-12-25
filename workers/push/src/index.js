@@ -218,6 +218,225 @@ function officeAuthorized(request, env) {
   return diff === 0;
 }
 
+
+/* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
+const OFFICE_EMPLOYEES = {
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review"] },
+  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","open_store","close_store"] },
+  nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task"] },
+  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft"] },
+  mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review"] },
+  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft"] },
+};
+const OFFICE_OWNER = { publish_ad:"youssef", open_store:"youssef", close_store:"youssef",
+  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim" };
+function officeStoreId(input) {
+  const id = String((input && input.storeId) || "main").trim() || "main";
+  return /^[A-Za-z0-9_-]{1,150}$/.test(id) ? id : null;
+}
+function officePrefix(storeId) { return storeId === "main" ? "" : "stores/" + storeId + "/"; }
+function normalizeArOffice(text) {
+  return String(text || "").replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و").replace(/ئ/g, "ي").replace(/\s+/g, " ").trim();
+}
+async function logOffice(ctx, entry) {
+  try {
+    return await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeActions", {
+      employee: entry.employee || "", kind: entry.kind || "", ok: !!entry.ok,
+      command: String(entry.command || "").slice(0, 500),
+      detail: String(entry.detail || "").slice(0, 500),
+      storeId: ctx.storeId, source: "office", createdAt: new Date(),
+    });
+  } catch (_) { return null; }
+}
+async function officePublishAd(ctx, input) {
+  const title = String(input.title || "").trim().slice(0, 160);
+  const message = String(input.message || input.text || "").trim().slice(0, 1000);
+  if (!title && !message) throw new Error("missing-title-message");
+  const active = input.active !== false;
+  const now = new Date();
+  const adId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "ads", {
+    title, message,
+    image: String(input.image || input.imageUrl || "").slice(0, 2000),
+    buttonText: String(input.buttonText || "").slice(0, 80),
+    buttonLink: String(input.buttonLink || input.link || "").slice(0, 2000),
+    priority: Number(input.priority) || 0,
+    layout: "wide", imageFit: "cover", showText: true, active,
+    kind: "store", company: "", placement: "top", startDate: "", endDate: "", price: 0,
+    effect: "aurora", speed: "normal", color1: "#f97316", color2: "#f59e0b",
+    storeId: ctx.storeId, source: "office_employee",
+    employee: String(input.employee || ""), createdAt: now, updatedAt: now,
+  });
+  let notificationId = null, push = null;
+  if (active && input.notify !== false) {
+    notificationId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "notifications", {
+      target: "all", targetId: null, title: title || "إعلان جديد 📢",
+      message: message || "شوف أحدث إعلانات المتجر", type: "ad", adId,
+      storeId: ctx.storeId, read: false, createdAt: now,
+    }).catch(() => null);
+    if (notificationId && ctx.origin) {
+      /* إرسال فوري بنفس رابط الإشعارات، ولو وقع يفضل الإشعار للمرسل الاحتياطي */
+      push = await fetch(ctx.origin + "/notify", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "notification", id: notificationId, storeId: ctx.storeId }),
+      }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }))
+        .catch(() => ({ pending: true }));
+    }
+  }
+  return { adId, active, notificationId, push };
+}
+async function officeOrders(ctx, input) {
+  const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
+  const select = { fields: ["status","total","paymentMethod","paymentStatus","createdAt","items","storeId"].map((f) => ({ fieldPath: f })) };
+  let docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "orders", {
+    select, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit,
+  }).catch(() => null);
+  if (!docs) docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "orders", { select, limit });
+  const orders = docs
+    .filter((o) => ctx.storeId !== "main" || !o.storeId || String(o.storeId) === "main")
+    .map((o) => ({
+      id: o.id, status: String(o.status || "new"), total: Number(o.total) || 0,
+      paymentMethod: String(o.paymentMethod || ""), paymentStatus: String(o.paymentStatus || ""),
+      createdAt: typeof o.createdAt === "number" ? new Date(o.createdAt).toISOString() : null,
+      itemCount: (Array.isArray(o.items) ? o.items : []).reduce((s, i) => s + (Number(i && i.quantity) || 1), 0),
+      items: (Array.isArray(o.items) ? o.items : []).slice(0, 20).map((i) => ({
+        name: String((i && i.name) || "").slice(0, 120), quantity: Number(i && i.quantity) || 1 })),
+    }))
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  const byStatus = {};
+  for (const o of orders) {
+    byStatus[o.status] = byStatus[o.status] || { count: 0, total: 0 };
+    byStatus[o.status].count++; byStatus[o.status].total += o.total;
+  }
+  return { count: orders.length,
+    totalAmount: orders.reduce((s, o) => s + (o.status === "cancelled" ? 0 : o.total), 0),
+    paidTotal: orders.filter((o) => o.paymentStatus === "paid").reduce((s, o) => s + o.total, 0),
+    pendingCount: orders.filter((o) => ["new","processing"].includes(o.status)).length,
+    byStatus, orders };
+}
+async function officeStoreState(ctx, input) {
+  if (typeof input.open !== "boolean") throw new Error("missing-open");
+  const docName = "projects/" + ctx.projectId + "/databases/(default)/documents/" + ctx.prefix + "settings/store";
+  await fsPatch(ctx.token, docName, { open: input.open, updatedAt: new Date() });
+  const verify = await fsGet(ctx.base, ctx.token, ctx.prefix + "settings/store");
+  return { open: !!(verify && verify.open) };
+}
+async function officeCustomers(ctx) {
+  const select = { fields: ["name","customerName","displayName","hasPushToken","createdAt"].map((f) => ({ fieldPath: f })) };
+  const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "customers", { select, limit: 500 }).catch(() => []);
+  const named = docs.map((c) => String(c.name || c.customerName || c.displayName || "").trim()).filter(Boolean);
+  return { count: docs.length, namedCount: named.length,
+    pushCount: docs.filter((c) => c.hasPushToken === true).length,
+    recentNames: named.slice(0, 5) };
+}
+function officeExtractMessage(text) {
+  const t = String(text || "").trim();
+  if (/[:：]/.test(t)) { const after = t.split(/[:：]/, 2)[1].trim(); if (after.length >= 2) return after; }
+  let n = normalizeArOffice(t);
+  const patterns = [/^(ابعت|ابعث|ارسال|ارسل|انشر|نشر|اعمل|حط|نزل)\s+/,
+    /^(اشعار|اعلان|منشور)\s+/, /^(في|علي)\s+المتجر\s+/,
+    /^(للكل|لكل|للعملاء|لعملاء|للزباين|للزبائن)\s*/];
+  let changed = true;
+  while (changed) { changed = false;
+    for (const pat of patterns) { const nn = n.replace(pat, "").trim();
+      if (nn !== n) { n = nn; changed = true; } } }
+  n = n.replace(/\s+(لكل العملاء|للعملاء|لكل الزباين|للزباين|في المتجر|علي المتجر)\s*$/, "").trim();
+  return n || "اهلا بيكم في متجر النور";
+}
+function officeDetectKind(text) {
+  const n = normalizeArOffice(text);
+  if (/فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n)) return "social_draft";
+  if (/امتحان|نتيجه|نتايج|درجات|طلاب/.test(n)) return "exam_task";
+  if (/سجل|اخر حاجه اتعملت|ايه اللي اتعمل/.test(n)) return "log_review";
+  if (/عملاء|زباين|خدمه العملاء/.test(n) && !/اشعار|اعلان|انشر/.test(n)) return "customers_summary";
+  if (/حسابات|طلبات|مبيعات|فلوس/.test(n) || (/راجع/.test(n) && /متجر/.test(n))) return "orders_review";
+  if (/افتح/.test(n) && /متجر/.test(n)) return "open_store";
+  if (/(اقفل|اغلق)/.test(n) && /متجر/.test(n)) return "close_store";
+  if (/اشعار/.test(n)) return "publish_ad";
+  if (/(انشر|اعلان|منشور)/.test(n) && /(متجر|عملاء|زباين)/.test(n)) return "publish_ad";
+  return "unknown";
+}
+async function officeCommand(ctx, input) {
+  const employeeId = String(input.employee || "").trim();
+  const emp = OFFICE_EMPLOYEES[employeeId];
+  const text = String(input.text || input.command || "").trim().slice(0, 1000);
+  if (!emp) return { status: 400, body: { ok: false, error: "unknown-employee", message: "الشخصية دي مش موجودة في المكتب." } };
+  if (!text) return { status: 400, body: { ok: false, error: "missing-text", message: "اكتب الأمر الأول." } };
+  const kind = officeDetectKind(text);
+  const done = async (status, body) => {
+    await logOffice(ctx, { employee: employeeId, kind, ok: !!body.ok, command: text,
+      detail: body.message || body.error || "" });
+    return { status, body: { employee: employeeId, kind, storeId: ctx.storeId, ...body } };
+  };
+  if (kind === "unknown")
+    return done(200, { ok: false, error: "unknown-command",
+      message: "أنا " + emp.name + " (" + emp.role + "). الأمر ده مش واضح لي، جرّب: انشر إعلان، افتح/اقفل المتجر، راجع الحسابات، أو ملخص العملاء." });
+  if (!emp.can.includes(kind)) {
+    const owner = OFFICE_EMPLOYEES[OFFICE_OWNER[kind]];
+    return done(403, { ok: false, error: "out-of-scope",
+      message: "ده مش مجالي يا أحمد، أنا " + emp.name + " مسؤول " + emp.role +
+        ". المسؤول عنه " + owner.name + " (" + owner.role + ")، كلّمه وهو ينفذه." });
+  }
+  try {
+    if (kind === "publish_ad") {
+      const body = officeExtractMessage(text);
+      const r = await officePublishAd(ctx, { title: body.slice(0, 60), message: body, active: true, employee: employeeId });
+      const pushNote = r.push && Number(r.push.sent) > 0 ? " ووصل بره لـ" + r.push.sent + " جهاز"
+        : " والإشعار اتسجل وهيتبعت";
+      return done(200, { ok: !!(r.adId && r.notificationId), ...r,
+        message: r.adId && r.notificationId
+          ? "نشرته على المتجر وبعت الإشعار ✓ الإعلان: " + body + pushNote + ". رقم الإعلان: " + r.adId
+          : "الإعلان اتسجل بس الإشعار ما اتأكدش، فمش هحسبها كاملة." });
+    }
+    if (kind === "open_store" || kind === "close_store") {
+      const r = await officeStoreState(ctx, { open: kind === "open_store" });
+      const ok = r.open === (kind === "open_store");
+      return done(200, { ok, ...r, message: ok
+        ? (r.open ? "فتحته ✓ المتجر مفتوح دلوقتي." : "قفلته ✓ المتجر مقفول دلوقتي.")
+        : "المتجر ما أكدش الحالة، جرّب تاني." });
+    }
+    if (kind === "orders_review") {
+      const r = await officeOrders(ctx, { limit: 20 });
+      return done(200, { ok: true, ...r,
+        message: "راجعت حسابات المتجر من قاعدة البيانات ✓ الطلبات: " + r.count +
+          "، الإجمالي: " + r.totalAmount + " جنيه، المدفوع: " + r.paidTotal +
+          "، المستني: " + r.pendingCount + "." });
+    }
+    if (kind === "customers_summary") {
+      const r = await officeCustomers(ctx);
+      return done(200, { ok: true, ...r,
+        message: "راجعت العملاء ✓ المسجلين: " + r.count + "، بأسماء واضحة: " + r.namedCount +
+          "، مفعّلين الإشعارات: " + r.pushCount + "." });
+    }
+    if (kind === "social_draft") {
+      const draftId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeDrafts", {
+        employee: employeeId, text, status: "draft", storeId: ctx.storeId, createdAt: new Date() });
+      return done(200, { ok: true, draftId,
+        message: "حفظتها مسودة سوشيال عندي ✓ دي مش منشورة ومش مبعوتة، النشر الرسمي محتاج موافقتك وربط الحساب الرسمي." });
+    }
+    if (kind === "exam_task") {
+      const taskId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeTasks", {
+        employee: employeeId, text, status: "pending", storeId: ctx.storeId, createdAt: new Date() });
+      return done(200, { ok: true, taskId,
+        message: "سجلتها مهمة امتحانات عندي ✓ اعتماد النتايج بيتم من إدارة الامتحانات نفسها، مش من المتجر." });
+    }
+    if (kind === "log_review") {
+      const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeActions", {
+        orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit: 10 }).catch(() => []);
+      const actions = docs.map((a) => ({ id: a.id, employee: a.employee || "", kind: a.kind || "",
+        ok: !!a.ok, detail: String(a.detail || "").slice(0, 200),
+        createdAt: typeof a.createdAt === "number" ? new Date(a.createdAt).toISOString() : null }));
+      return done(200, { ok: true, actions,
+        message: actions.length ? "آخر " + actions.length + " حاجة اتعملت في المكتب موجودة في السجل تحت."
+          : "السجل لسه فاضي، مفيش أوامر اتنفذت." });
+    }
+  } catch (err) {
+    return done(500, { ok: false, error: String(err && err.message || err).slice(0, 200),
+      message: "حصلت مشكلة وأنا بنفذ، فمش هقول إنها خلصت. جرّب تاني." });
+  }
+  return done(400, { ok: false, error: "unknown-command", message: "الأمر ده مش معروف." });
+}
+
 /* ---------- الاستهداف: نفس منطق send-push.mjs ---------- */
 function poolFor(n, customers) {
   const targetId = n.targetId || n.customerId || null;
@@ -444,8 +663,8 @@ function corsHeaders(env, request) {
   const origin = request.headers.get("Origin") || "";
   return {
     "Access-Control-Allow-Origin": allowed.includes(origin) ? origin : allowed[0],
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Office-Token",
     "Content-Type": "application/json; charset=utf-8",
   };
 }
@@ -458,6 +677,10 @@ export default {
     if (request.method === "OPTIONS")
       return new Response(null, { status: 204, headers: corsHeaders(env, request) });
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/health")
+      return json(env, request, 200, { ok: true,
+        configured: !!env.FIREBASE_SERVICE_ACCOUNT_JSON,
+        officeConfigured: !!env.OFFICE_TOKEN });
     const isOffice = url.pathname.startsWith("/office/");
     if (request.method !== "POST" || (!url.pathname.endsWith("/notify") && !isOffice))
       return json(env, request, 404, { ok: false, error: "not-found" });
@@ -472,89 +695,58 @@ export default {
     }
     if (isOffice) {
       if (!officeAuthorized(request, env))
-        return json(env, request, 401, { ok: false, error: "unauthorized" });
+        return json(env, request, 401, { ok: false, error: "unauthorized",
+          message: "توكن المكتب مش صح أو لسه ما اتحطش في Cloudflare." });
       try {
         const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
         const token = await accessToken(sa);
-        const base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents";
+        const storeId = officeStoreId(input);
+        if (!storeId) return json(env, request, 400, { ok: false, error: "bad-store-id" });
+        const ctx = { token, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
+          origin: url.origin,
+          base: "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents" };
+        if (url.pathname === "/office/command") {
+          const r = await officeCommand(ctx, input);
+          return json(env, request, r.status, r.body);
+        }
         if (url.pathname === "/office/publish-ad") {
-          const title = String(input.title || "").trim().slice(0, 160);
-          const message = String(input.message || input.text || "").trim().slice(0, 1000);
-          if (!title && !message) return json(env, request, 400, { ok: false, error: "missing-title-message" });
-          const active = input.active !== false;
-          const now = new Date();
-          const adId = await fsCreate(base, token, "ads", {
-            title, message,
-            image: String(input.image || input.imageUrl || "").slice(0, 2000),
-            buttonText: String(input.buttonText || "").slice(0, 80),
-            buttonLink: String(input.buttonLink || input.link || "").slice(0, 2000),
-            priority: Number(input.priority) || 0,
-            layout: "wide", imageFit: "cover", showText: true, active,
-            kind: "store", company: "", placement: "top", startDate: "", endDate: "", price: 0,
-            effect: "aurora", speed: "normal", color1: "#f97316", color2: "#f59e0b",
-            storeId: "main", source: "office_employee", createdAt: now, updatedAt: now,
-          });
-          let notificationId = null;
-          if (active && input.notify !== false) {
-            notificationId = await fsCreate(base, token, "notifications", {
-              target: "all", targetId: null, title: title || "إعلان جديد 📢",
-              message: message || "شوف أحدث إعلانات المتجر", type: "ad", adId,
-              storeId: "main", read: false, createdAt: now,
-            }).catch(() => null);
-          }
-          return json(env, request, 200, { ok: true, adId, active, notificationId });
+          const r = await officePublishAd(ctx, input);
+          await logOffice(ctx, { employee: input.employee || "youssef", kind: "publish_ad",
+            ok: !!(r.adId && r.notificationId), command: String(input.message || input.title || ""),
+            detail: "ad=" + r.adId + " notif=" + (r.notificationId || "") });
+          return json(env, request, 200, { ok: true, storeId, ...r });
         }
         if (url.pathname === "/office/delete-ad") {
           const adId = String(input.adId || input.id || "");
           if (!/^[A-Za-z0-9_-]+$/.test(adId)) return json(env, request, 400, { ok: false, error: "bad-ad-id" });
-          await fsDelete(base, token, "ads/" + encodeURIComponent(adId));
-          return json(env, request, 200, { ok: true, deleted: adId });
+          await fsDelete(ctx.base, token, ctx.prefix + "ads/" + encodeURIComponent(adId));
+          await logOffice(ctx, { employee: input.employee || "youssef", kind: "delete_ad", ok: true,
+            command: adId, detail: "deleted" });
+          return json(env, request, 200, { ok: true, storeId, deleted: adId });
         }
         if (url.pathname === "/office/orders") {
-          const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
-          const select = { fields: ["status", "total", "paymentMethod", "paymentStatus", "createdAt", "items", "storeId"].map((f) => ({ fieldPath: f })) };
-          let docs = await fsQuery(base, token, "orders", {
-            select, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit,
-          }).catch(() => null);
-          if (!docs) docs = await fsQuery(base, token, "orders", { select, limit });
-          const orders = docs
-            .filter((o) => !o.storeId || String(o.storeId) === "main")
-            .map((o) => ({
-              id: o.id,
-              status: String(o.status || "new"),
-              total: Number(o.total) || 0,
-              paymentMethod: String(o.paymentMethod || ""),
-              paymentStatus: String(o.paymentStatus || ""),
-              createdAt: typeof o.createdAt === "number" ? new Date(o.createdAt).toISOString() : null,
-              itemCount: (Array.isArray(o.items) ? o.items : []).reduce((s, i) => s + (Number(i && i.quantity) || 1), 0),
-              items: (Array.isArray(o.items) ? o.items : []).slice(0, 20).map((i) => ({
-                name: String((i && i.name) || "").slice(0, 120),
-                quantity: Number(i && i.quantity) || 1,
-              })),
-            }))
-            .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-          const byStatus = {};
-          for (const o of orders) {
-            byStatus[o.status] = byStatus[o.status] || { count: 0, total: 0 };
-            byStatus[o.status].count++;
-            byStatus[o.status].total += o.total;
-          }
-          return json(env, request, 200, {
-            ok: true,
-            count: orders.length,
-            totalAmount: orders.reduce((s, o) => s + (o.status === "cancelled" ? 0 : o.total), 0),
-            paidTotal: orders.filter((o) => o.paymentStatus === "paid").reduce((s, o) => s + o.total, 0),
-            pendingCount: orders.filter((o) => ["new", "processing"].includes(o.status)).length,
-            byStatus,
-            orders,
-          });
+          const r = await officeOrders(ctx, input);
+          return json(env, request, 200, { ok: true, storeId, ...r });
+        }
+        if (url.pathname === "/office/customers") {
+          const r = await officeCustomers(ctx);
+          return json(env, request, 200, { ok: true, storeId, ...r });
         }
         if (url.pathname === "/office/store-state") {
-          if (typeof input.open !== "boolean") return json(env, request, 400, { ok: false, error: "missing-open" });
-          const docName = "projects/" + sa.project_id + "/databases/(default)/documents/settings/store";
-          await fsPatch(token, docName, { open: input.open, updatedAt: new Date() });
-          const verify = await fsGet(base, token, "settings/store");
-          return json(env, request, 200, { ok: true, open: !!(verify && verify.open) });
+          const r = await officeStoreState(ctx, input);
+          await logOffice(ctx, { employee: input.employee || "youssef",
+            kind: input.open ? "open_store" : "close_store", ok: r.open === input.open,
+            command: input.open ? "افتح المتجر" : "اقفل المتجر", detail: "open=" + r.open });
+          return json(env, request, 200, { ok: true, storeId, ...r });
+        }
+        if (url.pathname === "/office/log") {
+          const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
+          const docs = await fsQuery(ctx.base, token, ctx.prefix + "officeActions", {
+            orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit }).catch(() => []);
+          return json(env, request, 200, { ok: true, storeId, actions: docs.map((a) => ({
+            id: a.id, employee: a.employee || "", kind: a.kind || "", ok: !!a.ok,
+            command: String(a.command || "").slice(0, 200), detail: String(a.detail || "").slice(0, 200),
+            createdAt: typeof a.createdAt === "number" ? new Date(a.createdAt).toISOString() : null })) });
         }
         return json(env, request, 404, { ok: false, error: "not-found" });
       } catch (err) {
