@@ -58,7 +58,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
-<link rel="modulepreload" href="./app-main.js?v=439">
+<link rel="modulepreload" href="./app-main.js?v=440">
 <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3836,6 +3836,22 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
     <span>أدوات كهربائية</span><i></i><span>أدوات منزلية</span><i></i><span>إضاءة</span><i></i><span>مفاتيح ومقابس</span><i></i><span>عدد ومستلزمات</span><i></i><span>توصيل داخل المحلة والغربية</span><i></i>
   </div>
 </div>
+<!-- COMPANY ADS (paid slots, controlled from admin) -->
+<div id="companyAdsTop" class="company-ads" hidden></div>
+<style id="noor-company-ads">
+.company-ads{max-width:1180px;margin:18px auto 4px;padding:0 14px;display:grid;gap:14px}
+.company-ads[hidden]{display:none}
+.company-ad{position:relative;border-radius:20px;overflow:hidden;border:1px solid rgba(245,158,11,.4);background:linear-gradient(135deg,#1b2436,#0d1422);box-shadow:0 14px 34px rgba(0,0,0,.32)}
+.company-ad a{display:block;color:inherit;text-decoration:none}
+.company-ad img{width:100%;max-height:340px;object-fit:cover;display:block}
+.company-ad-body{padding:16px 18px}
+.company-ad-body h3{margin:4px 0 6px;font-size:21px}
+.company-ad-body p{margin:0;color:#cbd5e1;line-height:1.8}
+.company-ad-label{position:absolute;top:12px;inset-inline-start:12px;z-index:2;background:rgba(0,0,0,.72);color:#fbbf24;border:1px solid rgba(251,191,36,.55);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:900}
+.company-ad-company{color:#fbbf24;font-weight:800;font-size:13px}
+.company-ad-btn{display:inline-block;margin-top:10px;background:linear-gradient(90deg,#f97316,#f59e0b);color:#111827;font-weight:900;border-radius:12px;padding:9px 16px}
+@media(max-width:640px){.company-ad img{max-height:220px}.company-ad-body h3{font-size:18px}}
+</style>
 <!-- ADS -->
 <section class="section" id="adsSection" data-size="medium">
 
@@ -3951,6 +3967,7 @@ body{overflow-x:clip;overflow-y:visible;touch-action:pan-x pan-y;-webkit-overflo
   <button class="shop-action-btn" type="button" onclick="document.getElementById('bestSellersSection').scrollIntoView({behavior:'smooth'})"><i class="fa-solid fa-fire"></i> الأكثر مبيعًا</button>
 </div>
 
+<div id="companyAdsFeatured" class="company-ads" hidden></div>
 <section class="shop-mini-section" id="bestSellersSection">
   <div class="shop-mini-head"><div><h2>🔥 الأكثر طلبًا</h2><p>منتجات عليها إقبال من عملاء متجر النور</p></div></div>
   <div class="shop-mini-grid" id="bestSellersGrid"><div class="empty">جاري تجهيز قائمة المنتجات...</div></div>

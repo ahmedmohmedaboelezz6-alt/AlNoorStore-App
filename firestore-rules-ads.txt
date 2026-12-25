@@ -1,0 +1,24 @@
+// أماكن إعلانات الشركات المدفوعة — مجموعة ads الموجودة أصلًا في المتجر.
+// القراءة والكتابة للإدارة شغالة بالقواعد الحالية (الإعلانات بتظهر وبتتحفظ من الإدارة).
+// اللي محتاج نشر قواعد بس هو عدّ المشاهدات/النقرات من الزوار: اسمح للزائر
+// يزوّد views أو clicks بواحد فقط في إعلان شركة منشور، من غير ما يغيّر أي حاجة تانية.
+// حط الـ match ده جوه match /databases/{database}/documents بدل/جنب قاعدة ads الحالية،
+// وحافظ على باقي القواعد زي ما هي (المتجر + الامتحانات).
+
+match /ads/{adId} {
+  allow read: if true;
+  allow create, delete: if isAdmin();
+  allow update: if isAdmin()
+    || (
+      resource.data.kind == 'companyAd'
+      && resource.data.active == true
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views', 'clicks'])
+      && (
+        (request.resource.data.views == resource.data.get('views', 0) + 1
+          && request.resource.data.get('clicks', 0) == resource.data.get('clicks', 0))
+        ||
+        (request.resource.data.clicks == resource.data.get('clicks', 0) + 1
+          && request.resource.data.get('views', 0) == resource.data.get('views', 0))
+      )
+    );
+}

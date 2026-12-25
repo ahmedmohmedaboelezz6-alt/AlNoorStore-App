@@ -1446,10 +1446,21 @@ document
 
             ...(noorAdminVariantsOn()?{colors:noorFormColors(),sizes:noorFormSizes(),sizeStock:noorFormSizeStock(),fabric:String(document.getElementById("productFabric")?.value||"").trim(),care:String(document.getElementById("productCare")?.value||"").trim()}:{}),
 
+            kind: document.getElementById("adKind")?.value==="companyAd" ? "companyAd" : "store",
+            company: String(document.getElementById("adCompany")?.value||"").trim(),
+            placement: document.getElementById("adPlacement")?.value==="featured" ? "featured" : "top",
+            startDate: document.getElementById("adStartDate")?.value || "",
+            endDate: document.getElementById("adEndDate")?.value || "",
+            price: Number(document.getElementById("adPrice")?.value || 0),
             updatedAt:
                 serverTimestamp()
 
         };
+        if(data.kind==="companyAd"){
+            if(!data.company){ toast("اكتب اسم الشركة للإعلان المدفوع","error"); return; }
+            if(data.startDate && data.endDate && data.endDate < data.startDate){ toast("تاريخ الانتهاء قبل تاريخ البداية","error"); return; }
+            if(data.buttonLink && !/^https?:\/\//i.test(data.buttonLink)){ toast("رابط إعلان الشركة لازم يبدأ بـ https://","error"); return; }
+        }
 
         try{
 
@@ -3753,7 +3764,7 @@ document
 
         /* لو مفيش صورة مرفوعة، الإعلان المنشور يبقى نفس الصورة اللي في المعاينة بالظبط:
            النص محروق جوّه الصورة، ومفيش نص عائم فوقها في المتجر */
-        let adImageValue = document.getElementById("adImage").value.trim();
+        let adImageValue = document.getElementById("adImage").value.trim() || String(document.getElementById("adImageUrl")?.value||"").trim();
         let adShowTextValue = document.getElementById("adShowText").value === "true";
         const adCanvas = document.getElementById("adCreativeCanvas");
         if(!adImageValue && adCanvas){
@@ -3833,7 +3844,7 @@ document
                 );
 
                 /* إعادة تشغيل إعلان كان مخفي = نشر من جديد: إشعار بره للكل */
-                if(data.active && previousAd && previousAd.active===false){
+                if(data.kind!=="companyAd" && data.active && previousAd && previousAd.active===false){
                     const __adPush=await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:id});
                     if(!__adPush)toast("الإعلان اتعدل بس إشعاره ما اتبعتش، جرّب إعادة إرسال","error");
                 }
@@ -3851,8 +3862,8 @@ document
                     data
                 );
 
-                /* نشر إعلان جديد يوصل إشعار بره التليفون لكل مفعّل على طول */
-                if(data.active){
+                /* نشر إعلان جديد يوصل إشعار بره التليفون لكل مفعّل على طول (إعلان الشركة المدفوع من غير إشعار) */
+                if(data.kind!=="companyAd" && data.active){
                     const __adPush=await noorPushToAll(data.title||"إعلان جديد 📢",data.message||"شوف أحدث إعلانات المتجر","ad",{adId:adRef.id});
                     if(!__adPush)toast("الإعلان اتنشر بس إشعاره ما اتبعتش، جرّب إعادة إرسال","error");
                 }
@@ -3880,100 +3891,35 @@ document
 
 
 function renderAdsTable(){
-
-    const tbody =
-        document.getElementById(
-            "adsTable"
-        );
-
-    if(!ads.length){
-
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="4">
-                    لا توجد إعلانات
-                </td>
-            </tr>
-        `;
-
-        return;
-    }
-
-    tbody.innerHTML =
-        ads.map(ad=>`
-
-            <tr>
-
-                <td>
-                    <strong>
-                        ${escapeHTML(
-                            ad.title || "-"
-                        )}
-                    </strong>
-                </td>
-
-                <td>
-
-                    ${
-                        ad.active !== false
-
-                        ?
-
-                        `<span class="status green">
-                            منشور
-                        </span>`
-
-                        :
-
-                        `<span class="status red">
-                            مخفي
-                        </span>`
-                    }
-
-                </td>
-
-                <td>
-                    ${ad.priority || 0}
-                </td>
-
-                <td>
-
-                    <div class="actions">
-
-                        <button
-                            class="btn btn-blue btn-sm"
-                            onclick="editAd('${ad.id}')">
-
-                            <i class="fa-solid fa-pen"></i>
-
-                        </button>
-
-                        <button
-                            class="btn btn-sm"
-                            title="إعادة إرسال الإعلان إشعارًا لكل العملاء"
-                            onclick="resendAd('${ad.id}')">
-                            📢 إعادة إرسال
-                        </button>
-
-                        <button
-                            class="btn btn-danger btn-sm"
-                            onclick="deleteAd('${ad.id}')">
-
-                            <i class="fa-solid fa-trash"></i>
-
-                        </button>
-
-                    </div>
-
-                </td>
-
-            </tr>
-
-        `)
-        .join("");
-
+    const tbody=document.getElementById("adsTable");
+    if(!ads.length){ tbody.innerHTML=`<tr><td colspan="6">لا توجد إعلانات</td></tr>`; return; }
+    const today=new Date(); today.setHours(0,0,0,0);
+    tbody.innerHTML=ads.map(ad=>{
+        const isCompany=ad.kind==="companyAd";
+        const expired=isCompany&&ad.endDate&&Date.parse(ad.endDate+"T23:59:59")<Date.now();
+        const scheduled=isCompany&&ad.startDate&&Date.parse(ad.startDate+"T00:00:00")>Date.now();
+        const status=ad.active===false?`<span class="status red">مخفي</span>`:expired?`<span class="status red">منتهي</span>`:scheduled?`<span class="status">مجدول</span>`:`<span class="status green">منشور</span>`;
+        const meta=isCompany?`${ad.placement==="featured"?"عند الأكثر طلبًا":"بانر أعلى المتجر"}<br>${escapeHTML(ad.startDate||"—")} ← ${escapeHTML(ad.endDate||"—")}<br>${Number(ad.price||0)?Number(ad.price).toLocaleString("ar-EG")+" جنيه":"من غير سعر"}`:"إعلان متجر";
+        return `<tr>
+            <td><strong>${escapeHTML(ad.title||"-")}</strong>${isCompany?`<br><small>💰 ${escapeHTML(ad.company||"شركة")}</small>`:""}</td>
+            <td>${meta}</td>
+            <td>${isCompany?`${Number(ad.views||0).toLocaleString("ar-EG")} / ${Number(ad.clicks||0).toLocaleString("ar-EG")}`:"—"}</td>
+            <td>${status}</td>
+            <td>${ad.priority||0}</td>
+            <td><div class="actions">
+                <button class="btn btn-blue btn-sm" onclick="editAd('${ad.id}')"><i class="fa-solid fa-pen"></i></button>
+                <button class="btn btn-sm" onclick="toggleAdActive('${ad.id}')">${ad.active===false?"إظهار":"إخفاء"}</button>
+                ${isCompany?"":`<button class="btn btn-sm" title="إعادة إرسال الإعلان إشعارًا لكل العملاء" onclick="resendAd('${ad.id}')">📢 إعادة إرسال</button>`}
+                <button class="btn btn-danger btn-sm" onclick="deleteAd('${ad.id}')"><i class="fa-solid fa-trash"></i></button>
+            </div></td>
+        </tr>`;
+    }).join("");
 }
-
+window.toggleAdActive=async function(id){
+    const ad=ads.find(x=>x.id===id); if(!ad) return;
+    try{ await updateDoc(doc(db,"ads",id),{active:ad.active===false,updatedAt:serverTimestamp()}); toast(ad.active===false?"الإعلان ظهر":"الإعلان اتخفى"); }
+    catch(e){ console.error(e); toast("تعذر تغيير حالة الإعلان","error"); }
+};
 
 window.editAd = function(id){
 
@@ -4005,6 +3951,13 @@ window.editAd = function(id){
     document.getElementById("adButtonLink")
         .value = ad.buttonLink || "";
 
+    document.getElementById("adKind").value = ad.kind==="companyAd" ? "companyAd" : "store";
+    document.getElementById("adCompany").value = ad.company || "";
+    document.getElementById("adPlacement").value = ad.placement==="featured" ? "featured" : "top";
+    document.getElementById("adImageUrl").value = /^https?:\/\//i.test(ad.image||"") ? ad.image : "";
+    document.getElementById("adStartDate").value = ad.startDate || "";
+    document.getElementById("adEndDate").value = ad.endDate || "";
+    document.getElementById("adPrice").value = ad.price || "";
     document.getElementById("adPriority")
         .value = ad.priority || 0;
     document.getElementById("adLayout").value = ad.layout || "wide";
@@ -4073,6 +4026,7 @@ window.resetAdForm = function(){
     document.getElementById("adLayout").value = "wide";
     document.getElementById("adImageFit").value = "cover";
     document.getElementById("adShowText").value = "true";
+    const __k=document.getElementById("adKind"); if(__k) __k.value="store";
     updateAdPreview();
 };
 
