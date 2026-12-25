@@ -510,6 +510,45 @@ export default {
           await fsDelete(base, token, "ads/" + encodeURIComponent(adId));
           return json(env, request, 200, { ok: true, deleted: adId });
         }
+        if (url.pathname === "/office/orders") {
+          const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
+          const select = { fields: ["status", "total", "paymentMethod", "paymentStatus", "createdAt", "items", "storeId"].map((f) => ({ fieldPath: f })) };
+          let docs = await fsQuery(base, token, "orders", {
+            select, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit,
+          }).catch(() => null);
+          if (!docs) docs = await fsQuery(base, token, "orders", { select, limit });
+          const orders = docs
+            .filter((o) => !o.storeId || String(o.storeId) === "main")
+            .map((o) => ({
+              id: o.id,
+              status: String(o.status || "new"),
+              total: Number(o.total) || 0,
+              paymentMethod: String(o.paymentMethod || ""),
+              paymentStatus: String(o.paymentStatus || ""),
+              createdAt: typeof o.createdAt === "number" ? new Date(o.createdAt).toISOString() : null,
+              itemCount: (Array.isArray(o.items) ? o.items : []).reduce((s, i) => s + (Number(i && i.quantity) || 1), 0),
+              items: (Array.isArray(o.items) ? o.items : []).slice(0, 20).map((i) => ({
+                name: String((i && i.name) || "").slice(0, 120),
+                quantity: Number(i && i.quantity) || 1,
+              })),
+            }))
+            .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+          const byStatus = {};
+          for (const o of orders) {
+            byStatus[o.status] = byStatus[o.status] || { count: 0, total: 0 };
+            byStatus[o.status].count++;
+            byStatus[o.status].total += o.total;
+          }
+          return json(env, request, 200, {
+            ok: true,
+            count: orders.length,
+            totalAmount: orders.reduce((s, o) => s + (o.status === "cancelled" ? 0 : o.total), 0),
+            paidTotal: orders.filter((o) => o.paymentStatus === "paid").reduce((s, o) => s + o.total, 0),
+            pendingCount: orders.filter((o) => ["new", "processing"].includes(o.status)).length,
+            byStatus,
+            orders,
+          });
+        }
         if (url.pathname === "/office/store-state") {
           if (typeof input.open !== "boolean") return json(env, request, 400, { ok: false, error: "missing-open" });
           const docName = "projects/" + sa.project_id + "/databases/(default)/documents/settings/store";
