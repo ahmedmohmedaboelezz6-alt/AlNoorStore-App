@@ -221,15 +221,15 @@ function officeAuthorized(request, env) {
 
 /* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
 const OFFICE_EMPLOYEES = {
-  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel"] },
-  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store","knowledge","schedule_create","schedule_list","schedule_cancel"] },
-  nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task","knowledge","schedule_create","schedule_list","schedule_cancel"] },
-  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","knowledge","schedule_create","schedule_list","schedule_cancel"] },
-  mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review","knowledge","schedule_create","schedule_list","schedule_cancel"] },
-  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel"] },
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply","knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
 };
 const OFFICE_OWNER = { publish_ad:"youssef", delete_ad:"youssef", open_store:"youssef", close_store:"youssef",
-  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim" };
+  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim", attachment:"karim" };
 function token0(ctx) { return ctx.token; }
 function officeStoreId(input) {
   const id = String((input && input.storeId) || "main").trim() || "main";
@@ -261,6 +261,64 @@ async function logOffice(ctx, entry) {
     });
   } catch (_) { return null; }
 }
+/* ---------- مرفقات «+»: صورة/فيديو/ملف من أحمد للموظف ----------
+   الملف بيتحفظ فعلًا في officeAttachments (أجزاء لو كبير، لأن مستند
+   Firestore آخره 1MB) وبيتربط بالإعلان/طابور النشر/رسالة الطلبة،
+   ويتسترجع بتوكن المكتب من /office/attachment/download وقت النشر. */
+const OFFICE_ATTACHMENT_MAX = 15 * 1024 * 1024;
+const OFFICE_ATTACHMENT_TYPES = ["image/","video/","audio/","application/pdf","text/plain",
+  "application/msword","application/vnd.openxmlformats-officedocument",
+  "application/vnd.ms-excel","application/vnd.ms-powerpoint","application/zip"];
+function officeValidateAttachment(raw) {
+  if (!raw) return null;
+  const name = String(raw.name || "ملف").trim().slice(0, 120) || "ملف";
+  const type = String(raw.type || "").trim().toLowerCase().slice(0, 100);
+  const dataUrl = String(raw.dataUrl || "");
+  if (!OFFICE_ATTACHMENT_TYPES.some((t) => type.startsWith(t)))
+    throw new Error("نوع الملف ده مش مدعوم. ابعت صورة أو فيديو أو صوت أو PDF أو ملف أوفيس.");
+  if (!dataUrl.startsWith("data:" + type + ";base64,"))
+    throw new Error("الملف ما وصلش سليم، اختاره تاني من علامة «+».");
+  const approx = Math.floor((dataUrl.length - type.length - 20) * 3 / 4);
+  if (approx > OFFICE_ATTACHMENT_MAX)
+    throw new Error("الملف أكبر من ١٥ ميجا، صغّره أو قصّه وابعته تاني.");
+  return { name, type, size: Number(raw.size) || approx, dataUrl };
+}
+async function officeStoreAttachment(ctx, employeeId, att) {
+  const inline = att.dataUrl.length <= 700000;
+  const chunks = [];
+  if (!inline) for (let i = 0; i < att.dataUrl.length; i += 600000)
+    chunks.push(att.dataUrl.slice(i, i + 600000));
+  const attachmentId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeAttachments", {
+    employee: employeeId, name: att.name, type: att.type, size: att.size,
+    chunked: !inline, chunkCount: chunks.length,
+    dataUrl: inline ? att.dataUrl : "",
+    storeId: ctx.storeId, source: "office_employee", createdAt: new Date(),
+  });
+  for (let i = 0; i < chunks.length; i++)
+    await fsCreate(ctx.base, ctx.token,
+      ctx.prefix + "officeAttachments/" + attachmentId + "/chunks",
+      { index: i, data: chunks[i] });
+  return { attachmentId, chunked: !inline };
+}
+async function officeDownloadAttachment(ctx, input) {
+  const id = String(input.id || input.attachmentId || "");
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(id))
+    return { status: 400, body: { ok: false, error: "bad-attachment-id" } };
+  const doc = await fsGet(ctx.base, ctx.token, ctx.prefix + "officeAttachments/" + encodeURIComponent(id));
+  if (!doc) return { status: 404, body: { ok: false, error: "attachment-not-found",
+    message: "الملف ده مش موجود في المكتب." } };
+  let dataUrl = String(doc.dataUrl || "");
+  if (!dataUrl && doc.chunked) {
+    const parts = await fsQuery(ctx.base, ctx.token,
+      ctx.prefix + "officeAttachments/" + id + "/chunks", { limit: 100 });
+    dataUrl = parts.sort((a, b) => Number(a.index) - Number(b.index))
+      .map((c) => String(c.data || "")).join("");
+  }
+  if (!dataUrl) return { status: 500, body: { ok: false, error: "attachment-empty",
+    message: "الملف محفوظ من غير محتوى، ابعته تاني." } };
+  return { status: 200, body: { ok: true, attachmentId: id, name: doc.name || "ملف",
+    type: doc.type || "", size: doc.size || 0, dataUrl } };
+}
 async function officePublishAd(ctx, input) {
   const title = String(input.title || "").trim().slice(0, 160);
   const message = String(input.message || input.text || "").trim().slice(0, 1000);
@@ -269,7 +327,10 @@ async function officePublishAd(ctx, input) {
   const now = new Date();
   const adId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "ads", {
     title, message,
-    image: String(input.image || input.imageUrl || "").slice(0, 2000),
+    image: String(input.image || input.imageUrl || "").slice(0, 900000),
+    attachmentId: String(input.attachmentId || ""),
+    attachmentName: String(input.attachmentName || "").slice(0, 120),
+    attachmentType: String(input.attachmentType || "").slice(0, 100),
     buttonText: String(input.buttonText || "").slice(0, 80),
     buttonLink: String(input.buttonLink || input.link || "").slice(0, 2000),
     priority: Number(input.priority) || 0,
@@ -659,8 +720,18 @@ async function officeCommand(ctx, input) {
   const emp = OFFICE_EMPLOYEES[employeeId];
   const text = String(input.text || input.command || "").trim().slice(0, 1000);
   if (!emp) return { status: 400, body: { ok: false, error: "unknown-employee", message: "الشخصية دي مش موجودة في المكتب." } };
-  if (!text) return { status: 400, body: { ok: false, error: "missing-text", message: "اكتب الأمر الأول." } };
-  const kind = officeDetectKind(text);
+  let attachment = null;
+  try { attachment = officeValidateAttachment(input.attachment); }
+  catch (err) { return { status: 400, body: { ok: false, error: "bad-attachment",
+    message: String(err && err.message || err) } }; }
+  if (!text && !attachment) return { status: 400, body: { ok: false, error: "missing-text", message: "اكتب الأمر الأول أو اختار ملف من علامة «+»." } };
+  let kind = text ? officeDetectKind(text) : "unknown";
+  if (attachment && (kind === "unknown" || kind === "knowledge"))
+    kind = { youssef: "publish_ad", sara: "social_draft", nada: "exam_task",
+             mona: "whatsapp_reply" }[employeeId] || "attachment";
+  if (attachment && kind.startsWith("schedule_"))
+    return { status: 200, body: { ok: false, error: "attachment-schedule",
+      message: "الملف ما بيتحفظش مع الجدولة يا أحمد، فما جدولتش حاجة. ابعته دلوقتي على طول، أو جدول الأمر من غير ملف." } };
   const done = async (status, body) => {
     await logOffice(ctx, { employee: employeeId, kind, ok: !!body.ok, command: text,
       detail: body.message || body.error || "" });
@@ -678,7 +749,22 @@ async function officeCommand(ctx, input) {
       message: "ده مش مجالي يا أحمد، أنا " + emp.name + " مسؤول " + emp.role +
         ". المسؤول عنه " + owner.name + " (" + owner.role + ")، كلّمه وهو ينفذه." });
   }
+  let storedAtt = null;
+  if (attachment) {
+    try { storedAtt = await officeStoreAttachment(ctx, employeeId, attachment); }
+    catch (_) { return done(500, { ok: false, error: "attachment-store-failed",
+      message: "الملف ما اتحفظش في المكتب، فما نفذتش حاجة. جرّب تاني." }); }
+  }
+  const attFields = storedAtt ? { attachmentId: storedAtt.attachmentId,
+    attachmentName: attachment.name, attachmentType: attachment.type,
+    attachmentSize: attachment.size } : {};
+  const attNote = storedAtt ? " واستلمت الملف «" + attachment.name + "» وحفظته في المكتب برقم " + storedAtt.attachmentId + "." : "";
   try {
+    if (kind === "attachment") {
+      return done(200, { ok: true, ...attFields,
+        message: "وصلني يا أحمد ✓ أنا " + emp.name + attNote +
+          (text ? " وكلامك وصلني: «" + text + "»." : " قولّي عاوزني أعمل بيه إيه.") });
+    }
     if (kind === "knowledge") {
       const ans = await officeKnowledgeAnswer(emp, text);
       if (ans) return done(200, { ok: true, ...ans });
@@ -730,15 +816,21 @@ async function officeCommand(ctx, input) {
           ". بيتنفذ في وقته حتى لو برنامج المكتب مقفول، وقول «ايه المجدول» للعرض أو «الغي آخر مجدول» للإلغاء." });
     }
     if (kind === "publish_ad") {
-      const ad = officeComposeAd(text);
+      const ad = officeComposeAd(text || "قول إن في جديد في المتجر");
       const body = ad.message;
-      const r = await officePublishAd(ctx, { title: ad.title, message: ad.message, active: true, employee: employeeId });
+      const adImage = attachment && attachment.type.startsWith("image/") &&
+        attachment.dataUrl.length <= 850000 ? attachment.dataUrl : "";
+      const r = await officePublishAd(ctx, { title: ad.title, message: ad.message, active: true,
+        employee: employeeId, image: adImage, ...attFields });
       const pushNote = r.push && Number(r.push.sent) > 0 ? " ووصل بره لـ" + r.push.sent + " جهاز"
         : " والإشعار اتسجل وهيتبعت";
       return done(200, { ok: !!(r.adId && r.notificationId), ...r,
         adTitle: ad.title, adMessage: ad.message,
+        ...attFields,
         message: r.adId && r.notificationId
-          ? "نشرته على المتجر وبعت الإشعار ✓ الإعلان: " + ad.title + " — " + body + pushNote + ". رقم الإعلان: " + r.adId
+          ? "نشرته على المتجر وبعت الإشعار ✓ الإعلان: " + ad.title + " — " + body + pushNote + ". رقم الإعلان: " + r.adId +
+            (adImage ? " والصورة اللي بعتها ظاهرة في الإعلان نفسه." :
+              attachment ? attNote + " واجهة المتجر بتعرض صورة في الإعلان، فالملف ده محفوظ مع الإعلان ومش ظاهر للعملاء." : "")
           : "الإعلان اتسجل بس الإشعار ما اتأكدش، فمش هحسبها كاملة." });
     }
     if (kind === "delete_ad") {
@@ -779,17 +871,20 @@ async function officeCommand(ctx, input) {
       const post = officeComposeAd(text.replace(/فيسبوك|انستجرام|تيك توك|تيكتوك/g, ""));
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeSocialQueue", {
         employee: employeeId, platform, text: post.title + "\n" + post.message,
-        scheduleText: sched, status: "queued", storeId: ctx.storeId, createdAt: new Date() });
-      return done(200, { ok: true, queueId, platform, scheduleText: sched,
-        message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "صفحة فيسبوك" : platform) +
-          (sched ? " بجدول: " + sched : "") + " ✓ النشر الفعلي بيتم من حسابك المربوط وبموافقتك على المنشور، " +
+        scheduleText: sched, status: "queued", storeId: ctx.storeId, createdAt: new Date(),
+        ...attFields });
+      return done(200, { ok: true, queueId, platform, scheduleText: sched, ...attFields,
+        message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "صفحة فيسبوك" : platform === "tiktok" ? "تيك توك" : platform) +
+          (sched ? " بجدول: " + sched : "") + " ✓" + attNote +
+          " النشر الفعلي بيتم من حسابك المربوط وبموافقتك على المنشور، " +
           "فلسه ما اتنشرش لحد ما تأكد. المنشور: " + post.title });
     }
     if (kind === "whatsapp_reply") {
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeWhatsAppQueue", {
-        employee: employeeId, text, status: "queued", storeId: ctx.storeId, createdAt: new Date() });
-      return done(200, { ok: true, queueId,
-        message: "سجلت رد الواتساب في الطابور ✓ بس واتساب الأعمال اللي على تليفونك ما بيقبلش إرسال تلقائي رسمي؛ " +
+        employee: employeeId, text, status: "queued", storeId: ctx.storeId, createdAt: new Date(),
+        ...attFields });
+      return done(200, { ok: true, queueId, ...attFields,
+        message: "سجلت رد الواتساب في الطابور ✓" + attNote + " بس واتساب الأعمال اللي على تليفونك ما بيقبلش إرسال تلقائي رسمي؛ " +
           "الإرسال التلقائي محتاج ربط WhatsApp Cloud API من Meta (خطوة واحدة منك)، ولحد ما يتربط الرد ده لسه ما اتبعتش. " +
           "أما رسائل عملاء المتجر فأنا برد عليها بنفسي في المحادثة." });
     }
@@ -799,7 +894,7 @@ async function officeCommand(ctx, input) {
          واعتماد النتايج من إدارة الامتحانات نفسها. */
       const n = normalizeArOffice(text);
       const colon = text.split(/[:：]/).slice(1).join(":").trim();
-      if (/(ابعت|ارسل|بلغ|قول|رساله|رسالة)/.test(n) && colon.length >= 2) {
+      if (((/(ابعت|ارسل|بلغ|قول|رساله|رسالة)/.test(n) && colon.length >= 2) || attachment)) {
         const priv = text.match(/(?:للطالب|للطالبه|للطالبة)\s+([^:：]+)[:：]/);
         let targetType = "all", targetUid = null, targetName = "كل الطلبة";
         if (priv) {
@@ -810,15 +905,23 @@ async function officeCommand(ctx, input) {
             message: "ما لقيتش طالب بالاسم ده في موقع الامتحانات، فما بعتش حاجة. اتأكد من الاسم وقولّي تاني." });
           targetType = "student"; targetUid = hit.uid || hit.id; targetName = hit.name || wanted;
         }
+        const msgText = (colon || text.replace(/^(ابعت|ارسل|بلغ)\s+(رساله|رسالة)?\s*(للطلبة|للطلبه|للطالب\s+[^:：]+)?\s*/,"").trim() ||
+          (attachment ? "بعت لكم ملف مهم، شوفوه تحت 👇" : "")).slice(0, 1000);
         const msgId = await fsCreate(ctx.base, token0(ctx), "examAppMessages", {
-          targetType, targetUid, targetName, text: colon.slice(0, 1000),
-          scheduledAtMs: 0, createdBy: "office-nada", source: "office_employee", createdAt: new Date() });
-        return done(200, { ok: true, messageId: msgId,
+          targetType, targetUid, targetName, text: msgText,
+          scheduledAtMs: 0, createdBy: "office-nada", source: "office_employee", createdAt: new Date(),
+          ...attFields,
+          attachmentDataUrl: attachment && attachment.dataUrl.length <= 700000 ? attachment.dataUrl : "" });
+        return done(200, { ok: true, messageId: msgId, ...attFields,
           message: "بعتها للطلبة في موقع الامتحانات ✓ " +
-            (targetType === "all" ? "رسالة عامة لكل الطلبة." : "رسالة خاصة لـ" + targetName + ".") });
+            (targetType === "all" ? "رسالة عامة لكل الطلبة." : "رسالة خاصة لـ" + targetName + ".") +
+            (attachment ? attNote + (attachment.dataUrl.length <= 700000
+              ? " والملف ظاهر للطلبة في الرسالة نفسها."
+              : " الملف كبير فمحفوظ في المكتب ومش ظاهر جوه رسالة الطلبة، صغّره لو عاوزه يظهر لهم.") : "") });
       }
       const taskId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeTasks", {
-        employee: employeeId, text, status: "pending", storeId: ctx.storeId, createdAt: new Date() });
+        employee: employeeId, text, status: "pending", storeId: ctx.storeId, createdAt: new Date(),
+        ...attFields });
       return done(200, { ok: true, taskId,
         message: "سجلتها مهمة امتحانات عندي ✓ لو عاوز أبعت للطلبة قول: ابعت رسالة للطلبة: وبعدها نص الرسالة. اعتماد النتايج من إدارة الامتحانات نفسها، والدرجات ما بتتقالش من عندي." });
     }
@@ -1203,6 +1306,10 @@ export default {
         const ctx = { token, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
           origin: url.origin,
           base: "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents" };
+        if (url.pathname === "/office/attachment/download") {
+          const r = await officeDownloadAttachment(ctx, input);
+          return json(env, request, r.status, r.body);
+        }
         if (url.pathname === "/office/command") {
           const r = await officeCommand(ctx, input);
           return json(env, request, r.status, r.body);
@@ -1385,4 +1492,4 @@ export default {
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment };
