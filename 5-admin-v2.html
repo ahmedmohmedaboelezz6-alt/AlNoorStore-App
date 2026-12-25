@@ -1184,6 +1184,41 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 
                     <div class="form-group">
+                        <label>نوع الإعلان</label>
+                        <select class="form-control" id="adKind">
+                            <option value="store">إعلان متجر النور</option>
+                            <option value="companyAd">إعلان شركة مدفوع 💰</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>اسم الشركة (للإعلان المدفوع)</label>
+                        <input class="form-control" id="adCompany" maxlength="80" placeholder="مثال: شركة كذا">
+                    </div>
+                    <div class="form-group">
+                        <label>مكان ظهور إعلان الشركة</label>
+                        <select class="form-control" id="adPlacement">
+                            <option value="top">بانر أعلى المتجر</option>
+                            <option value="featured">عند المنتجات المميزة / الأكثر طلبًا</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>رابط صورة الإعلان (بديل الرفع)</label>
+                        <input class="form-control" id="adImageUrl" dir="ltr" placeholder="https://...">
+                    </div>
+                    <div class="form-group">
+                        <label>يبدأ من تاريخ</label>
+                        <input class="form-control" id="adStartDate" type="date">
+                    </div>
+                    <div class="form-group">
+                        <label>ينتهي في تاريخ</label>
+                        <input class="form-control" id="adEndDate" type="date">
+                    </div>
+                    <div class="form-group">
+                        <label>سعر الإعلان بالجنيه (لسجلك أنت)</label>
+                        <input class="form-control" id="adPrice" type="number" min="0" step="any" placeholder="مثال: 500">
+                    </div>
+
+                    <div class="form-group">
 
                         <label>
                             ترتيب الإعلان
@@ -1535,7 +1570,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
                         <tr>
 
-                            <th>العنوان</th>
+                            <th>العنوان / الشركة</th><th>المكان والمدة والسعر</th><th>مشاهدات / نقرات</th>
                             <th>الحالة</th>
                             <th>الأولوية</th>
                             <th>الإجراءات</th>
@@ -2623,7 +2658,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 
 <!-- ================= FIREBASE ================= -->
 
-<script type="module" src="admin-app.js?v=430"></script>
+<script type="module" src="admin-app.js?v=431"></script>
 
 
 <!-- ================= SIZE GUIDE MODAL ================= -->

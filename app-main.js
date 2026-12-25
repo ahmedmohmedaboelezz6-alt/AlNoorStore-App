@@ -23,7 +23,8 @@ import {
     serverTimestamp,
     where,
     getDocs,
-    runTransaction
+    runTransaction,
+    increment
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 
@@ -7769,7 +7770,42 @@ window.scrollAds = function(direction){
     track.scrollBy({left: -Number(direction || 1) * amount, behavior:"smooth"});
 };
 
+function noorCompanyAdLive(ad){
+    if(!ad||ad.kind!=="companyAd"||ad.active===false) return false;
+    const now=Date.now();
+    const start=ad.startDate?Date.parse(ad.startDate+"T00:00:00"):0;
+    const end=ad.endDate?Date.parse(ad.endDate+"T23:59:59"):0;
+    if(start&&now<start) return false;
+    if(end&&now>end) return false;
+    return true;
+}
+function noorCountCompanyAd(id,field){
+    try{
+        const key="noor_ad_"+field+"_"+id;
+        if(field==="views"){ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,"1"); }
+        updateDoc(doc(db,"ads",id),{[field]:increment(1)}).catch(()=>{});
+    }catch(_){}
+}
+window.noorCompanyAdClick=function(id){ noorCountCompanyAd(id,"clicks"); };
+function renderCompanyAds(all){
+    const live=(all||[]).filter(noorCompanyAdLive);
+    [["companyAdsTop","top"],["companyAdsFeatured","featured"]].forEach(([elId,place])=>{
+        const host=document.getElementById(elId); if(!host) return;
+        const rows=live.filter(a=>(a.placement||"top")===place);
+        host.hidden=!rows.length;
+        host.innerHTML=rows.map(ad=>{
+            const href=safeAdHref(ad.buttonLink);
+            const img=ad.image?`<img decoding="async" loading="lazy" src="${escapeHTML(ad.image)}" alt="${escapeHTML(ad.title||ad.company||"إعلان")}">`:"";
+            const body=`<div class="company-ad-body">${ad.company?`<div class="company-ad-company">${escapeHTML(ad.company)}</div>`:""}${ad.title?`<h3>${escapeHTML(ad.title)}</h3>`:""}${ad.message?`<p>${escapeHTML(ad.message)}</p>`:""}${href?`<span class="company-ad-btn">${escapeHTML(ad.buttonText||"اعرف المزيد")}</span>`:""}</div>`;
+            const inner=`<span class="company-ad-label">إعلان</span>${img}${body}`;
+            return `<article class="company-ad">${href?`<a href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer sponsored" onclick="noorCompanyAdClick('${escapeHTML(ad.id)}')">${inner}</a>`:inner}</article>`;
+        }).join("");
+        rows.forEach(ad=>noorCountCompanyAd(ad.id,"views"));
+    });
+}
 function renderAds(ads){
+    try{ renderCompanyAds(ads); }catch(_){}
+    ads=ads.filter(a=>a.kind!=="companyAd");
     if(!noorFeatureOn("ads")){ try{ const sec=document.getElementById("adsSection"); if(sec) sec.remove(); }catch(_){} return; }
     window.noorRememberStoreOffers?.(ads);
     ads=ads.filter(a=>a.kind!=="offerCollection"||(a.active===true&&Array.isArray(a.productIds)&&a.productIds.length));
