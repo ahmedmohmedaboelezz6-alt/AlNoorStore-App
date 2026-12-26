@@ -246,6 +246,7 @@ const OFFICE_TYPO_MAP = { "المجر":"المتجر","المحجر":"المتج
   "امسحح":"امسح","احزف":"احذف","اخرر":"اخر","الاخر":"اخر" };
 function officeCommandText(text) {
   let n = normalizeArOffice(text).replace(/[.,،؛:!?؟"']/g, " ").replace(/\s+/g, " ").trim();
+  n = n.replace(/(الفيس\s*بوك|فيس\s*بوك|الفيسبوك|فيسبوك|الفيس|facebook|fb)(?=\s|$)/gi, "فيسبوك");
   n = n.split(" ").map((w) => OFFICE_TYPO_MAP[w] || w).join(" ");
   // شيل النداء والمقدمات الكلامية: يا يوسف / بص / ممكن / عاوزك ...
   n = n.replace(/^(يا\s+\S+\s+)?(بص\s+|لو سمحت\s+|ممكن\s+|عاوزك\s+|عايزك\s+|عاوز\s+|عايز\s+|ياريت\s+)+/, "").trim();
@@ -962,6 +963,7 @@ async function officeSocialReject(ctx, input) {
 }
 function officeParseSponsored(text) {
   const n = normalizeArOffice(text);
+  if (/(مش|مو|لا|بدون|من غير)\s+[^،,.]{0,20}(اعلان|إعلان|ممول|مدفوع)|منشور عادي|بوست عادي|انشريها عاده|انشرها عاده|عادة على الصفحه|عاده على الصفحه/.test(n)) return null;
   const sponsored = /(اعلان ممول|إعلان ممول|حمله اعلانيه|حملة إعلانية|اعلانات فيسبوك|إعلانات فيسبوك|مدير الاعلانات|مدير الإعلانات|اعلان مدفوع|إعلان مدفوع)/.test(n);
   if (!sponsored) return null;
   const budgetMatch = n.match(/(\d+(?:[.,]\d+)?)\s*(جنيه|ج\.?م|egp)/i) ||
@@ -985,6 +987,27 @@ function officeParseSponsored(text) {
     settingsChecklist: "افتحي مدير إعلانات فيسبوك > إنشاء حملة > الهدف > Advantage+ > المنطقة > المدة والميزانية > ارفعي الفيديو/الصورة > تحسينات Advantage+ للإبداع > مراجعة > وقوف عند الدفع لحد موافقة أحمد على المبلغ" };
 }
 
+
+const OFFICE_STORE_LINK = "https://ahmedmohmedaboelezz6-alt.github.io/AlNoorStore-App";
+function officeComposeSocialPost(text) {
+  const n = officeCommandText(text);
+  const wantsLink = /(لينك|رابط|لنك|link)/.test(n) || /(كلام يشد|يشد اللي|يجذب|جذاب|يشجع)/.test(n);
+  const topicM = String(text).match(/(?:عن|حول)\s+([^،,.]+)/);
+  let topic = topicM ? topicM[1].trim() : "";
+  topic = topic.replace(/\s*(على|علي|في)\s+(الفيس بوك|فيسبوك|الفيس|الصفحة|الصفحه).*$/,"").trim();
+  if (wantsLink || /(متجر النور|المتجر)/.test(n)) {
+    const hook = topic && !/متجر النور|لينك|رابط/.test(topic) ? topic : "أدوات كهربائية ومنزلية لبيتك، بأسعار واضحة وطلب سهل من مكانك";
+    return { title: "متجر النور وصل لحد عندك ✨",
+      message: "بتدور على حاجة لبيتك ومش عايز تلف كتير؟ 👀\n" +
+        "في متجر النور هتلاقي " + hook + "، وتقدر تطلب أونلاين ويوصلك لحد باب البيت في المحلة والغربية 🚚\n" +
+        "ادخل شوف بنفسك واختار اللي يناسبك 👇\n" + OFFICE_STORE_LINK + "\n" +
+        "ولأي استفسار كلمنا واتساب: 01273248029\n" +
+        "المحل: كفر الثعبانية بجانب مكتبة الشحات – المحلة الكبرى، مفتوح كل يوم من ٩ الصبح لـ١١ بالليل." };
+  }
+  const clean = String(text).replace(/الفيس بوك|فيس بوك|فيسبوك|الفيس|انستجرام|تيك توك|تيكتوك/g, "");
+  return officeComposeAd(clean);
+}
+
 function officeDetectKind(text) {
   const n = officeCommandText(text);
   const sched = officeParseSchedule(text);
@@ -997,6 +1020,9 @@ function officeDetectKind(text) {
   if (/(طابور|اتنشر ولا|حاله المنشور|حالة المنشور|حاله الاعلان|حالة الإعلان|منشورات مستنيه|مستني موافقتي)/.test(n) &&
       /(فيسبوك|فيس|طابور|منشور|اعلان|سوشيال)/.test(n)) return "social_queue";
   if (/(اعلان ممول|إعلان ممول|حمله اعلانيه|حملة إعلانية|اعلانات فيسبوك|إعلانات فيسبوك|مدير الاعلانات|مدير الإعلانات)/.test(n)) return "social_draft";
+  const fbPublish = /(ابعت|ابعتي|ابعتوا|انشر|انشري|انشروا|نزل|نزلي|حط|حطي|شارك|شاركي|اكتب|اكتبي|اعمل|اعملي|جهز|جهزي)/.test(n) &&
+    /(فيسبوك|على الصفحه|علي الصفحه|في الصفحه|صفحه المتجر|صفحتنا)/.test(n);
+  if (fbPublish) return "social_draft";
   if (officeIsKnowledgeQuestion(text)) return "knowledge";
   const social = /فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n);
   // حذف آخر إعلان: امسح/شيل/احذف آخر إعلان عملته، وامسح آخر حاجة عملتها
@@ -1211,13 +1237,13 @@ async function officeCommand(ctx, input) {
          الطابور وتقف قبل النشر وقبل الدفع. النشر على حساب أحمد
          الشخصي المربوط عند Muse بموافقته على كل منشور (صفحة المتجر
          مش متاحة للنشر من الموصل)، والحالة تتحدث برابط المنشور. */
-      const platform = /فيسبوك|فيس|اعلانات|إعلانات|ممول/.test(normalizeArOffice(text)) ? "facebook"
+      const platform = /فيسبوك|الفيس|اعلانات|إعلانات|ممول|الصفحه|الصفحة/.test(normalizeArOffice(text)) ? "facebook"
         : /انستجرام|انستا/.test(normalizeArOffice(text)) ? "instagram"
         : /تيك/.test(normalizeArOffice(text)) ? "tiktok" : "facebook";
       const sched = (text.match(/(بكرة|النهارده|كل يوم|يوم [^\s]+|الساعة [^\s]+(?:\s+(?:الصبح|الضهر|العصر|المغرب|بالليل))?)/g) || []).join(" ");
       const sponsored = platform === "facebook" ? officeParseSponsored(text) : null;
-      const clean = text.replace(/فيسبوك|انستجرام|تيك توك|تيكتوك|اعلان ممول|إعلان ممول|حمله اعلانيه|حملة إعلانية|اعلانات فيسبوك|إعلانات فيسبوك/g, "");
-      const post = officeComposeAd(clean);
+      const post = sponsored ? officeComposeAd(text.replace(/فيسبوك|الفيس بوك|انستجرام|تيك توك|تيكتوك|اعلان ممول|إعلان ممول|حمله اعلانيه|حملة إعلانية|اعلانات فيسبوك|إعلانات فيسبوك/g, ""))
+        : officeComposeSocialPost(text);
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeSocialQueue", {
         employee: employeeId, platform, type: sponsored ? "sponsored" : "post",
         target: platform === "facebook" ? "personal_profile" : platform,
@@ -1238,7 +1264,7 @@ async function officeCommand(ctx, input) {
       return done(200, { ok: true, queueId, platform, type: "post", scheduleText: sched, ...attFields,
         message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "فيسبوك على حسابك الشخصي (صفحة المتجر مش متاحة للنشر من هنا)" : platform === "tiktok" ? "تيك توك" : platform) +
           (sched ? " بجدول: " + sched : "") + " ✓" + attNote +
-          " النشر الفعلي بموافقتك على المنشور ده، فلسه ما اتنشرش لحد ما تقول انشري. المنشور: " + post.title });
+          " النشر الفعلي بموافقتك على المنشور ده، فلسه ما اتنشرش لحد ما تقول انشري. المنشور الجاهز:\n" + post.title + "\n" + post.message });
     }
     if (kind === "whatsapp_reply") {
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeWhatsAppQueue", {
@@ -1869,4 +1895,4 @@ export default {
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment, officeDistributeKnowledge, officeTeamTopic, officeTeamKnowledgeAnswer, officeSaveKnowledge, officeParseTeamTrain, officeTrainEmployee, officeFiveMinuteTeamLearn, officeParseSponsored, officeSocialQueue, officeSocialApprove, officeSocialPublished, officeSocialReject };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment, officeDistributeKnowledge, officeTeamTopic, officeTeamKnowledgeAnswer, officeSaveKnowledge, officeParseTeamTrain, officeTrainEmployee, officeFiveMinuteTeamLearn, officeParseSponsored, officeComposeSocialPost, officeSocialQueue, officeSocialApprove, officeSocialPublished, officeSocialReject };
