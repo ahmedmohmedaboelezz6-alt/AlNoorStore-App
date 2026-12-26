@@ -36,6 +36,7 @@
 
 النشر على السوشيال رسميًا لسه محتاج ربط حسابات سارة الرسمية بموافقة أحمد؛ لحد ما ده يحصل المسودة بتتحفظ في `officeDrafts` ومش بتتقدم كأنها اتنشرت.
 
-<!-- Deploy via Cloudflare Workers Builds (root: workers/push). -->
-
-<!-- Redeploy alnoor-push from main. -->
+## سارة تنشر على صفحة فيسبوك رسميًا
+النشر التلقائي الرسمي على صفحة متجر النور (مش الحساب الشخصي؛ Meta ألغت publish_actions سنة ٢٠١٨).
+حط في Cloudflare Secrets بس: `META_FACEBOOK_TOKEN` (توكن System User من Meta Business بصلاحيات pages_manage_posts, pages_read_engagement, pages_show_list, publish_video وانتهاء Never، وصفحة المتجر متعينة له بإنشاء محتوى)، و`META_FACEBOOK_PAGE_ID` (رقم الصفحة)، و`META_FACEBOOK_TOKEN_TYPE=system`.
+بعدها أي منشور سارة يوافق عليه أحمد بيتنشر فورًا عام على الصفحة ويرجع الرابط ويتحدث الطابور، والمعتمد قبل الربط بيتنشر في فحص Cron. `/health` بيقول `facebookConfigured`. الممول يفضل واقف عند الدفع.
