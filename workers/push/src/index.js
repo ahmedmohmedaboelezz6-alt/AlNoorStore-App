@@ -221,15 +221,15 @@ function officeAuthorized(request, env) {
 
 /* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
 const OFFICE_EMPLOYEES = {
-  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","social_queue","exam_task","log_review","whatsapp_reply","knowledge","team_learn","team_train","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","social_queue","social_approve_latest","exam_task","log_review","whatsapp_reply","knowledge","team_learn","team_train","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
-  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","social_queue","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","social_queue","social_approve_latest","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
 };
 const OFFICE_OWNER = { publish_ad:"youssef", delete_ad:"youssef", open_store:"youssef", close_store:"youssef",
-  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", social_queue:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", team_learn:"karim", team_train:"karim", team_share:"karim", team_knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim", attachment:"karim" };
+  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", social_queue:"sara", social_approve_latest:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", team_learn:"karim", team_train:"karim", team_share:"karim", team_knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim", attachment:"karim" };
 function token0(ctx) { return ctx.token; }
 function officeStoreId(input) {
   const id = String((input && input.storeId) || "main").trim() || "main";
@@ -1010,6 +1010,9 @@ function officeComposeSocialPost(text) {
 
 function officeDetectKind(text) {
   const n = officeCommandText(text);
+  const bare = n.replace(/^(يا\s+)?(ساره|سارة|كريم)\s+/, "").trim();
+  if (/^(انشري|انشر|انشريها|انشرها|نفذي|نفذ|وافقت|موافق|تمام انشري|يلا انشري|انشري دلوقتي|انشر دلوقتي|انشري المنشور|انشر المنشور|انشري علي فيسبوك|انشر علي فيسبوك|انشري ب\d+ جنيه|انشر ب\d+ جنيه)$/.test(bare))
+    return "social_approve_latest";
   const sched = officeParseSchedule(text);
   if (sched) return sched.action === "list" ? "schedule_list"
     : sched.action === "cancel" ? "schedule_cancel" : "schedule_create";
@@ -1074,7 +1077,7 @@ async function officeCommand(ctx, input) {
     const ans = text.split(" ").length >= 2 ? await officeKnowledgeAnswer(emp, text).catch(() => null) : null;
     if (ans) return done(200, { ok: true, ...ans });
     return done(200, { ok: false, error: "unknown-command",
-      message: "أنا " + emp.name + " (" + emp.role + "). الأمر ده مش واضح لي، جرّب: انشر إعلان، امسح آخر إعلان، افتح/اقفل المتجر، راجع الحسابات، ملخص العملاء، أو اسألني أي سؤال عام وهجاوبك من النت بالمصدر." });
+      message: "تمام يا أحمد، أنا " + emp.name + " (" + emp.role + "). عشان أنفذ على طول: قصدك أنشر حاجة، ولا أراجع حاجة، ولا أجاوبك على سؤال؟ قولها في كلمتين وأنا أعملها." });
   }
   if (!emp.can.includes(kind)) {
     const owner = OFFICE_EMPLOYEES[OFFICE_OWNER[kind]];
@@ -1227,6 +1230,34 @@ async function officeCommand(ctx, input) {
       return done(200, { ok: true, ...r,
         message: "راجعت العملاء ✓ المسجلين: " + r.count + "، بأسماء واضحة: " + r.namedCount +
           "، مفعّلين الإشعارات: " + r.pushCount + "." });
+    }
+    if (kind === "social_approve_latest") {
+      const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeSocialQueue",
+        { limit: 100 }).catch(() => []);
+      const waiting = docs.filter((d) => d.status === "queued" &&
+        (!d.platform || d.platform === "facebook"))
+        .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+      if (!waiting.length)
+        return done(200, { ok: false, error: "no-waiting-post", waiting: 0,
+          message: "تمام يا أحمد، بصيت في طابور فيسبوك ومفيش منشور مستني موافقتك دلوقتي. قولّي المنشور اللي عاوزه، أو ابعت فيديو بـ«+»، وأنا أجهزه وأعرضه عليك تدوس «موافق — انشر»." });
+      const latest = waiting[0];
+      if (latest.type === "sponsored") {
+        const amt = Number((text.match(/(\d+(?:[.,]\d+)?)\s*(جنيه|ج\.?م)/) || [])[1]);
+        if (!amt)
+          return done(200, { ok: false, error: "budget-approval-required", queueId: latest.id,
+            message: "ده إعلان ممول واقف عند الدفع يا أحمد، ومش هنشر ولا أصرف قبل ما توافق على مبلغ محدد. قولّي «انشري بـ" +
+              (latest.budgetEgp || 60) + " جنيه» لو المبلغ ده مناسب، أو قول مبلغ تاني." });
+        const r = await officeSocialApprove(ctx, { queueId: latest.id, approvedBudgetEgp: amt });
+        return done(r.status, { ...r.body, queueId: latest.id });
+      }
+      const r = await officeSocialApprove(ctx, { queueId: latest.id });
+      if (!r.body.ok) return done(r.status, r.body);
+      return done(200, { ok: true, queueId: latest.id, status: "approved",
+        waiting: waiting.length - 1,
+        message: "تمام يا أحمد، وافقت على آخر منشور مستني ✓\n" +
+          String(latest.text || "").slice(0, 600) +
+          "\nهيتنشر على حسابك الشخصي المربوط، وأول ما يتنشر هتتسجل حالته برابطه هنا. " +
+          (waiting.length > 1 ? "ولسه فيه " + (waiting.length - 1) + " منشور مستني، دوس «موافق — انشر» تاني لو عاوز تنشر اللي بعده." : "ومفيش منشورات تانية مستنية.") });
     }
     if (kind === "social_queue") {
       const r = await officeSocialQueue(ctx, { status: input.status, platform: input.platform, limit: input.limit });
