@@ -16,6 +16,10 @@
  *   FIREBASE_SERVICE_ACCOUNT_JSON  JSON حساب خدمة Firebase كاملًا.
  *   WEBPUSH_VAPID_PRIVATE_KEY      مفتاح VAPID الخاص (base64url).
  * متغيرات اختيارية: STORE_URL، WEBPUSH_VAPID_SUBJECT، ALLOWED_ORIGINS.
+ * نشر سارة الرسمي على صفحة فيسبوك (Secrets في Cloudflare فقط):
+ *   META_FACEBOOK_TOKEN       توكن صفحة، أو توكن System User من Meta Business.
+ *   META_FACEBOOK_PAGE_ID     رقم صفحة متجر النور.
+ *   META_FACEBOOK_TOKEN_TYPE  "page" (الافتراضي) أو "system".
  */
 
 /* المفتاح العام المقابل للسر، وهو نفسه NOOR_WEBPUSH_VAPID_PUBLIC_KEY
@@ -665,7 +669,7 @@ async function officeDailyTeamLearn(env) {
   const day = cairo.toISOString().slice(0, 10);
   const state = await fsGet(base, token, "officeKnowledgeState/main").catch(() => null);
   if (state && state.lastDay === day) return 0;
-  const ctx = { token, storeId: "main", prefix: "", projectId: sa.project_id, origin: "", base };
+  const ctx = { token, env, storeId: "main", prefix: "", projectId: sa.project_id, origin: "", base };
   const r = await officeDistributeKnowledge(ctx, "cron");
   const docName = "projects/" + sa.project_id + "/databases/(default)/documents/officeKnowledgeState/main";
   await fsPatch(token, docName, { lastDay: day, saved: r.saved, updatedAtMs: now }).catch(() => {});
@@ -732,7 +736,7 @@ async function officeFiveMinuteTeamLearn(env) {
   const base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents";
   const state = await fsGet(base, token, "officeKnowledgeState/main").catch(() => null);
   if (state && Number(state.lastSlot || 0) >= slot) return 0;
-  const ctx = { token, storeId: "main", prefix: "", projectId: sa.project_id, origin: "", base };
+  const ctx = { token, env, storeId: "main", prefix: "", projectId: sa.project_id, origin: "", base };
   const r = await officeDistributeKnowledge(ctx, "cron5", slot);
   const docName = "projects/" + sa.project_id + "/databases/(default)/documents/officeKnowledgeState/main";
   await fsPatch(token, docName, { lastSlot: slot, lastFiveSaved: r.saved, updatedAtMs: now }).catch(() => {});
@@ -816,7 +820,7 @@ async function officeRunDueSchedules(env, origin) {
   for (const doc of docs) {
     const m = String(doc._name || "").match(/documents\/(?:stores\/([^/]+)\/)?officeSchedules\//);
     const storeId = (m && m[1]) || doc.storeId || "main";
-    const ctx = { token, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
+    const ctx = { token, env, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
       origin: origin || "", base };
     try {
       if (doc.status === "pending" && Number(doc.runAtMs) <= now) {
@@ -844,13 +848,142 @@ async function officeRunDueSchedules(env, origin) {
   return ran;
 }
 
-/* ---------- جسر سارة لفيسبوك: طابور نشر بموافقة أحمد ----------
-   سارة تجهز المنشور/الجدول/الفيديو أو الحملة الممولة كاملة في
-   officeSocialQueue وتقف قبل النشر وقبل الدفع. حساب أحمد الشخصي
-   مربوط عند Muse وصفحة المتجر مش متاحة للنشر من الموصل، فالنشر
-   الفعلي على حسابه الشخصي بيتم بموافقته على كل منشور، وبعدها
-   الحالة تتحدث برابط المنشور. مفيش أسرار هنا ومفيش ادعاء نشر
-   قبل ما يحصل، ومفيش صرف من غير موافقته الصريحة على المبلغ. */
+/* ---------- سارة تنشر بنفسها على صفحة فيسبوك رسميًا ----------
+   Meta قافلة نشر التطبيقات على الحسابات الشخصية من ٢٠١٨
+   (publish_actions اتلغت)، فالنشر الرسمي التلقائي بيكون على
+   صفحة متجر النور بصلاحية pages_manage_posts وتوكن صفحة أو
+   System User محفوظ Secret في Cloudflare بس. سارة تجهز في
+   officeSocialQueue، وأحمد يوافق بزرار «موافق — انشر» أو
+   «انشري»، فالـWorker ينشر فورًا عام على الصفحة ويرجع الرابط
+   ويحدث الطابور، من غير نشر يدوي. الممول يفضل واقف عند الدفع. */
+const META_GRAPH_VERSION = "v23.0";
+function metaFacebookConfig(env) {
+  const token = String((env && env.META_FACEBOOK_TOKEN) || "").trim();
+  const pageId = String((env && env.META_FACEBOOK_PAGE_ID) || "").trim();
+  const type = String((env && env.META_FACEBOOK_TOKEN_TYPE) || "page").trim().toLowerCase();
+  return { token, pageId, type: type === "system" ? "system" : "page",
+    configured: !!(token && /^\d+$/.test(pageId)) };
+}
+let metaPageTokenCache = { key: "", token: "", at: 0 };
+async function metaPageToken(env, fetchImpl) {
+  const cfg = metaFacebookConfig(env);
+  if (!cfg.configured) return { error: "facebook-not-configured" };
+  if (cfg.type === "page") return { token: cfg.token, pageId: cfg.pageId };
+  const cacheKey = cfg.pageId + ":" + cfg.token.slice(-8);
+  if (metaPageTokenCache.key === cacheKey && Date.now() - metaPageTokenCache.at < 10 * 60 * 1000)
+    return { token: metaPageTokenCache.token, pageId: cfg.pageId };
+  const f = fetchImpl || fetch;
+  const res = await f("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" +
+    encodeURIComponent(cfg.pageId) + "?fields=access_token", {
+    headers: { Authorization: "Bearer " + cfg.token } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token)
+    return { error: "facebook-page-token-failed", status: res.status,
+      detail: String((data.error && data.error.message) || "").slice(0, 200) };
+  metaPageTokenCache = { key: cacheKey, token: data.access_token, at: Date.now() };
+  return { token: data.access_token, pageId: cfg.pageId };
+}
+function metaDataUrlBytes(dataUrl) {
+  const m = String(dataUrl || "").match(/^data:([^;,]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!m) return null;
+  const bin = atob(m[2].replace(/\s+/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { type: m[1], bytes };
+}
+async function metaPublishToPage(env, item, attachment, fetchImpl) {
+  const got = await metaPageToken(env, fetchImpl);
+  if (got.error) return { ok: false, ...got };
+  const f = fetchImpl || fetch;
+  const base = "https://graph.facebook.com/" + META_GRAPH_VERSION + "/" +
+    encodeURIComponent(got.pageId);
+  const text = String(item.text || "").slice(0, 5000);
+  let endpoint = base + "/feed", body, headers = { Authorization: "Bearer " + got.token };
+  const attType = String((attachment && attachment.type) || item.attachmentType || "");
+  if (attachment && attachment.dataUrl && attType.startsWith("image/")) {
+    const parsed = metaDataUrlBytes(attachment.dataUrl);
+    if (!parsed) return { ok: false, error: "bad-attachment" };
+    const form = new FormData();
+    form.append("caption", text);
+    form.append("published", "true");
+    form.append("source", new Blob([parsed.bytes], { type: parsed.type }),
+      attachment.name || item.attachmentName || "photo.jpg");
+    endpoint = base + "/photos"; body = form;
+  } else if (attachment && attachment.dataUrl && attType.startsWith("video/")) {
+    const parsed = metaDataUrlBytes(attachment.dataUrl);
+    if (!parsed) return { ok: false, error: "bad-attachment" };
+    const form = new FormData();
+    form.append("description", text);
+    form.append("published", "true");
+    form.append("source", new Blob([parsed.bytes], { type: parsed.type }),
+      attachment.name || item.attachmentName || "video.mp4");
+    endpoint = base + "/videos"; body = form;
+  } else {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify({ message: text, published: true });
+  }
+  const res = await f(endpoint, { method: "POST", headers, body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !(data.id || data.post_id))
+    return { ok: false, error: "facebook-publish-failed", status: res.status,
+      detail: String((data.error && data.error.message) || "").slice(0, 200) };
+  const postId = String(data.post_id || data.id);
+  let url = "https://www.facebook.com/" + postId.replace("_", "/posts/");
+  try {
+    const r2 = await f("https://graph.facebook.com/" + META_GRAPH_VERSION + "/" +
+      encodeURIComponent(postId) + "?fields=permalink_url", { headers });
+    const d2 = await r2.json().catch(() => ({}));
+    if (r2.ok && /^https:\/\/(www\.)?facebook\.com\//.test(String(d2.permalink_url || "")))
+      url = d2.permalink_url;
+  } catch (_) {}
+  return { ok: true, postId, url };
+}
+async function officeSocialPublishApproved(ctx, doc, queueId, fetchImpl) {
+  if (!doc || doc.type === "sponsored" || doc.platform !== "facebook") return null;
+  const cfg = metaFacebookConfig(ctx.env);
+  if (!cfg.configured)
+    return { ok: false, error: "facebook-not-configured",
+      message: "المنشور معتمد ومستني خطوة الصلاحية الواحدة: حط توكن صفحة متجر النور ورقم الصفحة Secrets في Cloudflare، وبعدها سارة هتنشر المعتمد لوحدها. لسه ما اتنشرش." };
+  let attachment = null;
+  if (doc.attachmentId) {
+    const dl = await officeDownloadAttachment(ctx, { attachmentId: doc.attachmentId }).catch(() => null);
+    if (dl && dl.body && dl.body.ok) attachment = dl.body;
+  }
+  const r = await metaPublishToPage(ctx.env, doc, attachment, fetchImpl);
+  if (!r.ok) {
+    await fsPatch(ctx.token, doc._name, { publishError: String(r.detail || r.error || "").slice(0, 300),
+      publishTriedAtMs: Date.now() }).catch(() => {});
+    await logOffice(ctx, { employee: "sara", kind: "social_publish_failed", ok: false,
+      command: queueId, detail: String(r.error || "") + " " + String(r.detail || "") });
+    return { ok: false, error: r.error, detail: r.detail || "",
+      message: "سارة حاولت تنشر على صفحة المتجر وفيسبوك رفض: " + (r.detail || r.error) +
+        ". المنشور لسه معتمد في الطابور وهيتحاول تاني، ومفيش حاجة اتنشرت." };
+  }
+  await fsPatch(ctx.token, doc._name, { status: "published", approval: "approved_by_ahmad",
+    publishedUrl: r.url, facebookPostId: r.postId, publishedAtMs: Date.now(),
+    publishError: "", target: "facebook_page" });
+  await logOffice(ctx, { employee: "sara", kind: "social_published", ok: true,
+    command: queueId, detail: r.url });
+  return { ok: true, postId: r.postId, url: r.url,
+    message: "سارة نشرتها بنفسها على صفحة متجر النور ✓ " + r.url };
+}
+async function officeSocialPublishSweep(env) {
+  const cfg = metaFacebookConfig(env);
+  if (!cfg.configured || !env.FIREBASE_SERVICE_ACCOUNT_JSON) return 0;
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const token = await accessToken(sa);
+  const base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id +
+    "/databases/(default)/documents";
+  const ctx = { token, env, storeId: "main", prefix: "", projectId: sa.project_id, origin: "", base };
+  const docs = await fsQuery(base, token, "officeSocialQueue", { limit: 100 }).catch(() => []);
+  let done = 0;
+  for (const d of docs.filter((x) => x.status === "approved" && x.platform === "facebook" &&
+      x.type !== "sponsored").slice(0, 3)) {
+    const r = await officeSocialPublishApproved(ctx, d, d.id).catch(() => null);
+    if (r && r.ok) done++;
+  }
+  return done;
+}
 function officeSocialItem(d) {
   return { id: d.id, employee: d.employee || "", platform: d.platform || "",
     type: d.type || "post", target: d.target || "personal_profile",
@@ -879,7 +1012,7 @@ async function officeSocialQueue(ctx, input) {
   const waiting = items.filter((x) => x.status === "queued").length;
   return { status: 200, body: { ok: true, storeId: ctx.storeId, items, waiting,
     message: items.length
-      ? "طابور سارة: " + items.length + " عنصر، المستني موافقتك " + waiting + ". النشر على حسابك الشخصي بموافقتك على كل منشور، ولسه ما اتنشرش حاجة من المستني."
+      ? "طابور سارة: " + items.length + " عنصر، المستني موافقتك " + waiting + ". أول ما توافق سارة هتنشره بنفسها عام على صفحة متجر النور، ولسه ما اتنشرش حاجة من المستني."
       : "طابور سارة فاضي يا أحمد، مفيش منشورات مستنية." } };
 }
 async function officeSocialGet(ctx, input) {
@@ -916,11 +1049,21 @@ async function officeSocialApprove(ctx, input) {
   await logOffice(ctx, { employee: d.employee || "sara", kind: "social_approve", ok: true,
     command: got.queueId, detail: (d.type || "post") + " approved" +
       (fields.approvedBudgetEgp ? " budget=" + fields.approvedBudgetEgp : "") });
+  if (d.type !== "sponsored" && d.platform === "facebook") {
+    const pub = await officeSocialPublishApproved(ctx, { ...d, ...fields }, got.queueId);
+    if (pub && pub.ok)
+      return { status: 200, body: { ok: true, queueId: got.queueId, status: "published",
+        type: d.type || "post", publishedUrl: pub.url, facebookPostId: pub.postId,
+        message: pub.message } };
+    return { status: 200, body: { ok: true, queueId: got.queueId, status: "approved",
+      type: d.type || "post", publishError: pub ? pub.error : "",
+      message: pub ? pub.message : "وافقت على المنشور ✓ سارة هتنشره على صفحة المتجر." } };
+  }
   return { status: 200, body: { ok: true, queueId: got.queueId, status: "approved",
     type: d.type || "post", approvedBudgetEgp: fields.approvedBudgetEgp || null,
     message: d.type === "sponsored"
       ? "وافقت على الحملة بمبلغ " + fields.approvedBudgetEgp + " جنيه ✓ سارة هتكمل النشر من مدير الإعلانات، ولسه ما اتصرفش حاجة لحد ما النشر يتأكد."
-      : "وافقت على المنشور ✓ هيتنشر على حسابك الشخصي، والحالة هتتحدث برابطه بعد النشر." } };
+      : "وافقت على المنشور ✓ سارة هتنشره على صفحة متجر النور والحالة هتتحدث برابطه." } };
 }
 async function officeSocialPublished(ctx, input) {
   const got = await officeSocialGet(ctx, input);
@@ -1253,11 +1396,10 @@ async function officeCommand(ctx, input) {
       }
       const r = await officeSocialApprove(ctx, { queueId: latest.id });
       if (!r.body.ok) return done(r.status, r.body);
-      return done(200, { ok: true, queueId: latest.id, status: "approved",
-        waiting: waiting.length - 1,
-        message: "تمام يا أحمد، وافقت على آخر منشور مستني ✓\n" +
-          String(latest.text || "").slice(0, 600) +
-          "\nهيتنشر على حسابك الشخصي المربوط، وأول ما يتنشر هتتسجل حالته برابطه هنا. " +
+      return done(200, { ok: true, queueId: latest.id, status: r.body.status || "approved",
+        publishedUrl: r.body.publishedUrl || "", waiting: waiting.length - 1,
+        message: "تمام يا أحمد ✓\n" + String(latest.text || "").slice(0, 600) + "\n" +
+          r.body.message + " " +
           (waiting.length > 1 ? "ولسه فيه " + (waiting.length - 1) + " منشور مستني، دوس «موافق — انشر» تاني لو عاوز تنشر اللي بعده." : "ومفيش منشورات تانية مستنية.") });
     }
     if (kind === "social_queue") {
@@ -1265,10 +1407,8 @@ async function officeCommand(ctx, input) {
       return done(200, { ok: true, items: r.body.items, waiting: r.body.waiting, message: r.body.message });
     }
     if (kind === "social_draft") {
-      /* سارة تجهز المنشور/الجدول/الفيديو أو الحملة الممولة كاملة في
-         الطابور وتقف قبل النشر وقبل الدفع. النشر على حساب أحمد
-         الشخصي المربوط عند Muse بموافقته على كل منشور (صفحة المتجر
-         مش متاحة للنشر من الموصل)، والحالة تتحدث برابط المنشور. */
+      /* سارة تجهز في الطابور، وبموافقة أحمد الـWorker ينشر بنفسه
+         عام على صفحة متجر النور بتوكن Meta الرسمي في Cloudflare. */
       const platform = /فيسبوك|الفيس|اعلانات|إعلانات|ممول|الصفحه|الصفحة/.test(normalizeArOffice(text)) ? "facebook"
         : /انستجرام|انستا/.test(normalizeArOffice(text)) ? "instagram"
         : /تيك/.test(normalizeArOffice(text)) ? "tiktok" : "facebook";
@@ -1278,7 +1418,7 @@ async function officeCommand(ctx, input) {
         : officeComposeSocialPost(text);
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeSocialQueue", {
         employee: employeeId, platform, type: sponsored ? "sponsored" : "post",
-        target: platform === "facebook" ? "personal_profile" : platform,
+        target: platform === "facebook" ? "facebook_page" : platform,
         text: post.title + "\n" + post.message,
         scheduleText: sched, status: "queued", approval: "pending_ahmad",
         paymentStatus: sponsored ? "stopped_before_payment" : "",
@@ -1294,9 +1434,9 @@ async function officeCommand(ctx, input) {
           (attachment ? "والفيديو/الملف اللي بعتّه هيترفع في الحملة" + attNote : "وابعت الفيديو بعلامة «+» وأنا أرفعه في الحملة") +
           " راجع وقولّي «انشري» ووافق على المبلغ، ومفيش وسيلة دفع هتتضاف ولا صرف هيحصل من غير موافقتك الصريحة على المبلغ. النص: " + post.title });
       return done(200, { ok: true, queueId, platform, type: "post", scheduleText: sched, ...attFields,
-        message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "فيسبوك على حسابك الشخصي (صفحة المتجر مش متاحة للنشر من هنا)" : platform === "tiktok" ? "تيك توك" : platform) +
+        message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "فيسبوك على صفحة متجر النور" : platform === "tiktok" ? "تيك توك" : platform) +
           (sched ? " بجدول: " + sched : "") + " ✓" + attNote +
-          " النشر الفعلي بموافقتك على المنشور ده، فلسه ما اتنشرش لحد ما تقول انشري. المنشور الجاهز:\n" + post.title + "\n" + post.message });
+          " لسه ما اتنشرش لحد ما تدوس «موافق — انشر»، وبعدها أنا هنشره بنفسي على الصفحة ويرجع لك الرابط. المنشور الجاهز:\n" + post.title + "\n" + post.message });
     }
     if (kind === "whatsapp_reply") {
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeWhatsAppQueue", {
@@ -1684,7 +1824,8 @@ export default {
     if (request.method === "GET" && url.pathname === "/health")
       return json(env, request, 200, { ok: true,
         configured: !!env.FIREBASE_SERVICE_ACCOUNT_JSON,
-        officeConfigured: !!env.OFFICE_TOKEN });
+        officeConfigured: !!env.OFFICE_TOKEN,
+        facebookConfigured: !!(env.META_FACEBOOK_TOKEN && env.META_FACEBOOK_PAGE_ID) });
     const isOffice = url.pathname.startsWith("/office/");
     const isMona = url.pathname === "/mona/reply";
     if (request.method !== "POST" || (!url.pathname.endsWith("/notify") && !isOffice && !isMona))
@@ -1704,7 +1845,7 @@ export default {
         const token = await accessToken(sa);
         const storeId = officeStoreId(input);
         if (!storeId) return json(env, request, 400, { ok: false, error: "bad-store-id" });
-        const ctx = { token, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
+        const ctx = { token, env, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
           origin: url.origin,
           base: "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents" };
         const r = await monaReply(ctx, input);
@@ -1722,7 +1863,7 @@ export default {
         const token = await accessToken(sa);
         const storeId = officeStoreId(input);
         if (!storeId) return json(env, request, 400, { ok: false, error: "bad-store-id" });
-        const ctx = { token, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
+        const ctx = { token, env, storeId, prefix: officePrefix(storeId), projectId: sa.project_id,
           origin: url.origin,
           base: "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents" };
         if (url.pathname === "/office/attachment/download") {
@@ -1922,9 +2063,9 @@ export default {
   },
   async scheduled(event, env, ctx) {
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return;
-    ctx.waitUntil(Promise.all([officeRunDueSchedules(env, "https://alnoor-push.ahmedmohmedaboelezz6.workers.dev"), officeDailyTeamLearn(env).catch(() => 0), officeFiveMinuteTeamLearn(env).catch(() => 0)]));
+    ctx.waitUntil(Promise.all([officeRunDueSchedules(env, "https://alnoor-push.ahmedmohmedaboelezz6.workers.dev"), officeDailyTeamLearn(env).catch(() => 0), officeFiveMinuteTeamLearn(env).catch(() => 0), officeSocialPublishSweep(env).catch(() => 0)]));
   },
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment, officeDistributeKnowledge, officeTeamTopic, officeTeamKnowledgeAnswer, officeSaveKnowledge, officeParseTeamTrain, officeTrainEmployee, officeFiveMinuteTeamLearn, officeParseSponsored, officeComposeSocialPost, officeSocialQueue, officeSocialApprove, officeSocialPublished, officeSocialReject };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment, officeDistributeKnowledge, officeTeamTopic, officeTeamKnowledgeAnswer, officeSaveKnowledge, officeParseTeamTrain, officeTrainEmployee, officeFiveMinuteTeamLearn, officeParseSponsored, officeComposeSocialPost, officeSocialQueue, officeSocialApprove, officeSocialPublished, officeSocialReject, metaFacebookConfig, metaPublishToPage, officeSocialPublishApproved, officeSocialPublishSweep };
