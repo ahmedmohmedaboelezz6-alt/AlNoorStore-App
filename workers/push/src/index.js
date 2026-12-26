@@ -221,15 +221,15 @@ function officeAuthorized(request, env) {
 
 /* ---------- المكتب الذكي: شخصيات وصلاحيات وأوامر ---------- */
 const OFFICE_EMPLOYEES = {
-  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","exam_task","log_review","whatsapp_reply","knowledge","team_learn","team_train","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  karim:   { name: "أستاذ كريم", role: "المدير", can: ["publish_ad","delete_ad","open_store","close_store","orders_review","customers_summary","social_draft","social_queue","exam_task","log_review","whatsapp_reply","knowledge","team_learn","team_train","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   youssef: { name: "يوسف", role: "متجر النور", can: ["publish_ad","delete_ad","open_store","close_store","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   nada:    { name: "ندى", role: "الامتحانات", can: ["exam_task","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
-  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
+  sara:    { name: "سارة", role: "تيك توك والسوشيال", can: ["social_draft","social_queue","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   mahmoud: { name: "محمود", role: "الحسابات", can: ["orders_review","log_review","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
   mona:    { name: "منى", role: "خدمة العملاء وواتساب", can: ["customers_summary","social_draft","whatsapp_reply","knowledge","team_share","team_knowledge","schedule_create","schedule_list","schedule_cancel","attachment"] },
 };
 const OFFICE_OWNER = { publish_ad:"youssef", delete_ad:"youssef", open_store:"youssef", close_store:"youssef",
-  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", team_learn:"karim", team_train:"karim", team_share:"karim", team_knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim", attachment:"karim" };
+  orders_review:"mahmoud", customers_summary:"mona", social_draft:"sara", social_queue:"sara", exam_task:"nada", log_review:"karim", whatsapp_reply:"mona", knowledge:"karim", team_learn:"karim", team_train:"karim", team_share:"karim", team_knowledge:"karim", schedule_create:"karim", schedule_list:"karim", schedule_cancel:"karim", attachment:"karim" };
 function token0(ctx) { return ctx.token; }
 function officeStoreId(input) {
   const id = String((input && input.storeId) || "main").trim() || "main";
@@ -591,7 +591,7 @@ const OFFICE_TEAM_TOPICS = {
   karim: ["إدارة فرق العمل الصغيرة","التخطيط الاستراتيجي","إدارة المشاريع","القيادة","اتخاذ القرار","إدارة الوقت","تحفيز الموظفين","إدارة المخاطر","التفويض","حل المشكلات","التواصل الفعال","إدارة التغيير"],
   youssef: ["التجارة الإلكترونية","تسويق المتاجر الإلكترونية","إدارة المخزون","خدمة العملاء","التسعير","العروض الترويجية","تجربة المستخدم","الشحن والتوصيل","إدارة الطلبات","ولاء العملاء","تحليل المبيعات","عرض المنتجات"],
   nada: ["التعليم الإلكتروني","الاختبارات الإلكترونية","أساليب المذاكرة","التعلم النشط","التقييم التربوي","إدارة الفصل","التعلم الذاتي","الذاكرة","التركيز","التغذية الراجعة","تصميم الاختبارات","التعلم عن بعد"],
-  sara: ["التسويق عبر وسائل التواصل الاجتماعي","تيك توك","إعلانات فيسبوك","التسويق بالمحتوى","التسويق الرقمي","بناء العلامة التجارية","تحليل الجمهور","الفيديو التسويقي","التسويق عبر المؤثرين","إدارة الحملات الإعلانية","كتابة المحتوى التسويقي","التفاعل مع الجمهور"],
+  sara: ["إعلانات فيسبوك ومدير الإعلانات","Advantage+ والاستهداف الذكي في Meta","رفع الفيديو في إعلانات فيسبوك","التسويق عبر وسائل التواصل الاجتماعي","تيك توك","التسويق بالمحتوى","التسويق الرقمي","بناء العلامة التجارية","تحليل الجمهور","الفيديو التسويقي","التسويق عبر المؤثرين","إدارة الحملات الإعلانية","كتابة المحتوى التسويقي","التفاعل مع الجمهور"],
   mahmoud: ["المحاسبة المالية","مسك الدفاتر","إدارة التدفقات النقدية","الميزانية","تحليل التكاليف","التقارير المالية","إدارة المخزون المحاسبية","الضرائب","التدقيق المالي","إدارة الديون","الربحية","المحاسبة الإدارية"],
   mona: ["خدمة العملاء","رضا العملاء","التعامل مع شكاوى العملاء","التواصل مع العملاء","الذكاء العاطفي","مهارات الاستماع","حل مشكلات العملاء","ولاء العملاء","تجربة العميل","الرد على العملاء","إدارة التوقعات","جودة الخدمة"],
 };
@@ -843,6 +843,148 @@ async function officeRunDueSchedules(env, origin) {
   return ran;
 }
 
+/* ---------- جسر سارة لفيسبوك: طابور نشر بموافقة أحمد ----------
+   سارة تجهز المنشور/الجدول/الفيديو أو الحملة الممولة كاملة في
+   officeSocialQueue وتقف قبل النشر وقبل الدفع. حساب أحمد الشخصي
+   مربوط عند Muse وصفحة المتجر مش متاحة للنشر من الموصل، فالنشر
+   الفعلي على حسابه الشخصي بيتم بموافقته على كل منشور، وبعدها
+   الحالة تتحدث برابط المنشور. مفيش أسرار هنا ومفيش ادعاء نشر
+   قبل ما يحصل، ومفيش صرف من غير موافقته الصريحة على المبلغ. */
+function officeSocialItem(d) {
+  return { id: d.id, employee: d.employee || "", platform: d.platform || "",
+    type: d.type || "post", target: d.target || "personal_profile",
+    text: String(d.text || "").slice(0, 2000), scheduleText: d.scheduleText || "",
+    status: d.status || "queued", approval: d.approval || "pending_ahmad",
+    objective: d.objective || "", region: d.region || "", durationText: d.durationText || "",
+    advantagePlus: !!d.advantagePlus, placements: d.placements || "",
+    audience: d.audience || "", settingsChecklist: d.settingsChecklist || "",
+    budgetEgp: typeof d.budgetEgp === "number" ? d.budgetEgp : null,
+    budgetSource: d.budgetSource || "", paymentStatus: d.paymentStatus || "",
+    attachmentId: d.attachmentId || "", attachmentName: d.attachmentName || "",
+    attachmentType: d.attachmentType || "", attachmentSize: d.attachmentSize || 0,
+    publishedUrl: d.publishedUrl || "", storeId: d.storeId || "main",
+    createdAtMs: typeof d.createdAtMs === "number" ? d.createdAtMs : null,
+    publishedAtMs: typeof d.publishedAtMs === "number" ? d.publishedAtMs : null };
+}
+async function officeSocialQueue(ctx, input) {
+  const limit = Math.min(50, Math.max(1, Number(input.limit) || 20));
+  const docs = await fsQuery(ctx.base, ctx.token, ctx.prefix + "officeSocialQueue",
+    { limit: 100 }).catch(() => []);
+  let items = docs.map(officeSocialItem)
+    .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+  if (input.status) items = items.filter((x) => x.status === String(input.status));
+  if (input.platform) items = items.filter((x) => x.platform === String(input.platform));
+  items = items.slice(0, limit);
+  const waiting = items.filter((x) => x.status === "queued").length;
+  return { status: 200, body: { ok: true, storeId: ctx.storeId, items, waiting,
+    message: items.length
+      ? "طابور سارة: " + items.length + " عنصر، المستني موافقتك " + waiting + ". النشر على حسابك الشخصي بموافقتك على كل منشور، ولسه ما اتنشرش حاجة من المستني."
+      : "طابور سارة فاضي يا أحمد، مفيش منشورات مستنية." } };
+}
+async function officeSocialGet(ctx, input) {
+  const queueId = String(input.queueId || input.id || "").trim();
+  if (!/^[A-Za-z0-9_-]+$/.test(queueId))
+    return { error: { status: 400, body: { ok: false, error: "bad-queue-id", message: "رقم المنشور في الطابور مش سليم." } } };
+  const doc = await fsGet(ctx.base, ctx.token,
+    ctx.prefix + "officeSocialQueue/" + encodeURIComponent(queueId)).catch(() => null);
+  if (!doc)
+    return { error: { status: 404, body: { ok: false, error: "queue-not-found", message: "المنشور ده مش موجود في طابور سارة." } } };
+  return { queueId, doc };
+}
+async function officeSocialApprove(ctx, input) {
+  const got = await officeSocialGet(ctx, input);
+  if (got.error) return got.error;
+  const d = got.doc;
+  if (d.status === "published")
+    return { status: 200, body: { ok: true, queueId: got.queueId, status: "published",
+      publishedUrl: d.publishedUrl || "", message: "المنشور ده اتنشر خلاص: " + (d.publishedUrl || "") } };
+  if (d.status !== "queued")
+    return { status: 409, body: { ok: false, error: "not-queued", status: d.status,
+      message: "المنشور ده مش مستني موافقة، حالته: " + d.status } };
+  const fields = { status: "approved", approval: "approved_by_ahmad",
+    approvedAtMs: Date.now() };
+  if (d.type === "sponsored") {
+    const approved = Number(input.approvedBudgetEgp);
+    if (!Number.isFinite(approved) || approved <= 0)
+      return { status: 400, body: { ok: false, error: "budget-approval-required",
+        message: "الإعلان الممول واقف عند الدفع يا أحمد. وافق على مبلغ محدد بالجنيه الأول، ومفيش صرف ولا وسيلة دفع هتتضاف من غير موافقتك الصريحة على المبلغ." } };
+    fields.approvedBudgetEgp = approved;
+    fields.paymentStatus = "approved_amount_waiting_publish";
+  }
+  await fsPatch(ctx.token, d._name, fields);
+  await logOffice(ctx, { employee: d.employee || "sara", kind: "social_approve", ok: true,
+    command: got.queueId, detail: (d.type || "post") + " approved" +
+      (fields.approvedBudgetEgp ? " budget=" + fields.approvedBudgetEgp : "") });
+  return { status: 200, body: { ok: true, queueId: got.queueId, status: "approved",
+    type: d.type || "post", approvedBudgetEgp: fields.approvedBudgetEgp || null,
+    message: d.type === "sponsored"
+      ? "وافقت على الحملة بمبلغ " + fields.approvedBudgetEgp + " جنيه ✓ سارة هتكمل النشر من مدير الإعلانات، ولسه ما اتصرفش حاجة لحد ما النشر يتأكد."
+      : "وافقت على المنشور ✓ هيتنشر على حسابك الشخصي، والحالة هتتحدث برابطه بعد النشر." } };
+}
+async function officeSocialPublished(ctx, input) {
+  const got = await officeSocialGet(ctx, input);
+  if (got.error) return got.error;
+  const d = got.doc;
+  const url = String(input.publishedUrl || input.url || "").trim();
+  if (!/^https:\/\/(www\.)?facebook\.com\//.test(url))
+    return { status: 400, body: { ok: false, error: "bad-published-url",
+      message: "رابط المنشور لازم يكون رابط فيسبوك سليم عشان الحالة تتسجل منشورة." } };
+  if (d.status === "published" && d.publishedUrl === url)
+    return { status: 200, body: { ok: true, queueId: got.queueId, status: "published",
+      publishedUrl: url, message: "متسجل منشور خلاص ✓ " + url } };
+  if (d.status !== "approved" && d.status !== "queued")
+    return { status: 409, body: { ok: false, error: "not-approved", status: d.status,
+      message: "المنشور ده حالته " + d.status + "، فمش هسجله منشور." } };
+  if (d.type === "sponsored" && d.status !== "approved")
+    return { status: 409, body: { ok: false, error: "budget-not-approved",
+      message: "الحملة الممولة لازم موافقة أحمد على المبلغ قبل تسجيلها منشورة." } };
+  await fsPatch(ctx.token, d._name, { status: "published", approval: "approved_by_ahmad",
+    publishedUrl: url, publishedAtMs: Date.now(),
+    paymentStatus: d.type === "sponsored" ? "published_after_ahmad_approval" : (d.paymentStatus || "") });
+  await logOffice(ctx, { employee: d.employee || "sara", kind: "social_published", ok: true,
+    command: got.queueId, detail: url });
+  return { status: 200, body: { ok: true, queueId: got.queueId, status: "published",
+    publishedUrl: url, message: "اتنشر واتسجل في طابور سارة ✓ " + url } };
+}
+async function officeSocialReject(ctx, input) {
+  const got = await officeSocialGet(ctx, input);
+  if (got.error) return got.error;
+  const d = got.doc;
+  if (d.status === "published")
+    return { status: 409, body: { ok: false, error: "already-published",
+      message: "المنشور ده اتنشر خلاص، فمش هيتلغي من الطابور: " + (d.publishedUrl || "") } };
+  await fsPatch(ctx.token, d._name, { status: "rejected", approval: "rejected_by_ahmad",
+    rejectReason: String(input.reason || "").slice(0, 300), rejectedAtMs: Date.now() });
+  await logOffice(ctx, { employee: d.employee || "sara", kind: "social_reject", ok: true,
+    command: got.queueId, detail: String(input.reason || "").slice(0, 300) });
+  return { status: 200, body: { ok: true, queueId: got.queueId, status: "rejected",
+    message: "اتلغى من طابور سارة ومش هيتنشر ✓" } };
+}
+function officeParseSponsored(text) {
+  const n = normalizeArOffice(text);
+  const sponsored = /(اعلان ممول|إعلان ممول|حمله اعلانيه|حملة إعلانية|اعلانات فيسبوك|إعلانات فيسبوك|مدير الاعلانات|مدير الإعلانات|اعلان مدفوع|إعلان مدفوع)/.test(n);
+  if (!sponsored) return null;
+  const budgetMatch = n.match(/(\d+(?:[.,]\d+)?)\s*(جنيه|ج\.?م|egp)/i) ||
+    n.match(/(?:ميزانيه|ميزانية|بمبلغ|اصرف|ب)\s*(\d+(?:[.,]\d+)?)/);
+  const budget = budgetMatch ? Number(String(budgetMatch[1]).replace(",", ".")) : null;
+  const regionMatch = text.match(/(?:في منطقة|لمنطقة|استهدف|المنطقة|منطقة)\s+([^،,.]+)/) ||
+    text.match(/(المحلة(?: الكبرى)?(?:\s+و\s*الغربية)?|الغربية|طنطا|سمنود|الشون)/);
+  const durationMatch = text.match(/(?:لمدة|مدة)\s+([^،,.]+)/) ||
+    text.match(/(\d+\s*(?:يوم|ايام|أيام|ساعة|ساعات)|يوم واحد|يومين|اسبوع|أسبوع)/);
+  const objective = /واتساب|رسائل|رسايل/.test(n) ? "رسائل واتساب"
+    : /زيارات|ترافيك|دخول المتجر/.test(n) ? "زيارات المتجر"
+    : /مبيعات|شراء|طلبات/.test(n) ? "مبيعات وطلبات" : "رسائل واتساب";
+  return { type: "sponsored", objective,
+    region: regionMatch ? String(regionMatch[1]).trim().slice(0, 120) : "المحلة والغربية",
+    durationText: durationMatch ? String(durationMatch[1]).trim().slice(0, 80) : "يوم واحد",
+    budgetEgp: budget && budget > 0 ? budget : 60,
+    budgetSource: budget && budget > 0 ? "ahmad" : "sara_proposal",
+    advantagePlus: true,
+    placements: "Advantage+ placements (كل المواضع)",
+    audience: "Advantage+ audience — استهداف ذكي من Meta داخل المنطقة المحددة",
+    settingsChecklist: "افتحي مدير إعلانات فيسبوك > إنشاء حملة > الهدف > Advantage+ > المنطقة > المدة والميزانية > ارفعي الفيديو/الصورة > تحسينات Advantage+ للإبداع > مراجعة > وقوف عند الدفع لحد موافقة أحمد على المبلغ" };
+}
+
 function officeDetectKind(text) {
   const n = officeCommandText(text);
   const sched = officeParseSchedule(text);
@@ -852,6 +994,9 @@ function officeDetectKind(text) {
   if (/(وزع|وزعي|وزعوا|طور|طوري|علم|علمي|زود|زودي)/.test(n) && /(معلومات|الفريق|الموظفين|الفريق كله)/.test(n)) return "team_learn";
   if (/شارك|شاركي/.test(n) && /(معلومه|معلومة|اتعلمت|تعلمت|الفريق)/.test(n)) return "team_share";
   if (/(ايه اتعلمت|اتعلمت ايه|معلومات الفريق|قاعده معرفه|قاعدة معرفة|المعلومات اللي عندك|معلوماتك الجديده)/.test(n)) return "team_knowledge";
+  if (/(طابور|اتنشر ولا|حاله المنشور|حالة المنشور|حاله الاعلان|حالة الإعلان|منشورات مستنيه|مستني موافقتي)/.test(n) &&
+      /(فيسبوك|فيس|طابور|منشور|اعلان|سوشيال)/.test(n)) return "social_queue";
+  if (/(اعلان ممول|إعلان ممول|حمله اعلانيه|حملة إعلانية|اعلانات فيسبوك|إعلانات فيسبوك|مدير الاعلانات|مدير الإعلانات)/.test(n)) return "social_draft";
   if (officeIsKnowledgeQuestion(text)) return "knowledge";
   const social = /فيسبوك|انستجرام|انستا|واتساب|واتس|تيك توك|تيكتوك/.test(n);
   // حذف آخر إعلان: امسح/شيل/احذف آخر إعلان عملته، وامسح آخر حاجة عملتها
@@ -1057,24 +1202,43 @@ async function officeCommand(ctx, input) {
         message: "راجعت العملاء ✓ المسجلين: " + r.count + "، بأسماء واضحة: " + r.namedCount +
           "، مفعّلين الإشعارات: " + r.pushCount + "." });
     }
+    if (kind === "social_queue") {
+      const r = await officeSocialQueue(ctx, { status: input.status, platform: input.platform, limit: input.limit });
+      return done(200, { ok: true, items: r.body.items, waiting: r.body.waiting, message: r.body.message });
+    }
     if (kind === "social_draft") {
-      /* سارة بتجهز المنشور وجدوله ويدخل طابور النشر الرسمي؛ النشر الفعلي
-         على صفحة فيسبوك بيتم من حساب أحمد المربوط عند Muse وبموافقته،
-         فمش بنقول اتنشر قبل ما يتأكد. */
-      const platform = /فيسبوك|فيس/.test(normalizeArOffice(text)) ? "facebook"
+      /* سارة تجهز المنشور/الجدول/الفيديو أو الحملة الممولة كاملة في
+         الطابور وتقف قبل النشر وقبل الدفع. النشر على حساب أحمد
+         الشخصي المربوط عند Muse بموافقته على كل منشور (صفحة المتجر
+         مش متاحة للنشر من الموصل)، والحالة تتحدث برابط المنشور. */
+      const platform = /فيسبوك|فيس|اعلانات|إعلانات|ممول/.test(normalizeArOffice(text)) ? "facebook"
         : /انستجرام|انستا/.test(normalizeArOffice(text)) ? "instagram"
         : /تيك/.test(normalizeArOffice(text)) ? "tiktok" : "facebook";
       const sched = (text.match(/(بكرة|النهارده|كل يوم|يوم [^\s]+|الساعة [^\s]+(?:\s+(?:الصبح|الضهر|العصر|المغرب|بالليل))?)/g) || []).join(" ");
-      const post = officeComposeAd(text.replace(/فيسبوك|انستجرام|تيك توك|تيكتوك/g, ""));
+      const sponsored = platform === "facebook" ? officeParseSponsored(text) : null;
+      const clean = text.replace(/فيسبوك|انستجرام|تيك توك|تيكتوك|اعلان ممول|إعلان ممول|حمله اعلانيه|حملة إعلانية|اعلانات فيسبوك|إعلانات فيسبوك/g, "");
+      const post = officeComposeAd(clean);
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeSocialQueue", {
-        employee: employeeId, platform, text: post.title + "\n" + post.message,
-        scheduleText: sched, status: "queued", storeId: ctx.storeId, createdAt: new Date(),
+        employee: employeeId, platform, type: sponsored ? "sponsored" : "post",
+        target: platform === "facebook" ? "personal_profile" : platform,
+        text: post.title + "\n" + post.message,
+        scheduleText: sched, status: "queued", approval: "pending_ahmad",
+        paymentStatus: sponsored ? "stopped_before_payment" : "",
+        ...(sponsored || {}),
+        storeId: ctx.storeId, createdAt: new Date(), createdAtMs: Date.now(),
         ...attFields });
-      return done(200, { ok: true, queueId, platform, scheduleText: sched, ...attFields,
-        message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "صفحة فيسبوك" : platform === "tiktok" ? "تيك توك" : platform) +
+      if (sponsored) return done(200, { ok: true, queueId, platform, type: "sponsored",
+        ...sponsored, scheduleText: sched, ...attFields,
+        message: "جهزت الحملة الممولة كاملة ووقفت عند الدفع يا أحمد ✓ الهدف: " + sponsored.objective +
+          "، المنطقة: " + sponsored.region + "، المدة: " + sponsored.durationText +
+          "، الميزانية " + (sponsored.budgetSource === "ahmad" ? "اللي حددتها" : "المقترحة مني") +
+          ": " + sponsored.budgetEgp + " جنيه. الإعدادات: Advantage+ والاستهداف الذكي من Meta وكل المواضع، " +
+          (attachment ? "والفيديو/الملف اللي بعتّه هيترفع في الحملة" + attNote : "وابعت الفيديو بعلامة «+» وأنا أرفعه في الحملة") +
+          " راجع وقولّي «انشري» ووافق على المبلغ، ومفيش وسيلة دفع هتتضاف ولا صرف هيحصل من غير موافقتك الصريحة على المبلغ. النص: " + post.title });
+      return done(200, { ok: true, queueId, platform, type: "post", scheduleText: sched, ...attFields,
+        message: "جهزت المنشور وحطيته في طابور نشر " + (platform === "facebook" ? "فيسبوك على حسابك الشخصي (صفحة المتجر مش متاحة للنشر من هنا)" : platform === "tiktok" ? "تيك توك" : platform) +
           (sched ? " بجدول: " + sched : "") + " ✓" + attNote +
-          " النشر الفعلي بيتم من حسابك المربوط وبموافقتك على المنشور، " +
-          "فلسه ما اتنشرش لحد ما تأكد. المنشور: " + post.title });
+          " النشر الفعلي بموافقتك على المنشور ده، فلسه ما اتنشرش لحد ما تقول انشري. المنشور: " + post.title });
     }
     if (kind === "whatsapp_reply") {
       const queueId = await fsCreate(ctx.base, ctx.token, ctx.prefix + "officeWhatsAppQueue", {
@@ -1507,6 +1671,22 @@ export default {
           const r = await officeDownloadAttachment(ctx, input);
           return json(env, request, r.status, r.body);
         }
+        if (url.pathname === "/office/social/queue") {
+          const r = await officeSocialQueue(ctx, input);
+          return json(env, request, r.status, r.body);
+        }
+        if (url.pathname === "/office/social/approve") {
+          const r = await officeSocialApprove(ctx, input);
+          return json(env, request, r.status, r.body);
+        }
+        if (url.pathname === "/office/social/published") {
+          const r = await officeSocialPublished(ctx, input);
+          return json(env, request, r.status, r.body);
+        }
+        if (url.pathname === "/office/social/reject") {
+          const r = await officeSocialReject(ctx, input);
+          return json(env, request, r.status, r.body);
+        }
         if (url.pathname === "/office/command") {
           const r = await officeCommand(ctx, input);
           return json(env, request, r.status, r.body);
@@ -1689,4 +1869,4 @@ export default {
 };
 
 /* للاختبار المحلي فقط */
-export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment, officeDistributeKnowledge, officeTeamTopic, officeTeamKnowledgeAnswer, officeSaveKnowledge, officeParseTeamTrain, officeTrainEmployee, officeFiveMinuteTeamLearn };
+export { encryptWebPushPayload, vapidAuthorization, officeDetectKind, officeComposeAd, OFFICE_EMPLOYEES, officeCommand, monaCompose, officeIsKnowledgeQuestion, officeKnowledgeQuery, officeLocalKnowledge, officeParseSchedule, officeKnowledgeAnswer, cairoClockToMs, officeValidateAttachment, officeStoreAttachment, officeDownloadAttachment, officeDistributeKnowledge, officeTeamTopic, officeTeamKnowledgeAnswer, officeSaveKnowledge, officeParseTeamTrain, officeTrainEmployee, officeFiveMinuteTeamLearn, officeParseSponsored, officeSocialQueue, officeSocialApprove, officeSocialPublished, officeSocialReject };
