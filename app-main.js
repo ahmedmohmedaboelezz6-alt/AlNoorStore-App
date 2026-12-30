@@ -1206,10 +1206,17 @@ window.signInWithGoogle=async function(){
             if(!customer||customer.id!==googleOnce.id){
                 persistCustomer({id:googleOnce.id,uid:googleOnce.uid,name:googleOnce.name||customer?.name||"عميل متجر النور",email:googleOnce.email||customer?.email||"",photoURL:googleOnce.photoURL||customer?.photoURL||"",phone:customer?.phone||"",address:customer?.address||"",authProvider:"google",linkedCustomerIds:customer?.linkedCustomerIds||[],createdAt:googleOnce.at||Date.now()});
             }
-            document.getElementById("nameModal")?.classList.remove("show");
-            try{ window.noorGateFinish(); }catch(_){}
-            toast("أنت مسجّل بجوجل أصلاً. أهلاً " + (customer?.name||googleOnce.name||""));
-            return;
+            /* v443: علامة «مرة واحدة» لوحدها مش جلسة Firebase؛ لو الجلسة
+               ضاعت (مسح جزئي/متصفح تاني) الدردشة كانت ترفض وتقول سجّل
+               بجوجل وهو مسجّل. لو الجلسة عايشة نكمّل فورًا، ولو ضاعت
+               نكمّل تحت لفتح جوجل مرة واحدة لاسترجاع الجلسة نفسها. */
+            try{ await auth.authStateReady(); }catch(_){}
+            if(auth.currentUser && !auth.currentUser.isAnonymous){
+                document.getElementById("nameModal")?.classList.remove("show");
+                try{ window.noorGateFinish(); }catch(_){}
+                toast("أنت مسجّل بجوجل أصلاً. أهلاً " + (customer?.name||googleOnce.name||""));
+                return;
+            }
         }
         /* لو جلسة جوجل المحفوظة لسه شغالة، كمّل بيها على طول من غير ما
            نفتح نافذة جوجل تاني — التسجيل مرة واحدة بس. */
@@ -1355,6 +1362,15 @@ function ensureCustomer(){
     }
 
     if(!customer || !(customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))){
+        /* v443: اللي سجّل بجوجل مرة هويته محفوظة على الجهاز؛ نرجّعها
+           بدل ما نفتح بوابة جوجل تاني وهو مسجّل أصلاً. */
+        try{
+            const once=JSON.parse(localStorage.getItem("noor_google_once_v1")||"null");
+            if(once&&once.uid&&once.id&&!localStorage.getItem("noor_signed_out_v1")){
+                persistCustomer({id:once.id,uid:once.uid,name:once.name||"عميل متجر النور",email:once.email||"",photoURL:once.photoURL||"",phone:"",address:"",authProvider:"google",linkedCustomerIds:[],createdAt:once.at||Date.now()});
+                return true;
+            }
+        }catch(_){}
         showEntryGate();
         return false;
     }
@@ -9423,12 +9439,33 @@ window.sendMessage = async function(){
         window.__noorSendLog.push({text:text, at:nowMs});
     }catch(e){}
 
-    /* v361: هوية جوجل من غير جلسة جوجل حقيقية (بعد خروج صريح) ما تبعتش
-       وتترد بـ«لم يتم تسجيل دخولك»: نعرض تسجيل الدخول والرسالة تفضل مكتوبة. */
+    /* v443: هوية جوجل محفوظة على الجهاز بس جلسة Firebase ضاعت: ما نرفضش
+       الرسالة ولا نمسح الهوية ولا نقول «سجّل بجوجل» وهو مسجّل أصلاً.
+       دوسة الإرسال نفسها تفتح جوجل لاسترجاع الجلسة، وبعدها الرسالة
+       تتبعت على طول من غير ما يعيد كتابتها. */
     if(customer && (customer.authProvider==="google" || String(customer.id||"").startsWith("google_"))){
         try{ await auth.authStateReady(); }catch(_){}
         const u=auth.currentUser;
-        if(!u || u.isAnonymous){ await noorHealOrphanGoogleIdentity(); toast("سجّل دخولك بجوجل أو باسمك عشان تبعت الرسالة","error"); return false; }
+        if(!u || u.isAnonymous){
+            if(await noorIsDeletedAccount(customer.id)){ await noorEnforceDeletedAccount(); return false; }
+            try{ localStorage.setItem("noor_chat_draft", text); }catch(_){}
+            toast("أنت مسجّل بجوجل أصلاً، بنرجّع جلستك ونبعت رسالتك…");
+            let restored=false;
+            try{
+                const provider=new GoogleAuthProvider();
+                if(customer.email) provider.setCustomParameters({login_hint:customer.email});
+                const result=await signInWithPopup(auth,provider);
+                noorSessionMark();
+                restored=!!(await saveGoogleCustomer(result.user));
+            }catch(popupError){
+                const code=popupError?.code||"";
+                if(code==="auth/popup-blocked"||code==="auth/operation-not-supported-in-this-environment"||code==="auth/cancelled-popup-request"){
+                    try{ await signInWithRedirect(auth,googleProvider); return false; }catch(_){}
+                }
+                console.warn("chat google session restore",code);
+            }
+            if(!restored){ toast("تعذر استرجاع جلسة جوجل دلوقتي، رسالتك لسه مكتوبة. دوس إرسال تاني.","error"); return false; }
+        }
     }
     if(typeof navigator!=="undefined"&&navigator.onLine===false){
         noorChatQueueOffline(text);
